@@ -1,0 +1,24 @@
+# R-AGI (Real AGI) - runtime dependencies
+# Install with:  python -m pip install -r requirements.txt
+#
+# Everything below runs locally and offline. No network calls, no model
+# weights, no AI APIs. The "reasoning" is rules, regexes and finite state.
+
+PySide6>=6.6,<7          # Desktop UI toolkit
+sympy>=1.12              # Symbolic mathematics
+matplotlib>=3.7          # Graph plotting (rendered locally to PNG)
+psutil>=5.9              # System diagnostics
+pypdf>=4.0               # PDF text extraction
+pyttsx3>=2.90            # Offline text-to-speech (Windows SAPI5)
+pytest>=8.0              # Automated tests
+
+# ---------------------------------------------------------------------------
+# OPTIONAL voice input (offline speech-to-text). Not installed by default and
+# not required for R-AGI to run. If you want local microphone transcription:
+#
+#   python -m pip install vosk sounddevice
+#
+# Then download a Vosk model (e.g. vosk-model-small-en-us-0.15), unpack it
+# anywhere inside this project, and point Settings > Voice > "Vosk model"
+# at the unpacked folder. R-AGI never sends audio off this machine.
+# ---------------------------------------------------------------------------
