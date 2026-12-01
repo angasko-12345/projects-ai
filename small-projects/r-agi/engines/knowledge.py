@@ -69,7 +69,9 @@ class KnowledgeEntry:
     tags: tuple[str, ...] = ()
 
     def all_terms(self) -> tuple[str, ...]:
-        return (self.key, self.title.lower(), *self.keywords)
+        # Entries often repeat their title as a keyword. De-duplicating keeps each
+        # term's scoring weight honest instead of counting a match twice.
+        return tuple(dict.fromkeys((self.key, self.title.lower(), *self.keywords)))
 
 
 @dataclass(frozen=True, slots=True)

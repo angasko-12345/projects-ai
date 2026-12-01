@@ -78,9 +78,11 @@ test. A whole-suite deselect is no longer part of this product's workflow.
 
 Write regression tests before fixing defects, following the existing file
 conventions (`tests/test_*.py`, small docstrings recording the bug the test
-pins). There is no configured formatter, type-check, or coverage command here; the
-repository's only lint is repo-wide `ruff check .` (root `pyproject.toml`, CI workflow
-`.github/workflows/ruff.yml`). Do not invent an additional one.
+pins). There is no configured type-check or coverage command here, and the repository's only
+CI lint is repo-wide `ruff check .` (root `pyproject.toml`, CI workflow
+`.github/workflows/ruff.yml`). A formatter **is** configured at the root
+(`[tool.ruff.format]`, line-length 100), but `tiktok-slop-factory/` is in its `exclude`
+list — do not reformat this product. Do not invent an additional check.
 
 Verification evidence: this product is deliberately **excluded** from
 `.agents/evidence/verification.json`; the `excluded` block in that file and the

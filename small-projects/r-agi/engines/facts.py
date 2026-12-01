@@ -137,6 +137,8 @@ _KIND_NOUNS = {
     "nations": "country",
     "planet": "planet",
     "planets": "planet",
+    "star": "star",
+    "stars": "star",
     "mountain": "mountain",
     "mountains": "mountain",
     "peak": "mountain",
@@ -152,6 +154,7 @@ _KIND_NOUNS = {
 _KIND_PLURALS = {
     "country": "countries",
     "planet": "planets",
+    "star": "stars",
     "mountain": "mountains",
     "ocean": "oceans",
     "river": "rivers",
@@ -163,6 +166,7 @@ _WHERE_KEYS = {
     "river": "country",
     "ocean": None,
     "planet": None,
+    "star": None,
 }
 
 @dataclass(frozen=True, slots=True)
@@ -328,6 +332,23 @@ def _planet(
             ("distance_million_km", distance_million_km),
             ("moons", moons),
             ("orbital_years", orbital_years),
+        ),
+    )
+
+
+def _star(
+    name: str,
+    aliases: tuple[str, ...],
+    diameter_km: int,
+    moons: int,
+) -> EntityFacts:
+    return EntityFacts(
+        name,
+        "star",
+        aliases,
+        (
+            ("diameter_km", diameter_km),
+            ("moons", moons),
         ),
     )
 
@@ -600,6 +621,8 @@ _ENTITIES: tuple[EntityFacts, ...] = (
     _planet("Saturn", ("saturn",), 116_460, 1_434, 146, 29.45),
     _planet("Uranus", ("uranus",), 50_724, 2_871, 28, 84.02),
     _planet("Neptune", ("neptune",), 49_244, 4_495, 16, 164.8),
+    # -- stars (so cross-kind comparisons such as Earth vs the Sun resolve) ---
+    _star("The Sun", ("the sun", "sun"), 1_392_700, 0),
     # -- mountains (metres above sea level) -------------------------------
     _mountain(
         "Mount Everest", ("mount everest", "everest"), 8_848.86, "Himalayas", "Nepal and China"

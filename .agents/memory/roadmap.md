@@ -3,8 +3,12 @@
 > Supersedes the prior 10-phase list. The full prior roadmap is preserved verbatim in the **Preserved historical record** section at the bottom so nothing is removed. All DONE phases remain recorded there.
 >
 > Status tracking lives here. Mark phases `PROPOSED` / `IN PROGRESS` / `DONE` with date + verification. Per-phase rule: regression test → implement → full suite → exe rebuild + smoke if packaging affected. DB changes are additive only (`CREATE TABLE IF NOT EXISTS`); new behavior behind `runtime.*` config flags defaulting to current semantics. Controller stays the only service boundary for GUI/API.
+>
+> **Scope:** AgentOps only. This is not a workspace-wide roadmap. “B9 — Project memory” refers to AgentOps per-repo conventions, not the workspace memory migration.
+>
+> **Last reviewed:** 2026-11-13. The 2026-10-02 snapshot below is historical; current task status is the item tables, and measured test results are owned by `.agents/evidence/verification.json`.
 
-## Current status snapshot (verified 2026-10-02)
+## Historical status snapshot (verified 2026-10-02)
 
 | Item | Status | Evidence |
 |---|---|---|

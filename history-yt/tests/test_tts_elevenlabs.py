@@ -4,8 +4,7 @@ from unittest import mock
 
 import pytest
 
-from histyt.providers_tts import (ElevenLabsProvider, PiperProvider,
-                                  _clamp_speed, _length_scale)
+from histyt.providers_tts import ElevenLabsProvider, PiperProvider, _clamp_speed, _length_scale
 from histyt.state import PipelineError
 
 

@@ -298,13 +298,17 @@ class Database:
         )
 
     def messages_for(self, conversation_id: str, limit: int | None = None) -> list[StoredMessage]:
-        sql = (
-            "SELECT * FROM messages WHERE conversation_id = ? ORDER BY id ASC"
-            + (" LIMIT ?" if limit else "")
-        )
-        params: tuple[Any, ...] = (
-            (conversation_id, max(1, int(limit))) if limit else (conversation_id,)
-        )
+        # `limit` means "the most recent N", returned in chronological order.
+        # A plain `ORDER BY id ASC LIMIT ?` would hand back the oldest N instead.
+        if limit:
+            sql = (
+                "SELECT * FROM (SELECT * FROM messages WHERE conversation_id = ? "
+                "ORDER BY id DESC LIMIT ?) ORDER BY id ASC"
+            )
+            params: tuple[Any, ...] = (conversation_id, max(1, int(limit)))
+        else:
+            sql = "SELECT * FROM messages WHERE conversation_id = ? ORDER BY id ASC"
+            params = (conversation_id,)
         with self._lock:
             rows = self._conn.execute(sql, params).fetchall()
         return [_message_from_row(row) for row in rows]
@@ -395,16 +399,21 @@ class Database:
         now = utc_now()
         clean = fact.strip()
         with self._lock:
-            self._conn.execute(
+            # Re-saving a fact should pick up a more specific category or source
+            # without letting a default overwrite something already curated.
+            row = self._conn.execute(
                 "INSERT INTO memories(fact, category, source, created_at, updated_at) "
                 "VALUES (?, ?, ?, ?, ?) "
-                "ON CONFLICT(fact) DO UPDATE SET updated_at = excluded.updated_at",
+                "ON CONFLICT(fact) DO UPDATE SET "
+                "updated_at = excluded.updated_at, "
+                "category = CASE WHEN excluded.category <> 'general' "
+                "THEN excluded.category ELSE memories.category END, "
+                "source = CASE WHEN excluded.source <> 'user' "
+                "THEN excluded.source ELSE memories.source END "
+                "RETURNING *",
                 (clean, category, source, now, now),
-            )
-            self._conn.commit()
-            row = self._conn.execute(
-                "SELECT * FROM memories WHERE fact = ? COLLATE NOCASE", (clean,)
             ).fetchone()
+            self._conn.commit()
         if row is None:  # pragma: no cover - defensive
             raise sqlite3.DatabaseError("Failed to store memory")
         return _memory_from_row(row)

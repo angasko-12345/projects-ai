@@ -27,12 +27,17 @@ marked as such rather than asserted.
 
 ## Repo facts that affect tooling
 
-- **Single repository, three products.** `agentops/`, `universal-game-agent/`, and
-  `small-projects/mini-llm/` are independent; none depends on another. A root-level test
-  invocation does not work — each suite must run from its own product directory, because
-  the root `agentops/` folder shadows the `agentops` package for namespace resolution.
-- **No configured lint, formatter, type-check, or coverage tooling** in any product. Do
-  not invent such commands.
+- **Single repository, several independent products.** The authoritative inventory is
+  `.agents/memory/project.md#product-index`; `agentops/`, `universal-game-agent/`, and
+  `small-projects/mini-llm/` are the ones seen most often here, and none depends on another.
+  A root-level test invocation does not work — each suite must run from its own product
+  directory, because the root `agentops/` folder shadows the `agentops` package for namespace
+  resolution.
+- **One lint and one formatter, both repo-wide.** CI runs `ruff check .` (root
+  `pyproject.toml`, pinned ruff 0.17.2) and `[tool.ruff.format]` is configured at line-length
+  100 for `agentops/`, `ai-token-tracker/`, `small-projects/mini-llm/`, `tools/` and the root
+  `.py` files. No product has its own lint, type-check, or coverage command — do not invent
+  one.
 - `.git/info/exclude` holds machine-local paths (`.pi/`, `small-projects/`, and others).
 - Regenerable artifacts that are gitignored and safe to delete: `build/`, `.pytest_cache/`,
   `*.egg-info/`, `__pycache__/`. Preserved on purpose: `agentops/dist/AgentOps.exe` (a

@@ -503,7 +503,17 @@ class MainWindow(QMainWindow):
         except Exception:  # noqa: BLE001 - shutdown best effort
             logger.debug("Could not stop speech cleanly", exc_info=True)
         self.chat_page.cancel_pending_microphone()
-        self.runner.wait_for_done(2500)
+        # `wait_for_done` returns False when a worker is still running. Ignoring
+        # that used to let main() close the database underneath an active
+        # thread, so give stragglers a second, longer grace period.
+        if not self.runner.wait_for_done(2500):
+            logger.warning("Background tasks still running; waiting up to 10s more")
+            if not self.runner.wait_for_done(10000):
+                logger.error(
+                    "Shutting down with background tasks still running (speech or "
+                    "mathematics outstayed the wait); late database writes are "
+                    "dropped rather than crashing"
+                )
         # The database is closed by main() after the event loop exits, so a
         # queued worker callback can never touch a closed connection.
         event.accept()

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import re
+import sqlite3
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -138,7 +139,7 @@ class Brain:
         self._local.conversation_id = conversation_id
         context = self.contexts.get(conversation_id)
 
-        self.db.add_message(conversation_id, "user", clean)
+        self._store_message(conversation_id, "user", clean)
         match = self.intents.classify(clean)
         context.record_user(clean, match.intent.value)
         self._ensure_title(conversation_id, clean)
@@ -146,7 +147,7 @@ class Brain:
         reply = self._safe_dispatch(clean, match, context)
 
         if reply.persist and reply.text.strip():
-            self.db.add_message(
+            self._store_message(
                 conversation_id,
                 "assistant",
                 reply.text,
@@ -160,6 +161,33 @@ class Brain:
             )
         context.record_assistant(reply.text, match.intent.value, reply.kind)
         return reply
+
+    def _store_message(
+        self,
+        conversation_id: str,
+        role: str,
+        text: str,
+        *,
+        kind: str = "text",
+        meta: dict[str, Any] | None = None,
+    ) -> bool:
+        """Persist one message, tolerating a conversation deleted mid-turn.
+
+        A background worker can outlive the conversation it belongs to: the user
+        may delete it while SymPy or a PDF import is still running. The foreign
+        key then rejects the insert, which must not escape as a crash.
+        """
+
+        try:
+            self.db.add_message(conversation_id, role, text, kind=kind, meta=meta or {})
+            return True
+        except sqlite3.DatabaseError:
+            logger.info(
+                "Conversation %s no longer exists; dropped one %s message",
+                conversation_id,
+                role,
+            )
+            return False
 
     def _safe_dispatch(
         self,
@@ -396,11 +424,16 @@ class Brain:
         sentiment: str,
     ) -> AssistantReply:
         query = match.entity("query").strip()
-        if not query:
+        if not query or self.memory.is_ambiguous(query):
             facts = self.memory.all(limit=30)
+            reason = (
+                "That target is too generic to match safely."
+                if query
+                else "Tell me which fact to remove."
+            )
             return AssistantReply(
                 self.responses.memory_list(facts, sentiment=sentiment)
-                + "\n\nTell me which one with `forget 3` or `forget cheese`.",
+                + f"\n\n{reason} Use `forget 3` or `forget cheese`.",
                 kind="memory",
             )
         removed = self.memory.forget(query)

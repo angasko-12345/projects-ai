@@ -2,8 +2,7 @@ import pytest
 
 from histyt.providers_llm import LLMProvider
 from histyt.research import add_source, load_sources
-from histyt.script_stage import (assess_claim, format_review, generate_script,
-                                 parse_script_full)
+from histyt.script_stage import assess_claim, format_review, generate_script, parse_script_full
 from histyt.state import PipelineError
 
 

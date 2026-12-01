@@ -18,9 +18,11 @@ Last verified: 2026-10-05.
 
 ## 2. Multi-Product Project Structure
 
-This repository is a container for three independent Python products (plus shared automation tooling):
+This repository is a container for several independent products. `.agents/memory/project.md#product-index`
+is the authoritative inventory; this section covers only what an Antigravity session most
+often touches.
 
-1. **`agentops/`** — Local-first orchestrator for installed coding-agent CLIs (worktree isolation, SQLite persistence, PySide6/Tkinter GUI, PyInstaller packaging).
+1. **`agentops/`** — Local-first orchestrator for installed coding-agent CLIs (worktree isolation, SQLite persistence, **PySide6** desktop client, PyInstaller packaging). The client is Qt, not Tkinter — do not write Tk APIs.
    * Entry points: `agentops/cli.py`, `agentops/gui.py`, `agentops_gui.py`.
    * Test command: `cd agentops && python -m unittest discover -s tests`.
 2. **`universal-game-agent/`** — Reinforcement-learning Pong agent (Gymnasium toy simulation + Windows-only real screen-capture / SendInput path).
@@ -29,7 +31,7 @@ This repository is a container for three independent Python products (plus share
 3. **`small-projects/mini-llm/`** — Self-contained causal GPT language model built from scratch with PyTorch.
    * Entry points: `prepare_data.py`, `src/train.py`, `src/generate.py`.
    * Test command: `cd small-projects/mini-llm && python -m unittest discover -s tests`.
-4. *(Sibling / External)*: `tiktok-slop-factory/` — Video rendering pipeline (handled in separate sessions; contains uncommitted changes).
+4. **`tiktok-slop-factory/`**, **`ai-token-tracker/`**, **`history-yt/`**, **`qr-generator/`**, and **`small-projects/privacy_audit_tool/`** are products here too. Read the product's own `AGENTS.md` before working in any of them.
 
 > **Critical Rule**: Products are strictly isolated. No cross-product imports. A change in one product is not a change in another. There is no root-level test command.
 

@@ -415,20 +415,34 @@ class ChatPage(QWidget):
         self.append_user_message(clean)
         self._typing_timer.start()
 
+        # Bind the reply to the conversation that asked for it. The window stays
+        # usable while the worker runs, so the user can switch or delete it.
+        conversation_id = self.current_conversation_id
         self.runner.run(
             self.brain.respond,
             clean,
-            self.current_conversation_id,
-            on_result=self._on_reply,
+            conversation_id,
+            on_result=lambda reply: self._on_reply(reply, conversation_id),
             on_error=self._on_task_error,
         )
 
-    def _on_reply(self, reply: object) -> None:
+    def _on_reply(self, reply: object, conversation_id: str | None = None) -> None:
         self._typing_timer.stop()
         self._hide_typing()
         self._set_busy(False)
         if not isinstance(reply, AssistantReply):
             self._on_task_error("The engine returned an unexpected result.")
+            return
+
+        if conversation_id is not None and conversation_id != self.current_conversation_id:
+            # The answer is already persisted for its own conversation; showing
+            # it here would attach it to an unrelated transcript.
+            logger.info(
+                "Reply for conversation %s arrived while %s is open; not rendered",
+                conversation_id,
+                self.current_conversation_id,
+            )
+            self.conversation_updated.emit()
             return
 
         if reply.action == "clear_chat":

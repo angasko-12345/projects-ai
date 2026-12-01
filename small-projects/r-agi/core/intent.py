@@ -322,7 +322,7 @@ class IntentClassifier:
         if re.search(r"\bpercent(?:age)?\b", lowered) or re.search(
             r"\b(?:what|how much) is \d", lowered
         ):
-            if re.search(r"\d", lowered):
+            if re.search(r"\d", lowered) and not _math_noise(original):
                 return IntentMatch(
                     Intent.MATH,
                     0.88,
@@ -557,6 +557,88 @@ _MATH_HINT = re.compile(
     re.IGNORECASE,
 )
 _BARE_NUMBER = re.compile(r"^-?\d+(?:\.\d+)?$")
+
+# Words that belong to a maths request even though they are letters. Anything
+# else with two or more letters means the input is prose, not arithmetic.
+_MATH_WORDS: tuple[str, ...] = (
+    "sqrt",
+    "cbrt",
+    "sin",
+    "cos",
+    "tan",
+    "cot",
+    "sec",
+    "csc",
+    "asin",
+    "acos",
+    "atan",
+    "sinh",
+    "cosh",
+    "tanh",
+    "log",
+    "ln",
+    "exp",
+    "abs",
+    "floor",
+    "ceil",
+    "round",
+    "factorial",
+    "gamma",
+    "pi",
+    "percent",
+    "percentage",
+    "plus",
+    "minus",
+    "times",
+    "divided",
+    "squared",
+    "cubed",
+    "power",
+    "derivative",
+    "integral",
+    "integrate",
+    "differentiate",
+)
+_MATH_FILLER: frozenset[str] = frozenset(
+    {
+        "of",
+        "the",
+        "a",
+        "an",
+        "is",
+        "are",
+        "equals",
+        "equal",
+        "to",
+        "by",
+        "and",
+        "please",
+        "value",
+        "result",
+        "much",
+        "many",
+        "work",
+        "out",
+    }
+)
+_MATH_LEAD = re.compile(
+    r"^(?:please\s+)?(?:(?:what|whats|how\s+much)\s+(?:is|are|does|do)\s+|"
+    r"(?:can\s+you\s+)?(?:calculate|compute|evaluate|work\s+out|solve)\s+)?",
+    re.IGNORECASE,
+)
+
+
+def _math_noise(text: str) -> bool:
+    """True when a would-be calculation is really a word such as `5G` or `COVID-19`."""
+
+    if re.search(r"\d\s*[A-Z]", text or ""):
+        return True
+    stripped = _MATH_LEAD.sub("", (text or "").strip().lower())
+    for word in _MATH_WORDS:
+        stripped = re.sub(rf"\b{re.escape(word)}\b", " ", stripped)
+    return any(
+        token not in _MATH_FILLER for token in re.findall(r"[a-z]{2,}", stripped)
+    )
 _EQUATION = re.compile(r"^[a-z0-9\s()+\-*/^.,]+=[a-z0-9\s()+\-*/^.,]+$", re.IGNORECASE)
 _QUESTION_START = re.compile(
     r"^(?:what|who|when|where|why|which|how|is|are|does|do|did|can|could|"
@@ -572,7 +654,9 @@ def _looks_like_math(text: str) -> bool:
     if "=" in text and _EQUATION.match(text.strip()):
         return True
     if _MATH_HINT.search(text):
-        return True
+        # Symbols alone are not enough: `COVID-19`, `10-year bond` and `5G` all
+        # contain digits and operators but are names, not arithmetic.
+        return not _math_noise(text)
     if re.match(r"^(?:calculate|compute|evaluate|solve|simplify|factor|expand)\b", lowered):
         return True
     return False

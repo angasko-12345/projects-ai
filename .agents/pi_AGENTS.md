@@ -17,7 +17,7 @@ This file applies when AgentOps selects the `pi` agent or when Pi creates, modif
 Before substantial work:
 
 1. Read `.agents/AGENTS.md`, this file, `tasks/after-task.md`, and `.agents/pending_tasks.md` (the live task queue) when present. `tasks/task.md` is the active-task slot: a completed record there is archived history (`.agents/memory/archive/`), not work to do.
-2. Read `.agents/team.md` and the relevant files under `.agents/memory/`, especially `project.md`, `architecture.md`, `roadmap.md`, `decisions.md`, and `lessons.md`.
+2. Read `.agents/team.md`, then canonical memory in order: `global.md`, `workspace.md`, `project.md`, then the product file (`history-yt.md`, `ride-a-noob.md`, `side-workspaces.md`, or `architecture.md` plus `roadmap.md` for AgentOps). `decisions.md` and `lessons.md` are append-only history, not current state.
 3. Inspect the current source, tests, `git status`, and current diff. Current code and tests outrank memory.
 4. Back up the dirty tree before substantial work, including untracked files that belong to the task.
 5. Identify which product the task touches, read that product's local `AGENTS.md` (e.g. `agentops/AGENTS.md`, `universal-game-agent/AGENTS.md`, `small-projects/mini-llm/AGENTS.md`, `ai-token-tracker/AGENTS.md`, `tiktok-slop-factory/AGENTS.md`, `small-projects/privacy_audit_tool/AGENTS.md`, or `qr-generator/AGENTS.md`), and use its test command. There is no single repository-wide test command; the products differ.

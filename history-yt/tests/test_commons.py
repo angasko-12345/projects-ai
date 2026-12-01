@@ -73,9 +73,8 @@ def test_search_filters_unlicensed_candidates():
 
 def test_download_rejects_non_image_content(tmp_path):
     response = FakeResponse(content=b"{}", content_type="application/json")
-    with mock_get(response):
-        with pytest.raises(PipelineError, match="not an image"):
-            commons.download_image("https://upload.example/x", str(tmp_path / "x"))
+    with mock_get(response), pytest.raises(PipelineError, match="not an image"):
+        commons.download_image("https://upload.example/x", str(tmp_path / "x"))
 
 
 def test_fetch_images_merges_into_assets(runs, make_video):
@@ -84,9 +83,9 @@ def test_fetch_images_merges_into_assets(runs, make_video):
     image = FakeResponse(content=b"jpeg-bytes")
 
     def fake_get(url, *args, **kwargs):
-        return search if url == commons.COMMONS_API else image
+        return search if str(url).startswith("https://commons.wikimedia.org/") else image
 
-    with mock.patch("histyt.commons.requests.get", side_effect=fake_get):
+    with mock.patch("histyt.archive_providers.requests.get", side_effect=fake_get):
         added = commons.fetch_images(runs, vid, "roman legion", limit=2)
     assert len(added) == 1
     path = os.path.join(runs, vid, "assets.json")
@@ -110,7 +109,7 @@ def test_fetch_images_fails_when_no_allowed_license(runs, make_video):
 
 
 def mock_get(response):
-    return mock.patch("histyt.commons.requests.get", return_value=response)
+    return mock.patch("histyt.archive_providers.requests.get", return_value=response)
 
 
 # --- per-scene resolution (visuals-fetch --all) -----------------------------
@@ -137,10 +136,13 @@ def _candidate(key, width=2000, height=1200, license_id="public domain"):
         "width": width,
         "height": height,
         "file_sha1": f"sha1-{key}",
+        "provider": "wikimedia-commons",
     }
 
 
-def _download(url, dest_prefix, timeout=60):
+def _download(candidate, dest_prefix, timeout=60):
+    """Mock ``CommonsProvider.download`` — candidate is the dict."""
+    url = candidate["url"] if isinstance(candidate, dict) else candidate
     os.makedirs(os.path.dirname(os.path.abspath(dest_prefix)), exist_ok=True)
     path = dest_prefix + ".png"
     with open(path, "wb") as f:
@@ -169,8 +171,10 @@ def _fetch(runs, vid, searches, cfg=None, **kwargs):
     def fake_search(query, limit=6):
         return searches.get(query, [])
 
-    with mock.patch("histyt.commons.search_images", side_effect=fake_search), \
-         mock.patch("histyt.commons.download_image", side_effect=_download):
+    with mock.patch("histyt.archive_providers.CommonsProvider.search",
+                    side_effect=fake_search), \
+         mock.patch("histyt.archive_providers.CommonsProvider.download",
+                    side_effect=_download):
         return commons.fetch_scene_images(runs, vid, cfg, **kwargs)
 
 
@@ -237,16 +241,19 @@ def test_fetch_scene_images_survives_a_failed_download(runs, make_video):
     scenes.save_manifest(runs, vid, _manifest([["roman legion"]]))
     calls = []
 
-    def flaky_download(url, dest_prefix, timeout=60):
+    def flaky_download(candidate, dest_prefix, timeout=60):
+        url = candidate["url"] if isinstance(candidate, dict) else candidate
         calls.append(url)
         if url.endswith("/bad.jpg"):
             raise PipelineError("HTTP 429")
-        return _download(url, dest_prefix)
+        return _download(candidate, dest_prefix)
 
     bad = _candidate("bad")
     good = _candidate("good")
-    with mock.patch("histyt.commons.search_images", return_value=[bad, good]), \
-         mock.patch("histyt.commons.download_image", side_effect=flaky_download):
+    with mock.patch("histyt.archive_providers.CommonsProvider.search",
+                    return_value=[bad, good]), \
+         mock.patch("histyt.archive_providers.CommonsProvider.download",
+                    side_effect=flaky_download):
         result = commons.fetch_scene_images(runs, vid, None)
     assert len(calls) >= 2
     assert [asset["scene_id"] for asset in result["selected"]] == ["SC001"]

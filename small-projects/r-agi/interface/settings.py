@@ -482,7 +482,9 @@ class SettingsPage(QWidget):
             row.delete_requested.connect(self._delete_memory)
             self.memory_layout.addWidget(row)
             self._memory_widgets.append(row)
-        count = len(facts)
+        # `facts` is capped for display; the label and the "and N more" hint
+        # must reflect the real stored total.
+        count = self.brain.memory.count()
         self.memory_count_label.setText(
             f"{count} saved {'fact' if count == 1 else 'facts'}"
         )

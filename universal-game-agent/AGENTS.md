@@ -70,9 +70,12 @@ python -m unittest discover -s tests
   directory. Use the command above.
 - Torch-dependent test files gate on `try: import torch` and skip cleanly when torch is
   absent. An all-skipped suite is not a pass.
-- There is no configured formatter, type-check, or coverage command. The repository's
-  only lint is repo-wide `ruff check .` (root `pyproject.toml`, CI workflow
-  `.github/workflows/ruff.yml`); do not invent an additional one.
+- There is no configured type-check or coverage command, and the repository's only CI lint
+  is repo-wide `ruff check .` (root `pyproject.toml`, CI workflow
+  `.github/workflows/ruff.yml`); do not invent an additional one. A formatter **is**
+  configured at the root (`[tool.ruff.format]`, line-length 100), but
+  `universal-game-agent/` is deliberately in its `exclude` list — do not reformat this
+  product.
 - Almost every test module resolves paths from `__file__` via `tests/_bootstrap.py`, so
   the suite is CWD-independent by construction; `tests/test_cwd_isolation.py` is the
   standing guard. The CWD-relative comparisons in `TestRunIsolation`

@@ -46,9 +46,12 @@ python -m unittest discover -s tests
   and ROOT-033 (Windows termination classification)
   remains HELD pending an explicit platform decision — do not implement the high-bit
   heuristic. ROOT-015..025 and ROOT-028 are DISPROVEN — do not revive them.
-- There is no configured formatter, type-check, or coverage command. The repository's one
-  lint is repo-wide `ruff check .` (root `pyproject.toml`, CI workflow `.github/workflows/ruff.yml`);
-  do not invent an additional one as part of normal validation.
+- There is no configured type-check or coverage command, and the repository's one CI lint is
+  repo-wide `ruff check .` (root `pyproject.toml`, CI workflow `.github/workflows/ruff.yml`);
+  do not invent an additional one as part of normal validation. A formatter **is** configured
+  at the root — `[tool.ruff.format]`, line-length 100 — and `agentops/` is in its formatted
+  set. Run `ruff format` only on files you changed, in a formatting-only commit, and never
+  on a product the `exclude` list skips.
 - Tests use in-memory SQLite and `tempfile`; they do not write into `.agentops/`.
 
 ## CLI

@@ -65,7 +65,16 @@ class CommandRouter:
             raise ValueError(f"Command /{name} is already registered")
         self._commands[name] = _Registration(spec=spec, handler=handler)
         for alias in spec.aliases:
-            self._aliases[alias.lower().lstrip("/")] = name
+            key = alias.lower().lstrip("/")
+            if key == name:
+                raise ValueError(f"Command /{name} lists its own name as an alias")
+            if key in self._commands:
+                raise ValueError(f"Alias /{key} collides with a registered command")
+            if key in self._aliases:
+                raise ValueError(
+                    f"Alias /{key} is already registered for /{self._aliases[key]}"
+                )
+            self._aliases[key] = name
 
     def specs(self) -> list[CommandSpec]:
         return sorted(

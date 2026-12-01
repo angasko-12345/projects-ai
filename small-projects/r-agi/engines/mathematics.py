@@ -36,6 +36,10 @@ logger = logging.getLogger(__name__)
 
 MAX_EXPRESSION_LENGTH = 240
 MAX_OPERATIONS = 220
+# SymPy evaluates eagerly, so these caps are checked on the unevaluated syntax
+# tree before anything is computed. 1000! is already 2568 digits.
+MAX_POWER_EXPONENT = 1_000
+MAX_FACTORIAL_ARGUMENT = 1_000
 DEFAULT_PLOT_RANGE = (-10.0, 10.0)
 PLOT_SAMPLES = 900
 
@@ -66,6 +70,29 @@ class MathResult:
 
 
 # -- safe parsing ------------------------------------------------------------
+def _round_value(value: Any, digits: Any = None) -> Any:
+    """Round to the nearest whole number (or to `digits` decimal places)."""
+
+    candidate = sympy.sympify(value)
+    if not candidate.is_number:
+        args = [candidate] if digits is None else [candidate, sympy.sympify(digits)]
+        return sympy.Function("round")(*args)
+    try:
+        number = float(candidate.evalf())
+    except (TypeError, ValueError, OverflowError):
+        return sympy.Function("round")(candidate)
+    if not math.isfinite(number):
+        raise MathError("That number can't be rounded.")
+    places = 0 if digits is None else int(sympy.sympify(digits))
+    scale = 10**places
+    rounded = round(number * scale)
+    if places == 0:
+        return sympy.Integer(rounded)
+    # An exact rational keeps `round(2.567, 2)` honest; the formatter also shows
+    # the decimal form (2.57) alongside it.
+    return sympy.Rational(int(rounded), int(scale))
+
+
 _FUNCTIONS: dict[str, Any] = {
     "sqrt": sympy.sqrt,
     "cbrt": lambda value: sympy.Pow(value, sympy.Rational(1, 3)),
@@ -90,7 +117,7 @@ _FUNCTIONS: dict[str, Any] = {
     "gamma": sympy.gamma,
     "floor": sympy.floor,
     "ceil": sympy.ceiling,
-    "round": sympy.nsimplify,
+    "round": _round_value,
     "pi": sympy.pi,
     "E": sympy.E,
     "I": sympy.I,
@@ -697,16 +724,37 @@ class MathEngine:
             raise MathError("That expression is too long.")
         if "__" in cleaned:
             raise MathError("Double underscores aren't allowed in expressions.")
-        # Refuse cheap denial-of-service shapes: exponent towers and enormous
-        # factorials would otherwise consume all memory inside SymPy.
-        if re.search(r"(?:\^|\*\*)\s*\d+", cleaned) and re.search(
-            r"(?:\^|\*\*)\s*\d+\s*(?:\^|\*\*)", cleaned
-        ):
+        # Cheap refusals before SymPy sees anything. Parentheses are transparent
+        # here: `2^(9^9)` and `2^(999999)` must trip the same guards as their
+        # unparenthesised forms.
+        if re.search(r"(?:\^|\*\*)\s*\(?[^()]{0,40}?(?:\^|\*\*)", cleaned):
             raise MathError("Chained exponents are too large to evaluate safely.")
-        if re.search(r"(?:\^|\*\*)\s*\d{6,}", cleaned):
-            raise MathError("That exponent is too large for me to compute.")
-        if re.search(r"factorial\s*\(\s*\d{5,}", cleaned):
-            raise MathError("That factorial is too large to compute.")
+        for match in re.finditer(r"(?:\^|\*\*)\s*\(?\s*(\d{1,15})", cleaned):
+            if int(match.group(1)) > MAX_POWER_EXPONENT:
+                raise MathError(
+                    f"Exponents above {MAX_POWER_EXPONENT:,} would take a long time to "
+                    "expand, so I stop there."
+                )
+        if _has_nested_factorial(cleaned):
+            raise MathError(
+                "Nested factorial or gamma terms are too large to evaluate."
+            )
+        if re.search(r"!\s*!", cleaned):
+            raise MathError("Multiple factorials in a row aren't supported.")
+        for match in re.finditer(
+            r"(?:factorial|gamma)\s*\(\s*([^()]*?)\s*\)|(\d+)\s*!", cleaned
+        ):
+            argument = (match.group(1) or match.group(2) or "").strip()
+            if not argument.isdigit():
+                raise MathError(
+                    "Only plain whole numbers are supported inside factorial, "
+                    f"up to {MAX_FACTORIAL_ARGUMENT:,}."
+                )
+            if int(argument) > MAX_FACTORIAL_ARGUMENT:
+                raise MathError(
+                    f"That factorial or gamma is too large; stay at or below "
+                    f"{MAX_FACTORIAL_ARGUMENT:,}."
+                )
         if not _ALLOWED_CHARS.match(cleaned):
             raise MathError(
                 "I only understand numbers, variables, brackets and the operators "
@@ -726,6 +774,20 @@ class MathEngine:
 
     def _parse(self, expression: str) -> Any:
         cleaned = self._sanitise(expression)
+        # Build the syntax tree without evaluating it first. This is the guard
+        # that actually protects memory: `2^(9^9)` is harmless unevaluated and
+        # catastrophic once SymPy computes it, so the size checks run here.
+        try:
+            preview = parse_expr(
+                cleaned,
+                global_dict=dict(_NAMESPACE),
+                transformations=_TRANSFORMS,
+                evaluate=False,
+            )
+        except Exception:  # noqa: BLE001 - the real parse below reports the error
+            preview = None
+        if isinstance(preview, sympy.Basic):
+            _guard_expression(preview)
         try:
             parsed = parse_expr(
                 cleaned,
@@ -807,7 +869,7 @@ class MathEngine:
                 continue
             xs.append(x_value)
             ys.append(y_value)
-        return xs, ys
+        return _break_discontinuities(xs, ys)
 
     def _render_figure(
         self,
@@ -843,6 +905,9 @@ class MathEngine:
         axes.plot(xs, ys, color=palette.accent, linewidth=2.0, solid_capstyle="round")
 
         axes.set_xlim(x_min, x_max)
+        limits = _robust_ylim(ys)
+        if limits is not None:
+            axes.set_ylim(*limits)
         axes.set_xlabel(str(symbol), color=palette.text_secondary, fontsize=9)
         axes.set_ylabel("y", color=palette.text_secondary, fontsize=9)
         axes.set_title(
@@ -877,7 +942,12 @@ def _format(value: Any) -> str:
     try:
         text = sympy.sstr(value)
     except Exception:  # pragma: no cover - defensive
-        text = str(value)
+        try:
+            text = str(value)
+        except (ValueError, MemoryError):
+            # Python refuses to stringify integers beyond its digit limit; say so
+            # instead of leaking a ValueError out of the formatter.
+            return "a number too large to print"
     text = text.replace("**", "^")
     if text == "E":
         return "e"
@@ -906,6 +976,124 @@ def _num(value: float) -> str:
     return f"{value:.4g}"
 
 
+def _has_nested_factorial(expression: str) -> bool:
+    """True when a factorial or gamma call contains another one.
+
+    SymPy evaluates on construction, so `factorial(factorial(10))` explodes while
+    the expression is still being parsed. It has to be rejected textually.
+    """
+
+    text = re.sub(r"\s+", "", expression).lower()
+    for name in ("factorial", "gamma"):
+        marker = f"{name}("
+        start = 0
+        while True:
+            index = text.find(marker, start)
+            if index < 0:
+                break
+            depth = 0
+            for position in range(index + len(name), len(text)):
+                character = text[position]
+                if character == "(":
+                    depth += 1
+                elif character == ")":
+                    depth -= 1
+                    if depth == 0:
+                        inner = text[index + len(marker) : position]
+                        if "factorial(" in inner or "gamma(" in inner:
+                            return True
+                        break
+            start = index + 1
+    return False
+
+
+def _guard_expression(node: Any) -> None:
+    """Refuse expressions whose evaluation would explode, before evaluating."""
+
+    try:
+        powers = node.atoms(sympy.Pow)
+        calls = node.atoms(sympy.factorial, sympy.gamma)
+    except (AttributeError, TypeError):  # pragma: no cover - defensive
+        return
+    for power in powers:
+        exponent = power.exp
+        if exponent.has(sympy.Pow):
+            raise MathError("Chained exponents are too large to evaluate safely.")
+        if exponent.is_Number and exponent.is_real:
+            try:
+                magnitude = abs(float(exponent))
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if magnitude > MAX_POWER_EXPONENT:
+                raise MathError(
+                    f"Exponents above {MAX_POWER_EXPONENT:,} would take a long time "
+                    "to expand, so I stop there."
+                )
+    for call in calls:
+        argument = call.args[0] if call.args else None
+        if argument is not None and argument.atoms(sympy.factorial, sympy.gamma):
+            raise MathError(
+                "Nested factorial or gamma terms are too large to evaluate."
+            )
+        if argument is not None and argument.is_Integer:
+            if abs(int(argument)) > MAX_FACTORIAL_ARGUMENT:
+                raise MathError(
+                    "That factorial or gamma is too large; stay at or below "
+                    f"{MAX_FACTORIAL_ARGUMENT:,}."
+                )
+
+
+def _break_discontinuities(
+    xs: list[float], ys: list[float]
+) -> tuple[list[float], list[float]]:
+    """Insert NaN breaks where a function jumps across an asymptote.
+
+    Without this, `plot 1/x` joins the last sample before zero to the first one
+    after it and draws a vertical line that the function never takes.
+    """
+
+    if len(xs) < 3:
+        return xs, ys
+    ordered = sorted(abs(value) for value in ys)
+    median = ordered[len(ordered) // 2] or 1.0
+    # A jump is an asymptote when both samples are far outside the normal range
+    # of this curve and the value flips sign across the gap (`1/x`, `tan(x)`).
+    # A steep but continuous curve such as `x^3` grows without flipping, so it
+    # keeps its single unbroken line.
+    limit = max(median * 8.0, 1e-9)
+
+    out_xs: list[float] = [xs[0]]
+    out_ys: list[float] = [ys[0]]
+    for index in range(1, len(xs)):
+        previous, current = ys[index - 1], ys[index]
+        crosses_asymptote = (
+            previous * current < 0
+            and min(abs(previous), abs(current)) > limit
+            and abs(current - previous) > limit
+        )
+        if crosses_asymptote:
+            out_xs.append(xs[index])
+            out_ys.append(float("nan"))
+        out_xs.append(xs[index])
+        out_ys.append(current)
+    return out_xs, out_ys
+
+
+def _robust_ylim(ys: list[float]) -> tuple[float, float] | None:
+    """Trim the y view when one spike would flatten everything else."""
+
+    finite = sorted(value for value in ys if math.isfinite(value))
+    if len(finite) < 12:
+        return None
+    low = finite[len(finite) // 4]
+    high = finite[(len(finite) * 3) // 4]
+    span = high - low
+    if span <= 0 or (finite[-1] - finite[0]) <= 20 * span:
+        return None
+    pad = span * 0.2
+    return finite[len(finite) // 20] - pad, finite[(len(finite) * 19) // 20] + pad
+
+
 def _rule_name(term: Any, symbol: sympy.Symbol, *, derivative: bool) -> str:
     try:
         coefficient, exponent = term.as_coeff_exponent(symbol)
@@ -916,7 +1104,7 @@ def _rule_name(term: Any, symbol: sympy.Symbol, *, derivative: bool) -> str:
     if is_monomial and exponent != 0:
         if derivative:
             return "Power rule"
-        return "Power rule"
+        return "Power rule for integration"
     if term == symbol:
         return "Linear term"
     if term.is_constant():

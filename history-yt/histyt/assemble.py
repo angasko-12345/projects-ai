@@ -20,7 +20,7 @@ def _fmt_srt_time(seconds):
     h = int(seconds // 3600)
     m = int((seconds % 3600) // 60)
     s = int(seconds % 60)
-    ms = int(round((seconds - int(seconds)) * 1000))
+    ms = round((seconds - int(seconds)) * 1000)
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
 
@@ -68,20 +68,29 @@ def _image_list(vdir):
 def _scene_assets(runs_dir, video_id, vdir):
     manifest = scenes_mod.load_manifest(runs_dir, video_id)
     mapping = {}
+    camera_map = {}
     for scene in (manifest or {}).get("scenes") or []:
+        sid = scene.get("scene_id")
         path = scene.get("asset")
-        if not path:
-            continue
-        resolved = path if os.path.isabs(path) else os.path.join(vdir, path)
-        if not os.path.isfile(resolved):
-            raise PipelineError(
-                f"scene {scene.get('scene_id')} asset missing: {resolved}; re-run visuals")
-        mapping[scene.get("scene_id")] = resolved
-    return mapping
+        if path:
+            resolved = path if os.path.isabs(path) else os.path.join(vdir, path)
+            if not os.path.isfile(resolved):
+                raise PipelineError(
+                    f"scene {sid} asset missing: {resolved}; re-run visuals")
+            mapping[sid] = resolved
+        camera_map[sid] = scene.get("camera", "slow_push")
+    return mapping, camera_map
 
 
-def _segment_with_image(image, wav, duration, fps, out_path, width=1920, height=1080):
+def _segment_with_image(image, wav, duration, fps, out_path, width=1920, height=1080,
+                        camera="slow_push"):
     """Loop image, pair with wav, zoompan + scale/crop to the configured size.
+
+    The camera field from the scene manifest drives the motion:
+    - ``slow_push`` — zoom 1.00 → 1.08 over the scene duration.
+    - ``pan_left`` / ``pan_right`` — horizontal pan ±4 %.
+    - ``tilt_up`` — vertical pan +3 %.
+    - ``static`` — no zoompan at all (scale + crop only).
 
     The image input needs an explicit frame rate: `-loop 1` otherwise defaults
     to 25 fps, so a 0.6s segment renders 15 frames (0.5s) and every chunk loses
@@ -94,15 +103,40 @@ def _segment_with_image(image, wav, duration, fps, out_path, width=1920, height=
     number of frames and its audio is padded and trimmed to that same length.
     """
     dur = max(float(duration), 0.1)
-    frames = max(1, int(round(dur * fps)))
+    frames = max(1, round(dur * fps))
     seg_dur = frames / fps
     big_w, big_h = max(width, int(width * 4 / 3)), max(height, int(height * 4 / 3))
-    filt = (
-        f"scale={big_w}:{big_h}:force_original_aspect_ratio=increase,"
-        f"crop={big_w}:{big_h},"
-        f"zoompan=z='1+0.05*on/{int(fps * max(dur, 1))}':d=1:fps={fps}:"
-        f"s={big_w}x{big_h},crop={width}:{height}"
-    ) if image else f"scale={width}:{height},format=yuv420p"
+    if image and camera != "static":
+        n_frames = int(fps * max(dur, 1))
+        if camera == "slow_push":
+            zoom = f"z='1+0.08*on/{n_frames}'"
+            pan = ""
+        elif camera == "pan_left":
+            # Viewport starts near the right edge and moves left.
+            zoom = "z=1"
+            pan = f"x='(iw-ow)*(1-on/{max(n_frames, 1)})'"
+        elif camera == "pan_right":
+            # Viewport starts at the left edge and moves right.
+            zoom = "z=1"
+            pan = f"x='(iw-ow)*on/{max(n_frames, 1)}'"
+        elif camera == "tilt_up":
+            # Viewport starts near the bottom edge and moves up.
+            zoom = "z=1"
+            pan = f"y='(ih-oh)*(1-on/{max(n_frames, 1)})'"
+        else:
+            zoom = f"z='1+0.05*on/{n_frames}'"
+            pan = ""
+        pan_arg = f":{pan}" if pan else ""
+        filt = (
+            f"scale={big_w}:{big_h}:force_original_aspect_ratio=increase,"
+            f"crop={big_w}:{big_h},"
+            f"zoompan={zoom}:d=1:fps={fps}:s={big_w}x{big_h}{pan_arg},"
+            f"crop={width}:{height}"
+        )
+    elif image:
+        filt = f"scale={width}:{height},format=yuv420p"
+    else:
+        filt = f"scale={width}:{height},format=yuv420p"
     args = []
     if image:
         args += ["-loop", "1", "-framerate", str(fps), "-t", f"{dur}", "-i", image]
@@ -181,7 +215,7 @@ def _measure_loudnorm(path, target, ceiling, lra):
             f"loudnorm=I={target}:TP={ceiling}:LRA={lra}:print_format=json",
             "-f", "null", "-"]
     try:
-        proc = subprocess.run(args, capture_output=True, timeout=300,
+        proc = subprocess.run(args, check=False, capture_output=True, timeout=300,
                               **({"creationflags": subprocess.CREATE_NO_WINDOW}
                                  if sys.platform == "win32" else {}))
     except (OSError, subprocess.SubprocessError):
@@ -300,7 +334,7 @@ def assemble_stage(runs_dir, video_id, cfg):
     width, height = int(videos_cfg.get("width", 1920)), int(videos_cfg.get("height", 1080))
     fps = int(videos_cfg.get("fps", 30))
     images = _image_list(vdir)
-    scene_images = _scene_assets(runs_dir, video_id, vdir)
+    scene_images, scene_cameras = _scene_assets(runs_dir, video_id, vdir)
     seg_dir = os.path.join(vdir, "segments")
     os.makedirs(seg_dir, exist_ok=True)
     segments = []
@@ -308,18 +342,19 @@ def assemble_stage(runs_dir, video_id, cfg):
         wav = os.path.join(vdir, entry.get("file", ""))
         if not os.path.isfile(wav):
             raise PipelineError(f"audio chunk missing: {wav}")
-        image = scene_images.get(entry.get("scene_id"))
+        scene_id = entry.get("scene_id")
+        image = scene_images.get(scene_id)
         if image is None and images:
             image = images[(i - 1) % len(images)]
+        camera = scene_cameras.get(scene_id, "slow_push")
         out = os.path.join(seg_dir, f"seg_{i:03d}.mp4")
         _segment_with_image(image, wav, entry.get("duration") or 0.5, fps, out,
-                            width=width, height=height)
+                            width=width, height=height, camera=camera)
         segments.append(out)
     concat_path = os.path.join(vdir, "video.mp4")
     list_path = os.path.join(vdir, "concat.txt")
     with open(list_path, "w", encoding="utf-8") as f:
-        for seg in segments:
-            f.write(f"file '{seg}'\n")
+        f.writelines(f"file '{seg}'\n" for seg in segments)
     run_ffmpeg(["-f", "concat", "-safe", "0", "-i", list_path,
                 "-c", "copy", concat_path])
     write_captions(vdir, durations)
@@ -348,8 +383,9 @@ def assemble_stage(runs_dir, video_id, cfg):
     if not has_stream(final, "video") or not has_stream(final, "audio"):
         raise PipelineError("final.mp4 must have both video and audio streams")
     for stream in get_streams(final):
-        if stream.get("codec_type") == "video":
-            if int(stream.get("width") or 0) != width or int(stream.get("height") or 0) != height:
+        if stream.get("codec_type") == "video" \
+                and (int(stream.get("width") or 0) != width
+                     or int(stream.get("height") or 0) != height):
                 raise PipelineError(
                     f"final.mp4 is {stream.get('width')}x{stream.get('height')}, expected {width}x{height}")
     state_mod.set_stage(runs_dir, video_id, "assemble")
