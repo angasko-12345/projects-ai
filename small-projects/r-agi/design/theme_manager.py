@@ -27,7 +27,7 @@ from design.tokens import Palette
 
 logger = logging.getLogger(__name__)
 
-_THEME: "ThemeManager | None" = None
+_THEME: ThemeManager | None = None
 
 
 class ThemeManager(QObject):

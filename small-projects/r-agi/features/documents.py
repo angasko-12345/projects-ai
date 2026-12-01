@@ -104,7 +104,6 @@ _STOPWORDS = {
     "very",
     "just",
     "only",
-    "also",
     "does",
     "being",
     "under",

@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from engines.knowledge import KnowledgeEntry
 
 
-def build_entries(entry: Callable[..., "KnowledgeEntry"]) -> tuple["KnowledgeEntry", ...]:
+def build_entries(entry: Callable[..., KnowledgeEntry]) -> tuple[KnowledgeEntry, ...]:
     return (
         # -- Space ---------------------------------------------------------
         entry(

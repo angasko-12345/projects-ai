@@ -36,7 +36,7 @@ from design.components import (
 from design.components.base import repolish
 from design.richtext import strip_markdown
 from design.theme_manager import get_theme_manager
-from features.voice import VoiceService, VoiceUnavailable
+from features.voice import VoiceService
 from interface.workers import TaskRunner
 
 logger = logging.getLogger(__name__)
