@@ -20,7 +20,6 @@ from design.components.base import apply_shadow
 from design.components.buttons import DangerButton, GhostButton, IconButton, PrimaryButton
 from design.components.cards import IconTile
 from design.components.inputs import TextInput
-from design.components.layout import Divider
 from design.theme_manager import get_theme_manager
 
 

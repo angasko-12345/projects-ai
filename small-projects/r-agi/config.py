@@ -159,6 +159,6 @@ def configure_logging(level: int = logging.INFO) -> Path:
 
     root.addHandler(file_handler)
     root.addHandler(console)
-    setattr(root, "_r_agi_configured", True)
+    root._r_agi_configured = True
     logging.getLogger(__name__).info("%s %s starting", APP_NAME, APP_VERSION)
     return log_file

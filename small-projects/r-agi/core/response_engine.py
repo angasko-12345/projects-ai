@@ -7,7 +7,7 @@ module decides *how it reads*, and the interface only renders widgets.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Sequence
+from collections.abc import Sequence
 
 from core.personality import Personality
 from database.database import DocumentRecord, MemoryFact
