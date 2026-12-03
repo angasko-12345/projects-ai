@@ -1,0 +1,43 @@
+{
+  "experiment_id": "planner/qwen35-4b-baseline",
+  "kernel": "wataeshi/smf-qwen35-4b-planner",
+  "fetched_utc": "2026-11-20T10:20:44Z",
+  "status_at_fetch": "COMPLETE",
+  "files": [
+    {
+      "path": "kernel_log.txt",
+      "bytes": 36262,
+      "sha256": "17eef2320f6d05e897cd788c232a10d8269fd93ccc14601fe8c59aae247ee73a"
+    },
+    {
+      "path": "smf-qwen35-4b-planner.log",
+      "bytes": 52038,
+      "sha256": "23868bc981666010cd638130e26416b7d63bb35910a269d022ad9b30439aeb7e"
+    },
+    {
+      "path": "planner__qwen35-4b-baseline/environment.json",
+      "bytes": 825,
+      "sha256": "daa63a1baeda612aa6bf00089134f8a93251158564671fb346d6548d27e7e625"
+    },
+    {
+      "path": "planner__qwen35-4b-baseline/model.json",
+      "bytes": 341,
+      "sha256": "2bed1f2de0751fad6774355a6b8545f2b4af61e609cfb7fc5e7226afdd4cfbdb"
+    },
+    {
+      "path": "planner__qwen35-4b-baseline/partial_results.json",
+      "bytes": 189800,
+      "sha256": "ac5282932014e737c97e9086a222f0f782cd190166d817def3765fedfbe28ba5"
+    },
+    {
+      "path": "planner__qwen35-4b-baseline/per_case.json",
+      "bytes": 2167,
+      "sha256": "9d03c511a9c954b0a522c78882b617b7ef1e8d70003b6b642eaaeb48fbdcf660"
+    },
+    {
+      "path": "planner__qwen35-4b-baseline/results.json",
+      "bytes": 191426,
+      "sha256": "9e2018ab3554ac9f93ce9a51add7c971437a7657eece098560a4c5324f1c9868"
+    }
+  ]
+}

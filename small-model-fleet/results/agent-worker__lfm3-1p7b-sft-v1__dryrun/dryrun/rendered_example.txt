@@ -1,0 +1,21 @@
+<|startoftext|><|im_start|>system
+You are a helpful assistant with tools.
+
+<tools>
+{"name": "read_file", "description": "Read a text file", "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}
+{"name": "finish", "description": "Finish the task", "parameters": {"type": "object", "properties": {"summary": {"type": "string"}}, "required": ["summary"]}}
+</tools><|im_end|>
+<|im_start|>user
+Read D:/workspace/notes.txt<|im_end|>
+<|im_start|>assistant
+<think></think><tool_call>
+<function=read_file>
+<parameter=path>
+D:/workspace/notes.txt
+</parameter>
+</function>
+</tool_call><|im_end|>
+<|im_start|>tool
+<tool_response>{"ok": true}</tool_response><|im_end|>
+<|im_start|>assistant
+<think></think>

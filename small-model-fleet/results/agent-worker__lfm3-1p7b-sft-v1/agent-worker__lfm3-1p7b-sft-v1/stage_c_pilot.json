@@ -1,0 +1,139 @@
+{
+  "pilot_steps": 60,
+  "failed": false,
+  "pilot_secs": 933.1,
+  "sec_per_step": 15.551,
+  "examples_per_sec": 1.03,
+  "peak_vram_gb": 5.26,
+  "loss_history": [
+    {
+      "loss": 0.8011385917663574,
+      "grad_norm": 1.5075404644012451,
+      "learning_rate": 0.00019984815164333163,
+      "entropy": 0.13256553800174514,
+      "mean_token_accuracy": 0.8877777427434921,
+      "num_tokens": 68934.0,
+      "epoch": 0.02610966057441253,
+      "step": 5
+    },
+    {
+      "loss": 0.25775139331817626,
+      "grad_norm": 0.35108745098114014,
+      "learning_rate": 0.00019458172417006347,
+      "entropy": 0.13410105098300845,
+      "mean_token_accuracy": 0.9509861409664154,
+      "num_tokens": 135765.0,
+      "epoch": 0.05221932114882506,
+      "step": 10
+    },
+    {
+      "loss": 0.2326342821121216,
+      "grad_norm": 0.34275171160697937,
+      "learning_rate": 0.0001821777815225245,
+      "entropy": 0.18724854062893428,
+      "mean_token_accuracy": 0.948125746846199,
+      "num_tokens": 198398.0,
+      "epoch": 0.0783289817232376,
+      "step": 15
+    },
+    {
+      "loss": 0.24480888843536378,
+      "grad_norm": 0.3779812455177307,
+      "learning_rate": 0.00016357237482099684,
+      "entropy": 0.18756326909642668,
+      "mean_token_accuracy": 0.9466348767280579,
+      "num_tokens": 269306.0,
+      "epoch": 0.10443864229765012,
+      "step": 20
+    },
+    {
+      "loss": 0.15534113645553588,
+      "grad_norm": 0.2994251251220703,
+      "learning_rate": 0.00014016954246529696,
+      "entropy": 0.11898065046989359,
+      "mean_token_accuracy": 0.9664211139082909,
+      "num_tokens": 332949.0,
+      "epoch": 0.13054830287206268,
+      "step": 25
+    },
+    {
+      "loss": 0.22490413188934327,
+      "grad_norm": 0.3415006697177887,
+      "learning_rate": 0.00011373535578184082,
+      "entropy": 0.17414813849609345,
+      "mean_token_accuracy": 0.9497165083885193,
+      "num_tokens": 400908.0,
+      "epoch": 0.1566579634464752,
+      "step": 30
+    },
+    {
+      "loss": 0.19426569938659669,
+      "grad_norm": 0.31900423765182495,
+      "learning_rate": 8.626464421815919e-05,
+      "entropy": 0.16929003073018975,
+      "mean_token_accuracy": 0.9565213695168495,
+      "num_tokens": 465995.0,
+      "epoch": 0.18276762402088773,
+      "step": 35
+    },
+    {
+      "loss": 0.22902376651763917,
+      "grad_norm": 0.4040784537792206,
+      "learning_rate": 5.983045753470308e-05,
+      "entropy": 0.1995406559552066,
+      "mean_token_accuracy": 0.9444335758686065,
+      "num_tokens": 536731.0,
+      "epoch": 0.20887728459530025,
+      "step": 40
+    },
+    {
+      "loss": 0.10831069946289062,
+      "grad_norm": 0.2771715521812439,
+      "learning_rate": 3.642762517900322e-05,
+      "entropy": 0.10120317808468826,
+      "mean_token_accuracy": 0.9765499413013459,
+      "num_tokens": 596474.0,
+      "epoch": 0.2349869451697128,
+      "step": 45
+    },
+    {
+      "loss": 0.22050983905792237,
+      "grad_norm": 0.2782881557941437,
+      "learning_rate": 1.7822218477475494e-05,
+      "entropy": 0.163349538797047,
+      "mean_token_accuracy": 0.9509095102548599,
+      "num_tokens": 667761.0,
+      "epoch": 0.26109660574412535,
+      "step": 50
+    },
+    {
+      "loss": 0.13501571416854857,
+      "grad_norm": 0.2756616473197937,
+      "learning_rate": 5.418275829936537e-06,
+      "entropy": 0.11233269818476402,
+      "mean_token_accuracy": 0.966254036128521,
+      "num_tokens": 730716.0,
+      "epoch": 0.28720626631853785,
+      "step": 55
+    },
+    {
+      "loss": 0.2201298952102661,
+      "grad_norm": 0.5430370569229126,
+      "learning_rate": 1.518483566683826e-07,
+      "entropy": 0.15794434052659198,
+      "mean_token_accuracy": 0.9476830422878265,
+      "num_tokens": 795451.0,
+      "epoch": 0.3133159268929504,
+      "step": 60
+    }
+  ],
+  "adapter_bytes": 82394500,
+  "val_loss_after_pilot": 0.12018172991277727,
+  "adapter_dir": "/kaggle/working/agent-worker__lfm3-1p7b-sft-v1/pilot_adapter",
+  "gate": {
+    "pre_val_loss": 0.48856013847300045,
+    "pilot_val_loss": 0.12018172991277727,
+    "passed": true,
+    "reason": "pilot run failed"
+  }
+}

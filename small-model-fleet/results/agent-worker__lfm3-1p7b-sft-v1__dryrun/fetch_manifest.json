@@ -1,0 +1,78 @@
+{
+  "experiment_id": "agent-worker/lfm3-1p7b-sft-v1/dryrun",
+  "kernel": "wataeshi/smf-sft-dryrun",
+  "fetched_utc": "2026-11-22T02:35:58Z",
+  "status_at_fetch": "COMPLETE",
+  "files": [
+    {
+      "path": "kernel_log.txt",
+      "bytes": 8944,
+      "sha256": "02976257bffd17c4a4cb89fbd3d6b715c0c01cff44cf10ab761db8301ba80462"
+    },
+    {
+      "path": "smf-sft-dryrun.log",
+      "bytes": 14000,
+      "sha256": "e53399d9ea08331b6647dafbb7d0129494379ba968cffd8f705b0db43d27e0ed"
+    },
+    {
+      "path": "dryrun/audit_samples.json",
+      "bytes": 3596,
+      "sha256": "dfefd95527a30b71e1d28b69d2d2905ced4486c22657a55d43ddf9b2b38b0275"
+    },
+    {
+      "path": "dryrun/dataset_manifest.json",
+      "bytes": 2872,
+      "sha256": "7a792bc5f907384d82368fa8d073144a09e06dd6f48358263d0e4f163dad0ee1"
+    },
+    {
+      "path": "dryrun/dryrun_report.json",
+      "bytes": 5263,
+      "sha256": "388a898f03980fc2307468adbcbb000576a78b971bcb0db474c52727a40c1a97"
+    },
+    {
+      "path": "dryrun/leakage_report.json",
+      "bytes": 261,
+      "sha256": "ed166a53e1c2716e4493e0097a1018197d34a520e0e74c0d1b87a84b434e027a"
+    },
+    {
+      "path": "dryrun/rendered_example.txt",
+      "bytes": 739,
+      "sha256": "2d3202ca19af387d74720b5284ee2643578dcfd64f7b68b85f0c9aa6d734d469"
+    },
+    {
+      "path": "dryrun/tiny_adapter/README.md",
+      "bytes": 5262,
+      "sha256": "d2e43cb92fc0a5d09c8c06c3f4a9c4da895f146792700ff616f76a9268759066"
+    },
+    {
+      "path": "dryrun/tiny_adapter/adapter_config.json",
+      "bytes": 1126,
+      "sha256": "54c80c44dc1399e36843c4040811b95442dc1eef94e920dbfc5c9a1474d4393c"
+    },
+    {
+      "path": "dryrun/tiny_adapter/adapter_model.safetensors",
+      "bytes": 16009624,
+      "sha256": "e00632d06534bca72328d8807eaebf70a6d1160927b5f068d0a3af27ee4610d5"
+    },
+    {
+      "path": "dryrun/tiny_adapter/chat_template.jinja",
+      "bytes": 12129,
+      "sha256": "f45005c50cd2a97329722bf3a2dee9f16c04cdf825a589b280fb7e99e6827818"
+    },
+    {
+      "path": "dryrun/tiny_adapter/tokenizer.json",
+      "bytes": 17908634,
+      "sha256": "41927bd314d17d7d7fadb44e10cd0919f7b71528d7741596d8cbd15c6945ec44"
+    },
+    {
+      "path": "dryrun/tiny_adapter/tokenizer_config.json",
+      "bytes": 1860,
+      "sha256": "86f27a9379ad5932315ed8dd9c2b54ba83b942e4e9f6dcac19e5d75664d29637"
+    },
+    {
+      "path": "dryrun/tiny_adapter/training_args.bin",
+      "bytes": 5777,
+      "sha256": "45bbf9e14a886ef9bee54846ea6c042a51792d0183706ad5d63eedfc44d4464a"
+    }
+  ]
+}

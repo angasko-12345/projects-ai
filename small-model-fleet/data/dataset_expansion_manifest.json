@@ -1,0 +1,437 @@
+{
+  "schema_version": "smf-dataset-expansion-1",
+  "generated_utc": "2026-11-28T00:00:00Z",
+  "audit_scope": "Agentic dataset expansion for the LFM3-1.7B PC-agent worker. Metadata re-read live on 2026-11-28; bounded pilots only.",
+  "policy": [
+    "A Hugging Face licence tag is evidence of what the uploader declared, never permission by itself.",
+    "Permission lives only in data/dataset_decisions.json. This manifest records evidence and recommendations, not approvals.",
+    "No dataset with an undeclared or 'other' licence may be staged for training.",
+    "No record from this manifest has been ingested into a corpus."
+  ],
+  "revisions_note": "Revision is the Hub sha read on 2026-11-28. It may differ from the revision recorded in the 2026-11-21 research notes; this file is newer.",
+  "existing_corpora": [
+    {
+      "name": "V4 canonical",
+      "path": "D:/tmp/small-model-fleet (dry-run only; no retained corpus file)",
+      "records": 58172,
+      "split": {"train": 54682, "val": 3490},
+      "sources": ["lockon/xlam-function-calling-60k (60k sample)", "NousResearch/hermes-function-calling-v1 (func_calling, 1,893 rows)"],
+      "source_split_note": "Per-source accepted counts are recorded in D:/tmp/small-model-fleet/v4_dryrun_summary.json, not restated here.",
+      "licences": ["CC-BY-4.0", "Apache-2.0"],
+      "permission": "approved sources only",
+      "behaviour": {"tool_call_targets": 57184, "ordinary_final": 988, "explicit_finish": 0, "ask_user": 0, "multi_step": 0},
+      "usable": true,
+      "note": "Only corpus whose sources are all approved. Tool-call prior, not an agentic corpus."
+    },
+    {
+      "name": "V5",
+      "path": "D:/tmp/small-model-fleet/phase-8-v4-distillation/v5_corpus.jsonl",
+      "manifest": "D:/tmp/small-model-fleet/phase-8-v4-distillation/v5_manifest.json",
+      "records": 149451,
+      "sources": {"fable5": 146057, "pi_maxdevv": 3389, "pi_thomas": 5},
+      "permission": "quarantined",
+      "usable": false,
+      "note": "146,057 fable5 and 3,389 MaxDevv records come from sources marked QUARANTINE in dataset_decisions.json."
+    },
+    {
+      "name": "V6",
+      "path": "D:/tmp/small-model-fleet/phase-9-v6/v6_corpus.jsonl",
+      "manifest": "D:/tmp/small-model-fleet/phase-9-v6/v6_manifest.json",
+      "bytes": 1290669760,
+      "records": 149739,
+      "split": {"train": 140755, "val": 8984},
+      "actual_source_counter": {"fable5": 145885, "pi_maxdevv": 3849, "pi_thomas": 5},
+      "manifest_source_block": {"pi_maxdevv": 1292, "pi_thomas": 7, "fable5": 1, "whitecircle_pi_successful_traces": 1},
+      "permission": "quarantined",
+      "usable": false,
+      "integrity_findings": [
+        "149,734 of 149,739 records (99.997%) come from QUARANTINE sources.",
+        "The manifest source block totals 1,301, not 149,739, and disagrees with the corpus.",
+        "tools/build_corpus_v6.py defaults to openhands, whitecircle, codex, pi_thomas and explicitly excludes fable5/MaxDevv, so this artifact was produced by the V5 lineage and left in the V6 directory.",
+        "The manifest has 11 keys and no artifact_inventory; verify_manifest_v6 returns ok=False."
+      ]
+    },
+    {
+      "name": "V7 controlled lifecycle",
+      "path": "small-model-fleet/data/controlled_v7",
+      "records": 0,
+      "scenarios": 3,
+      "submissions": 0,
+      "reviews": 0,
+      "accepted_demos": 0,
+      "permission": "project-owned",
+      "usable": false,
+      "note": "Blocked on human authoring and two independent reviews. Floors total 7,392 accepted behaviours."
+    }
+  ],
+  "raw_caches": [
+    {
+      "id": "nebius/SWE-rebench-openhands-trajectories",
+      "path": "D:/tmp/small-model-fleet/phase-9-v6/raw/openhands_resolved.jsonl",
+      "records": 32161,
+      "size_on_disk": "8.25 GB (8,245 MiB)",
+      "sha256": "af265d76a997e57c0c2019f71bc1a1722fc9038f4fcaf42746b1563447facaec",
+      "licence": "CC-BY-4.0",
+      "permission": "APPROVED_WITH_CONDITIONS",
+      "ingested_in": []
+    },
+    {
+      "id": "whitecircle/swe-rebench-v2-glm-5.1-pi-agent-successful-traces",
+      "path": "D:/tmp/small-model-fleet/phase-9-v6/raw/whitecircle_rows.jsonl",
+      "records": 7777,
+      "size_on_disk": "966 MB (966 MiB)",
+      "sha256": "cc73fc363919ae194c0afa238dc5319c1231bc385695a5adc3b40af355dd4024",
+      "licence": "CC-BY-4.0",
+      "permission": "APPROVED_WITH_CONDITIONS",
+      "ingested_in": []
+    }
+  ],
+  "candidates": [
+    {
+      "id": "nvidia/Open-SWE-Traces",
+      "revision": "4fa4c2ae9afc6b397bc50391d43450c79993c138",
+      "declared_licence": "cc-by-4.0",
+      "decision": "ACCEPT_WITH_FILTERS",
+      "decision_basis": "Real observations, real failure text, five scaffolds, clean argument JSON in the pilot.",
+      "format": "parquet, per-config directories",
+      "records": {"v1.0": 151219, "v1.1": 263226, "v1.2": 235391, "v2.0": 489109},
+      "bytes": {"v1.0": 13004999083, "v1.1": 17390567311, "v1.2": 30437208996, "v2.0": 37106689510},
+      "url": "https://huggingface.co/datasets/nvidia/Open-SWE-Traces",
+      "trajectory_fields": ["messages", "tools", "resolved", "metadata.reference_patch", "hf_dataset_name"],
+      "tool_map": {"execute_bash": "shell_run", "str_replace_editor": "partial fs_read/fs_write", "finish": "finish (resolved==1 only)", "think": "no canonical tool", "fetch": "no canonical tool"},
+      "quality_notes": [
+        "1,647 of 2,500 pilot runs end in finish without resolved==1; resolved filter is mandatory.",
+        "Declared licence only; upstream SWE-rebench rights unverified."
+      ],
+      "contamination": "SWE-rebench-V2 / Scale-SWE tasks; not our bench. Split by instance_id.",
+      "pilot": {
+        "path": "D:/tmp/small-model-fleet/dataset-staging-2026-11-28/open-swe/openhands-minimax_swe-rebench-v2-00000-of-00018.parquet",
+        "bytes": 206085165,
+        "sha256": "4d917ba86b030b1f5e227222b0bfe5c1e74c696cbde3a05e7085f30601bb7435",
+        "rows": 2500,
+        "resolved": {"1": 853, "0": 1102, "-1": 545},
+        "observations": 143178,
+        "observation_error_share": 0.2351,
+        "avg_messages": 117.5,
+        "invalid_argument_json": 0
+      },
+      "recommended_examples": {"train": 2000, "val": 180}
+    },
+    {
+      "id": "nvidia/SWE-Hero-openhands-trajectories",
+      "revision": "150bc119e52c647216fce285fd801f16b6fd745b",
+      "declared_licence": "cc-by-4.0",
+      "decision": "ACCEPT_CAPPED_SYNTHETIC",
+      "decision_basis": "Clean finish-after-work and 14.9% error observations; synthetic teacher must be capped.",
+      "format": "parquet, 14 shards",
+      "records": 34269,
+      "bytes": 2402012417,
+      "url": "https://huggingface.co/datasets/nvidia/SWE-Hero-openhands-trajectories",
+      "trajectory_fields": ["trajectory", "model_patch", "license", "dataset", "instance_id"],
+      "tool_map": {"execute_bash": "shell_run", "str_replace_editor": "partial fs_read/fs_write", "finish": "finish", "think": "no canonical tool"},
+      "quality_notes": [
+        "Synthetic: Qwen3-Coder-480B-A35B-Instruct teacher.",
+        "2,500/2,500 pilot runs end in finish; 100% finish rate is an instruction artefact.",
+        "Upstream repo licences in the pilot: BSD-3-Clause 1,770, Apache-2.0 464, MIT 266."
+      ],
+      "contamination": "R2E-Gym / SWE-Gym / SWE-rebench issue statements; not our bench.",
+      "pilot": {
+        "path": "D:/tmp/small-model-fleet/dataset-staging-2026-11-28/swe-hero/train-00000-of-00014.parquet",
+        "bytes": 151791408,
+        "sha256": "5149ba06dc7bcfe2fc01a20036e35cd535fde91840253c15bc070d95cf217be6",
+        "rows": 2500,
+        "observations": 144457,
+        "observation_error_share": 0.1491,
+        "avg_messages": 118.6,
+        "invalid_argument_json": 0
+      },
+      "recommended_examples": {"train": 1200, "val": 110}
+    },
+    {
+      "id": "yoonholee/terminalbench-trajectories",
+      "revision": "04e8940f5b6736a7ce8d22224fe2f2af74163ed2",
+      "declared_licence": "apache-2.0",
+      "decision": "ADAPT_ACTION_AND_RECOVERY_ONLY",
+      "decision_basis": "Best failure/recovery and tool-diversity source found, but observations are display summaries.",
+      "format": "parquet; steps is a JSON string of {src,msg,tools,obs}",
+      "records": 52104,
+      "bytes": 220993900,
+      "url": "https://huggingface.co/datasets/yoonholee/terminalbench-trajectories",
+      "tool_map": {"bash_command": "shell_run", "execute_bash": "shell_run", "shell": "shell_run", "run_shell_command": "shell_run", "Bash": "shell_run", "Read": "fs_read", "Write": "fs_write", "str_replace_editor": "partial fs_write", "mark_task_complete": "finish", "finish": "finish", "TodoWrite": "no canonical tool", "task_tracker": "no canonical tool", "think": "no canonical tool"},
+      "quality_notes": [
+        "27.5% of observations are $xx pointers; the rest are 1-3 line summaries.",
+        "8,620 of 26,052 shard-0 rows have no parsable steps; 34,462 of 52,104 trials have steps overall.",
+        "66 distinct tool functions, 26 agents, 49 models."
+      ],
+      "contamination": "This IS a public benchmark. Never train if any evaluation uses Terminal-Bench. Split by task_name.",
+      "pilot": {
+        "path": "D:/tmp/small-model-fleet/dataset-staging-2026-11-28/terminalbench-trajectories/",
+        "bytes": 220993900,
+        "sha256": ["e95bc8dc9f3e1b2f3c6c383d0a060064205d87e93e9ac9541847d1c511effdfa", "00d61614054bedcbadda9974cef30fe1e07d1701e7126edfa210f99840ae99b2"],
+        "rows": 52104,
+        "rows_with_steps": 34462,
+        "steps": 1622075,
+        "tool_calls": 1433162,
+        "trials_ge2_calls": 33488,
+        "trials_with_error_observation": 22160,
+        "pass_rate": 0.3963
+      },
+      "recommended_examples": {"train": 800, "val": 70}
+    },
+    {
+      "id": "berkeley-hci/Reduced-A11y-CUA",
+      "revision": "26ee1103f74436cb7051543ba65d0c57902c0eb6",
+      "declared_licence": "cc-by-4.0",
+      "decision": "ADAPT_CONDITIONAL",
+      "decision_basis": "Only real Windows UI corpus found. A text model can learn the click/type actions but not the a11y tree as a screenshot.",
+      "format": "JSON a11y trees, JSON interaction logs, HTML DOM snapshots",
+      "records": {"sessions": 1320, "exe_interaction_logs": 2233, "desktop_a11y_trees": 7419, "web_logs": 1329, "html": 857},
+      "bytes": 864144667,
+      "url": "https://huggingface.co/datasets/berkeley-hci/Reduced-A11y-CUA",
+      "tool_map": {"click": "ui_click", "key_press": "ui_type (text entry not confirmed)", "hotkey": "no canonical tool", "scroll": "no canonical tool", "drag": "no canonical tool"},
+      "quality_notes": [
+        "No tool-call protocol; no screenshot.",
+        "hotkey/scroll/drag/window-switch cannot be represented and would be dropped; counts must be published.",
+        "Sampled session is a BLVU user session, not a model rollout."
+      ],
+      "contamination": "None known.",
+      "pilot": {
+        "path": "D:/tmp/small-model-fleet/dataset-staging-2026-11-28/a11y-cua/",
+        "bytes": 67836,
+        "sha256": {"metadata": "d09005eea9f3e7dc1de4074d13d8008e077441bcb5baedab2e9c86dd09d9f169", "explorer_events": "ecfe268a788d9ac7c0d2fc221cb15676b528e7ce077d8153fde80d04554179be", "chrome_events": "35c86fe41adef888efe2a0f7a48ffa2faf750565b5633fdc52dbc4c0ee092be9"},
+        "sessions_sampled": 1
+      },
+      "recommended_examples": {"train": 600, "val": 60, "condition": "only after a reviewed mapping table"}
+    },
+    {
+      "id": "Hcompany/trajectories",
+      "revision": "ede2a362c99ddba0d03f439c47a0b8fea6abae22",
+      "declared_licence": "apache-2.0",
+      "decision": "REJECT_FOR_TEXT_SFT",
+      "decision_basis": "Long-horizon Holo4 rollouts with planning and answer, but observations are screenshots.",
+      "format": "one JSON per trajectory plus .webp screenshots",
+      "records": 7366,
+      "bytes": 2023682624,
+      "url": "https://huggingface.co/datasets/Hcompany/trajectories",
+      "tool_map": {"shell": "shell_run", "click_desktop": "ui_click", "write_desktop": "ui_type", "write_at_desktop": "ui_type", "update_plan": "no canonical tool", "hotkey_desktop": "no canonical tool", "scroll_desktop": "no canonical tool", "wait_desktop": "no canonical tool", "read_file": "fs_read", "answer": "finish (semantically different)"},
+      "quality_notes": ["Text observation field is usually empty; state is in the image.", "Models: Holo4 35B A3B 3,687; Holo4 27B 3,679. Successes 5,062."],
+      "contamination": "OSWorld / AutomationBench / PinchBench / AndroidWorld public benchmarks.",
+      "pilot": {
+        "path": "D:/tmp/small-model-fleet/dataset-staging-2026-11-28/hcompany/001-28b545ae.json",
+        "bytes": 133871,
+        "sha256": "c212d8dc121025705c4428204b6d96cdef0a459f3ea21a897189bd055901df9c",
+        "steps": 82,
+        "tools_seen": {"click_desktop": 39, "shell": 14, "hotkey_desktop": 10, "scroll_desktop": 6, "wait_desktop": 5, "update_plan": 3, "write_desktop": 2, "write_at_desktop": 2, "read_file": 1, "answer": 1}
+      },
+      "recommended_examples": {"train": 0, "val": 0, "use": "long-horizon and planning reference only"}
+    },
+    {
+      "id": "CyT1ng/cua_debugger_traj",
+      "revision": "bed7e5a3018b734eefabda303418e07b4446db31",
+      "declared_licence": "apache-2.0",
+      "decision": "EVAL_ONLY",
+      "decision_basis": "Human root-cause annotations on 204 failed OSWorld runs; no messages in the parquet.",
+      "format": "parquet annotations + three zip archives",
+      "records": 204,
+      "bytes": 131726,
+      "archive_bytes": 5403129334,
+      "url": "https://huggingface.co/datasets/CyT1ng/cua_debugger_traj",
+      "tool_map": {},
+      "quality_notes": ["All trajectories are failures by construction.", "Messages require 0.4-2.6 GB zips."],
+      "contamination": "OSWorld failures.",
+      "pilot": {"path": "D:/tmp/small-model-fleet/dataset-staging-2026-11-28/cyt1ng-cua-debugger/train.parquet", "bytes": 131726, "sha256": "343f8d6762cfcf2b373d9d1b8a7032343f0e37484e86d02fdb9e79f0a0726f88", "rows": 204},
+      "recommended_examples": {"train": 0, "val": 0}
+    },
+    {
+      "id": "m-a-p/TerminalTraj",
+      "revision": "5c1823f4a8b9ca0cf02c27d2db52c5b35b53a308",
+      "declared_licence": null,
+      "decision": "REJECT_NO_LICENCE",
+      "decision_basis": "Card and API declare no licence. 20,000 rows, 164 MB.",
+      "format": "parquet",
+      "records": 20000,
+      "bytes": 164388182,
+      "url": "https://huggingface.co/datasets/m-a-p/TerminalTraj",
+      "pilot": null,
+      "note": "Revisit only if a licence is added or the authors state one in writing."
+    },
+    {
+      "id": "Contextbench/Tracebench",
+      "revision": "7da2e4f45b330be8b6e8f1cff835247723cb3341",
+      "declared_licence": null,
+      "decision": "REJECT_NO_LICENCE",
+      "decision_basis": "No licence declared; trajectories are inside tar.zst artifacts.",
+      "format": "parquet manifest + tar.zst",
+      "records": 4316,
+      "bytes": 11677554,
+      "url": "https://huggingface.co/datasets/Contextbench/Tracebench",
+      "pilot": null
+    },
+    {
+      "id": "xlangai/AgentNet",
+      "revision": "d76ee50a63fad81cfdbe576416757d7c2091ed50",
+      "declared_licence": "mit",
+      "decision": "REJECT_FOR_TEXT_SFT",
+      "decision_basis": "Screenshot-in / pyautogui-out. A text model cannot consume the observation.",
+      "format": "parquet + images",
+      "url": "https://huggingface.co/datasets/xlangai/AgentNet",
+      "pilot": null,
+      "note": "Sample files available in the prior audit are LFS pointers, so no row content was read."
+    },
+    {
+      "id": "nvidia/ProCUA-SFT",
+      "revision": "120de7e954f851c2d24399230367f2b01ff815f9",
+      "declared_licence": "cc-by-4.0",
+      "decision": "REJECT_MODALITY_AND_SIZE",
+      "decision_basis": "93,566 synthetic screenshot-action trajectories, 853 GB in 50 shards, multimodal.",
+      "format": "tar.zst of JSON + screenshots",
+      "records": 93566,
+      "bytes": 916127196583,
+      "url": "https://huggingface.co/datasets/nvidia/ProCUA-SFT",
+      "pilot": {"path": "D:/tmp/small-model-fleet/dataset-staging-2026-11-28/procua-sft/manifest_summary.json", "bytes": 275, "sha256": "52876d085a43209f9ffef295caa59a02f2bb5d5ffdac15915cfaf53833c5fb03"}
+    },
+    {
+      "id": "markov-ai/computer-use",
+      "revision": "65d787d1bbaff6c8ebb033d4480be42721526106",
+      "declared_licence": "cc-by-nc-4.0",
+      "decision": "QUARANTINE",
+      "decision_basis": "Non-commercial and image-based.",
+      "format": "parquet",
+      "records": 313,
+      "bytes": 1003981307,
+      "url": "https://huggingface.co/datasets/markov-ai/computer-use",
+      "pilot": {"path": "D:/tmp/small-model-fleet/dataset-samples/markov-ai-computer-use/train-00000-of-00016.parquet", "note": "staged in an earlier phase"}
+    },
+    {
+      "id": "atmike/Computer-Use",
+      "revision": "5d8cbd15f1cfc661302f7d0a2a413e25f82b13c9",
+      "declared_licence": "apache-2.0",
+      "decision": "QUARANTINE_LICENCE_CONFLICT",
+      "decision_basis": "Exactly 313 rows and 1,003,981,307 parquet bytes as the CC-BY-NC-4.0 markov-ai dataset. A permissive re-upload of non-commercial bytes is not accepted.",
+      "format": "parquet",
+      "records": 313,
+      "bytes": 1003981307,
+      "url": "https://huggingface.co/datasets/atmike/Computer-Use",
+      "pilot": null
+    },
+    {
+      "id": "thoughtworks/agentic-coding-trajectories",
+      "revision": null,
+      "declared_licence": "other",
+      "decision": "QUARANTINE",
+      "decision_basis": "Derivative-multi-source licence; re-packages Nebius, SWE-smith and Klear, all already catalogued.",
+      "format": "parquet",
+      "records": 15000,
+      "bytes": 325563194,
+      "url": "https://huggingface.co/datasets/thoughtworks/agentic-coding-trajectories",
+      "pilot": null
+    },
+    {
+      "id": "MaxDevv/real-pi-coding-agent-traces-sessions",
+      "revision": "8c593252ddad7dca08a0afc07896195fa73f2d6e",
+      "declared_licence": "other",
+      "decision": "QUARANTINE_UNCHANGED",
+      "decision_basis": "Mirror of 21 third-party datasets with no upstream rights statement. Already used by V5/V6; that is a defect in those corpora, not a permission.",
+      "format": "jsonl",
+      "records_in_v6": 3849,
+      "url": "https://huggingface.co/datasets/MaxDevv/real-pi-coding-agent-traces-sessions",
+      "pilot": null
+    },
+    {
+      "id": "Nexlab/fable5-agentic-coding-sft",
+      "revision": "eeb020da9e0b5c41c60f6bb7b6c1ba5ff5dba379",
+      "declared_licence": "mit",
+      "decision": "QUARANTINE_UNCHANGED",
+      "decision_basis": "Claims MIT over a gated upstream; 99.95% single-turn with no tool calls. Supplies 145,885 records of the V6 artifact.",
+      "format": "jsonl",
+      "records_in_v6": 145885,
+      "url": "https://huggingface.co/datasets/Nexlab/fable5-agentic-coding-sft",
+      "pilot": null
+    },
+    {
+      "id": "thomasmustier/pi-computer-use-sessions",
+      "revision": "8353644936ee6cf1a718aec251c250a5773fd257",
+      "declared_licence": "mit",
+      "decision": "ACCEPT_ALREADY_HELD",
+      "decision_basis": "Real Pi computer-use sessions with native screenshot/ui_type calls; only 5 usable records at the audited revision.",
+      "format": "jsonl",
+      "records": 5,
+      "url": "https://huggingface.co/datasets/thomasmustier/pi-computer-use-sessions",
+      "pilot": null
+    },
+    {
+      "id": "israellaguan/codex-tool-use-trajectories",
+      "revision": "69019b2c717fe7be8f4fab16b317e4b8bbcf831b",
+      "declared_licence": "mit",
+      "decision": "ACCEPT_ALREADY_HELD",
+      "decision_basis": "Only native request_user_input source; 2 usable trajectories, not a behaviour floor.",
+      "format": "jsonl",
+      "records": 2,
+      "url": "https://huggingface.co/datasets/israellaguan/codex-tool-use-trajectories",
+      "pilot": null
+    },
+    {
+      "id": "nebius/SWE-rebench-openhands-trajectories",
+      "revision": "35455389ab51bf5e2306bfd436ef72d0f98bf882",
+      "declared_licence": "cc-by-4.0",
+      "decision": "ACCEPT_ALREADY_HELD",
+      "decision_basis": "Real OpenHands trajectories; approved with conditions in dataset_decisions.json; never ingested into a corpus.",
+      "format": "jsonl",
+      "records": 32161,
+      "bytes": 8645558272,
+      "url": "https://huggingface.co/datasets/nebius/SWE-rebench-openhands-trajectories",
+      "pilot": null
+    },
+    {
+      "id": "whitecircle/swe-rebench-v2-glm-5.1-pi-agent-successful-traces",
+      "revision": "0212a89e22d2ab767d1ee81e179491db511342bc",
+      "declared_licence": "cc-by-4.0",
+      "decision": "ACCEPT_ALREADY_HELD",
+      "decision_basis": "Real Pi tool loops with observations; approved with conditions; never ingested into a corpus.",
+      "format": "jsonl",
+      "records": 7777,
+      "bytes": 1012924416,
+      "url": "https://huggingface.co/datasets/whitecircle/swe-rebench-v2-glm-5.1-pi-agent-successful-traces",
+      "pilot": null
+    }
+  ],
+  "dedupe": {
+    "method": "lowercase alphanumeric normalization, SHA-256 of the normalized string, set comparison",
+    "reference_sets": {"v6_user_prompts": 149940, "v6_shell_commands": 11502, "xlam_queries": 57882},
+    "results": [
+      {"comparison": "pilot first-user prompts vs V6 prompts", "checked": 37686, "exact_matches": 0},
+      {"comparison": "pilot first-user prompts vs xLAM queries", "checked": 37686, "exact_matches": 0},
+      {"comparison": "Terminal-Bench commands >=6 words vs V6 shell_run", "checked": 724808, "exact_matches": 9, "reading": "generic git log idioms"},
+      {"comparison": "Terminal-Bench commands all lengths vs V6 shell_run", "checked": 1303980, "exact_matches": 21960, "reading": "short idioms such as ls/cd/pytest"}
+    ],
+    "cross_candidate_duplicates": [
+      {"a": "atmike/Computer-Use", "b": "markov-ai/computer-use", "evidence": "identical 313 rows and 1,003,981,307 bytes", "action": "quarantine atmike"},
+      {"a": "thoughtworks/agentic-coding-trajectories", "b": "nebius/SWE-rebench + SWE-bench/SWE-smith + Kwaipilot/Klear", "evidence": "stated on the card", "action": "exclude repackaging"}
+    ]
+  },
+  "proposed_mixture": {
+    "total_train": 8650,
+    "total_val": 795,
+    "sources": [
+      {"id": "nebius/SWE-rebench-openhands-trajectories", "train": 2600, "val": 240},
+      {"id": "nvidia/Open-SWE-Traces", "train": 2000, "val": 180},
+      {"id": "whitecircle/swe-rebench-v2-glm-5.1-pi-agent-successful-traces", "train": 1400, "val": 130},
+      {"id": "nvidia/SWE-Hero-openhands-trajectories", "train": 1200, "val": 110},
+      {"id": "yoonholee/terminalbench-trajectories", "train": 800, "val": 70},
+      {"id": "berkeley-hci/Reduced-A11y-CUA", "train": 600, "val": 60, "condition": "mapping table reviewed"},
+      {"id": "thomasmustier/pi-computer-use-sessions + israellaguan/codex-tool-use-trajectories", "train": 50, "val": 5}
+    ],
+    "gates_before_training": ["licence decision per source", "manifest source counter equals corpus counter", "resolved filters applied", "0 duplication / 0 leakage", "100% valid final targets", "p95 total <= 2560 tokens", "source share <= 35%, synthetic <= 15%"]
+  },
+  "unresolved": [
+    "V6 corpus and manifest disagree; the artifact is 99.997% quarantined.",
+    "No 2026-11-28 candidate has an entry in data/dataset_decisions.json.",
+    "OpenHands/WhiteCircle revisions are unchanged from 2026-11-23 but their upstream rights remain unverified.",
+    "SWE-Hero and Open-SWE both teach finish-on-failure unless filtered.",
+    "Terminal-Bench observations are truncated; contamination boundary must be written down.",
+    "A11y-CUA hotkey/scroll/drag have no canonical tool.",
+    "TerminalTraj and Tracebench have no licence.",
+    "No genuine preference labels were found.",
+    "V7 controlled floors remain at 0 of 7,392."
+  ]
+}

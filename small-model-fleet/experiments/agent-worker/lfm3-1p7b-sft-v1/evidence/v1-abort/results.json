@@ -1,0 +1,336 @@
+{
+  "schema_version": "2",
+  "provenance": {
+    "schema_version": "2",
+    "experiment_id": "agent-worker/lfm3-1p7b-sft-v1",
+    "kernel_id": "wataeshi/smf-lfm3-1p7b-sft-v1",
+    "kernel_version": 1,
+    "model_id": "LiquidAI/LFM3-1.7B",
+    "model_revision_requested": "1da06bec6a819da10b54c67e5c90972b46d81871",
+    "model_revision_resolved": "1da06bec6a819da10b54c67e5c90972b46d81871",
+    "datasets": {
+      "xlam": {
+        "repo": "lockon/xlam-function-calling-60k",
+        "revision": "26d14ebfe18b1f7b524bd39b404b50af5dc97866",
+        "bytes": 96116570,
+        "sha256": "4ef5c6f0dc552f2231f93f5853a9ef431e9e806d7aa514d0f6b615606ce576c6"
+      },
+      "hermes": {
+        "repo": "NousResearch/hermes-function-calling-v1",
+        "revision": "dae3e1d28cfbcf4b915c04ea1e072030529b4bda",
+        "bytes": 20554130,
+        "sha256": "769478035a886678d525d057ea66e3fd1e247f43e35c8d6d7cc866e080b6742b"
+      }
+    },
+    "bench": {
+      "dataset": "wataeshi/smf-bench",
+      "root": "/kaggle/input/datasets/wataeshi/smf-bench",
+      "version": "1.0.5",
+      "manifest_sha256": "aca865f3b4b9250eb71701c221b9c4473731b15313df08225313c853ed618b1f"
+    },
+    "suite": "specialist",
+    "generation": {
+      "max_new_tokens": 512,
+      "enable_thinking": false,
+      "decoding": "greedy"
+    },
+    "dependencies": {
+      "torch": "2.11.0+cu130",
+      "transformers": "5.20.2",
+      "trl": "1.16.0",
+      "peft": "0.21.2",
+      "accelerate": "1.15.0",
+      "datasets": "5.1.0",
+      "tokenizers": "0.23.3",
+      "huggingface_hub": "2.3.0",
+      "safetensors": "0.8.0",
+      "bitsandbytes": null,
+      "torchao": null
+    },
+    "python": "3.13.16 (main, Oct  1 2026, 15:40:24) [GCC 13.3.0]",
+    "gpu_names": [
+      "Tesla T4",
+      "Tesla T4"
+    ],
+    "gpu_mem_gb": [
+      15.64,
+      15.64
+    ]
+  },
+  "config": {
+    "experiment_id": "agent-worker/lfm3-1p7b-sft-v1",
+    "kernel_id": "wataeshi/smf-lfm3-1p7b-sft-v1",
+    "kernel_version": 1,
+    "model_id": "LiquidAI/LFM3-1.7B",
+    "revision": "1da06bec6a819da10b54c67e5c90972b46d81871",
+    "trust_remote_code": true,
+    "suite": "specialist",
+    "enable_thinking": false,
+    "eval_max_new_tokens": 512,
+    "xlam_limit": 2600,
+    "seed": 7,
+    "pilot_steps": 60,
+    "target_epochs": 2,
+    "max_steps_cap": 700,
+    "per_device_batch": 2,
+    "grad_accum": 8,
+    "lr": 0.0002,
+    "lora_r": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "max_prompt_tokens": 2048,
+    "max_completion_tokens": 512,
+    "time_budget_min": 300,
+    "datasets": {
+      "xlam": {
+        "repo": "lockon/xlam-function-calling-60k",
+        "revision": "26d14ebfe18b1f7b524bd39b404b50af5dc97866",
+        "bytes": 96116570,
+        "sha256": "4ef5c6f0dc552f2231f93f5853a9ef431e9e806d7aa514d0f6b615606ce576c6"
+      },
+      "hermes": {
+        "repo": "NousResearch/hermes-function-calling-v1",
+        "revision": "dae3e1d28cfbcf4b915c04ea1e072030529b4bda",
+        "bytes": 20554130,
+        "sha256": "769478035a886678d525d057ea66e3fd1e247f43e35c8d6d7cc866e080b6742b"
+      }
+    },
+    "notes": "LoRA SFT per Liquid's lfm3_sft_with_trl recipe: same target modules and LR, seq length reduced, completion-only loss."
+  },
+  "model": {
+    "model_id": "LiquidAI/LFM3-1.7B",
+    "revision_requested": "1da06bec6a819da10b54c67e5c90972b46d81871",
+    "revision_resolved": "1da06bec6a819da10b54c67e5c90972b46d81871",
+    "dtype": "torch.float16",
+    "quantization": "none",
+    "adapter_dir": null,
+    "n_params": 1728801536
+  },
+  "eval_model": null,
+  "environment": {
+    "timestamp_utc": "2026-11-20T10:30:04Z",
+    "python": "3.13.16 (main, Oct  1 2026, 15:40:24) [GCC 13.3.0]",
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+    "cpu_count": 4,
+    "torch": "2.11.0+cu130",
+    "torch_cuda": "13.0",
+    "transformers": "5.20.2",
+    "peft": "0.21.2",
+    "datasets": "5.1.0",
+    "accelerate": "1.15.0",
+    "tokenizers": "0.23.3",
+    "huggingface_hub": "2.3.0",
+    "bitsandbytes": null,
+    "trl": "1.16.0",
+    "safetensors": "0.8.0",
+    "numpy": "2.1.3",
+    "ram_total_gb": 33.7,
+    "cuda_available": true,
+    "gpu_names": [
+      "Tesla T4",
+      "Tesla T4"
+    ],
+    "gpu_count": 2,
+    "gpu_mem_gb": [
+      15.64,
+      15.64
+    ],
+    "bf16_supported": true,
+    "compute_cap": [
+      "7.5",
+      "7.5"
+    ],
+    "nvidia_smi": "Tesla T4, 15360 MiB, 580.178.04\nTesla T4, 15360 MiB, 580.178.04",
+    "free_disk_working_gb": 20.9,
+    "native_bf16_supported": false
+  },
+  "dataset_manifest": {
+    "n_train": 3161,
+    "n_val": 201,
+    "n_records": 3362,
+    "source_counts_train": {
+      "hermes_func_calling": 836,
+      "xlam": 2325
+    },
+    "source_counts_val": {
+      "xlam": 148,
+      "hermes_func_calling": 53
+    },
+    "source_counts_all": {
+      "hermes_func_calling": 889,
+      "xlam": 2473
+    },
+    "split_hash_train": "55ebd79b26af37f27b525d9d8e737a16afdc22cc8a4b48413907201b6ac852de",
+    "split_hash_val": "5754760268b5983d02a5185651a4d74cd64bd29f044e37482409c52178fcd6a2",
+    "hash_algorithm": "sha256 over canonical JSON of every record (source, tools, messages including the assistant target, meta)",
+    "prep_stats": {
+      "xlam": {
+        "source_rows": 2600,
+        "kept": 2474,
+        "dropped_shape": 15,
+        "dropped_invalid_args": 111
+      },
+      "hermes": {
+        "source_rows": 1893,
+        "kept": 1560,
+        "dropped_ends_with_tool": 152,
+        "dropped_invalid_args": 110,
+        "dropped_no_calls_midconv": 10,
+        "dropped_no_tools": 61
+      },
+      "records_before_dedupe": 4034,
+      "duplicates_removed": 672,
+      "target_integrity_rejected": 0,
+      "seed": 7
+    },
+    "sources": {
+      "xlam": {
+        "repo": "lockon/xlam-function-calling-60k",
+        "file": "xlam_function_calling_60k.json",
+        "license": "cc-by-4.0",
+        "revision_requested": "26d14ebfe18b1f7b524bd39b404b50af5dc97866",
+        "upstream": "Salesforce/xlam-function-calling-60k",
+        "bytes": 96116570,
+        "sha256": "4ef5c6f0dc552f2231f93f5853a9ef431e9e806d7aa514d0f6b615606ce576c6"
+      },
+      "hermes": {
+        "repo": "NousResearch/hermes-function-calling-v1",
+        "file": "func-calling.json",
+        "license": "apache-2.0",
+        "revision_requested": "dae3e1d28cfbcf4b915c04ea1e072030529b4bda",
+        "bytes": 20554130,
+        "sha256": "769478035a886678d525d057ea66e3fd1e247f43e35c8d6d7cc866e080b6742b"
+      }
+    },
+    "seed": 7,
+    "token_stats": {
+      "train": {
+        "ok": 3063,
+        "prompt_too_long": 98
+      },
+      "val": {
+        "ok": 194,
+        "prompt_too_long": 7
+      }
+    },
+    "transformations": [
+      "flat and OpenAI-wrapped tools canonicalised to {type: function, function: {...}}",
+      "xLAM flat parameter maps converted to JSON Schema with required = no default",
+      "assistant tool calls re-rendered into LFM3 native XML <tool_call><function=...> form",
+      "finish and ask_user appended to every tool list",
+      "trailing assistant answer after a tool result re-rendered as a finish call",
+      "records with schema-invalid tool arguments dropped",
+      "records whose final turn is not a tool-calling assistant dropped",
+      "conversation-level de-duplication on (user text, tool-name set)",
+      "prompt tokens masked with -100; loss on completion only"
+    ],
+    "leakage_check": {
+      "ok": true,
+      "error": null,
+      "bench_root": "/kaggle/input/datasets/wataeshi/smf-bench",
+      "bench_prompts_checked": 59,
+      "train_texts_checked": 11037,
+      "train_ngrams": 706438,
+      "threshold": 0.6,
+      "n_over_threshold": 0,
+      "n_exact": 0,
+      "findings": []
+    },
+    "n_train_tokenised": 3063,
+    "n_val_tokenised": 194,
+    "token_len_p50": 683,
+    "token_len_p95": 1693,
+    "config": {
+      "experiment_id": "agent-worker/lfm3-1p7b-sft-v1",
+      "kernel_id": "wataeshi/smf-lfm3-1p7b-sft-v1",
+      "kernel_version": 1,
+      "model_id": "LiquidAI/LFM3-1.7B",
+      "revision": "1da06bec6a819da10b54c67e5c90972b46d81871",
+      "trust_remote_code": true,
+      "suite": "specialist",
+      "enable_thinking": false,
+      "eval_max_new_tokens": 512,
+      "xlam_limit": 2600,
+      "seed": 7,
+      "pilot_steps": 60,
+      "target_epochs": 2,
+      "max_steps_cap": 700,
+      "per_device_batch": 2,
+      "grad_accum": 8,
+      "lr": 0.0002,
+      "lora_r": 16,
+      "lora_alpha": 32,
+      "lora_dropout": 0.05,
+      "max_prompt_tokens": 2048,
+      "max_completion_tokens": 512,
+      "time_budget_min": 300,
+      "datasets": {
+        "xlam": {
+          "repo": "lockon/xlam-function-calling-60k",
+          "revision": "26d14ebfe18b1f7b524bd39b404b50af5dc97866",
+          "bytes": 96116570,
+          "sha256": "4ef5c6f0dc552f2231f93f5853a9ef431e9e806d7aa514d0f6b615606ce576c6"
+        },
+        "hermes": {
+          "repo": "NousResearch/hermes-function-calling-v1",
+          "revision": "dae3e1d28cfbcf4b915c04ea1e072030529b4bda",
+          "bytes": 20554130,
+          "sha256": "769478035a886678d525d057ea66e3fd1e247f43e35c8d6d7cc866e080b6742b"
+        }
+      },
+      "notes": "LoRA SFT per Liquid's lfm3_sft_with_trl recipe: same target modules and LR, seq length reduced, completion-only loss."
+    }
+  },
+  "lora_setup": {
+    "n_trainable": 16105472,
+    "n_total": 1744907008,
+    "trainable_pct": 0.923,
+    "train_dtype": "torch.float16",
+    "eval_dtype": null,
+    "native_bf16_supported": false,
+    "amp": "fp16"
+  },
+  "pilot": {
+    "pilot_steps": 60,
+    "failed": true,
+    "error": "Traceback (most recent call last):\n  File \"/kaggle/src/script.py\", line 292, in <module>\n    pilot = make_trainer(max_steps=CONFIG[\"pilot_steps\"], out_dir=f\"{OUT}/pilot_ckpt\", epochs=1)\n  File \"/kaggle/src/script.py\", line 284, in make_trainer\n    return S.make_sft_trainer(model, args, train_ds, collate, tokenizer)\n           ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/kaggle/input/datasets/wataeshi/smf-bench/src/smf_sft.py\", line 180, in make_sft_trainer\n    return SFTTrainer(**kw)\n  File \"/usr/local/lib/python3.13/dist-packages/trl/trainer/sft_trainer.py\", line 1119, in __init__\n    raise ValueError(\n    ...<3 lines>...\n    )\nValueError: SFTTrainer does not support `nn.DataParallel`, which `Trainer` uses when several GPUs are visible to a single process. Launch the script with `accelerate launch` or `torchrun`, or make a single GPU visible with `CUDA_VISIBLE_DEVICES`.\n",
+    "gate": {
+      "pre_val_loss": 0.48856013847300045,
+      "pilot_val_loss": null,
+      "passed": false,
+      "reason": null
+    }
+  },
+  "pilot_gate": {
+    "pre_val_loss": 0.48856013847300045,
+    "pilot_val_loss": null,
+    "passed": false,
+    "reason": null
+  },
+  "pilot_adapter": null,
+  "train": {
+    "failed": false,
+    "skipped": true,
+    "reason": "pilot gate blocked full training: None"
+  },
+  "best_adapter": null,
+  "adapter_check": {
+    "adapter_dir": null,
+    "reload_ok": false
+  },
+  "eval_source": "no adapter saved - evaluation skipped",
+  "eval_error": "no full-run adapter was saved; refusing to report base-model metrics as fine-tuned",
+  "capabilities": {
+    "tools_kwarg": true,
+    "native_tool_role": true
+  },
+  "smoke_test": {
+    "ok": false,
+    "error": "no evaluable model"
+  },
+  "metrics": {},
+  "per_case": [],
+  "records": [],
+  "peak_process_ram_gb": 2.26,
+  "total_elapsed_min": 1.6
+}

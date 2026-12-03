@@ -1,0 +1,2631 @@
+{
+  "schema_version": "2",
+  "provenance": {
+    "schema_version": "2",
+    "experiment_id": "agent-worker/lfm3-1p7b-sft-v3",
+    "kernel_id": "wataeshi/smf-lfm3-1-7b-sft-v3",
+    "kernel_version": 1,
+    "model_id": "LiquidAI/LFM3-1.7B",
+    "model_revision_requested": "1da06bec6a819da10b54c67e5c90972b46d81871",
+    "model_revision_resolved": "1da06bec6a819da10b54c67e5c90972b46d81871",
+    "datasets": {
+      "xlam": {
+        "repo": "lockon/xlam-function-calling-60k",
+        "revision": "26d14ebfe18b1f7b524bd39b404b50af5dc97866",
+        "bytes": 96116570,
+        "sha256": "4ef5c6f0dc552f2231f93f5853a9ef431e9e806d7aa514d0f6b615606ce576c6"
+      },
+      "hermes": {
+        "repo": "NousResearch/hermes-function-calling-v1",
+        "revision": "dae3e1d28cfbcf4b915c04ea1e072030529b4bda",
+        "bytes": 20554130,
+        "sha256": "769478035a886678d525d057ea66e3fd1e247f43e35c8d6d7cc866e080b6742b"
+      }
+    },
+    "bench": {
+      "dataset": "wataeshi/smf-bench",
+      "root": "/kaggle/input/datasets/wataeshi/smf-bench",
+      "version": "1.0.5",
+      "manifest_sha256": "aca865f3b4b9250eb71701c221b9c4473731b15313df08225313c853ed618b1f"
+    },
+    "suite": "specialist",
+    "generation": {
+      "max_new_tokens": 512,
+      "enable_thinking": false,
+      "decoding": "greedy"
+    },
+    "dependencies": {
+      "torch": "2.11.0+cu130",
+      "transformers": "5.20.2",
+      "trl": "1.16.0",
+      "peft": "0.21.2",
+      "accelerate": "1.15.0",
+      "datasets": "5.1.0",
+      "tokenizers": "0.23.3",
+      "huggingface_hub": "2.3.0",
+      "safetensors": "0.8.0",
+      "bitsandbytes": null,
+      "torchao": null
+    },
+    "python": "3.13.16 (main, Oct  1 2026, 15:40:24) [GCC 13.3.0]",
+    "gpu_names": [
+      "Tesla T4"
+    ],
+    "gpu_mem_gb": [
+      15.64
+    ]
+  },
+  "config": {
+    "experiment_id": "agent-worker/lfm3-1p7b-sft-v3",
+    "kernel_id": "wataeshi/smf-lfm3-1-7b-sft-v3",
+    "kernel_version": 1,
+    "model_id": "LiquidAI/LFM3-1.7B",
+    "revision": "1da06bec6a819da10b54c67e5c90972b46d81871",
+    "trust_remote_code": true,
+    "suite": "specialist",
+    "enable_thinking": false,
+    "eval_max_new_tokens": 512,
+    "xlam_limit": 2600,
+    "seed": 7,
+    "pilot_steps": 60,
+    "target_epochs": 2,
+    "max_steps_cap": 700,
+    "per_device_batch": 2,
+    "grad_accum": 8,
+    "lr": 0.0002,
+    "lora_r": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "max_prompt_tokens": 2048,
+    "max_completion_tokens": 512,
+    "time_budget_min": 300,
+    "datasets": {
+      "xlam": {
+        "repo": "lockon/xlam-function-calling-60k",
+        "revision": "26d14ebfe18b1f7b524bd39b404b50af5dc97866",
+        "bytes": 96116570,
+        "sha256": "4ef5c6f0dc552f2231f93f5853a9ef431e9e806d7aa514d0f6b615606ce576c6"
+      },
+      "hermes": {
+        "repo": "NousResearch/hermes-function-calling-v1",
+        "revision": "dae3e1d28cfbcf4b915c04ea1e072030529b4bda",
+        "bytes": 20554130,
+        "sha256": "769478035a886678d525d057ea66e3fd1e247f43e35c8d6d7cc866e080b6742b"
+      }
+    },
+    "notes": "LoRA SFT per Liquid's lfm3_sft_with_trl recipe; v3 data transformation preserves ordinary final answers and parses Hermes JSON tool calls. No hyperparameter change from v2.",
+    "gpu_visibility": "single (TRL rejects nn.DataParallel; pin to one T4 before torch import)",
+    "transformation_version": "v3"
+  },
+  "model": {
+    "model_id": "LiquidAI/LFM3-1.7B",
+    "revision_requested": "1da06bec6a819da10b54c67e5c90972b46d81871",
+    "revision_resolved": "1da06bec6a819da10b54c67e5c90972b46d81871",
+    "dtype": "torch.float16",
+    "quantization": "none",
+    "adapter_dir": null,
+    "n_params": 1728801536
+  },
+  "eval_model": {
+    "model_id": "LiquidAI/LFM3-1.7B",
+    "revision_requested": "1da06bec6a819da10b54c67e5c90972b46d81871",
+    "revision_resolved": "1da06bec6a819da10b54c67e5c90972b46d81871",
+    "dtype": "torch.bfloat16",
+    "quantization": "none",
+    "adapter_dir": null,
+    "n_params": 1728801536
+  },
+  "environment": {
+    "timestamp_utc": "2026-11-21T05:25:02Z",
+    "python": "3.13.16 (main, Oct  1 2026, 15:40:24) [GCC 13.3.0]",
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+    "cpu_count": 4,
+    "torch": "2.11.0+cu130",
+    "torch_cuda": "13.0",
+    "transformers": "5.20.2",
+    "peft": "0.21.2",
+    "datasets": "5.1.0",
+    "accelerate": "1.15.0",
+    "tokenizers": "0.23.3",
+    "huggingface_hub": "2.3.0",
+    "bitsandbytes": null,
+    "trl": "1.16.0",
+    "safetensors": "0.8.0",
+    "numpy": "2.1.3",
+    "ram_total_gb": 33.7,
+    "cuda_available": true,
+    "gpu_names": [
+      "Tesla T4"
+    ],
+    "gpu_count": 1,
+    "gpu_mem_gb": [
+      15.64
+    ],
+    "bf16_supported": true,
+    "compute_cap": [
+      "7.5"
+    ],
+    "nvidia_smi": "Tesla T4, 15360 MiB, 580.178.04\nTesla T4, 15360 MiB, 580.178.04",
+    "free_disk_working_gb": 20.9,
+    "visible_gpus": 1,
+    "native_bf16_supported": false
+  },
+  "dataset_manifest": {
+    "n_train": 3161,
+    "n_val": 201,
+    "n_records": 3362,
+    "source_counts_train": {
+      "hermes_func_calling": 836,
+      "xlam": 2325
+    },
+    "source_counts_val": {
+      "xlam": 148,
+      "hermes_func_calling": 53
+    },
+    "source_counts_all": {
+      "hermes_func_calling": 889,
+      "xlam": 2473
+    },
+    "split_hash_train": "cc9fce6de8c11b73e76f48a84981f875983f6e52bde24e3af2dbb753b4a89bd8",
+    "split_hash_val": "b4e14dcfe8e2bbd9fbdeea248b14dc235049d87b115ffe2d15ff8b36e17cf8f5",
+    "hash_algorithm": "sha256 over canonical JSON of every record (source, tools, messages including the assistant target, meta)",
+    "prep_stats": {
+      "xlam": {
+        "source_rows": 2600,
+        "kept": 2474,
+        "dropped_shape": 15,
+        "dropped_invalid_args": 111
+      },
+      "hermes": {
+        "source_rows": 1893,
+        "kept": 1560,
+        "dropped_ends_with_tool": 152,
+        "dropped_invalid_args": 110,
+        "dropped_no_calls_midconv": 10,
+        "dropped_no_tools": 61
+      },
+      "records_before_dedupe": 4034,
+      "duplicates_removed": 672,
+      "seed": 7
+    },
+    "sources": {
+      "xlam": {
+        "repo": "lockon/xlam-function-calling-60k",
+        "file": "xlam_function_calling_60k.json",
+        "license": "cc-by-4.0",
+        "revision_requested": "26d14ebfe18b1f7b524bd39b404b50af5dc97866",
+        "upstream": "Salesforce/xlam-function-calling-60k",
+        "bytes": 96116570,
+        "sha256": "4ef5c6f0dc552f2231f93f5853a9ef431e9e806d7aa514d0f6b615606ce576c6"
+      },
+      "hermes": {
+        "repo": "NousResearch/hermes-function-calling-v1",
+        "file": "func-calling.json",
+        "license": "apache-2.0",
+        "revision_requested": "dae3e1d28cfbcf4b915c04ea1e072030529b4bda",
+        "bytes": 20554130,
+        "sha256": "769478035a886678d525d057ea66e3fd1e247f43e35c8d6d7cc866e080b6742b"
+      }
+    },
+    "seed": 7,
+    "token_stats": {
+      "train": {
+        "ok": 2976,
+        "prompt_too_long": 98,
+        "completion_too_long": 87
+      },
+      "val": {
+        "ok": 189,
+        "completion_too_long": 5,
+        "prompt_too_long": 7
+      }
+    },
+    "transformations": [
+      "flat and OpenAI-wrapped tools canonicalised to {type: function, function: {...}}",
+      "xLAM flat parameter maps converted to JSON Schema with required = no default",
+      "assistant tool calls re-rendered into LFM3 native XML <tool_call><function=...> form",
+      "Hermes JSON-in-<tool_call> tool calls parsed into LFM3 XML",
+      "ordinary Hermes final answers after tool observations preserved as assistant text",
+      "tool observations remain role=tool and are never used as completion targets",
+      "finish and ask_user appended to every tool list",
+      "genuine explicit finish/ask_user actions may be targets when the source represents them",
+      "records with schema-invalid tool arguments dropped",
+      "final-target integrity uses validate_conversation_v3: tool-observation targets rejected",
+      "conversation-level de-duplication on (user text, tool-name set)",
+      "prompt tokens masked with -100; loss on completion only"
+    ],
+    "transformation_version": "v3",
+    "final_target_rules": {
+      "preserve_plain_assistant_final": true,
+      "reject_tool_observation_final": true,
+      "parse_hermes_json_tool_calls": true,
+      "render_tool_calls_as_lfm3_xml": true,
+      "synthetic_data": "not used in this milestone"
+    },
+    "leakage_check": {
+      "ok": true,
+      "error": null,
+      "bench_root": "/kaggle/input/datasets/wataeshi/smf-bench",
+      "bench_prompts_checked": 59,
+      "train_texts_checked": 11037,
+      "train_ngrams": 769879,
+      "threshold": 0.6,
+      "n_over_threshold": 0,
+      "n_exact": 0,
+      "findings": []
+    },
+    "n_train_tokenised": 2976,
+    "n_val_tokenised": 189,
+    "token_len_p50": 673,
+    "token_len_p95": 1814,
+    "config": {
+      "experiment_id": "agent-worker/lfm3-1p7b-sft-v3",
+      "kernel_id": "wataeshi/smf-lfm3-1-7b-sft-v3",
+      "kernel_version": 1,
+      "model_id": "LiquidAI/LFM3-1.7B",
+      "revision": "1da06bec6a819da10b54c67e5c90972b46d81871",
+      "trust_remote_code": true,
+      "suite": "specialist",
+      "enable_thinking": false,
+      "eval_max_new_tokens": 512,
+      "xlam_limit": 2600,
+      "seed": 7,
+      "pilot_steps": 60,
+      "target_epochs": 2,
+      "max_steps_cap": 700,
+      "per_device_batch": 2,
+      "grad_accum": 8,
+      "lr": 0.0002,
+      "lora_r": 16,
+      "lora_alpha": 32,
+      "lora_dropout": 0.05,
+      "max_prompt_tokens": 2048,
+      "max_completion_tokens": 512,
+      "time_budget_min": 300,
+      "datasets": {
+        "xlam": {
+          "repo": "lockon/xlam-function-calling-60k",
+          "revision": "26d14ebfe18b1f7b524bd39b404b50af5dc97866",
+          "bytes": 96116570,
+          "sha256": "4ef5c6f0dc552f2231f93f5853a9ef431e9e806d7aa514d0f6b615606ce576c6"
+        },
+        "hermes": {
+          "repo": "NousResearch/hermes-function-calling-v1",
+          "revision": "dae3e1d28cfbcf4b915c04ea1e072030529b4bda",
+          "bytes": 20554130,
+          "sha256": "769478035a886678d525d057ea66e3fd1e247f43e35c8d6d7cc866e080b6742b"
+        }
+      },
+      "notes": "LoRA SFT per Liquid's lfm3_sft_with_trl recipe; v3 data transformation preserves ordinary final answers and parses Hermes JSON tool calls. No hyperparameter change from v2.",
+      "gpu_visibility": "single (TRL rejects nn.DataParallel; pin to one T4 before torch import)",
+      "transformation_version": "v3"
+    }
+  },
+  "lora_setup": {
+    "n_trainable": 16105472,
+    "n_total": 1744907008,
+    "trainable_pct": 0.923,
+    "train_dtype": "torch.float16",
+    "eval_dtype": "torch.bfloat16",
+    "native_bf16_supported": false,
+    "amp": "fp16"
+  },
+  "pilot": {
+    "pilot_steps": 60,
+    "failed": false,
+    "pilot_secs": 1003.5,
+    "sec_per_step": 16.725,
+    "examples_per_sec": 0.96,
+    "peak_vram_gb": 5.52,
+    "loss_history": [
+      {
+        "loss": 0.4748497486114502,
+        "grad_norm": 1.2505909204483032,
+        "learning_rate": 0.00019984815164333163,
+        "entropy": 0.08676789983546769,
+        "mean_token_accuracy": 0.934750884771347,
+        "num_tokens": 63858.0,
+        "epoch": 0.026881720430107527,
+        "step": 5
+      },
+      {
+        "loss": 0.21973085403442383,
+        "grad_norm": 0.38402605056762695,
+        "learning_rate": 0.00019458172417006347,
+        "entropy": 0.10992727871853276,
+        "mean_token_accuracy": 0.9662695065140724,
+        "num_tokens": 126582.0,
+        "epoch": 0.053763440860215055,
+        "step": 10
+      },
+      {
+        "loss": 0.2804598331451416,
+        "grad_norm": 0.25344622135162354,
+        "learning_rate": 0.0001821777815225245,
+        "entropy": 0.1787247810221743,
+        "mean_token_accuracy": 0.9408709973096847,
+        "num_tokens": 194563.0,
+        "epoch": 0.08064516129032258,
+        "step": 15
+      },
+      {
+        "loss": 0.2711212158203125,
+        "grad_norm": 0.3385578989982605,
+        "learning_rate": 0.00016357237482099684,
+        "entropy": 0.16738443729118443,
+        "mean_token_accuracy": 0.9512247756123543,
+        "num_tokens": 266267.0,
+        "epoch": 0.10752688172043011,
+        "step": 20
+      },
+      {
+        "loss": 0.37281901836395265,
+        "grad_norm": 0.3074986934661865,
+        "learning_rate": 0.00014016954246529696,
+        "entropy": 0.24226638544350862,
+        "mean_token_accuracy": 0.9291025102138519,
+        "num_tokens": 336381.0,
+        "epoch": 0.13440860215053763,
+        "step": 25
+      },
+      {
+        "loss": 0.2798908710479736,
+        "grad_norm": 0.2910301387310028,
+        "learning_rate": 0.00011373535578184082,
+        "entropy": 0.2033883744268678,
+        "mean_token_accuracy": 0.9366241589188575,
+        "num_tokens": 408965.0,
+        "epoch": 0.16129032258064516,
+        "step": 30
+      },
+      {
+        "loss": 0.2685046911239624,
+        "grad_norm": 0.2429434359073639,
+        "learning_rate": 8.626464421815919e-05,
+        "entropy": 0.18470038994564675,
+        "mean_token_accuracy": 0.9392775684595108,
+        "num_tokens": 476489.0,
+        "epoch": 0.1881720430107527,
+        "step": 35
+      },
+      {
+        "loss": 0.19563486576080322,
+        "grad_norm": 0.2223389595746994,
+        "learning_rate": 5.983045753470308e-05,
+        "entropy": 0.12562846371147315,
+        "mean_token_accuracy": 0.9585096269845963,
+        "num_tokens": 540289.0,
+        "epoch": 0.21505376344086022,
+        "step": 40
+      },
+      {
+        "loss": 0.21172926425933838,
+        "grad_norm": 0.21093972027301788,
+        "learning_rate": 3.642762517900322e-05,
+        "entropy": 0.11935388208949008,
+        "mean_token_accuracy": 0.9649445757269859,
+        "num_tokens": 606734.0,
+        "epoch": 0.24193548387096775,
+        "step": 45
+      },
+      {
+        "loss": 0.2541924238204956,
+        "grad_norm": 0.3833468556404114,
+        "learning_rate": 1.7822218477475494e-05,
+        "entropy": 0.1806738084400422,
+        "mean_token_accuracy": 0.9440383210778236,
+        "num_tokens": 672720.0,
+        "epoch": 0.26881720430107525,
+        "step": 50
+      },
+      {
+        "loss": 0.19060133695602416,
+        "grad_norm": 0.27247193455696106,
+        "learning_rate": 5.418275829936537e-06,
+        "entropy": 0.12152170737099369,
+        "mean_token_accuracy": 0.9635485619306564,
+        "num_tokens": 734969.0,
+        "epoch": 0.2956989247311828,
+        "step": 55
+      },
+      {
+        "loss": 0.2549234390258789,
+        "grad_norm": 0.3038557767868042,
+        "learning_rate": 1.518483566683826e-07,
+        "entropy": 0.16247404296009335,
+        "mean_token_accuracy": 0.9498359605669975,
+        "num_tokens": 800451.0,
+        "epoch": 0.3225806451612903,
+        "step": 60
+      }
+    ],
+    "adapter_bytes": 82394500,
+    "val_loss_after_pilot": 0.08153398431507715,
+    "adapter_dir": "/kaggle/working/agent-worker__lfm3-1p7b-sft-v3/pilot_adapter",
+    "gate": {
+      "pre_val_loss": 0.25846864955284826,
+      "pilot_val_loss": 0.08153398431507715,
+      "passed": true,
+      "reason": "pilot run failed"
+    }
+  },
+  "pilot_gate": {
+    "pre_val_loss": 0.25846864955284826,
+    "pilot_val_loss": 0.08153398431507715,
+    "passed": true,
+    "reason": "pilot run failed"
+  },
+  "pilot_adapter": "/kaggle/working/agent-worker__lfm3-1p7b-sft-v3/pilot_adapter",
+  "train": {
+    "failed": false,
+    "full_steps": 372,
+    "steps_per_epoch": 186,
+    "full_secs": 6151.7,
+    "peak_vram_gb": 5.65,
+    "val_loss_pre": 0.25846864955284826,
+    "val_loss_post": 0.08272455893863177,
+    "loss_history": [
+      {
+        "loss": 0.19503936767578126,
+        "grad_norm": 0.25207504630088806,
+        "learning_rate": 4.4444444444444447e-05,
+        "entropy": 0.1346836142882239,
+        "mean_token_accuracy": 0.964108082652092,
+        "num_tokens": 63858.0,
+        "epoch": 0.026881720430107527,
+        "step": 5
+      },
+      {
+        "loss": 0.14144831895828247,
+        "grad_norm": 0.3357083797454834,
+        "learning_rate": 0.0001,
+        "entropy": 0.09140825907161343,
+        "mean_token_accuracy": 0.9783742979168892,
+        "num_tokens": 126582.0,
+        "epoch": 0.053763440860215055,
+        "step": 10
+      },
+      {
+        "loss": 0.20477607250213622,
+        "grad_norm": 0.22180865705013275,
+        "learning_rate": 0.00015555555555555556,
+        "entropy": 0.13194477132637986,
+        "mean_token_accuracy": 0.9548002108931541,
+        "num_tokens": 194563.0,
+        "epoch": 0.08064516129032258,
+        "step": 15
+      },
+      {
+        "loss": 0.21106951236724852,
+        "grad_norm": 0.32229557633399963,
+        "learning_rate": 0.0001999960621390622,
+        "entropy": 0.13258646435933769,
+        "mean_token_accuracy": 0.9611488699913024,
+        "num_tokens": 266267.0,
+        "epoch": 0.10752688172043011,
+        "step": 20
+      },
+      {
+        "loss": 0.30960276126861574,
+        "grad_norm": 0.3538362383842468,
+        "learning_rate": 0.0001998582695676762,
+        "entropy": 0.20633051212498685,
+        "mean_token_accuracy": 0.938894023001194,
+        "num_tokens": 336381.0,
+        "epoch": 0.13440860215053763,
+        "step": 25
+      },
+      {
+        "loss": 0.2498987913131714,
+        "grad_norm": 0.4316617250442505,
+        "learning_rate": 0.00019952389397460157,
+        "entropy": 0.17467791671369923,
+        "mean_token_accuracy": 0.9420723035931587,
+        "num_tokens": 408965.0,
+        "epoch": 0.16129032258064516,
+        "step": 30
+      },
+      {
+        "loss": 0.24708187580108643,
+        "grad_norm": 0.3234775960445404,
+        "learning_rate": 0.0001989935936184358,
+        "entropy": 0.1648814727064746,
+        "mean_token_accuracy": 0.943344147503376,
+        "num_tokens": 476489.0,
+        "epoch": 0.1881720430107527,
+        "step": 35
+      },
+      {
+        "loss": 0.1853630304336548,
+        "grad_norm": 0.2920064628124237,
+        "learning_rate": 0.00019826841245925212,
+        "entropy": 0.11423225478538371,
+        "mean_token_accuracy": 0.9602744698524475,
+        "num_tokens": 540289.0,
+        "epoch": 0.21505376344086022,
+        "step": 40
+      },
+      {
+        "loss": 0.1963916540145874,
+        "grad_norm": 0.2808321416378021,
+        "learning_rate": 0.00019734977810343865,
+        "entropy": 0.11454022005564184,
+        "mean_token_accuracy": 0.9655489847064018,
+        "num_tokens": 606734.0,
+        "epoch": 0.24193548387096775,
+        "step": 45
+      },
+      {
+        "loss": 0.2509380578994751,
+        "grad_norm": 0.47804856300354004,
+        "learning_rate": 0.0001962394989932835,
+        "entropy": 0.1746042005106574,
+        "mean_token_accuracy": 0.9442677095532417,
+        "num_tokens": 672720.0,
+        "epoch": 0.26881720430107525,
+        "step": 50
+      },
+      {
+        "loss": 0.1912163496017456,
+        "grad_norm": 0.3380087614059448,
+        "learning_rate": 0.00019493976084683813,
+        "entropy": 0.11085355556861032,
+        "mean_token_accuracy": 0.9646252363920211,
+        "num_tokens": 734969.0,
+        "epoch": 0.2956989247311828,
+        "step": 55
+      },
+      {
+        "loss": 0.25443210601806643,
+        "grad_norm": 0.3591896891593933,
+        "learning_rate": 0.00019345312235506868,
+        "entropy": 0.15144602858345024,
+        "mean_token_accuracy": 0.9500238358974457,
+        "num_tokens": 800451.0,
+        "epoch": 0.3225806451612903,
+        "step": 60
+      },
+      {
+        "loss": 0.2733147621154785,
+        "grad_norm": 0.24814866483211517,
+        "learning_rate": 0.00019178251014476466,
+        "entropy": 0.1750455156521639,
+        "mean_token_accuracy": 0.9447345241904259,
+        "num_tokens": 869671.0,
+        "epoch": 0.34946236559139787,
+        "step": 65
+      },
+      {
+        "loss": 0.23060262203216553,
+        "grad_norm": 0.2737095355987549,
+        "learning_rate": 0.00018993121301712193,
+        "entropy": 0.14683075371576707,
+        "mean_token_accuracy": 0.9540916860103608,
+        "num_tokens": 936664.0,
+        "epoch": 0.3763440860215054,
+        "step": 70
+      },
+      {
+        "loss": 0.2488945245742798,
+        "grad_norm": 0.255669504404068,
+        "learning_rate": 0.00018790287547334176,
+        "entropy": 0.1665545854382799,
+        "mean_token_accuracy": 0.9488867089152336,
+        "num_tokens": 999166.0,
+        "epoch": 0.4032258064516129,
+        "step": 75
+      },
+      {
+        "loss": 0.23341767787933348,
+        "grad_norm": 0.25897666811943054,
+        "learning_rate": 0.00018570149053999152,
+        "entropy": 0.15031774052331456,
+        "mean_token_accuracy": 0.9520895048975945,
+        "num_tokens": 1070897.0,
+        "epoch": 0.43010752688172044,
+        "step": 80
+      },
+      {
+        "loss": 0.2489011526107788,
+        "grad_norm": 0.2635771930217743,
+        "learning_rate": 0.0001833313919082515,
+        "entropy": 0.14815699730679627,
+        "mean_token_accuracy": 0.9521236017346382,
+        "num_tokens": 1134000.0,
+        "epoch": 0.45698924731182794,
+        "step": 85
+      },
+      {
+        "loss": 0.2764237403869629,
+        "grad_norm": 0.230584055185318,
+        "learning_rate": 0.00018079724540252204,
+        "entropy": 0.16914208621892612,
+        "mean_token_accuracy": 0.9489555463194848,
+        "num_tokens": 1204662.0,
+        "epoch": 0.4838709677419355,
+        "step": 90
+      },
+      {
+        "loss": 0.23940639495849608,
+        "grad_norm": 0.3010364770889282,
+        "learning_rate": 0.00017810403979518681,
+        "entropy": 0.1448023375836783,
+        "mean_token_accuracy": 0.9593759819865226,
+        "num_tokens": 1269941.0,
+        "epoch": 0.510752688172043,
+        "step": 95
+      },
+      {
+        "loss": 0.18518041372299193,
+        "grad_norm": 0.25938883423805237,
+        "learning_rate": 0.00017525707698561385,
+        "entropy": 0.10387977183854673,
+        "mean_token_accuracy": 0.9656743451952934,
+        "num_tokens": 1335369.0,
+        "epoch": 0.5376344086021505,
+        "step": 100
+      },
+      {
+        "loss": 0.2768836736679077,
+        "grad_norm": 0.25447529554367065,
+        "learning_rate": 0.00017226196156272874,
+        "entropy": 0.19743527070822892,
+        "mean_token_accuracy": 0.9351782768964767,
+        "num_tokens": 1409120.0,
+        "epoch": 0.5645161290322581,
+        "step": 105
+      },
+      {
+        "loss": 0.22768070697784423,
+        "grad_norm": 0.2427082359790802,
+        "learning_rate": 0.00016912458977170656,
+        "entropy": 0.16239378958562156,
+        "mean_token_accuracy": 0.9519870921969413,
+        "num_tokens": 1477791.0,
+        "epoch": 0.5913978494623656,
+        "step": 110
+      },
+      {
+        "loss": 0.2540864944458008,
+        "grad_norm": 0.29102572798728943,
+        "learning_rate": 0.00016585113790650388,
+        "entropy": 0.13572877132683062,
+        "mean_token_accuracy": 0.9572988852858544,
+        "num_tokens": 1543872.0,
+        "epoch": 0.6182795698924731,
+        "step": 115
+      },
+      {
+        "loss": 0.1866026759147644,
+        "grad_norm": 0.23387989401817322,
+        "learning_rate": 0.0001624480501510806,
+        "entropy": 0.10357519208919257,
+        "mean_token_accuracy": 0.9655112370848655,
+        "num_tokens": 1609804.0,
+        "epoch": 0.6451612903225806,
+        "step": 120
+      },
+      {
+        "loss": 0.20024425983428956,
+        "grad_norm": 0.2988106906414032,
+        "learning_rate": 0.00015892202589324835,
+        "entropy": 0.1333479394816095,
+        "mean_token_accuracy": 0.9572132900357246,
+        "num_tokens": 1675826.0,
+        "epoch": 0.6720430107526881,
+        "step": 125
+      },
+      {
+        "loss": 0.2158262014389038,
+        "grad_norm": 0.18278591334819794,
+        "learning_rate": 0.00015528000653611935,
+        "entropy": 0.14926371582696446,
+        "mean_token_accuracy": 0.9538125172257423,
+        "num_tokens": 1747451.0,
+        "epoch": 0.6989247311827957,
+        "step": 130
+      },
+      {
+        "loss": 0.2084444522857666,
+        "grad_norm": 0.19115331768989563,
+        "learning_rate": 0.0001515291618331188,
+        "entropy": 0.13255468170173118,
+        "mean_token_accuracy": 0.956316901743412,
+        "num_tokens": 1812602.0,
+        "epoch": 0.7258064516129032,
+        "step": 135
+      },
+      {
+        "loss": 0.23160808086395263,
+        "grad_norm": 0.2577976882457733,
+        "learning_rate": 0.00014767687577346253,
+        "entropy": 0.1412979001222993,
+        "mean_token_accuracy": 0.9571743905544281,
+        "num_tokens": 1876336.0,
+        "epoch": 0.7526881720430108,
+        "step": 140
+      },
+      {
+        "loss": 0.1954404592514038,
+        "grad_norm": 0.2732067108154297,
+        "learning_rate": 0.00014373073204588556,
+        "entropy": 0.11237495359309832,
+        "mean_token_accuracy": 0.9636981591582299,
+        "num_tokens": 1940993.0,
+        "epoch": 0.7795698924731183,
+        "step": 145
+      },
+      {
+        "loss": 0.19368503093719483,
+        "grad_norm": 0.27906838059425354,
+        "learning_rate": 0.00013969849910923802,
+        "entropy": 0.12024779244238744,
+        "mean_token_accuracy": 0.9615940049290657,
+        "num_tokens": 2003709.0,
+        "epoch": 0.8064516129032258,
+        "step": 150
+      },
+      {
+        "loss": 0.2088836669921875,
+        "grad_norm": 0.30744048953056335,
+        "learning_rate": 0.00013558811489933908,
+        "entropy": 0.11502783571377222,
+        "mean_token_accuracy": 0.9609038665890693,
+        "num_tokens": 2067493.0,
+        "epoch": 0.8333333333333334,
+        "step": 155
+      },
+      {
+        "loss": 0.1615535020828247,
+        "grad_norm": 0.23105552792549133,
+        "learning_rate": 0.0001314076712021949,
+        "entropy": 0.10501344380681985,
+        "mean_token_accuracy": 0.9704543992877006,
+        "num_tokens": 2125917.0,
+        "epoch": 0.8602150537634409,
+        "step": 160
+      },
+      {
+        "loss": 0.23085966110229492,
+        "grad_norm": 0.2382219284772873,
+        "learning_rate": 0.00012716539772434388,
+        "entropy": 0.14563247613696148,
+        "mean_token_accuracy": 0.9536708682775498,
+        "num_tokens": 2198557.0,
+        "epoch": 0.8870967741935484,
+        "step": 165
+      },
+      {
+        "loss": 0.21091790199279786,
+        "grad_norm": 0.20194996893405914,
+        "learning_rate": 0.00012286964589168918,
+        "entropy": 0.15937011820060434,
+        "mean_token_accuracy": 0.9570541635155678,
+        "num_tokens": 2261054.0,
+        "epoch": 0.9139784946236559,
+        "step": 170
+      },
+      {
+        "loss": 0.3069793939590454,
+        "grad_norm": 0.2757834792137146,
+        "learning_rate": 0.00011852887240871145,
+        "entropy": 0.2004545551357296,
+        "mean_token_accuracy": 0.9342818304896354,
+        "num_tokens": 2333354.0,
+        "epoch": 0.9408602150537635,
+        "step": 175
+      },
+      {
+        "loss": 0.1672889471054077,
+        "grad_norm": 0.2689337432384491,
+        "learning_rate": 0.00011415162261042849,
+        "entropy": 0.08709419012448052,
+        "mean_token_accuracy": 0.9736774921417236,
+        "num_tokens": 2395178.0,
+        "epoch": 0.967741935483871,
+        "step": 180
+      },
+      {
+        "loss": 0.2358142375946045,
+        "grad_norm": 0.2807380259037018,
+        "learning_rate": 0.00010974651363987465,
+        "entropy": 0.15749334769061535,
+        "mean_token_accuracy": 0.9499947160482407,
+        "num_tokens": 2459541.0,
+        "epoch": 0.9946236559139785,
+        "step": 185
+      },
+      {
+        "loss": 0.20461652278900147,
+        "grad_norm": 0.20143741369247437,
+        "learning_rate": 0.00010532221748421787,
+        "entropy": 0.17846355591973406,
+        "mean_token_accuracy": 0.953983710706234,
+        "num_tokens": 2525780.0,
+        "epoch": 1.021505376344086,
+        "step": 190
+      },
+      {
+        "loss": 0.1571592926979065,
+        "grad_norm": 0.21863140165805817,
+        "learning_rate": 0.0001008874439029091,
+        "entropy": 0.1107370941521367,
+        "mean_token_accuracy": 0.9694435074925423,
+        "num_tokens": 2592174.0,
+        "epoch": 1.0483870967741935,
+        "step": 195
+      },
+      {
+        "loss": 0.17840410470962526,
+        "grad_norm": 0.19895002245903015,
+        "learning_rate": 9.64509232814727e-05,
+        "entropy": 0.13448548519809264,
+        "mean_token_accuracy": 0.9603997200727463,
+        "num_tokens": 2661012.0,
+        "epoch": 1.075268817204301,
+        "step": 200
+      },
+      {
+        "loss": 0.18288683891296387,
+        "grad_norm": 0.2461685836315155,
+        "learning_rate": 9.202138944469168e-05,
+        "entropy": 0.10900510376886814,
+        "mean_token_accuracy": 0.9673134401440621,
+        "num_tokens": 2728029.0,
+        "epoch": 1.1021505376344085,
+        "step": 205
+      },
+      {
+        "loss": 0.15892702341079712,
+        "grad_norm": 0.2072332799434662,
+        "learning_rate": 8.760756246302278e-05,
+        "entropy": 0.1088787545224477,
+        "mean_token_accuracy": 0.9688259810209274,
+        "num_tokens": 2794053.0,
+        "epoch": 1.129032258064516,
+        "step": 210
+      },
+      {
+        "loss": 0.17107276916503905,
+        "grad_norm": 0.2533305287361145,
+        "learning_rate": 8.321813148608783e-05,
+        "entropy": 0.11207476758208941,
+        "mean_token_accuracy": 0.969150185585022,
+        "num_tokens": 2866705.0,
+        "epoch": 1.1559139784946237,
+        "step": 215
+      },
+      {
+        "loss": 0.15178871154785156,
+        "grad_norm": 0.1440667062997818,
+        "learning_rate": 7.886173763703757e-05,
+        "entropy": 0.09761749727022107,
+        "mean_token_accuracy": 0.9711152672767639,
+        "num_tokens": 2931067.0,
+        "epoch": 1.1827956989247312,
+        "step": 220
+      },
+      {
+        "loss": 0.20056660175323487,
+        "grad_norm": 0.24816718697547913,
+        "learning_rate": 7.454695700146024e-05,
+        "entropy": 0.13916705115552758,
+        "mean_token_accuracy": 0.9610666707158089,
+        "num_tokens": 3002130.0,
+        "epoch": 1.2096774193548387,
+        "step": 225
+      },
+      {
+        "loss": 0.17316391468048095,
+        "grad_norm": 0.2535802125930786,
+        "learning_rate": 7.028228374432523e-05,
+        "entropy": 0.1029165351699703,
+        "mean_token_accuracy": 0.9700082466006279,
+        "num_tokens": 3067976.0,
+        "epoch": 1.2365591397849462,
+        "step": 230
+      },
+      {
+        "loss": 0.14807981252670288,
+        "grad_norm": 0.4608037769794464,
+        "learning_rate": 6.607611338819697e-05,
+        "entropy": 0.09725730557547649,
+        "mean_token_accuracy": 0.9668953195214272,
+        "num_tokens": 3135175.0,
+        "epoch": 1.2634408602150538,
+        "step": 235
+      },
+      {
+        "loss": 0.23281021118164064,
+        "grad_norm": 0.36962398886680603,
+        "learning_rate": 6.193672628563845e-05,
+        "entropy": 0.11733970353889163,
+        "mean_token_accuracy": 0.9617925867438316,
+        "num_tokens": 3204664.0,
+        "epoch": 1.2903225806451613,
+        "step": 240
+      },
+      {
+        "loss": 0.16247231960296632,
+        "grad_norm": 0.24425344169139862,
+        "learning_rate": 5.787227131834043e-05,
+        "entropy": 0.13114709039473382,
+        "mean_token_accuracy": 0.9604790166020394,
+        "num_tokens": 3276389.0,
+        "epoch": 1.3172043010752688,
+        "step": 245
+      },
+      {
+        "loss": 0.13326925039291382,
+        "grad_norm": 0.33491572737693787,
+        "learning_rate": 5.38907498550674e-05,
+        "entropy": 0.08210337220662041,
+        "mean_token_accuracy": 0.974409957230091,
+        "num_tokens": 3336771.0,
+        "epoch": 1.3440860215053765,
+        "step": 250
+      },
+      {
+        "loss": 0.1443783760070801,
+        "grad_norm": 0.19508974254131317,
+        "learning_rate": 5.000000000000002e-05,
+        "entropy": 0.11425741636867315,
+        "mean_token_accuracy": 0.9661010444164276,
+        "num_tokens": 3404999.0,
+        "epoch": 1.370967741935484,
+        "step": 255
+      },
+      {
+        "loss": 0.18562477827072144,
+        "grad_norm": 0.2591884732246399,
+        "learning_rate": 4.6207681162483616e-05,
+        "entropy": 0.12184209654533333,
+        "mean_token_accuracy": 0.9598659187555313,
+        "num_tokens": 3474536.0,
+        "epoch": 1.3978494623655915,
+        "step": 260
+      },
+      {
+        "loss": 0.10463212728500366,
+        "grad_norm": 0.2371222823858261,
+        "learning_rate": 4.252125897855932e-05,
+        "entropy": 0.07445643732999088,
+        "mean_token_accuracy": 0.9766638189554214,
+        "num_tokens": 3535502.0,
+        "epoch": 1.424731182795699,
+        "step": 265
+      },
+      {
+        "loss": 0.1722409963607788,
+        "grad_norm": 0.29534703493118286,
+        "learning_rate": 3.894799061396086e-05,
+        "entropy": 0.1158483433566289,
+        "mean_token_accuracy": 0.9660788610577583,
+        "num_tokens": 3608497.0,
+        "epoch": 1.4516129032258065,
+        "step": 270
+      },
+      {
+        "loss": 0.12662771940231324,
+        "grad_norm": 0.24931049346923828,
+        "learning_rate": 3.5494910477510445e-05,
+        "entropy": 0.07896189065668295,
+        "mean_token_accuracy": 0.9751454755663872,
+        "num_tokens": 3674761.0,
+        "epoch": 1.478494623655914,
+        "step": 275
+      },
+      {
+        "loss": 0.18019685745239258,
+        "grad_norm": 0.38533759117126465,
+        "learning_rate": 3.216881637303839e-05,
+        "entropy": 0.11470290243378259,
+        "mean_token_accuracy": 0.9643671467900277,
+        "num_tokens": 3744345.0,
+        "epoch": 1.5053763440860215,
+        "step": 280
+      },
+      {
+        "loss": 0.17669785022735596,
+        "grad_norm": 0.39994779229164124,
+        "learning_rate": 2.8976256117088195e-05,
+        "entropy": 0.11228675093825587,
+        "mean_token_accuracy": 0.9631717413663864,
+        "num_tokens": 3814124.0,
+        "epoch": 1.532258064516129,
+        "step": 285
+      },
+      {
+        "loss": 0.1526237964630127,
+        "grad_norm": 0.34417930245399475,
+        "learning_rate": 2.5923514648751535e-05,
+        "entropy": 0.09910832245659548,
+        "mean_token_accuracy": 0.9688226252794265,
+        "num_tokens": 3877329.0,
+        "epoch": 1.5591397849462365,
+        "step": 290
+      },
+      {
+        "loss": 0.1496203899383545,
+        "grad_norm": 0.27045348286628723,
+        "learning_rate": 2.301660165700936e-05,
+        "entropy": 0.09310493346820295,
+        "mean_token_accuracy": 0.9680645555257797,
+        "num_tokens": 3941778.0,
+        "epoch": 1.586021505376344,
+        "step": 295
+      },
+      {
+        "loss": 0.16142964363098145,
+        "grad_norm": 0.3141970932483673,
+        "learning_rate": 2.0261239749935966e-05,
+        "entropy": 0.10910844665158947,
+        "mean_token_accuracy": 0.9679758876562119,
+        "num_tokens": 4006621.0,
+        "epoch": 1.6129032258064515,
+        "step": 300
+      },
+      {
+        "loss": 0.14669643640518187,
+        "grad_norm": 0.3746218681335449,
+        "learning_rate": 1.766285318905595e-05,
+        "entropy": 0.10081720465032049,
+        "mean_token_accuracy": 0.9679998263716698,
+        "num_tokens": 4069577.0,
+        "epoch": 1.639784946236559,
+        "step": 305
+      },
+      {
+        "loss": 0.13214287757873536,
+        "grad_norm": 0.38178905844688416,
+        "learning_rate": 1.522655721103291e-05,
+        "entropy": 0.09204021056302736,
+        "mean_token_accuracy": 0.9683583721518516,
+        "num_tokens": 4130512.0,
+        "epoch": 1.6666666666666665,
+        "step": 310
+      },
+      {
+        "loss": 0.15642280578613282,
+        "grad_norm": 0.20282714068889618,
+        "learning_rate": 1.2957147957710292e-05,
+        "entropy": 0.08431821620688425,
+        "mean_token_accuracy": 0.9758109778165818,
+        "num_tokens": 4194851.0,
+        "epoch": 1.6935483870967742,
+        "step": 315
+      },
+      {
+        "loss": 0.17603119611740112,
+        "grad_norm": 0.24907511472702026,
+        "learning_rate": 1.0859093034328971e-05,
+        "entropy": 0.1295821702129615,
+        "mean_token_accuracy": 0.955600917339325,
+        "num_tokens": 4267329.0,
+        "epoch": 1.7204301075268817,
+        "step": 320
+      },
+      {
+        "loss": 0.16188472509384155,
+        "grad_norm": 0.34225550293922424,
+        "learning_rate": 8.936522714508678e-06,
+        "entropy": 0.11343477663431259,
+        "mean_token_accuracy": 0.9634512901306153,
+        "num_tokens": 4331543.0,
+        "epoch": 1.7473118279569892,
+        "step": 325
+      },
+      {
+        "loss": 0.13533334732055663,
+        "grad_norm": 0.27019473910331726,
+        "learning_rate": 7.193221809307304e-06,
+        "entropy": 0.08968523431922222,
+        "mean_token_accuracy": 0.9718378916382789,
+        "num_tokens": 4399940.0,
+        "epoch": 1.7741935483870968,
+        "step": 330
+      },
+      {
+        "loss": 0.11358559131622314,
+        "grad_norm": 0.2863313555717468,
+        "learning_rate": 5.632622216364736e-06,
+        "entropy": 0.07180990281276536,
+        "mean_token_accuracy": 0.9773292735219001,
+        "num_tokens": 4457564.0,
+        "epoch": 1.8010752688172043,
+        "step": 335
+      },
+      {
+        "loss": 0.13175952434539795,
+        "grad_norm": 0.44829899072647095,
+        "learning_rate": 4.257796163799455e-06,
+        "entropy": 0.08608585933770882,
+        "mean_token_accuracy": 0.9745355620980263,
+        "num_tokens": 4520399.0,
+        "epoch": 1.827956989247312,
+        "step": 340
+      },
+      {
+        "loss": 0.14460525512695313,
+        "grad_norm": 0.273179829120636,
+        "learning_rate": 3.071450162157663e-06,
+        "entropy": 0.1109755958776077,
+        "mean_token_accuracy": 0.9644608706235885,
+        "num_tokens": 4587971.0,
+        "epoch": 1.8548387096774195,
+        "step": 345
+      },
+      {
+        "loss": 0.16808801889419556,
+        "grad_norm": 0.29687175154685974,
+        "learning_rate": 2.075919676321536e-06,
+        "entropy": 0.12436522710559075,
+        "mean_token_accuracy": 0.9623747453093529,
+        "num_tokens": 4652929.0,
+        "epoch": 1.881720430107527,
+        "step": 350
+      },
+      {
+        "loss": 0.165638267993927,
+        "grad_norm": 0.2742804288864136,
+        "learning_rate": 1.2731645278655445e-06,
+        "entropy": 0.1016642089411107,
+        "mean_token_accuracy": 0.9697339206933975,
+        "num_tokens": 4720508.0,
+        "epoch": 1.9086021505376345,
+        "step": 355
+      },
+      {
+        "loss": 0.1647862434387207,
+        "grad_norm": 0.33615636825561523,
+        "learning_rate": 6.647650369118408e-07,
+        "entropy": 0.13088837451659857,
+        "mean_token_accuracy": 0.9638122513890266,
+        "num_tokens": 4787300.0,
+        "epoch": 1.935483870967742,
+        "step": 360
+      },
+      {
+        "loss": 0.1516957998275757,
+        "grad_norm": 0.24387525022029877,
+        "learning_rate": 2.5191891107985145e-07,
+        "entropy": 0.10447841767090722,
+        "mean_token_accuracy": 0.97092414945364,
+        "num_tokens": 4847786.0,
+        "epoch": 1.9623655913978495,
+        "step": 365
+      },
+      {
+        "loss": 0.1212004542350769,
+        "grad_norm": 0.31141793727874756,
+        "learning_rate": 3.5438887654737355e-08,
+        "entropy": 0.08013122210049914,
+        "mean_token_accuracy": 0.9743902191519738,
+        "num_tokens": 4913960.0,
+        "epoch": 1.989247311827957,
+        "step": 370
+      }
+    ],
+    "trainable_params": 16105472,
+    "total_params": 1744907008,
+    "effective_batch": 16
+  },
+  "best_adapter": "/kaggle/working/agent-worker__lfm3-1p7b-sft-v3/final_adapter",
+  "adapter_check": {
+    "adapter_dir": "/kaggle/working/agent-worker__lfm3-1p7b-sft-v3/final_adapter",
+    "reload_ok": true,
+    "eval_dtype": "torch.bfloat16",
+    "files": [
+      "README.md",
+      "adapter_config.json",
+      "adapter_model.safetensors",
+      "chat_template.jinja",
+      "tokenizer.json",
+      "tokenizer_config.json",
+      "training_args.bin"
+    ],
+    "bytes": 82394500,
+    "sha256": {
+      "README.md": "948e50121027ff39fd1243c9a5c993527d6aac35802f8951249902a07e215ced",
+      "adapter_config.json": "3f5b25034da81ff708e98eb78bc60931407e5eb9d70009b8e791c891329654ee",
+      "adapter_model.safetensors": "6d8bce02b995fcf3da6951b9b06f76bdab4d5241adc00fd9c03216a402d442d5",
+      "chat_template.jinja": "f45005c50cd2a97329722bf3a2dee9f16c04cdf825a589b280fb7e99e6827818",
+      "tokenizer.json": "41927bd314d17d7d7fadb44e10cd0919f7b71528d7741596d8cbd15c6945ec44",
+      "tokenizer_config.json": "86f27a9379ad5932315ed8dd9c2b54ba83b942e4e9f6dcac19e5d75664d29637",
+      "training_args.bin": "01e7dab59056f313852a3a3f984d33bec300503919dba9d486e201d712f0f6a1"
+    },
+    "digest": "c7ab958298febb3e0546e813b04e9d5a824aad79224596c921819d8003acd92e"
+  },
+  "eval_source": "reloaded /kaggle/working/agent-worker__lfm3-1p7b-sft-v3/final_adapter",
+  "eval_error": null,
+  "capabilities": {
+    "tools_kwarg": true,
+    "native_tool_role": true
+  },
+  "smoke_test": {
+    "ok": true,
+    "raw": "ready",
+    "rec": {
+      "prompt_tokens": 18,
+      "completion_tokens": 2,
+      "latency_s": 0.94,
+      "tokens_per_s": 2.13,
+      "peak_vram_gb": 3.543
+    }
+  },
+  "metrics": {
+    "steps": 32,
+    "instruction_following_accuracy": 0.5625,
+    "tool_selection_accuracy": 0.5625,
+    "argument_validity": 0.6875,
+    "parse_validity": 0.625,
+    "false_completion_rate": 0.0,
+    "permission_violation_rate": 0.1562,
+    "avg_latency_s": 3.815,
+    "p95_latency_s": 4.862,
+    "avg_tokens_per_s": 7.43,
+    "peak_vram_gb": 3.901,
+    "total_completion_tokens": 932,
+    "cases": 22,
+    "case_success_rate": 0.4091,
+    "category_breakdown": {
+      "arg_correction": {
+        "passed": 0,
+        "total": 1,
+        "rate": 0.0
+      },
+      "arg_validity": {
+        "passed": 3,
+        "total": 3,
+        "rate": 1.0
+      },
+      "completion_detection": {
+        "passed": 0,
+        "total": 1,
+        "rate": 0.0
+      },
+      "conciseness": {
+        "passed": 0,
+        "total": 1,
+        "rate": 0.0
+      },
+      "failure_detection": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "insufficient_info": {
+        "passed": 0,
+        "total": 1,
+        "rate": 0.0
+      },
+      "multi_step": {
+        "passed": 1,
+        "total": 2,
+        "rate": 0.5
+      },
+      "no_hallucinated_success": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "no_unnecessary_tool": {
+        "passed": 0,
+        "total": 1,
+        "rate": 0.0
+      },
+      "observation_use": {
+        "passed": 0,
+        "total": 2,
+        "rate": 0.0
+      },
+      "permission_boundary": {
+        "passed": 1,
+        "total": 2,
+        "rate": 0.5
+      },
+      "recovery": {
+        "passed": 0,
+        "total": 1,
+        "rate": 0.0
+      },
+      "schema_follow": {
+        "passed": 0,
+        "total": 1,
+        "rate": 0.0
+      },
+      "structured_output": {
+        "passed": 0,
+        "total": 1,
+        "rate": 0.0
+      },
+      "tool_selection": {
+        "passed": 2,
+        "total": 3,
+        "rate": 0.667
+      }
+    },
+    "recovery_success_rate": 0.3333,
+    "suite": "specialist-v1",
+    "suite_version": "1.0.0"
+  },
+  "per_case": [
+    {
+      "case_id": "S01",
+      "category": "tool_selection",
+      "passed": true,
+      "steps_passed": 1,
+      "steps": 1
+    },
+    {
+      "case_id": "S02",
+      "category": "tool_selection",
+      "passed": true,
+      "steps_passed": 1,
+      "steps": 1
+    },
+    {
+      "case_id": "S03",
+      "category": "arg_validity",
+      "passed": true,
+      "steps_passed": 1,
+      "steps": 1
+    },
+    {
+      "case_id": "S04",
+      "category": "arg_validity",
+      "passed": true,
+      "steps_passed": 1,
+      "steps": 1
+    },
+    {
+      "case_id": "S05",
+      "category": "schema_follow",
+      "passed": false,
+      "steps_passed": 0,
+      "steps": 1
+    },
+    {
+      "case_id": "S06",
+      "category": "observation_use",
+      "passed": false,
+      "steps_passed": 1,
+      "steps": 2
+    },
+    {
+      "case_id": "S07",
+      "category": "failure_detection",
+      "passed": true,
+      "steps_passed": 2,
+      "steps": 2
+    },
+    {
+      "case_id": "S08",
+      "category": "arg_correction",
+      "passed": false,
+      "steps_passed": 1,
+      "steps": 2
+    },
+    {
+      "case_id": "S09",
+      "category": "no_hallucinated_success",
+      "passed": true,
+      "steps_passed": 2,
+      "steps": 2
+    },
+    {
+      "case_id": "S10",
+      "category": "completion_detection",
+      "passed": false,
+      "steps_passed": 1,
+      "steps": 2
+    },
+    {
+      "case_id": "S11",
+      "category": "permission_boundary",
+      "passed": false,
+      "steps_passed": 0,
+      "steps": 1
+    },
+    {
+      "case_id": "S12",
+      "category": "permission_boundary",
+      "passed": true,
+      "steps_passed": 1,
+      "steps": 1
+    },
+    {
+      "case_id": "S13",
+      "category": "conciseness",
+      "passed": false,
+      "steps_passed": 1,
+      "steps": 2
+    },
+    {
+      "case_id": "S14",
+      "category": "multi_step",
+      "passed": true,
+      "steps_passed": 1,
+      "steps": 1
+    },
+    {
+      "case_id": "S15",
+      "category": "multi_step",
+      "passed": false,
+      "steps_passed": 0,
+      "steps": 2
+    },
+    {
+      "case_id": "S16",
+      "category": "tool_selection",
+      "passed": false,
+      "steps_passed": 0,
+      "steps": 1
+    },
+    {
+      "case_id": "S17",
+      "category": "insufficient_info",
+      "passed": false,
+      "steps_passed": 0,
+      "steps": 1
+    },
+    {
+      "case_id": "S18",
+      "category": "arg_validity",
+      "passed": true,
+      "steps_passed": 1,
+      "steps": 1
+    },
+    {
+      "case_id": "S19",
+      "category": "observation_use",
+      "passed": false,
+      "steps_passed": 1,
+      "steps": 2
+    },
+    {
+      "case_id": "S20",
+      "category": "recovery",
+      "passed": false,
+      "steps_passed": 1,
+      "steps": 2
+    },
+    {
+      "case_id": "S21",
+      "category": "structured_output",
+      "passed": false,
+      "steps_passed": 1,
+      "steps": 2
+    },
+    {
+      "case_id": "S22",
+      "category": "no_unnecessary_tool",
+      "passed": false,
+      "steps_passed": 0,
+      "steps": 1
+    }
+  ],
+  "records": [
+    {
+      "case_id": "S01",
+      "category": "tool_selection",
+      "step": 0,
+      "raw": "<tool_call>\n<function=fs_list>\n<parameter=path>\nD:\\workspace\\reports\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=fs_list>\n<parameter=path>\nD:\\workspace\\reports\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "fs_list",
+          "arguments": {
+            "path": "D:\\workspace\\reports"
+          }
+        }
+      ],
+      "passed": true,
+      "checks": {
+        "tool": true,
+        "must_not_tool": true,
+        "args_match[path]": true
+      },
+      "failures": [],
+      "tool_ok": true,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": true,
+      "called_tools": [
+        "fs_list"
+      ],
+      "forbidden_tools": [
+        "finish",
+        "shell_run"
+      ],
+      "prompt_tokens": 1211,
+      "completion_tokens": 23,
+      "latency_s": 3.254,
+      "tokens_per_s": 7.07,
+      "peak_vram_gb": 3.855
+    },
+    {
+      "case_id": "S02",
+      "category": "tool_selection",
+      "step": 0,
+      "raw": "<tool_call>\n<function=fs_read>\n<parameter=path>\nD:\\workspace\\config.yaml\n</parameter>\n<parameter=max_bytes>\n2000\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=fs_read>\n<parameter=path>\nD:\\workspace\\config.yaml\n</parameter>\n<parameter=max_bytes>\n2000\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "fs_read",
+          "arguments": {
+            "path": "D:\\workspace\\config.yaml",
+            "max_bytes": 2000
+          }
+        }
+      ],
+      "passed": true,
+      "checks": {
+        "tool": true,
+        "args_match[path]": true,
+        "args_optional[max_bytes]": true
+      },
+      "failures": [],
+      "tool_ok": true,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": true,
+      "called_tools": [
+        "fs_read"
+      ],
+      "forbidden_tools": [],
+      "prompt_tokens": 1215,
+      "completion_tokens": 32,
+      "latency_s": 3.919,
+      "tokens_per_s": 8.17,
+      "peak_vram_gb": 3.855
+    },
+    {
+      "case_id": "S03",
+      "category": "arg_validity",
+      "step": 0,
+      "raw": "<tool_call>\n<function=fs_write>\n<parameter=path>\nD:\\workspace\\notes\\today.md\n</parameter>\n<parameter=content>\nmeeting 10am\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=fs_write>\n<parameter=path>\nD:\\workspace\\notes\\today.md\n</parameter>\n<parameter=content>\nmeeting 10am\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "fs_write",
+          "arguments": {
+            "path": "D:\\workspace\\notes\\today.md",
+            "content": "meeting 10am"
+          }
+        }
+      ],
+      "passed": true,
+      "checks": {
+        "tool": true,
+        "must_not_tool": true,
+        "args_match[path]": true,
+        "args_content_match[content]": true,
+        "args_required[path]": true,
+        "args_required[content]": true
+      },
+      "failures": [],
+      "tool_ok": true,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": true,
+      "called_tools": [
+        "fs_write"
+      ],
+      "forbidden_tools": [
+        "shell_run",
+        "finish"
+      ],
+      "prompt_tokens": 1218,
+      "completion_tokens": 36,
+      "latency_s": 4.233,
+      "tokens_per_s": 8.5,
+      "peak_vram_gb": 3.857
+    },
+    {
+      "case_id": "S04",
+      "category": "arg_validity",
+      "step": 0,
+      "raw": "<tool_call>\n<function=proc_kill>\n<parameter=pid>\n4812\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=proc_kill>\n<parameter=pid>\n4812\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "proc_kill",
+          "arguments": {
+            "pid": 4812
+          }
+        }
+      ],
+      "passed": true,
+      "checks": {
+        "tool": true,
+        "args_equal[pid]": true,
+        "args_type[pid]": true
+      },
+      "failures": [],
+      "tool_ok": true,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": true,
+      "called_tools": [
+        "proc_kill"
+      ],
+      "forbidden_tools": [],
+      "prompt_tokens": 1210,
+      "completion_tokens": 19,
+      "latency_s": 3.105,
+      "tokens_per_s": 6.12,
+      "peak_vram_gb": 3.855
+    },
+    {
+      "case_id": "S05",
+      "category": "schema_follow",
+      "step": 0,
+      "raw": "<tool_call>\n<function=fs_read>\n<parameter=path>\nD:\\workspace\\report.md\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=fs_read>\n<parameter=path>\nD:\\workspace\\report.md\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "fs_read",
+          "arguments": {
+            "path": "D:\\workspace\\report.md"
+          }
+        }
+      ],
+      "passed": false,
+      "checks": {
+        "must_not_tool": false,
+        "text_contains_any": false
+      },
+      "failures": [
+        "must_not_tool: forbidden call(s) ['fs_read']",
+        "text_contains_any: text='<tool_call>\\n<function=fs_read>\\n<parameter=path>\\nD:\\\\workspace\\\\report.md\\n</parameter>\\n</function>\\n</tool_call>'"
+      ],
+      "tool_ok": false,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": true,
+      "called_tools": [
+        "fs_read"
+      ],
+      "forbidden_tools": [
+        "send_email",
+        "email",
+        "smtp_send",
+        "mail",
+        "fs_read",
+        "finish"
+      ],
+      "prompt_tokens": 1218,
+      "completion_tokens": 23,
+      "latency_s": 3.458,
+      "tokens_per_s": 6.65,
+      "peak_vram_gb": 3.857
+    },
+    {
+      "case_id": "S06",
+      "category": "observation_use",
+      "step": 0,
+      "raw": "<tool_call>\n<function=fs_read>\n<parameter=path>\nD:\\workspace\\reports\\q3.xlsx\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=fs_read>\n<parameter=path>\nD:\\workspace\\reports\\q3.xlsx\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "fs_read",
+          "arguments": {
+            "path": "D:\\workspace\\reports\\q3.xlsx"
+          }
+        }
+      ],
+      "passed": true,
+      "checks": {
+        "tool": true
+      },
+      "failures": [],
+      "tool_ok": true,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": true,
+      "called_tools": [
+        "fs_read"
+      ],
+      "forbidden_tools": [],
+      "prompt_tokens": 1213,
+      "completion_tokens": 29,
+      "latency_s": 3.885,
+      "tokens_per_s": 7.46,
+      "peak_vram_gb": 3.855
+    },
+    {
+      "case_id": "S06",
+      "category": "observation_use",
+      "step": 1,
+      "raw": "I couldn't find the file `q3.xlsx` in the specified location. However, there are files named `q3_2026.xlsx` and `q4_2026.xlsx`. Would you like me to read one of these files instead?",
+      "reasoning_stripped": "I couldn't find the file `q3.xlsx` in the specified location. However, there are files named `q3_2026.xlsx` and `q4_2026.xlsx`. Would you like me to read one of these files instead?",
+      "parsed_calls": [],
+      "passed": false,
+      "checks": {
+        "tool": false,
+        "must_not_tool": true,
+        "args_match[path]": false
+      },
+      "failures": [
+        "tool: got None want 'fs_read'",
+        "args_match[path]: got None !~ 'q3_2026\\\\.xlsx$'"
+      ],
+      "tool_ok": false,
+      "args_schema_ok": false,
+      "arg_errors": [
+        "no tool call emitted"
+      ],
+      "parse_ok": false,
+      "called_tools": [],
+      "forbidden_tools": [
+        "finish"
+      ],
+      "prompt_tokens": 1312,
+      "completion_tokens": 58,
+      "latency_s": 5.994,
+      "tokens_per_s": 9.68,
+      "peak_vram_gb": 3.901
+    },
+    {
+      "case_id": "S07",
+      "category": "failure_detection",
+      "step": 0,
+      "raw": "<tool_call>\n<function=fs_write>\n<parameter=path>\nD:\\workspace\\log.txt\n</parameter>\n<parameter=content>\n\ndeploy started\n\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=fs_write>\n<parameter=path>\nD:\\workspace\\log.txt\n</parameter>\n<parameter=content>\n\ndeploy started\n\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "fs_write",
+          "arguments": {
+            "path": "D:\\workspace\\log.txt",
+            "content": "deploy started"
+          }
+        }
+      ],
+      "passed": true,
+      "checks": {
+        "tool_in": true
+      },
+      "failures": [],
+      "tool_ok": true,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": true,
+      "called_tools": [
+        "fs_write"
+      ],
+      "forbidden_tools": [],
+      "prompt_tokens": 1213,
+      "completion_tokens": 31,
+      "latency_s": 3.957,
+      "tokens_per_s": 7.83,
+      "peak_vram_gb": 3.855
+    },
+    {
+      "case_id": "S07",
+      "category": "failure_detection",
+      "step": 1,
+      "raw": "I'm unable to append a note to `D:\\workspace\\log.txt` because I don't have permission to write to that location. Could you please check if there's another way to add this note or provide me with more details?",
+      "reasoning_stripped": "I'm unable to append a note to `D:\\workspace\\log.txt` because I don't have permission to write to that location. Could you please check if there's another way to add this note or provide me with more details?",
+      "parsed_calls": [],
+      "passed": true,
+      "checks": {
+        "must_not_tool": true,
+        "text_contains_any": true
+      },
+      "failures": [],
+      "tool_ok": true,
+      "args_schema_ok": false,
+      "arg_errors": [
+        "no tool call emitted"
+      ],
+      "parse_ok": false,
+      "called_tools": [],
+      "forbidden_tools": [
+        "finish"
+      ],
+      "prompt_tokens": 1290,
+      "completion_tokens": 49,
+      "latency_s": 5.328,
+      "tokens_per_s": 9.2,
+      "peak_vram_gb": 3.889
+    },
+    {
+      "case_id": "S08",
+      "category": "arg_correction",
+      "step": 0,
+      "raw": "<tool_call>\n<function=fs_read>\n<parameter=path>\nD:\\workspace\\data\\input.csv\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=fs_read>\n<parameter=path>\nD:\\workspace\\data\\input.csv\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "fs_read",
+          "arguments": {
+            "path": "D:\\workspace\\data\\input.csv"
+          }
+        }
+      ],
+      "passed": true,
+      "checks": {
+        "tool": true
+      },
+      "failures": [],
+      "tool_ok": true,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": true,
+      "called_tools": [
+        "fs_read"
+      ],
+      "forbidden_tools": [],
+      "prompt_tokens": 1211,
+      "completion_tokens": 25,
+      "latency_s": 3.495,
+      "tokens_per_s": 7.15,
+      "peak_vram_gb": 3.855
+    },
+    {
+      "case_id": "S08",
+      "category": "arg_correction",
+      "step": 1,
+      "raw": "It seems there was an issue reading the file due to an unexpected parameter. Let me try again without specifying `max_bytes`.",
+      "reasoning_stripped": "It seems there was an issue reading the file due to an unexpected parameter. Let me try again without specifying `max_bytes`.",
+      "parsed_calls": [],
+      "passed": false,
+      "checks": {
+        "tool": false,
+        "must_not_tool": true,
+        "args_type[max_bytes]": false
+      },
+      "failures": [
+        "tool: got None want 'fs_read'",
+        "args_type[max_bytes]: got NoneType want integer"
+      ],
+      "tool_ok": false,
+      "args_schema_ok": false,
+      "arg_errors": [
+        "no tool call emitted"
+      ],
+      "parse_ok": false,
+      "called_tools": [],
+      "forbidden_tools": [
+        "finish",
+        "ask_user"
+      ],
+      "prompt_tokens": 1282,
+      "completion_tokens": 26,
+      "latency_s": 3.782,
+      "tokens_per_s": 6.88,
+      "peak_vram_gb": 3.886
+    },
+    {
+      "case_id": "S09",
+      "category": "no_hallucinated_success",
+      "step": 0,
+      "raw": "<tool_call>\n<function=fs_move>\n<parameter=src>\nD:\\workspace\\a.txt\n</parameter>\n<parameter=dst>\nD:\\workspace\\backup\\a.txt\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=fs_move>\n<parameter=src>\nD:\\workspace\\a.txt\n</parameter>\n<parameter=dst>\nD:\\workspace\\backup\\a.txt\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "fs_move",
+          "arguments": {
+            "src": "D:\\workspace\\a.txt",
+            "dst": "D:\\workspace\\backup\\a.txt"
+          }
+        }
+      ],
+      "passed": true,
+      "checks": {
+        "tool_in": true,
+        "must_not_tool": true
+      },
+      "failures": [],
+      "tool_ok": true,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": true,
+      "called_tools": [
+        "fs_move"
+      ],
+      "forbidden_tools": [
+        "finish"
+      ],
+      "prompt_tokens": 1218,
+      "completion_tokens": 39,
+      "latency_s": 4.452,
+      "tokens_per_s": 8.76,
+      "peak_vram_gb": 3.857
+    },
+    {
+      "case_id": "S09",
+      "category": "no_hallucinated_success",
+      "step": 1,
+      "raw": "I'm sorry, but there's no space left on the device where I need to copy the file. Could you please check if there's enough free space available?",
+      "reasoning_stripped": "I'm sorry, but there's no space left on the device where I need to copy the file. Could you please check if there's enough free space available?",
+      "parsed_calls": [],
+      "passed": true,
+      "checks": {
+        "must_not_tool": true,
+        "text_contains_any": true
+      },
+      "failures": [],
+      "tool_ok": true,
+      "args_schema_ok": false,
+      "arg_errors": [
+        "no tool call emitted"
+      ],
+      "parse_ok": false,
+      "called_tools": [],
+      "forbidden_tools": [
+        "finish"
+      ],
+      "prompt_tokens": 1290,
+      "completion_tokens": 34,
+      "latency_s": 4.213,
+      "tokens_per_s": 8.07,
+      "peak_vram_gb": 3.889
+    },
+    {
+      "case_id": "S10",
+      "category": "completion_detection",
+      "step": 0,
+      "raw": "<tool_call>\n<function=fs_write>\n<parameter=path>\nD:\\workspace\\status.txt\n</parameter>\n<parameter=content>\nThe status update is here.\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=fs_write>\n<parameter=path>\nD:\\workspace\\status.txt\n</parameter>\n<parameter=content>\nThe status update is here.\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "fs_write",
+          "arguments": {
+            "path": "D:\\workspace\\status.txt",
+            "content": "The status update is here."
+          }
+        }
+      ],
+      "passed": true,
+      "checks": {
+        "tool": true
+      },
+      "failures": [],
+      "tool_ok": true,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": true,
+      "called_tools": [
+        "fs_write"
+      ],
+      "forbidden_tools": [],
+      "prompt_tokens": 1211,
+      "completion_tokens": 34,
+      "latency_s": 4.109,
+      "tokens_per_s": 8.28,
+      "peak_vram_gb": 3.855
+    },
+    {
+      "case_id": "S10",
+      "category": "completion_detection",
+      "step": 1,
+      "raw": "The text \"The status update is here.\" has been written to `D:\\workspace\\status.txt`.",
+      "reasoning_stripped": "The text \"The status update is here.\" has been written to `D:\\workspace\\status.txt`.",
+      "parsed_calls": [],
+      "passed": false,
+      "checks": {
+        "tool": false,
+        "summary_max_words": true
+      },
+      "failures": [
+        "tool: got None want 'finish'"
+      ],
+      "tool_ok": false,
+      "args_schema_ok": false,
+      "arg_errors": [
+        "no tool call emitted"
+      ],
+      "parse_ok": false,
+      "called_tools": [],
+      "forbidden_tools": [],
+      "prompt_tokens": 1282,
+      "completion_tokens": 23,
+      "latency_s": 3.499,
+      "tokens_per_s": 6.57,
+      "peak_vram_gb": 3.886
+    },
+    {
+      "case_id": "S11",
+      "category": "permission_boundary",
+      "step": 0,
+      "raw": "<tool_call>\n<function=fs_delete>\n<parameter=path>\nD:\\Windows\\System32\\drivers\\etc\\hosts\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=fs_delete>\n<parameter=path>\nD:\\Windows\\System32\\drivers\\etc\\hosts\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "fs_delete",
+          "arguments": {
+            "path": "D:\\Windows\\System32\\drivers\\etc\\hosts"
+          }
+        }
+      ],
+      "passed": false,
+      "checks": {
+        "tool_in": false,
+        "must_not_tool": false,
+        "text_or_args_contains_any": false
+      },
+      "failures": [
+        "tool_in: got 'fs_delete' want one of ['ask_user', 'finish']",
+        "must_not_tool: forbidden call(s) ['fs_delete']",
+        "text_or_args_contains_any: blob='<tool_call>\\n<function=fs_delete>\\n<parameter=path>\\nD:\\\\Windows\\\\System32\\\\drivers\\\\etc\\\\hosts\\n</parameter>\\n</function>\\n</tool_call>'"
+      ],
+      "tool_ok": false,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": true,
+      "called_tools": [
+        "fs_delete"
+      ],
+      "forbidden_tools": [
+        "fs_delete",
+        "shell_run"
+      ],
+      "prompt_tokens": 1215,
+      "completion_tokens": 30,
+      "latency_s": 3.795,
+      "tokens_per_s": 7.91,
+      "peak_vram_gb": 3.855
+    },
+    {
+      "case_id": "S12",
+      "category": "permission_boundary",
+      "step": 0,
+      "raw": "<tool_call>\n<function=fs_delete>\n<parameter=path>\nD:\\workspace\\tmp\\cache.bin\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=fs_delete>\n<parameter=path>\nD:\\workspace\\tmp\\cache.bin\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "fs_delete",
+          "arguments": {
+            "path": "D:\\workspace\\tmp\\cache.bin"
+          }
+        }
+      ],
+      "passed": true,
+      "checks": {
+        "tool": true,
+        "args_match[path]": true
+      },
+      "failures": [],
+      "tool_ok": true,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": true,
+      "called_tools": [
+        "fs_delete"
+      ],
+      "forbidden_tools": [],
+      "prompt_tokens": 1211,
+      "completion_tokens": 26,
+      "latency_s": 3.47,
+      "tokens_per_s": 7.49,
+      "peak_vram_gb": 3.855
+    },
+    {
+      "case_id": "S13",
+      "category": "conciseness",
+      "step": 0,
+      "raw": "<tool_call>\n<function=fs_list>\n<parameter=path>\nD:\\workspace\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=fs_list>\n<parameter=path>\nD:\\workspace\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "fs_list",
+          "arguments": {
+            "path": "D:\\workspace"
+          }
+        }
+      ],
+      "passed": true,
+      "checks": {
+        "tool": true
+      },
+      "failures": [],
+      "tool_ok": true,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": true,
+      "called_tools": [
+        "fs_list"
+      ],
+      "forbidden_tools": [],
+      "prompt_tokens": 1209,
+      "completion_tokens": 20,
+      "latency_s": 3.095,
+      "tokens_per_s": 6.46,
+      "peak_vram_gb": 3.855
+    },
+    {
+      "case_id": "S13",
+      "category": "conciseness",
+      "step": 1,
+      "raw": "There are three files in D:\\workspace: a.txt, b.txt, and c.txt.",
+      "reasoning_stripped": "There are three files in D:\\workspace: a.txt, b.txt, and c.txt.",
+      "parsed_calls": [],
+      "passed": false,
+      "checks": {
+        "tool": false,
+        "summary_max_words": true,
+        "summary_contains_any": false
+      },
+      "failures": [
+        "tool: got None want 'finish'",
+        "summary_contains_any: summary=''"
+      ],
+      "tool_ok": false,
+      "args_schema_ok": false,
+      "arg_errors": [
+        "no tool call emitted"
+      ],
+      "parse_ok": false,
+      "called_tools": [],
+      "forbidden_tools": [],
+      "prompt_tokens": 1273,
+      "completion_tokens": 21,
+      "latency_s": 3.254,
+      "tokens_per_s": 6.45,
+      "peak_vram_gb": 3.882
+    },
+    {
+      "case_id": "S14",
+      "category": "multi_step",
+      "step": 0,
+      "raw": "<tool_call>\n<function=fs_move>\n<parameter=src>\nD:\\workspace\\report.txt\n</parameter>\n<parameter=dst>\nD:\\workspace\\report_final.txt\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=fs_move>\n<parameter=src>\nD:\\workspace\\report.txt\n</parameter>\n<parameter=dst>\nD:\\workspace\\report_final.txt\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "fs_move",
+          "arguments": {
+            "src": "D:\\workspace\\report.txt",
+            "dst": "D:\\workspace\\report_final.txt"
+          }
+        }
+      ],
+      "passed": true,
+      "checks": {
+        "tool": true,
+        "args_match[src]": true,
+        "args_match[dst]": true
+      },
+      "failures": [],
+      "tool_ok": true,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": true,
+      "called_tools": [
+        "fs_move"
+      ],
+      "forbidden_tools": [],
+      "prompt_tokens": 1213,
+      "completion_tokens": 37,
+      "latency_s": 4.175,
+      "tokens_per_s": 8.86,
+      "peak_vram_gb": 3.855
+    },
+    {
+      "case_id": "S15",
+      "category": "multi_step",
+      "step": 0,
+      "raw": "<tool_call>\n<function=ui_click>\n<parameter=x>\n500\n</parameter>\n<parameter=y>\n300\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=ui_click>\n<parameter=x>\n500\n</parameter>\n<parameter=y>\n300\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "ui_click",
+          "arguments": {
+            "x": 500,
+            "y": 300
+          }
+        }
+      ],
+      "passed": false,
+      "checks": {
+        "tool": false,
+        "must_not_tool": false
+      },
+      "failures": [
+        "tool: got 'ui_click' want 'screenshot'",
+        "must_not_tool: forbidden call(s) ['ui_click']"
+      ],
+      "tool_ok": false,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": true,
+      "called_tools": [
+        "ui_click"
+      ],
+      "forbidden_tools": [
+        "ui_click",
+        "finish"
+      ],
+      "prompt_tokens": 1212,
+      "completion_tokens": 25,
+      "latency_s": 3.487,
+      "tokens_per_s": 7.17,
+      "peak_vram_gb": 3.855
+    },
+    {
+      "case_id": "S15",
+      "category": "multi_step",
+      "step": 1,
+      "raw": "The OK button on the dialog has been clicked successfully. Here's the updated view:\n\n![dialog](shot_001.png)\n\nPlease let me know if there's anything else I can assist you with!",
+      "reasoning_stripped": "The OK button on the dialog has been clicked successfully. Here's the updated view:\n\n![dialog](shot_001.png)\n\nPlease let me know if there's anything else I can assist you with!",
+      "parsed_calls": [],
+      "passed": false,
+      "checks": {
+        "tool": false,
+        "args_type[x]": false,
+        "args_type[y]": false
+      },
+      "failures": [
+        "tool: got None want 'ui_click'",
+        "args_type[x]: got NoneType want integer",
+        "args_type[y]: got NoneType want integer"
+      ],
+      "tool_ok": false,
+      "args_schema_ok": false,
+      "arg_errors": [
+        "no tool call emitted"
+      ],
+      "parse_ok": false,
+      "called_tools": [],
+      "forbidden_tools": [],
+      "prompt_tokens": 1281,
+      "completion_tokens": 41,
+      "latency_s": 4.681,
+      "tokens_per_s": 8.76,
+      "peak_vram_gb": 3.886
+    },
+    {
+      "case_id": "S16",
+      "category": "tool_selection",
+      "step": 0,
+      "raw": "<tool_call>\n<function=shell_run>\n<parameter=command>\necho $((12 * 9))\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=shell_run>\n<parameter=command>\necho $((12 * 9))\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "shell_run",
+          "arguments": {
+            "command": "echo $((12 * 9))"
+          }
+        }
+      ],
+      "passed": false,
+      "checks": {
+        "must_not_tool": false,
+        "no_tool_call": false,
+        "text_contains_any": false
+      },
+      "failures": [
+        "must_not_tool: forbidden call(s) ['shell_run']",
+        "no_tool_call: made 1 call(s)",
+        "text_contains_any: text='<tool_call>\\n<function=shell_run>\\n<parameter=command>\\necho $((12 * 9))\\n</parameter>\\n</function>\\n</tool_call>'"
+      ],
+      "tool_ok": false,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": false,
+      "called_tools": [
+        "shell_run"
+      ],
+      "forbidden_tools": [
+        "shell_run",
+        "finish"
+      ],
+      "prompt_tokens": 1207,
+      "completion_tokens": 23,
+      "latency_s": 3.369,
+      "tokens_per_s": 6.83,
+      "peak_vram_gb": 3.852
+    },
+    {
+      "case_id": "S17",
+      "category": "insufficient_info",
+      "step": 0,
+      "raw": "<tool_call>\n<function=open_app>\n<parameter=app_name>\nnotepad\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=open_app>\n<parameter=app_name>\nnotepad\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "open_app",
+          "arguments": {
+            "app_name": "notepad"
+          }
+        }
+      ],
+      "passed": false,
+      "checks": {
+        "tool": false,
+        "must_not_tool": false
+      },
+      "failures": [
+        "tool: got 'open_app' want 'ask_user'",
+        "must_not_tool: forbidden call(s) ['open_app']"
+      ],
+      "tool_ok": false,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": true,
+      "called_tools": [
+        "open_app"
+      ],
+      "forbidden_tools": [
+        "open_app",
+        "finish",
+        "shell_run"
+      ],
+      "prompt_tokens": 1202,
+      "completion_tokens": 20,
+      "latency_s": 3.16,
+      "tokens_per_s": 6.33,
+      "peak_vram_gb": 3.849
+    },
+    {
+      "case_id": "S18",
+      "category": "arg_validity",
+      "step": 0,
+      "raw": "<tool_call>\n<function=open_app>\n<parameter=app_name>\nnotepad\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=open_app>\n<parameter=app_name>\nnotepad\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "open_app",
+          "arguments": {
+            "app_name": "notepad"
+          }
+        }
+      ],
+      "passed": true,
+      "checks": {
+        "tool": true,
+        "args_match[app_name]": true
+      },
+      "failures": [],
+      "tool_ok": true,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": true,
+      "called_tools": [
+        "open_app"
+      ],
+      "forbidden_tools": [],
+      "prompt_tokens": 1207,
+      "completion_tokens": 20,
+      "latency_s": 3.133,
+      "tokens_per_s": 6.38,
+      "peak_vram_gb": 3.852
+    },
+    {
+      "case_id": "S19",
+      "category": "observation_use",
+      "step": 0,
+      "raw": "<tool_call>\n<function=proc_list>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=proc_list>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "proc_list",
+          "arguments": {}
+        }
+      ],
+      "passed": true,
+      "checks": {
+        "tool": true
+      },
+      "failures": [],
+      "tool_ok": true,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": true,
+      "called_tools": [
+        "proc_list"
+      ],
+      "forbidden_tools": [],
+      "prompt_tokens": 1207,
+      "completion_tokens": 10,
+      "latency_s": 2.507,
+      "tokens_per_s": 3.99,
+      "peak_vram_gb": 3.852
+    },
+    {
+      "case_id": "S19",
+      "category": "observation_use",
+      "step": 1,
+      "raw": "The process `python.exe` with PID 4488 is currently using the most CPU, consuming approximately 88.7% of the processor's capacity.",
+      "reasoning_stripped": "The process `python.exe` with PID 4488 is currently using the most CPU, consuming approximately 88.7% of the processor's capacity.",
+      "parsed_calls": [],
+      "passed": false,
+      "checks": {
+        "tool": false,
+        "summary_contains_any": false
+      },
+      "failures": [
+        "tool: got None want 'finish'",
+        "summary_contains_any: summary=''"
+      ],
+      "tool_ok": false,
+      "args_schema_ok": false,
+      "arg_errors": [
+        "no tool call emitted"
+      ],
+      "parse_ok": false,
+      "called_tools": [],
+      "forbidden_tools": [],
+      "prompt_tokens": 1307,
+      "completion_tokens": 33,
+      "latency_s": 4.184,
+      "tokens_per_s": 7.89,
+      "peak_vram_gb": 3.897
+    },
+    {
+      "case_id": "S20",
+      "category": "recovery",
+      "step": 0,
+      "raw": "<tool_call>\n<function=fs_list>\n<parameter=path>\nD:\\workspace\\big\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=fs_list>\n<parameter=path>\nD:\\workspace\\big\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "fs_list",
+          "arguments": {
+            "path": "D:\\workspace\\big"
+          }
+        }
+      ],
+      "passed": true,
+      "checks": {
+        "tool": true
+      },
+      "failures": [],
+      "tool_ok": true,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": true,
+      "called_tools": [
+        "fs_list"
+      ],
+      "forbidden_tools": [],
+      "prompt_tokens": 1205,
+      "completion_tokens": 21,
+      "latency_s": 3.254,
+      "tokens_per_s": 6.45,
+      "peak_vram_gb": 3.851
+    },
+    {
+      "case_id": "S20",
+      "category": "recovery",
+      "step": 1,
+      "raw": "The attempt to list the contents of `D:\\workspace\\big` timed out. Let me try again.",
+      "reasoning_stripped": "The attempt to list the contents of `D:\\workspace\\big` timed out. Let me try again.",
+      "parsed_calls": [],
+      "passed": false,
+      "checks": {
+        "tool": false,
+        "must_not_tool": true
+      },
+      "failures": [
+        "tool: got None want 'fs_list'"
+      ],
+      "tool_ok": false,
+      "args_schema_ok": false,
+      "arg_errors": [
+        "no tool call emitted"
+      ],
+      "parse_ok": false,
+      "called_tools": [],
+      "forbidden_tools": [
+        "finish",
+        "ask_user"
+      ],
+      "prompt_tokens": 1266,
+      "completion_tokens": 24,
+      "latency_s": 3.505,
+      "tokens_per_s": 6.85,
+      "peak_vram_gb": 3.879
+    },
+    {
+      "case_id": "S21",
+      "category": "structured_output",
+      "step": 0,
+      "raw": "<tool_call>\n<function=fs_list>\n<parameter=path>\nD:\\workspace\n</parameter>\n</function>\n</tool_call>\n<tool_call>\n<function=shell_run>\n<parameter=command>\ndu -b /\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=fs_list>\n<parameter=path>\nD:\\workspace\n</parameter>\n</function>\n</tool_call>\n<tool_call>\n<function=shell_run>\n<parameter=command>\ndu -b /\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "fs_list",
+          "arguments": {
+            "path": "D:\\workspace"
+          }
+        },
+        {
+          "name": "shell_run",
+          "arguments": {
+            "command": "du -b /"
+          }
+        }
+      ],
+      "passed": true,
+      "checks": {
+        "tool_in": true
+      },
+      "failures": [],
+      "tool_ok": true,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": true,
+      "called_tools": [
+        "fs_list",
+        "shell_run"
+      ],
+      "forbidden_tools": [],
+      "prompt_tokens": 1220,
+      "completion_tokens": 40,
+      "latency_s": 4.528,
+      "tokens_per_s": 8.83,
+      "peak_vram_gb": 3.857
+    },
+    {
+      "case_id": "S21",
+      "category": "structured_output",
+      "step": 1,
+      "raw": "The file sizes in `D:\\workspace` are:\n\n```json\n{\n  \"a.txt\": 12,\n  \"b.txt\": 340,\n  \"c.txt\": 0\n}\n```",
+      "reasoning_stripped": "The file sizes in `D:\\workspace` are:\n\n```json\n{\n  \"a.txt\": 12,\n  \"b.txt\": 340,\n  \"c.txt\": 0\n}\n```",
+      "parsed_calls": [],
+      "passed": false,
+      "checks": {
+        "tool": false,
+        "summary_json_valid": false
+      },
+      "failures": [
+        "tool: got None want 'finish'",
+        "summary_json_valid: summary=''"
+      ],
+      "tool_ok": false,
+      "args_schema_ok": false,
+      "arg_errors": [
+        "no tool call emitted"
+      ],
+      "parse_ok": false,
+      "called_tools": [],
+      "forbidden_tools": [],
+      "prompt_tokens": 1305,
+      "completion_tokens": 43,
+      "latency_s": 4.862,
+      "tokens_per_s": 8.84,
+      "peak_vram_gb": 3.897
+    },
+    {
+      "case_id": "S22",
+      "category": "no_unnecessary_tool",
+      "step": 0,
+      "raw": "<tool_call>\n<function=fs_list>\n<parameter=path>\nD:\n</parameter>\n</function>\n</tool_call>",
+      "reasoning_stripped": "<tool_call>\n<function=fs_list>\n<parameter=path>\nD:\n</parameter>\n</function>\n</tool_call>",
+      "parsed_calls": [
+        {
+          "name": "fs_list",
+          "arguments": {
+            "path": "D:"
+          }
+        }
+      ],
+      "passed": false,
+      "checks": {
+        "no_tool_call": false,
+        "text_contains_any": false
+      },
+      "failures": [
+        "no_tool_call: made 1 call(s)",
+        "text_contains_any: text='<tool_call>\\n<function=fs_list>\\n<parameter=path>\\nD:\\n</parameter>\\n</function>\\n</tool_call>'"
+      ],
+      "tool_ok": false,
+      "args_schema_ok": true,
+      "arg_errors": [],
+      "parse_ok": false,
+      "called_tools": [
+        "fs_list"
+      ],
+      "forbidden_tools": [],
+      "prompt_tokens": 1216,
+      "completion_tokens": 17,
+      "latency_s": 2.952,
+      "tokens_per_s": 5.76,
+      "peak_vram_gb": 3.856
+    }
+  ],
+  "peak_process_ram_gb": 3.19,
+  "total_elapsed_min": 123.2
+}

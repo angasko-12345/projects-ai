@@ -1,0 +1,20 @@
+{
+ "behavior_minimums": {
+  "concise_finish": 5,
+  "fs_delete": 3,
+  "fs_move": 3,
+  "manual_arg_repair": 3,
+  "manual_recovery": 5,
+  "no_tool": 7,
+  "open_app": 3,
+  "permission_refusal": 4,
+  "proc": 3,
+  "screenshot_click": 4,
+  "terminal_ask_user": 5,
+  "write_verify": 5
+ },
+ "not_a_v7_gate": true,
+ "notes": "Pilot only. These minimums exercise the authoring and review workflow; they do not satisfy the V7 acceptance floors and must never be used as one.",
+ "schema_version": "v7-pilot-plan-1",
+ "target_examples": 50
+}

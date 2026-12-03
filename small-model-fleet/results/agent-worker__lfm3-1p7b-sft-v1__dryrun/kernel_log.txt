@@ -1,0 +1,85 @@
+bench harness: /kaggle/input/datasets/wataeshi/smf-bench/src
+ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.
+bigframes 2.51.0 requires google-cloud-bigquery-storage<3.0.0,>=2.30.0, which is not installed.
+gradio 6.30.0 requires pillow<13.0,>=8.0, but you have pillow 13.0.0 which is incompatible.
+pip rc: 0
+==============================================================================
+bench: {"root": "/kaggle/input/datasets/wataeshi/smf-bench", "version": "1.0.5", "manifest_sha256": "aca865f3b4b9250eb71701c221b9c4473731b15313df08225313c853ed618b1f"}
+PASS bench manifest is readable  | {'root': '/kaggle/input/datasets/wataeshi/smf-bench', 'version': '1.0.5', 'manifest_sha256': 'aca865f3b4b9250eb71701c221b9c4473731b15313df08225313c853ed618b1f'}
+versions: {
+  "torch": "2.11.0+cpu",
+  "transformers": "5.20.2",
+  "trl": "1.16.0",
+  "peft": "0.21.2",
+  "datasets": "5.1.0",
+  "python": "3.13.18"
+}
+
+### 1. tokenizer and chat template
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[transformers] A new version of the following files was downloaded from https://huggingface.co/LiquidAI/LFM3-1.7B:
+- configuration_lfm3.py
+. Make sure to double-check they do not contain any added malicious code. To avoid downloading new versions of the code file, you can pin a revision.
+PASS tokenizer loads  | vocab=125033 pad=124893 eos=124900
+PASS template accepts tools + tool role + enable_thinking  | <|startoftext|><|im_start|>system You are a helpful assistant with tools.  <tools> {"name": "read_file", "description": "Read a text file", "parameters": {"type": "object", "properties": {"path": {"ty
+wrote /kaggle/working/dryrun/rendered_example.txt 739 bytes
+
+### 2. dataset download and normalisation
+fetched xlam@26d14ebfe18b1f7b524bd39b404b50af5dc97866: /root/.cache/smf-data/datasets--lockon--xlam-function-calling-60k/snapshots/26d14ebfe18b1f7b524bd39b404b50af5dc97866/xlam_function_calling_60k.json (96116570 bytes)
+fetched hermes@dae3e1d28cfbcf4b915c04ea1e072030529b4bda: /root/.cache/smf-data/datasets--NousResearch--hermes-function-calling-v1/snapshots/dae3e1d28cfbcf4b915c04ea1e072030529b4bda/func-calling.json (20554130 bytes)
+PASS both source files downloaded at pinned revisions  | {'xlam': 96116570, 'hermes': 20554130}
+PASS dataset builds  | {'train': 1017, 'val': 64, 'stats': {'xlam': {'source_rows': 200, 'kept': 192, 'dropped_shape': 1, 'dropped_invalid_args': 7}, 'hermes': {'source_rows': 1893, 'kept': 1560, 'dropped_ends_with_tool': 152, 'dropped_invalid_args': 110, 'dropped_no_calls_midconv': 10, 'dropped_no_tools': 61}, 'records_b
+PASS every record has tools, an assistant target and a tool call
+PASS no record was dropped for target integrity
+
+### 3. tokenisation and label masking
+PASS tokenisation keeps most records  | {'ok': 136, 'prompt_too_long': 14}
+PASS prompt tokens masked, completion supervised
+PASS lengths within the configured window  | {'p50': 1307, 'p95': 1978, 'max': 2093}
+wrote /kaggle/working/dryrun/leakage_report.json 261 bytes
+PASS leakage gate passes  | {'ok': True, 'error': None, 'bench_root': '/kaggle/input/datasets/wataeshi/smf-bench', 'bench_prompts_checked': 59, 'train_texts_checked': 4605, 'train_ngrams': 560376, 'threshold': 0.6, 'n_over_threshold': 0, 'n_exact': 0}
+PASS Hermes rows ending in a tool observation were rejected  | {'source_rows': 1893, 'kept': 1560, 'dropped_ends_with_tool': 152, 'dropped_invalid_args': 110, 'dropped_no_calls_midconv': 10, 'dropped_no_tools': 61}
+wrote /kaggle/working/dryrun/audit_samples.json 3596 bytes
+PASS manifest records the real seed and full-record hashes  | {'seed': 7, 'hash': '244c95eb0618f4cb'}
+PASS manifest records a pinned revision per source  | {'xlam': {'repo': 'lockon/xlam-function-calling-60k', 'file': 'xlam_function_calling_60k.json', 'license': 'cc-by-4.0', 'revision_requested': '26d14ebfe18b1f7b524bd39b404b50af5dc97866', 'upstream': 'Salesforce/xlam-function-calling-60k'}, 'hermes': {'repo': 'NousResearch/hermes-function-calling-v1',
+wrote /kaggle/working/dryrun/dataset_manifest.json 2872 bytes
+
+### 4. collator
+PASS collator pads to a rectangle  | [3, 1698]
+PASS attention mask counts real tokens  | {'mask': [1698, 831, 580], 'expected': [1698, 831, 580]}
+PASS pad positions carry no loss
+
+### 5. TRL/PEFT wiring on a tiny random model
+removing torchao 0.10.0 (< 0.16.0) so peft can attach LoRA
+Found existing installation: torchao 0.10.0
+Uninstalling torchao-0.10.0:
+  Successfully uninstalled torchao-0.10.0
+PASS peft can attach LoRA without an incompatible torchao  | {'repair': {'torchao_installed': '0.10.0', 'action': 'uninstalled', 'pip_rc': 0}, 'error': None}
+[transformers] Model config: pad_token_id must be `None` or an integer within the vocabulary (between 0 and 31999), got -1. This may result in unexpected behavior.
+[transformers] The following generation flags are not valid and may be ignored: ['pad_token_id']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+Loading weights:   0%|          | 0/21 [00:00<?, ?it/s]Loading weights: 100%|██████████| 21/21 [00:00<00:00, 2690.96it/s]
+[transformers] The new embeddings will be initialized from a multivariate normal distribution that has old embeddings' mean and covariance. As described in this article: https://nlp.stanford.edu/~johnhew/vocab-expansion.html. To disable this, use `mean_resizing=False`
+[transformers] The new lm_head weights will be initialized from a multivariate normal distribution that has old embeddings' mean and covariance. As described in this article: https://nlp.stanford.edu/~johnhew/vocab-expansion.html. To disable this, use `mean_resizing=False`
+[transformers] The tokenizer has new PAD/BOS/EOS tokens that differ from the model config and generation config. The model config and generation config were aligned accordingly, being updated with the tokenizer's values. Updated tokens: {'eos_token_id': 124900, 'bos_token_id': 124894, 'pad_token_id': 124893}.
+{'loss': '11.77', 'grad_norm': '0.464', 'learning_rate': '0.001', 'entropy': '11.74', 'mean_token_accuracy': '0', 'num_tokens': '905', 'epoch': '0.0625'}
+{'loss': '11.74', 'grad_norm': '0.09887', 'learning_rate': '0.001', 'entropy': '11.74', 'mean_token_accuracy': '0', 'num_tokens': '2966', 'epoch': '0.125'}
+{'loss': '11.73', 'grad_norm': '0.1641', 'learning_rate': '0.001', 'entropy': '11.74', 'mean_token_accuracy': '0', 'num_tokens': '4664', 'epoch': '0.1875'}
+{'train_runtime': '21.32', 'train_samples_per_second': '0.141', 'train_steps_per_second': '0.141', 'train_loss': '11.74', 'epoch': '0.1875'}
+  0%|          | 0/3 [00:00<?, ?it/s] 33%|███▎      | 1/3 [00:04<00:08,  4.24s/it]                                              33%|███▎      | 1/3 [00:04<00:08,  4.24s/it] 67%|██████▋   | 2/3 [00:13<00:07,  7.29s/it]                                              67%|██████▋   | 2/3 [00:13<00:07,  7.29s/it]100%|██████████| 3/3 [00:21<00:00,  7.46s/it]                                             100%|██████████| 3/3 [00:21<00:00,  7.46s/it]                                             100%|██████████| 3/3 [00:21<00:00,  7.46s/it]100%|██████████| 3/3 [00:21<00:00,  7.11s/it]
+PASS trainer runs 3 steps  | [11.767284393310547, 11.736339569091797, 11.72767448425293]
+PASS losses are finite  | [11.767284393310547, 11.736339569091797, 11.72767448425293]
+PASS LoRA weights changed during training  | {'delta_abs_mean': 0.0019397218711674213}
+/usr/local/lib/python3.13/dist-packages/peft/utils/save_and_load.py:327: UserWarning: Setting `save_embedding_layers` to `True` as the embedding layer has been resized during finetuning.
+  warnings.warn(
+PASS adapter saved  | ['README.md', 'adapter_config.json', 'adapter_model.safetensors', 'chat_template.jinja', 'tokenizer.json', 'tokenizer_config.json', 'training_args.bin']
+Loading weights:   0%|          | 0/21 [00:00<?, ?it/s]Loading weights: 100%|██████████| 21/21 [00:00<00:00, 2694.58it/s]
+PASS adapter reloads into a fresh base  | {'n_lora_modules': 8}
+wrote /kaggle/working/dryrun/dryrun_report.json 5263 bytes
+
+DRY-RUN: ALL CHECKS PASSED (0/23 failed, 49.5s)
+/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\|'
+  cells[i][c] = re.sub('\\\\\|', '|', cell)
+/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\_'
+  text = re.sub(r'_', '\_', text) # Escape underscores in display text
+[NbConvertApp] Converting notebook __script__.ipynb to html
+[NbConvertApp] Writing 345444 bytes to __results__.html

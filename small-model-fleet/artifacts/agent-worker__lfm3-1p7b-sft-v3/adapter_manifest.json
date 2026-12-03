@@ -1,0 +1,27 @@
+{
+  "adapter_dir": "D:\\admin\\code\\projects\\small-model-fleet\\artifacts\\agent-worker__lfm3-1p7b-sft-v3\\final_adapter",
+  "experiment_id": "agent-worker/lfm3-1p7b-sft-v3",
+  "kernel_id": "wataeshi/smf-lfm3-1-7b-sft-v3",
+  "files": [
+    "README.md",
+    "adapter_config.json",
+    "adapter_model.safetensors",
+    "chat_template.jinja",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "training_args.bin"
+  ],
+  "sha256": {
+    "README.md": "948e50121027ff39fd1243c9a5c993527d6aac35802f8951249902a07e215ced",
+    "adapter_config.json": "3f5b25034da81ff708e98eb78bc60931407e5eb9d70009b8e791c891329654ee",
+    "adapter_model.safetensors": "6d8bce02b995fcf3da6951b9b06f76bdab4d5241adc00fd9c03216a402d442d5",
+    "chat_template.jinja": "f45005c50cd2a97329722bf3a2dee9f16c04cdf825a589b280fb7e99e6827818",
+    "tokenizer.json": "41927bd314d17d7d7fadb44e10cd0919f7b71528d7741596d8cbd15c6945ec44",
+    "tokenizer_config.json": "86f27a9379ad5932315ed8dd9c2b54ba83b942e4e9f6dcac19e5d75664d29637",
+    "training_args.bin": "01e7dab59056f313852a3a3f984d33bec300503919dba9d486e201d712f0f6a1"
+  },
+  "bytes": 82394500,
+  "digest": "c7ab958298febb3e0546e813b04e9d5a824aad79224596c921819d8003acd92e",
+  "reload_ok": true,
+  "eval_dtype": "torch.bfloat16"
+}

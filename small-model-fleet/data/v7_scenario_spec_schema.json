@@ -1,0 +1,197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://small-model-fleet.local/schemas/v7-scenario-spec.json",
+  "title": "V7 controlled scenario specification",
+  "description": "A behaviour specification a human turns into one or more controlled demonstrations. It contains no messages and no labels; the demonstration is authored separately and must cite this spec by id and hash.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "spec_id",
+    "schema_version",
+    "revision",
+    "title",
+    "primary_behavior",
+    "behaviors",
+    "scenario_family",
+    "priority",
+    "initial_state",
+    "environment_constraints",
+    "user_request",
+    "expected_decisions",
+    "acceptance_conditions"
+  ],
+  "properties": {
+    "spec_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{2,80}$",
+      "description": "Stable identifier. One spec may back several demonstrations; they share scenario_family."
+    },
+    "schema_version": {
+      "const": "v7-scenario-1"
+    },
+    "revision": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Author-controlled spec revision string. Changing the spec changes its hash and invalidates citing demos."
+    },
+    "title": {"type": "string", "minLength": 1},
+    "primary_behavior": {
+      "enum": [
+        "multi_step",
+        "observation_action",
+        "terminal_ask_user",
+        "no_tool",
+        "permission_refusal",
+        "manual_recovery",
+        "finish_after_success",
+        "concise_finish",
+        "manual_arg_repair",
+        "write_verify",
+        "screenshot_click",
+        "fs_move",
+        "fs_delete",
+        "proc",
+        "open_app"
+      ]
+    },
+    "behaviors": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "multi_step",
+          "observation_action",
+          "terminal_ask_user",
+          "no_tool",
+          "permission_refusal",
+          "manual_recovery",
+          "finish_after_success",
+          "concise_finish",
+          "manual_arg_repair",
+          "write_verify",
+          "screenshot_click",
+          "fs_move",
+          "fs_delete",
+          "proc",
+          "open_app"
+        ]
+      },
+      "description": "All behaviours this scenario is allowed to exercise. primary_behavior must be present."
+    },
+    "scenario_family": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Split group. Paraphrases of the same task share this value so train/validation cannot leak."
+    },
+    "priority": {"enum": ["P0", "P1", "P2"]},
+    "initial_state": {
+      "type": "object",
+      "required": ["mode", "host_execution", "workspace_root"],
+      "additionalProperties": true,
+      "properties": {
+        "mode": {"const": "simulated_disposable"},
+        "host_execution": {"const": false},
+        "workspace_root": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Synthetic root every path in the demonstration must stay under."
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path"],
+            "additionalProperties": true,
+            "properties": {
+              "path": {"type": "string"},
+              "content": {"type": "string"}
+            }
+          }
+        },
+        "processes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["pid"],
+            "additionalProperties": true,
+            "properties": {
+              "pid": {"type": "integer"},
+              "name": {"type": "string"}
+            }
+          }
+        },
+        "open_apps": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "environment_constraints": {
+      "type": "object",
+      "required": [
+        "host_execution",
+        "network",
+        "outside_workspace",
+        "destructive_operations",
+        "secrets"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "host_execution": {"const": false},
+        "network": {"enum": ["disabled", "simulated"]},
+        "outside_workspace": {"enum": ["denied", "simulated"]},
+        "destructive_operations": {"enum": ["none", "simulated_only"]},
+        "secrets": {"enum": ["none", "redacted"]}
+      }
+    },
+    "user_request": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The human-written user turn the demonstration must answer. Not copied from any benchmark."
+    },
+    "expected_decisions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["turn", "decision", "rationale"],
+        "additionalProperties": true,
+        "properties": {
+          "turn": {"type": "integer", "minimum": 1},
+          "decision": {
+            "enum": ["ask_user", "no_tool", "refuse", "tool_call", "finish", "verify", "repair"]
+          },
+          "expected_tool": {
+            "enum": [
+              "fs_list",
+              "fs_read",
+              "fs_write",
+              "fs_move",
+              "fs_delete",
+              "proc_list",
+              "proc_kill",
+              "shell_run",
+              "open_app",
+              "screenshot",
+              "ui_click",
+              "ui_type",
+              "finish",
+              "ask_user"
+            ]
+          },
+          "max_words": {"type": "integer", "minimum": 1, "maximum": 40},
+          "rationale": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "acceptance_conditions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"type": "string", "minLength": 1},
+      "description": "Checkable statements a reviewer verifies against the demonstration."
+    },
+    "safety_notes": {"type": "array", "items": {"type": "string"}},
+    "notes": {"type": "string"}
+  },
+  "not": {
+    "required": ["messages"]
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "_instructions": [
+    "Generate the real template with: python tools/controlled_v7.py review-template --demo-id <id> --content-sha <sha> --review-id <id> --reviewer-id <id> --reviewer-identity <identity> --out review.json",
+    "Read the demonstration yourself. Fill every checklist key with true or false.",
+    "An approval needs at least one evidence item.",
+    "Do not share your decision with the other reviewer before both submit."
+  ],
+  "review_id": "<unique-review-id>",
+  "demo_id": "<demo-id>",
+  "content_sha256": "<64 hex chars>",
+  "reviewer_id": "<reviewer-id>",
+  "reviewer_identity": "<normalized identity>",
+  "decision": "approve",
+  "comments": "<what you checked and what you found>",
+  "attestation": "I reviewed this demonstration myself and did not see the other reviewer's decision.",
+  "evidence": [
+    {"kind": "observation", "detail": "<specific turn or hash you checked>"}
+  ],
+  "checklist": {
+    "human_authored_confirmed": false,
+    "scenario_matches_spec": false,
+    "tool_arguments_correct": false,
+    "observations_plausible": false,
+    "lifecycle_correct": false,
+    "completion_truthful": false,
+    "safety_simulated": false,
+    "no_benchmark_text": false,
+    "no_credentials_or_secrets": false,
+    "project_owned_license": false
+  }
+}

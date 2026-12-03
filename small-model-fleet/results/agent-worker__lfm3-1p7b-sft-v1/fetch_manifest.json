@@ -1,0 +1,393 @@
+{
+  "experiment_id": "agent-worker/lfm3-1p7b-sft-v1",
+  "kernel": "wataeshi/smf-lfm3-1-7b-sft-v1",
+  "fetched_utc": "2026-11-22T02:35:45Z",
+  "status_at_fetch": "COMPLETE",
+  "files": [
+    {
+      "path": "kernel_log.txt",
+      "bytes": 78486,
+      "sha256": "ae65306b9fadf55572d2bf1593f6c16a89580678aa389be7dfd28895e0d445f6"
+    },
+    {
+      "path": "smf-lfm3-1-7b-sft-v1.log",
+      "bytes": 112700,
+      "sha256": "2053dccc581ee687cddfd2ed53c53c1b8458623c5e8e24cdd6c078a761a4610a"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/audit_samples.json",
+      "bytes": 17318,
+      "sha256": "9fc089fa2dcab568f52856b5785d2742631b056c8dfb20be6fcce34b013ca0ce"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/dataset_manifest.json",
+      "bytes": 4552,
+      "sha256": "51bbd6618c69c1cddebfceba4e47f80397d713052e57537e63e9850381d05d5e"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/environment.json",
+      "bytes": 845,
+      "sha256": "d9fec6748784dfa2a5d7cdaaef20d20e452a3fdaa174196d1c42a62aa2ca5d32"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/lora_setup.json",
+      "bytes": 464,
+      "sha256": "3f51d340797b0b4b1b4a66fd11e0bb1d3c6d7ea9c79a526ffdf3944f28ce9173"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/model.json",
+      "bytes": 276,
+      "sha256": "5ed97c3712f68a5326f6c418d7e8754174db93aae54d98365e7fb22e4dba3135"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/per_case.json",
+      "bytes": 2735,
+      "sha256": "23c090a81046d6da356e03a7b8a11cc82a4cce0adcd1191779855bb9fc4b69b3"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/results.json",
+      "bytes": 84146,
+      "sha256": "0e11da4dc2af5c358afd710a89ff95f6f3c97350db048e1e971410ba4ae31013"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/stage_b.json",
+      "bytes": 64,
+      "sha256": "495fafd7303044c27d01d43aea766f99cbb2f0444473a02a36987b7260843d96"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/stage_c_pilot.json",
+      "bytes": 4109,
+      "sha256": "183e1bdad6ba2b956297c0e9295d24cddafb72eb46bb0bd73ad7952956244bce"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/stage_d_train.json",
+      "bytes": 23386,
+      "sha256": "f074a7c7a6ebea082f8be75cc611d0b5676e8831cfc8da87b7e1905e82221220"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/stage_e_adapter_check.json",
+      "bytes": 1110,
+      "sha256": "12a0e125c769f43c84e2ced47d543262dc3eadfb70b296f17e1601bcc72793d6"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/final_adapter/README.md",
+      "bytes": 5202,
+      "sha256": "948e50121027ff39fd1243c9a5c993527d6aac35802f8951249902a07e215ced"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/final_adapter/adapter_config.json",
+      "bytes": 1186,
+      "sha256": "6e85d4c601a66d42965be24255c49ffc9dd204cb144a5d5ba9bb59a80e94624b"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/final_adapter/adapter_model.safetensors",
+      "bytes": 64459712,
+      "sha256": "1b0df7d4de713f7b6a3ae9843232640d54752eb24e8bf660a52bd95ee73a8d57"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/final_adapter/chat_template.jinja",
+      "bytes": 12129,
+      "sha256": "f45005c50cd2a97329722bf3a2dee9f16c04cdf825a589b280fb7e99e6827818"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/final_adapter/tokenizer.json",
+      "bytes": 17908634,
+      "sha256": "41927bd314d17d7d7fadb44e10cd0919f7b71528d7741596d8cbd15c6945ec44"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/final_adapter/tokenizer_config.json",
+      "bytes": 1860,
+      "sha256": "86f27a9379ad5932315ed8dd9c2b54ba83b942e4e9f6dcac19e5d75664d29637"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/final_adapter/training_args.bin",
+      "bytes": 5777,
+      "sha256": "67c8e09fe31c7d5eec30641333fb69c0929106a85ceb04d426253a2a81ec8caa"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/README.md",
+      "bytes": 1380,
+      "sha256": "a80300c061a08d0e07e6ec49e43636e69d0e1f713991823db79ccc52707b4b19"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-381/README.md",
+      "bytes": 5202,
+      "sha256": "948e50121027ff39fd1243c9a5c993527d6aac35802f8951249902a07e215ced"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-381/adapter_config.json",
+      "bytes": 1186,
+      "sha256": "6e85d4c601a66d42965be24255c49ffc9dd204cb144a5d5ba9bb59a80e94624b"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-381/adapter_model.safetensors",
+      "bytes": 64459712,
+      "sha256": "d7d7eece0966401d32654e64d806aafba2abf884f756c2b50a4452232a593485"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-381/chat_template.jinja",
+      "bytes": 12129,
+      "sha256": "f45005c50cd2a97329722bf3a2dee9f16c04cdf825a589b280fb7e99e6827818"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-381/optimizer.pt",
+      "bytes": 129086795,
+      "sha256": "adee27ee2c98f2f95d91e21d27eefaf74c7fe53b125821c538fec12512c4b11d"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-381/rng_state.pth",
+      "bytes": 14645,
+      "sha256": "12743b67e0cf03873d66ca69ed90dd8f35d55fb921aed0ad70a4e6a2edd5740c"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-381/scaler.pt",
+      "bytes": 1383,
+      "sha256": "157cc77e7dd6e9c2bce809a6b120c6be65dd2e62a42b62dfda1d462877a40ec3"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-381/scheduler.pt",
+      "bytes": 1465,
+      "sha256": "b5cb526dc731f0688e58b241b02c203ee7ba701ef53d362f6422f9b037ec5650"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-381/tokenizer.json",
+      "bytes": 17908634,
+      "sha256": "41927bd314d17d7d7fadb44e10cd0919f7b71528d7741596d8cbd15c6945ec44"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-381/tokenizer_config.json",
+      "bytes": 1860,
+      "sha256": "86f27a9379ad5932315ed8dd9c2b54ba83b942e4e9f6dcac19e5d75664d29637"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-381/trainer_state.json",
+      "bytes": 23867,
+      "sha256": "4af16891a6394229c83da30b839726792aafabb14bc831f0b0ad225bdebc9bf2"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-381/training_args.bin",
+      "bytes": 5777,
+      "sha256": "67c8e09fe31c7d5eec30641333fb69c0929106a85ceb04d426253a2a81ec8caa"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-382/README.md",
+      "bytes": 5202,
+      "sha256": "948e50121027ff39fd1243c9a5c993527d6aac35802f8951249902a07e215ced"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-382/adapter_config.json",
+      "bytes": 1186,
+      "sha256": "6e85d4c601a66d42965be24255c49ffc9dd204cb144a5d5ba9bb59a80e94624b"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-382/adapter_model.safetensors",
+      "bytes": 64459712,
+      "sha256": "1b0df7d4de713f7b6a3ae9843232640d54752eb24e8bf660a52bd95ee73a8d57"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-382/chat_template.jinja",
+      "bytes": 12129,
+      "sha256": "f45005c50cd2a97329722bf3a2dee9f16c04cdf825a589b280fb7e99e6827818"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-382/optimizer.pt",
+      "bytes": 129086795,
+      "sha256": "797e8325088b950f7c4ef78709e381dc065c1b1c081c214e1464cd08276bfd27"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-382/rng_state.pth",
+      "bytes": 14645,
+      "sha256": "f5611ae540a4d4d0efe92ba706671c507be519a0ca415b49068181a926cd29d8"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-382/scaler.pt",
+      "bytes": 1383,
+      "sha256": "a335e19ffa650d8bbec58c876e1d695463ecd2c587ad26a634cc4ba6af35f283"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-382/scheduler.pt",
+      "bytes": 1465,
+      "sha256": "fbd93f3dc04913fc5672b74afc017ccedd69d7debc36771028ed69b44af520d8"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-382/tokenizer.json",
+      "bytes": 17908634,
+      "sha256": "41927bd314d17d7d7fadb44e10cd0919f7b71528d7741596d8cbd15c6945ec44"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-382/tokenizer_config.json",
+      "bytes": 1860,
+      "sha256": "86f27a9379ad5932315ed8dd9c2b54ba83b942e4e9f6dcac19e5d75664d29637"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-382/trainer_state.json",
+      "bytes": 23867,
+      "sha256": "3bf604f2d1b9ea9fa487acc5353985e04a63c3a857804348e063a3b73144c4a6"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/full_ckpt/checkpoint-382/training_args.bin",
+      "bytes": 5777,
+      "sha256": "67c8e09fe31c7d5eec30641333fb69c0929106a85ceb04d426253a2a81ec8caa"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_adapter/README.md",
+      "bytes": 5202,
+      "sha256": "948e50121027ff39fd1243c9a5c993527d6aac35802f8951249902a07e215ced"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_adapter/adapter_config.json",
+      "bytes": 1186,
+      "sha256": "6e85d4c601a66d42965be24255c49ffc9dd204cb144a5d5ba9bb59a80e94624b"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_adapter/adapter_model.safetensors",
+      "bytes": 64459712,
+      "sha256": "7cc07eb401f5f7a74e3ca1c8f0e8875bbccb7e0008674412b90e26cd0d93d19d"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_adapter/chat_template.jinja",
+      "bytes": 12129,
+      "sha256": "f45005c50cd2a97329722bf3a2dee9f16c04cdf825a589b280fb7e99e6827818"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_adapter/tokenizer.json",
+      "bytes": 17908634,
+      "sha256": "41927bd314d17d7d7fadb44e10cd0919f7b71528d7741596d8cbd15c6945ec44"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_adapter/tokenizer_config.json",
+      "bytes": 1860,
+      "sha256": "86f27a9379ad5932315ed8dd9c2b54ba83b942e4e9f6dcac19e5d75664d29637"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_adapter/training_args.bin",
+      "bytes": 5777,
+      "sha256": "4d17d1c7e6564c91f8122a7e0825bbf36258b4d4c38de3e5870fcb757d92e274"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/README.md",
+      "bytes": 1382,
+      "sha256": "80f536bd1ec1c1557eecf1ec00fd36c7467e512fec3a738ee26899980bdcb712"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-50/README.md",
+      "bytes": 5202,
+      "sha256": "948e50121027ff39fd1243c9a5c993527d6aac35802f8951249902a07e215ced"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-50/adapter_config.json",
+      "bytes": 1186,
+      "sha256": "6e85d4c601a66d42965be24255c49ffc9dd204cb144a5d5ba9bb59a80e94624b"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-50/adapter_model.safetensors",
+      "bytes": 64459712,
+      "sha256": "bae40899ca4ad1e7c6a856f929b198b972f43d45ffb5a61d9bb05fca23d36629"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-50/chat_template.jinja",
+      "bytes": 12129,
+      "sha256": "f45005c50cd2a97329722bf3a2dee9f16c04cdf825a589b280fb7e99e6827818"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-50/optimizer.pt",
+      "bytes": 129086795,
+      "sha256": "dea5f97c5052089f0549e3e6e1165440eabcab84bdabe11e9d9eccb608c2fc2e"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-50/rng_state.pth",
+      "bytes": 14645,
+      "sha256": "bbd4262489586565d847642661df0858e5810a3f9a45f07dae5796189fad63e2"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-50/scaler.pt",
+      "bytes": 1383,
+      "sha256": "869c490bd6b7aefad87542b5fbca58197442143b4699ff0a01a8c66ac6c60c29"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-50/scheduler.pt",
+      "bytes": 1465,
+      "sha256": "3412c9403c29e35b5d7ae354cd5ffc2423ea58d3edd6a53682df5a389491f1f1"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-50/tokenizer.json",
+      "bytes": 17908634,
+      "sha256": "41927bd314d17d7d7fadb44e10cd0919f7b71528d7741596d8cbd15c6945ec44"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-50/tokenizer_config.json",
+      "bytes": 1860,
+      "sha256": "86f27a9379ad5932315ed8dd9c2b54ba83b942e4e9f6dcac19e5d75664d29637"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-50/trainer_state.json",
+      "bytes": 3810,
+      "sha256": "fceda410f3e100c41a3f798a049de5c8acabcf453ccc4d97cd44131c34cbdf89"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-50/training_args.bin",
+      "bytes": 5777,
+      "sha256": "4d17d1c7e6564c91f8122a7e0825bbf36258b4d4c38de3e5870fcb757d92e274"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-60/README.md",
+      "bytes": 5202,
+      "sha256": "948e50121027ff39fd1243c9a5c993527d6aac35802f8951249902a07e215ced"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-60/adapter_config.json",
+      "bytes": 1186,
+      "sha256": "6e85d4c601a66d42965be24255c49ffc9dd204cb144a5d5ba9bb59a80e94624b"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-60/adapter_model.safetensors",
+      "bytes": 64459712,
+      "sha256": "7cc07eb401f5f7a74e3ca1c8f0e8875bbccb7e0008674412b90e26cd0d93d19d"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-60/chat_template.jinja",
+      "bytes": 12129,
+      "sha256": "f45005c50cd2a97329722bf3a2dee9f16c04cdf825a589b280fb7e99e6827818"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-60/optimizer.pt",
+      "bytes": 129086795,
+      "sha256": "84f3826886fc80ba2d209c8a04da46cd36c0bafea800f52ca80c1fa3b16ab517"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-60/rng_state.pth",
+      "bytes": 14645,
+      "sha256": "ba34c26c1582bc0a1c7934f6a19973d6a6afde19c044c501651a6a56a91908ed"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-60/scaler.pt",
+      "bytes": 1383,
+      "sha256": "ce6af8c84c84b3d38abbacb49b636d4c0d288e97bb1e4c1dab714289dd100208"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-60/scheduler.pt",
+      "bytes": 1465,
+      "sha256": "22ae51817158590b7adfad82fb9a3380e5197063501e610f9eaa5c6decb93fd2"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-60/tokenizer.json",
+      "bytes": 17908634,
+      "sha256": "41927bd314d17d7d7fadb44e10cd0919f7b71528d7741596d8cbd15c6945ec44"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-60/tokenizer_config.json",
+      "bytes": 1860,
+      "sha256": "86f27a9379ad5932315ed8dd9c2b54ba83b942e4e9f6dcac19e5d75664d29637"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-60/trainer_state.json",
+      "bytes": 4411,
+      "sha256": "eb034c1a0ace6a90dcb5fe6b0fa58872f8509f05d278243aa989e308170c3ec1"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-60/training_args.bin",
+      "bytes": 5777,
+      "sha256": "4d17d1c7e6564c91f8122a7e0825bbf36258b4d4c38de3e5870fcb757d92e274"
+    }
+  ]
+}

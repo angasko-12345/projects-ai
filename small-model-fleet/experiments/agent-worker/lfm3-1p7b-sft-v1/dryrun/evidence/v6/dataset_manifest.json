@@ -1,0 +1,85 @@
+{
+  "n_train": 1017,
+  "n_val": 64,
+  "n_records": 1081,
+  "source_counts_train": {
+    "hermes_func_calling": 836,
+    "xlam": 181
+  },
+  "source_counts_val": {
+    "hermes_func_calling": 53,
+    "xlam": 11
+  },
+  "source_counts_all": {
+    "hermes_func_calling": 889,
+    "xlam": 192
+  },
+  "split_hash_train": "244c95eb0618f4cbeaff6bbe8bd20244aafad6738cc229b4dfb5fedd3707b4fb",
+  "split_hash_val": "d81d1a51168d896b8cab5bf104dfd6ae0b711e885dc79aa0fea4843d5f30e2cd",
+  "hash_algorithm": "sha256 over canonical JSON of every record (source, tools, messages including the assistant target, meta)",
+  "prep_stats": {
+    "xlam": {
+      "source_rows": 200,
+      "kept": 192,
+      "dropped_shape": 1,
+      "dropped_invalid_args": 7
+    },
+    "hermes": {
+      "source_rows": 1893,
+      "kept": 1560,
+      "dropped_ends_with_tool": 152,
+      "dropped_invalid_args": 110,
+      "dropped_no_calls_midconv": 10,
+      "dropped_no_tools": 61
+    },
+    "records_before_dedupe": 1752,
+    "duplicates_removed": 671,
+    "target_integrity_rejected": 0,
+    "seed": 7
+  },
+  "sources": {
+    "xlam": {
+      "repo": "lockon/xlam-function-calling-60k",
+      "file": "xlam_function_calling_60k.json",
+      "license": "cc-by-4.0",
+      "revision_requested": "26d14ebfe18b1f7b524bd39b404b50af5dc97866",
+      "upstream": "Salesforce/xlam-function-calling-60k"
+    },
+    "hermes": {
+      "repo": "NousResearch/hermes-function-calling-v1",
+      "file": "func-calling.json",
+      "license": "apache-2.0",
+      "revision_requested": "dae3e1d28cfbcf4b915c04ea1e072030529b4bda"
+    }
+  },
+  "seed": 7,
+  "token_stats": {
+    "train": {
+      "ok": 136,
+      "prompt_too_long": 14
+    }
+  },
+  "transformations": [
+    "flat and OpenAI-wrapped tools canonicalised to {type: function, function: {...}}",
+    "xLAM flat parameter maps converted to JSON Schema with required = no default",
+    "assistant tool calls re-rendered into LFM3 native XML <tool_call><function=...> form",
+    "finish and ask_user appended to every tool list",
+    "trailing assistant answer after a tool result re-rendered as a finish call",
+    "records with schema-invalid tool arguments dropped",
+    "records whose final turn is not a tool-calling assistant dropped",
+    "conversation-level de-duplication on (user text, tool-name set)",
+    "prompt tokens masked with -100; loss on completion only"
+  ],
+  "leakage_check": {
+    "ok": true,
+    "error": null,
+    "bench_root": "/kaggle/input/datasets/wataeshi/smf-bench",
+    "bench_prompts_checked": 59,
+    "train_texts_checked": 4605,
+    "train_ngrams": 560376,
+    "threshold": 0.6,
+    "n_over_threshold": 0,
+    "n_exact": 0,
+    "findings": []
+  }
+}

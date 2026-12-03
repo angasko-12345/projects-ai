@@ -1,0 +1,23 @@
+{
+  "experiment_id": "planner/qwen3-4b-thinking-2507-baseline",
+  "kernel": "wataeshi/smf-qwen3-4b-thinking-planner",
+  "fetched_utc": "2026-11-19T12:20:19Z",
+  "status_at_fetch": "ERROR",
+  "files": [
+    {
+      "path": "kernel_log.txt",
+      "bytes": 4226,
+      "sha256": "66f069b9191d32ffa84d4adf4bf2f99c09c22fefba6e592c099319f0212b5c05"
+    },
+    {
+      "path": "smf-qwen3-4b-thinking-planner.log",
+      "bytes": 8149,
+      "sha256": "acd22b61f878f26ad426cd601ff0c636683e1806dd54d209ac8ea9dd5662f4ce"
+    },
+    {
+      "path": "planner__qwen3-4b-thinking-2507-baseline/environment.json",
+      "bytes": 825,
+      "sha256": "da1c72e410492e6dc741c671abf27aa57db4cd91ec95e2deee3e2ed4678fcba0"
+    }
+  ]
+}

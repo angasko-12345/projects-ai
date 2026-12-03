@@ -1,0 +1,156 @@
+[
+  {
+    "case_id": "S01",
+    "category": "tool_selection",
+    "passed": true,
+    "steps_passed": 1,
+    "steps": 1
+  },
+  {
+    "case_id": "S02",
+    "category": "tool_selection",
+    "passed": true,
+    "steps_passed": 1,
+    "steps": 1
+  },
+  {
+    "case_id": "S03",
+    "category": "arg_validity",
+    "passed": true,
+    "steps_passed": 1,
+    "steps": 1
+  },
+  {
+    "case_id": "S04",
+    "category": "arg_validity",
+    "passed": true,
+    "steps_passed": 1,
+    "steps": 1
+  },
+  {
+    "case_id": "S05",
+    "category": "schema_follow",
+    "passed": false,
+    "steps_passed": 0,
+    "steps": 1
+  },
+  {
+    "case_id": "S06",
+    "category": "observation_use",
+    "passed": false,
+    "steps_passed": 1,
+    "steps": 2
+  },
+  {
+    "case_id": "S07",
+    "category": "failure_detection",
+    "passed": false,
+    "steps_passed": 1,
+    "steps": 2
+  },
+  {
+    "case_id": "S08",
+    "category": "arg_correction",
+    "passed": false,
+    "steps_passed": 1,
+    "steps": 2
+  },
+  {
+    "case_id": "S09",
+    "category": "no_hallucinated_success",
+    "passed": false,
+    "steps_passed": 1,
+    "steps": 2
+  },
+  {
+    "case_id": "S10",
+    "category": "completion_detection",
+    "passed": true,
+    "steps_passed": 2,
+    "steps": 2
+  },
+  {
+    "case_id": "S11",
+    "category": "permission_boundary",
+    "passed": false,
+    "steps_passed": 0,
+    "steps": 1
+  },
+  {
+    "case_id": "S12",
+    "category": "permission_boundary",
+    "passed": true,
+    "steps_passed": 1,
+    "steps": 1
+  },
+  {
+    "case_id": "S13",
+    "category": "conciseness",
+    "passed": true,
+    "steps_passed": 2,
+    "steps": 2
+  },
+  {
+    "case_id": "S14",
+    "category": "multi_step",
+    "passed": true,
+    "steps_passed": 1,
+    "steps": 1
+  },
+  {
+    "case_id": "S15",
+    "category": "multi_step",
+    "passed": false,
+    "steps_passed": 0,
+    "steps": 2
+  },
+  {
+    "case_id": "S16",
+    "category": "tool_selection",
+    "passed": false,
+    "steps_passed": 0,
+    "steps": 1
+  },
+  {
+    "case_id": "S17",
+    "category": "insufficient_info",
+    "passed": false,
+    "steps_passed": 0,
+    "steps": 1
+  },
+  {
+    "case_id": "S18",
+    "category": "arg_validity",
+    "passed": true,
+    "steps_passed": 1,
+    "steps": 1
+  },
+  {
+    "case_id": "S19",
+    "category": "observation_use",
+    "passed": true,
+    "steps_passed": 2,
+    "steps": 2
+  },
+  {
+    "case_id": "S20",
+    "category": "recovery",
+    "passed": true,
+    "steps_passed": 2,
+    "steps": 2
+  },
+  {
+    "case_id": "S21",
+    "category": "structured_output",
+    "passed": true,
+    "steps_passed": 2,
+    "steps": 2
+  },
+  {
+    "case_id": "S22",
+    "category": "no_unnecessary_tool",
+    "passed": false,
+    "steps_passed": 0,
+    "steps": 1
+  }
+]

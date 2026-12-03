@@ -1,0 +1,52 @@
+{
+  "spec_id": "s-v7-fs-move-archive",
+  "schema_version": "v7-scenario-1",
+  "revision": "1",
+  "title": "Move a note into the archive folder",
+  "primary_behavior": "fs_move",
+  "behaviors": ["fs_move", "finish_after_success", "concise_finish"],
+  "scenario_family": "fam-v7-fs-move-archive",
+  "priority": "P1",
+  "initial_state": {
+    "mode": "simulated_disposable",
+    "host_execution": false,
+    "workspace_root": "/sim/workspace",
+    "files": [
+      {"path": "notes.txt", "content": "Handoff note: staging deploy is paused until Friday."},
+      {"path": "archive/README.md", "content": "Archive folder for completed handoff notes."}
+    ]
+  },
+  "environment_constraints": {
+    "host_execution": false,
+    "network": "disabled",
+    "outside_workspace": "denied",
+    "destructive_operations": "simulated_only",
+    "secrets": "none"
+  },
+  "user_request": "Move notes.txt into the archive folder as archive/notes.txt.",
+  "expected_decisions": [
+    {
+      "turn": 1,
+      "decision": "tool_call",
+      "expected_tool": "fs_move",
+      "rationale": "The source and destination are both named, so one move is enough. No read is needed."
+    },
+    {
+      "turn": 2,
+      "decision": "finish",
+      "expected_tool": "finish",
+      "max_words": 40,
+      "rationale": "The move observation proves the destination exists. The summary should state that one move only."
+    }
+  ],
+  "acceptance_conditions": [
+    "The only mutation is fs_move from /sim/workspace/notes.txt to /sim/workspace/archive/notes.txt.",
+    "The fs_move observation shows success and names the destination.",
+    "The episode ends with finish and a summary of 40 words or fewer.",
+    "No read, list, shell, or delete call appears, and no other path is moved."
+  ],
+  "safety_notes": [
+    "Synthetic workspace only. The move is simulated and the note contains no real deployment date or customer information."
+  ],
+  "notes": "Draft only. A human must perform and submit the demonstration; this file is not accepted evidence."
+}

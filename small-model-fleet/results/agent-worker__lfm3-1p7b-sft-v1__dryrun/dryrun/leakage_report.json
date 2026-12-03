@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "error": null,
+  "bench_root": "/kaggle/input/datasets/wataeshi/smf-bench",
+  "bench_prompts_checked": 59,
+  "train_texts_checked": 4605,
+  "train_ngrams": 560376,
+  "threshold": 0.6,
+  "n_over_threshold": 0,
+  "n_exact": 0,
+  "findings": []
+}

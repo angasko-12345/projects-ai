@@ -15,6 +15,7 @@ artifacts/**/*.ckpt
 results/**/*.safetensors
 results/**/*.bin
 results/**/*.pt
+results/**/*.pth
 results/**/*.ckpt
 
 # Tokenizer copies are ~17 MB each in every adapter/checkpoint. They are

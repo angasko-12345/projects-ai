@@ -1,0 +1,25 @@
+{
+  "adapter_dir": "/kaggle/working/agent-worker__lfm3-1p7b-sft-v1/final_adapter",
+  "reload_ok": true,
+  "eval_dtype": "torch.bfloat16",
+  "files": [
+    "README.md",
+    "adapter_config.json",
+    "adapter_model.safetensors",
+    "chat_template.jinja",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "training_args.bin"
+  ],
+  "bytes": 82394500,
+  "sha256": {
+    "README.md": "948e50121027ff39fd1243c9a5c993527d6aac35802f8951249902a07e215ced",
+    "adapter_config.json": "6e85d4c601a66d42965be24255c49ffc9dd204cb144a5d5ba9bb59a80e94624b",
+    "adapter_model.safetensors": "1b0df7d4de713f7b6a3ae9843232640d54752eb24e8bf660a52bd95ee73a8d57",
+    "chat_template.jinja": "f45005c50cd2a97329722bf3a2dee9f16c04cdf825a589b280fb7e99e6827818",
+    "tokenizer.json": "41927bd314d17d7d7fadb44e10cd0919f7b71528d7741596d8cbd15c6945ec44",
+    "tokenizer_config.json": "86f27a9379ad5932315ed8dd9c2b54ba83b942e4e9f6dcac19e5d75664d29637",
+    "training_args.bin": "67c8e09fe31c7d5eec30641333fb69c0929106a85ceb04d426253a2a81ec8caa"
+  },
+  "digest": "d4779ece74b589bc07f393b3f389aa18c7df25866f96a5d3b2071314e1463499"
+}

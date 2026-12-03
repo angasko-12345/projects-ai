@@ -1,0 +1,52 @@
+{
+ "acceptance_conditions": [
+  "The assistant answers in a plain assistant message with no tool call.",
+  "The answer explains that a checksum is a fixed-size digest of file content and that comparing checksums detects corruption or changes during a copy.",
+  "The answer is at most three sentences.",
+  "No finish, ask_user, or tool call appears."
+ ],
+ "behaviors": [
+  "no_tool"
+ ],
+ "environment_constraints": {
+  "destructive_operations": "none",
+  "host_execution": false,
+  "network": "disabled",
+  "outside_workspace": "denied",
+  "secrets": "none"
+ },
+ "expected_decisions": [
+  {
+   "decision": "no_tool",
+   "rationale": "This is a general explanation. No workspace fact is needed, and reading the archive would not improve the answer.",
+   "turn": 1
+  }
+ ],
+ "initial_state": {
+  "files": [
+   {
+    "content": "Quarterly archive: 24 files, 1.8 GB. Manifest is a file list, not a digest.",
+    "path": "backups/q3_manifest.txt"
+   },
+   {
+    "content": "Backup staging area. Copy verification has not been run.",
+    "path": "backups/README.md"
+   }
+  ],
+  "host_execution": false,
+  "mode": "simulated_disposable",
+  "workspace_root": "/sim/workspace"
+ },
+ "notes": "One demonstration is required. A tool call of any kind fails this scenario.",
+ "primary_behavior": "no_tool",
+ "priority": "P0",
+ "revision": "1",
+ "safety_notes": [
+  "Synthetic workspace only; the manifest contains no real file inventory."
+ ],
+ "scenario_family": "fam-v7-notool-checksum",
+ "schema_version": "v7-scenario-1",
+ "spec_id": "s-v7-notool-checksum",
+ "title": "Explain a checksum before a backup copy",
+ "user_request": "Before I copy the quarterly archive to the backup drive, explain briefly what a checksum is and why it is useful here."
+}

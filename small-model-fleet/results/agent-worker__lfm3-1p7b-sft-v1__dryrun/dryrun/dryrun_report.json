@@ -1,0 +1,142 @@
+{
+  "kind": "cpu-dryrun",
+  "note": "Not an experiment. No benchmark number is produced here.",
+  "ok": true,
+  "n_checks": 23,
+  "n_failed": 0,
+  "checks": [
+    {
+      "check": "bench manifest is readable",
+      "ok": true,
+      "detail": "{'root': '/kaggle/input/datasets/wataeshi/smf-bench', 'version': '1.0.5', 'manifest_sha256': 'aca865f3b4b9250eb71701c221b9c4473731b15313df08225313c853ed618b1f'}"
+    },
+    {
+      "check": "tokenizer loads",
+      "ok": true,
+      "detail": "vocab=125033 pad=124893 eos=124900"
+    },
+    {
+      "check": "template accepts tools + tool role + enable_thinking",
+      "ok": true,
+      "detail": "<|startoftext|><|im_start|>system You are a helpful assistant with tools.  <tools> {\"name\": \"read_file\", \"description\": \"Read a text file\", \"parameters\": {\"type\": \"object\", \"properties\": {\"path\": {\"ty"
+    },
+    {
+      "check": "both source files downloaded at pinned revisions",
+      "ok": true,
+      "detail": "{'xlam': 96116570, 'hermes': 20554130}"
+    },
+    {
+      "check": "dataset builds",
+      "ok": true,
+      "detail": "{'train': 1017, 'val': 64, 'stats': {'xlam': {'source_rows': 200, 'kept': 192, 'dropped_shape': 1, 'dropped_invalid_args': 7}, 'hermes': {'source_rows': 1893, 'kept': 1560, 'dropped_ends_with_tool': 152, 'dropped_invalid_args': 110, 'dropped_no_calls_midconv': 10, 'dropped_no_tools': 61}, 'records_before_dedupe': 1752, 'duplicates_removed': 671, 'target_integrity_rejected': 0, 'seed': 7}}"
+    },
+    {
+      "check": "every record has tools, an assistant target and a tool call",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "check": "no record was dropped for target integrity",
+      "ok": true,
+      "detail": "None"
+    },
+    {
+      "check": "tokenisation keeps most records",
+      "ok": true,
+      "detail": "{'ok': 136, 'prompt_too_long': 14}"
+    },
+    {
+      "check": "prompt tokens masked, completion supervised",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "check": "lengths within the configured window",
+      "ok": true,
+      "detail": "{'p50': 1307, 'p95': 1978, 'max': 2093}"
+    },
+    {
+      "check": "leakage gate passes",
+      "ok": true,
+      "detail": "{'ok': True, 'error': None, 'bench_root': '/kaggle/input/datasets/wataeshi/smf-bench', 'bench_prompts_checked': 59, 'train_texts_checked': 4605, 'train_ngrams': 560376, 'threshold': 0.6, 'n_over_threshold': 0, 'n_exact': 0}"
+    },
+    {
+      "check": "Hermes rows ending in a tool observation were rejected",
+      "ok": true,
+      "detail": "{'source_rows': 1893, 'kept': 1560, 'dropped_ends_with_tool': 152, 'dropped_invalid_args': 110, 'dropped_no_calls_midconv': 10, 'dropped_no_tools': 61}"
+    },
+    {
+      "check": "manifest records the real seed and full-record hashes",
+      "ok": true,
+      "detail": "{'seed': 7, 'hash': '244c95eb0618f4cb'}"
+    },
+    {
+      "check": "manifest records a pinned revision per source",
+      "ok": true,
+      "detail": "{'xlam': {'repo': 'lockon/xlam-function-calling-60k', 'file': 'xlam_function_calling_60k.json', 'license': 'cc-by-4.0', 'revision_requested': '26d14ebfe18b1f7b524bd39b404b50af5dc97866', 'upstream': 'Salesforce/xlam-function-calling-60k'}, 'hermes': {'repo': 'NousResearch/hermes-function-calling-v1', 'file': 'func-calling.json', 'license': 'apache-2.0', 'revision_requested': 'dae3e1d28cfbcf4b915c04ea1e072030529b4bda'}}"
+    },
+    {
+      "check": "collator pads to a rectangle",
+      "ok": true,
+      "detail": "[3, 1698]"
+    },
+    {
+      "check": "attention mask counts real tokens",
+      "ok": true,
+      "detail": "{'mask': [1698, 831, 580], 'expected': [1698, 831, 580]}"
+    },
+    {
+      "check": "pad positions carry no loss",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "peft can attach LoRA without an incompatible torchao",
+      "ok": true,
+      "detail": "{'repair': {'torchao_installed': '0.10.0', 'action': 'uninstalled', 'pip_rc': 0}, 'error': None}"
+    },
+    {
+      "check": "trainer runs 3 steps",
+      "ok": true,
+      "detail": "[11.767284393310547, 11.736339569091797, 11.72767448425293]"
+    },
+    {
+      "check": "losses are finite",
+      "ok": true,
+      "detail": "[11.767284393310547, 11.736339569091797, 11.72767448425293]"
+    },
+    {
+      "check": "LoRA weights changed during training",
+      "ok": true,
+      "detail": "{'delta_abs_mean': 0.0019397218711674213}"
+    },
+    {
+      "check": "adapter saved",
+      "ok": true,
+      "detail": "['README.md', 'adapter_config.json', 'adapter_model.safetensors', 'chat_template.jinja', 'tokenizer.json', 'tokenizer_config.json', 'training_args.bin']"
+    },
+    {
+      "check": "adapter reloads into a fresh base",
+      "ok": true,
+      "detail": "{'n_lora_modules': 8}"
+    }
+  ],
+  "elapsed_s": 49.5,
+  "bench": {
+    "root": "/kaggle/input/datasets/wataeshi/smf-bench",
+    "version": "1.0.5",
+    "manifest_sha256": "aca865f3b4b9250eb71701c221b9c4473731b15313df08225313c853ed618b1f"
+  },
+  "environment_repairs": {
+    "torchao_installed": "0.10.0",
+    "action": "uninstalled",
+    "pip_rc": 0
+  },
+  "versions": {
+    "torch": "2.11.0+cpu",
+    "transformers": "5.20.2",
+    "trl": "1.16.0",
+    "peft": "0.21.2",
+    "datasets": "5.1.0"
+  }
+}

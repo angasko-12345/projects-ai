@@ -1,0 +1,86 @@
+{
+  "experiment_id": "agent-worker/lfm3-1p7b-sft-v1",
+  "kernel": "wataeshi/smf-lfm3-1-7b-sft-v1",
+  "version": 1,
+  "pushed_utc": "2026-11-20T10:29:12Z",
+  "terminal_utc": "2026-11-20T10:32:43Z",
+  "outcome": "aborted in the pilot: TRL 1.16.0 rejected nn.DataParallel (gpu_count=2)",
+  "note": "No adapter and no benchmark metrics were produced. v2 is the run of record.",
+  "files": [
+    {
+      "path": "audit_samples.json",
+      "bytes": 17318,
+      "sha256": "9fc089fa2dcab568f52856b5785d2742631b056c8dfb20be6fcce34b013ca0ce"
+    },
+    {
+      "path": "dataset_manifest.json",
+      "bytes": 4455,
+      "sha256": "b406842477b9e889ae0a6c1e0e285fd608be5945651ea3c84bd61072e3c3c240"
+    },
+    {
+      "path": "environment.json",
+      "bytes": 862,
+      "sha256": "414850887624b387a8db85c13b2d990c763a68be78106638ca2a3ab9b09a7f38"
+    },
+    {
+      "path": "fetch_manifest.json",
+      "bytes": 2566,
+      "sha256": "5038428f6d39375d607ab162d9cdaa1a0e9dd0c941c744ff39813b4d05fc78d6"
+    },
+    {
+      "path": "kernel_log.txt",
+      "bytes": 9538,
+      "sha256": "02e275988596e6964e0fd005db6c385f5d72401f070b2007d470d88ea5357851"
+    },
+    {
+      "path": "kernel_run_v1.py",
+      "bytes": 23770,
+      "sha256": "1bd14acd3267cf96b34c1228d74bf6e97d7ecef201b04c37c4fb289cef2d6f04"
+    },
+    {
+      "path": "lora_setup.json",
+      "bytes": 464,
+      "sha256": "3f51d340797b0b4b1b4a66fd11e0bb1d3c6d7ea9c79a526ffdf3944f28ce9173"
+    },
+    {
+      "path": "model.json",
+      "bytes": 276,
+      "sha256": "5ed97c3712f68a5326f6c418d7e8754174db93aae54d98365e7fb22e4dba3135"
+    },
+    {
+      "path": "per_case.json",
+      "bytes": 2,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "results.json",
+      "bytes": 11405,
+      "sha256": "1fdec6a019e72a77a37ad1334022be7d9fc32e80181c7fd522148025c6c35ff2"
+    },
+    {
+      "path": "smf-lfm3-1-7b-sft-v1.log",
+      "bytes": 19521,
+      "sha256": "02a141a7bb891cb113c4e29a70c7cb45fa122cbace8dc664f1b4f696a9f47233"
+    },
+    {
+      "path": "stage_b.json",
+      "bytes": 64,
+      "sha256": "495fafd7303044c27d01d43aea766f99cbb2f0444473a02a36987b7260843d96"
+    },
+    {
+      "path": "stage_c_pilot.json",
+      "bytes": 1117,
+      "sha256": "938709562adeef237a2223fbd53bfec13cbbca0c792557cdd377eafbe455edb2"
+    },
+    {
+      "path": "stage_d_train.json",
+      "bytes": 94,
+      "sha256": "cfa818676fa27409b8f72cc0cf8e78bd922642c9f2f5eba4ac4fff922d9bf4d7"
+    },
+    {
+      "path": "stage_e_adapter_check.json",
+      "bytes": 47,
+      "sha256": "2ed5df2ac59faf156e3a4653aff9a59b2cc61d3096e1ca7c629661292421b861"
+    }
+  ]
+}

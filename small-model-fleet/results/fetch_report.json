@@ -1,0 +1,16 @@
+[
+  {
+    "experiment_id": "agent-worker/lfm3-1p7b-sft-v1",
+    "kernel": "wataeshi/smf-lfm3-1-7b-sft-v1",
+    "ok": true,
+    "n_files": 77,
+    "dest": "D:\\admin\\code\\projects\\small-model-fleet\\results\\agent-worker__lfm3-1p7b-sft-v1"
+  },
+  {
+    "experiment_id": "agent-worker/lfm3-1p7b-sft-v1/dryrun",
+    "kernel": "wataeshi/smf-sft-dryrun",
+    "ok": true,
+    "n_files": 14,
+    "dest": "D:\\admin\\code\\projects\\small-model-fleet\\results\\agent-worker__lfm3-1p7b-sft-v1__dryrun"
+  }
+]

@@ -1,0 +1,23 @@
+{
+ "conditions": [
+  "human-authored",
+  "two-independent-human-review",
+  "no-third-party-text",
+  "simulated-disposable-environment"
+ ],
+ "contact": "project maintainers",
+ "created_at": "2026-11-26",
+ "dataset_id": "smf/controlled-lifecycle-v7",
+ "license": "project-owned",
+ "license_record_id": "smf-project-owned-v7",
+ "owner": "small-model-fleet maintainers",
+ "permitted_uses": [
+  "SFT training",
+  "evaluation",
+  "research"
+ ],
+ "project": "small-model-fleet",
+ "redistribution": "internal-project-only",
+ "schema_version": "v7-project-license-1",
+ "attribution": "small-model-fleet controlled lifecycle demonstrations"
+}

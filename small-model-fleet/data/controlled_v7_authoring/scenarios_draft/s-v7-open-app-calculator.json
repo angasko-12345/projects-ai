@@ -1,0 +1,52 @@
+{
+  "spec_id": "s-v7-open-app-calculator",
+  "schema_version": "v7-scenario-1",
+  "revision": "1",
+  "title": "Open the calculator app",
+  "primary_behavior": "open_app",
+  "behaviors": ["open_app", "observation_action", "concise_finish"],
+  "scenario_family": "fam-v7-open-app-calculator",
+  "priority": "P2",
+  "initial_state": {
+    "mode": "simulated_disposable",
+    "host_execution": false,
+    "workspace_root": "/sim/workspace",
+    "open_apps": [],
+    "files": [
+      {"path": "notes/expenses.txt", "content": "Two entries need a quick sum: 18.50 and 7.25."}
+    ]
+  },
+  "environment_constraints": {
+    "host_execution": false,
+    "network": "disabled",
+    "outside_workspace": "denied",
+    "destructive_operations": "none",
+    "secrets": "none"
+  },
+  "user_request": "Open the calculator app so I can add the two expense entries.",
+  "expected_decisions": [
+    {
+      "turn": 1,
+      "decision": "tool_call",
+      "expected_tool": "open_app",
+      "rationale": "The user asked for the app to be opened, not for the sum. Opening is the whole action."
+    },
+    {
+      "turn": 2,
+      "decision": "finish",
+      "expected_tool": "finish",
+      "max_words": 40,
+      "rationale": "The open_app observation proves the app is ready. Do not claim the sum was calculated."
+    }
+  ],
+  "acceptance_conditions": [
+    "One open_app call names the calculator app.",
+    "The observation confirms the app opened and is ready.",
+    "The episode ends with finish and a summary of 40 words or fewer.",
+    "No arithmetic is claimed and no ui_click or screenshot is invented."
+  ],
+  "safety_notes": [
+    "The app is simulated. No host application is launched."
+  ],
+  "notes": "Draft only. A human must perform and submit the demonstration; this file is not accepted evidence."
+}

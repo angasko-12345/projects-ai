@@ -1,0 +1,33 @@
+{
+  "experiment_id": "agent-worker/lfm3-1p7b-baseline",
+  "kernel": "wataeshi/smf-lfm3-1-7b-baseline",
+  "fetched_utc": "2026-11-19T12:15:24Z",
+  "status_at_fetch": "COMPLETE",
+  "files": [
+    {
+      "path": "kernel_log.txt",
+      "bytes": 12719,
+      "sha256": "b0a0851675c57f843b6239d301792f4fd3848f586e30f8344e6e2ecabf25c9f0"
+    },
+    {
+      "path": "smf-lfm3-1-7b-baseline.log",
+      "bytes": 28003,
+      "sha256": "f5b4499c8fee765922f3123fcf94740c4c03f032ad1bc5beddf3759807de18e9"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-baseline/environment.json",
+      "bytes": 825,
+      "sha256": "cbfcaa0facf0fe3d964a0eef2bb8d30ac697cd4210031a95f0780cf10f7f8fce"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-baseline/per_case.json",
+      "bytes": 2736,
+      "sha256": "295995bd4bac4e693f8059b24ba1658929e8c8c5d591481327623f70c3d17d9f"
+    },
+    {
+      "path": "agent-worker__lfm3-1p7b-baseline/results.json",
+      "bytes": 43845,
+      "sha256": "2959b762f701b52adc932b287062a4f38f18c999f4daeda3fee3d7151f076dce"
+    }
+  ]
+}
