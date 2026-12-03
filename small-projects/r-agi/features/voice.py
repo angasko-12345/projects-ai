@@ -18,7 +18,7 @@ import logging
 import queue
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -59,44 +59,89 @@ def _installed(module_name: str) -> bool:
         return False
 
 
+@dataclass
+class _Utterance:
+    """One queued sentence plus the handle its caller waits on."""
+
+    text: str
+    rate: int
+    volume: float
+    finished: threading.Event = field(default_factory=threading.Event)
+    error: Exception | None = None
+
+
 class TTSService:
-    """Blocking text-to-speech wrapper intended for worker threads."""
+    """Blocking text-to-speech driven from one dedicated thread.
+
+    ``pyttsx3`` talks to SAPI5 through COM, and a COM engine belongs to the
+    thread that created it. Creating an engine per call leaked it into whichever
+    pool thread happened to be free; instead every utterance is queued onto a
+    single long-lived thread that owns the engine.
+    """
 
     def __init__(self) -> None:
-        self._engine: Any = None
+        self._queue: queue.Queue[_Utterance] = queue.Queue()
         self._lock = threading.Lock()
+        self._worker: threading.Thread | None = None
+        self._engine: Any = None
 
     @staticmethod
     def available() -> bool:
         return _installed("pyttsx3")
+
+    def _ensure_worker(self) -> None:
+        with self._lock:
+            if self._worker is not None and self._worker.is_alive():
+                return
+            self._worker = threading.Thread(
+                target=self._run, name="r-agi-tts", daemon=True
+            )
+            self._worker.start()
+
+    def _engine_for_worker(self) -> Any:
+        if self._engine is None:
+            import pyttsx3
+
+            engine = pyttsx3.init()
+            with self._lock:
+                self._engine = engine
+        return self._engine
+
+    def _run(self) -> None:
+        while True:
+            item = self._queue.get()
+            try:
+                engine = self._engine_for_worker()
+                engine.setProperty("rate", item.rate)
+                engine.setProperty("volume", item.volume)
+                engine.say(item.text)
+                engine.runAndWait()
+            except Exception as exc:  # noqa: BLE001 - SAPI failures vary
+                logger.info("Text-to-speech failed: %s", exc)
+                item.error = exc
+            finally:
+                item.finished.set()
 
     def speak(self, text: str, *, rate: int = 175, volume: float = 0.9) -> None:
         if not text.strip():
             return
         if not self.available():
             raise VoiceUnavailable(INSTALL_HINT_TTS)
-        try:
-            import pyttsx3
-        except ImportError as exc:  # pragma: no cover - guarded above
-            raise VoiceUnavailable(INSTALL_HINT_TTS) from exc
-
-        try:
-            engine = pyttsx3.init()
-            engine.setProperty("rate", max(80, min(320, int(rate))))
-            engine.setProperty("volume", max(0.0, min(1.0, volume)))
-            with self._lock:
-                self._engine = engine
-            engine.say(text)
-            engine.runAndWait()
-        except Exception as exc:  # noqa: BLE001 - SAPI failures are platform-specific
-            logger.info("Text-to-speech failed: %s", exc)
+        self._ensure_worker()
+        item = _Utterance(
+            text=text,
+            rate=max(80, min(320, int(rate))),
+            volume=max(0.0, min(1.0, volume)),
+        )
+        self._queue.put(item)
+        item.finished.wait()
+        if item.error is not None:
+            error = item.error
+            item.error = None
             raise VoiceUnavailable(
                 "The system speech engine didn't accept that request. "
                 "Check that a Windows SAPI voice is installed."
-            ) from exc
-        finally:
-            with self._lock:
-                self._engine = None
+            ) from error
 
     def stop(self) -> None:
         with self._lock:
@@ -175,6 +220,7 @@ class SpeechRecognizer:
         recognizer = KaldiRecognizer(model, 16_000)
         collected: list[str] = []
         started = time.monotonic()
+        last_voice = started
 
         try:
             with sd.RawInputStream(
@@ -190,13 +236,16 @@ class SpeechRecognizer:
                     try:
                         chunk = audio_queue.get(timeout=0.5)
                     except queue.Empty:
+                        # A pause after speech means the answer is finished; keep
+                        # listening while the speaker is still mid-sentence.
+                        if collected and time.monotonic() - last_voice > 1.2:
+                            break
                         continue
                     if recognizer.AcceptWaveform(chunk):
                         partial = json.loads(recognizer.Result()).get("text", "").strip()
                         if partial:
                             collected.append(partial)
-                        if collected:
-                            break
+                            last_voice = time.monotonic()
         except Exception as exc:  # noqa: BLE001 - audio device errors vary
             logger.info("Microphone capture failed: %s", exc)
             raise VoiceUnavailable(

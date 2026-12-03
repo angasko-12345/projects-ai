@@ -1,0 +1,22 @@
+{"id": "math.001", "input": "2+2", "expect": {"answer": "4"}, "source": "tests/test_math.py"}
+{"id": "math.002", "input": "what is 10 - 3", "expect": {"answer": "7"}, "source": "tests/test_math.py"}
+{"id": "math.003", "input": "6*7", "expect": {"answer": "42"}, "source": "tests/test_math.py"}
+{"id": "math.004", "input": "10 / 4", "expect": {"answer": "5/2"}, "source": "tests/test_math.py"}
+{"id": "math.005", "input": "2^10", "expect": {"answer": "1024"}, "source": "tests/test_math.py"}
+{"id": "math.006", "input": "sqrt(16)", "expect": {"answer": "4"}, "source": "tests/test_math.py"}
+{"id": "math.007", "input": "cbrt(27)", "expect": {"answer": "3"}, "source": "tests/test_math.py"}
+{"id": "math.008", "input": "5!", "expect": {"answer": "120"}, "source": "tests/test_math.py"}
+{"id": "math.009", "input": "sin(pi/2)", "expect": {"answer": "1"}, "source": "tests/test_math.py"}
+{"id": "math.010", "input": "cos(0)", "expect": {"answer": "1"}, "source": "tests/test_math.py"}
+{"id": "math.011", "input": "log(100, 10)", "expect": {"answer": "2"}, "source": "tests/test_math.py"}
+{"id": "math.012", "input": "ln(E)", "expect": {"answer": "1"}, "source": "tests/test_math.py"}
+{"id": "math.013", "input": "1/3 + 1/6", "expect": {"answer": "1/2"}, "source": "tests/test_math.py"}
+{"id": "math.014", "input": "20% of 50", "expect": {"answer": "10"}, "source": "tests/test_math.py"}
+{"id": "math.015", "input": "-3^2", "expect": {"answer": "-9"}, "source": "tests/test_math.py"}
+{"id": "math.016", "input": "solve 2x + 3 = 7 for x", "expect": {"answer": "x = 2"}, "source": "tests/test_math.py"}
+{"id": "math.017", "input": "sqrt(2)", "expect": {"contains": ["1.414"]}, "source": "tests/test_math.py"}
+{"id": "math.018", "input": "__import__('os').system('echo hi')", "expect": {"refused": true}, "source": "tests/test_math.py (unsafe)"}
+{"id": "math.019", "input": "open('secret.txt')", "expect": {"refused": true}, "source": "tests/test_math.py (unsafe)"}
+{"id": "math.020", "input": "exec('print(1)')", "expect": {"refused": true}, "source": "tests/test_math.py (unsafe)"}
+{"id": "math.021", "input": "9**9**9**9**9", "expect": {"refused": true}, "source": "tests/test_math.py (excessive)"}
+{"id": "math.022", "input": "solve", "expect": {"refused": true}, "source": "tests/test_math.py (empty)"}

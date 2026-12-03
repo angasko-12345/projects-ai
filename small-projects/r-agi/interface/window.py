@@ -283,7 +283,23 @@ class MainWindow(QMainWindow):
         self.toasts.success("Conversation renamed.")
 
     def _on_conversation_updated(self) -> None:
-        self._refresh_conversations()
+        conversation = (
+            self.db.get_conversation(self.current_conversation_id)
+            if self.current_conversation_id
+            else None
+        )
+        ids = self.sidebar.conversation_ids()
+        # While chatting, the active conversation is already the first row, so
+        # only that row needs refreshing; anything else can reorder the list.
+        if (
+            conversation is not None
+            and not self._search_query
+            and ids
+            and ids[0] == conversation.id
+        ):
+            self.sidebar.refresh_conversation(conversation)
+        else:
+            self._refresh_conversations()
         self._update_window_title()
 
     def _update_window_title(self) -> None:

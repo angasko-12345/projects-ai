@@ -18,6 +18,7 @@ from dataclasses import dataclass
 _ATTRIBUTE_LABELS = {
     "capital": "Capital",
     "population": "Population",
+    "gdp_billion_usd": "GDP (nominal)",
     "area_km2": "Area",
     "currency": "Currency",
     "language": "Language",
@@ -40,6 +41,12 @@ _ATTRIBUTE_ALIASES = {
     "population": "population",
     "people": "population",
     "inhabitants": "population",
+    "gdp": "gdp_billion_usd",
+    "gdp nominal": "gdp_billion_usd",
+    "gross domestic product": "gdp_billion_usd",
+    "economic output": "gdp_billion_usd",
+    "economic size": "gdp_billion_usd",
+    "economy": "gdp_billion_usd",
     "area": "area_km2",
     "size": "area_km2",
     "surface area": "area_km2",
@@ -111,6 +118,9 @@ _COMPLETE_KINDS = {"planet", "ocean"}
 _SUPERLATIVE_METRICS = {
     "population": "population",
     "people": "population",
+    "gdp": "gdp_billion_usd",
+    "economy": "gdp_billion_usd",
+    "wealth": "gdp_billion_usd",
     "area": "area_km2",
     "size": "area_km2",
     "moons": "moons",
@@ -129,6 +139,20 @@ _AUTO_KEYS = {
     "ocean": "area_km2",
     "river": "length_km",
 }
+
+#: What "largest" means for a kind that has no explicit entry above. Only an
+#: attribute that is numeric for every member of the kind qualifies, so adding a
+#: new kind of entity is a data change: the physics table's kind nouns and this
+#: default both derive from the entities themselves.
+_AUTO_KEY_PREFERENCE = (
+    "area_km2",
+    "diameter_km",
+    "height_m",
+    "length_km",
+    "depth_m",
+    "population",
+    "moons",
+)
 
 _KIND_NOUNS = {
     "country": "country",
@@ -410,7 +434,55 @@ def _river(
     )
 
 
-_ENTITIES: tuple[EntityFacts, ...] = (
+# Rounded nominal GDP in billions of US dollars, 2024 estimates. Kept beside the
+# country rows rather than inside them so the constructor stays unchanged.
+_ECONOMY_GDP: dict[str, float] = {
+    "France": 3_160,
+    "Japan": 4_070,
+    "Australia": 1_790,
+    "Canada": 2_240,
+    "Brazil": 2_330,
+    "India": 3_890,
+    "Egypt": 380,
+    "United Kingdom": 3_590,
+    "United States": 29_170,
+    "Spain": 1_730,
+    "China": 18_270,
+    "Germany": 4_660,
+    "Nigeria": 200,
+    "Mexico": 1_850,
+    "Russia": 2_100,
+    "South Africa": 380,
+    "Argentina": 640,
+    "Italy": 2_380,
+    "Norway": 500,
+    "Indonesia": 1_400,
+}
+
+
+def _with_economy(
+    entities: tuple[EntityFacts, ...],
+) -> tuple[EntityFacts, ...]:
+    """Append the GDP attribute to every country that has an estimate."""
+
+    enriched: list[EntityFacts] = []
+    for entity in entities:
+        gdp = _ECONOMY_GDP.get(entity.name)
+        if gdp is None:
+            enriched.append(entity)
+            continue
+        enriched.append(
+            EntityFacts(
+                entity.name,
+                entity.kind,
+                entity.aliases,
+                (*entity.attributes, ("gdp_billion_usd", gdp)),
+            )
+        )
+    return tuple(enriched)
+
+
+_ENTITIES: tuple[EntityFacts, ...] = _with_economy((
     # -- countries --------------------------------------------------------
     _country(
         "France",
@@ -677,7 +749,7 @@ _ENTITIES: tuple[EntityFacts, ...] = (
         "Ten countries including Germany and Romania",
         "Europe",
     ),
-)
+))
 
 
 def _format_value(key: str, value: float | str, unit: _Unit | None = None) -> str:
@@ -686,6 +758,8 @@ def _format_value(key: str, value: float | str, unit: _Unit | None = None) -> st
         return _format_converted(converted, unit, million=key == "distance_million_km")
     if key == "population" and isinstance(value, (int, float)):
         return f"about {int(value):,}"
+    if key == "gdp_billion_usd" and isinstance(value, (int, float)):
+        return f"${value:,.0f} billion"
     if key == "area_km2" and isinstance(value, (int, float)):
         return f"{int(value):,} km²"
     if key == "height_m" and isinstance(value, (int, float)):
@@ -751,6 +825,8 @@ def _source_note(keys: Iterable[str]) -> str:
     notes = ["Source: R-AGI's curated fact table."]
     if "population" in used:
         notes.append("Population figures are rounded 2024 estimates.")
+    if "gdp_billion_usd" in used:
+        notes.append("GDP figures are rounded 2024 nominal estimates in US dollars.")
     if "moons" in used:
         notes.append("Moon counts change as new satellites are confirmed.")
     if "length_km" in used:
@@ -769,6 +845,13 @@ class FactEngine:
         for entity in self.entities:
             for term in entity.terms:
                 self._aliases[_normalise(term)] = entity
+        # Every kind in the table can be named in a ranking question. Deriving the
+        # nouns from the entities means a new kind needs no parser change; the
+        # curated aliases ("peak", "sea", "nation") stay on top.
+        self._kind_nouns = dict(_KIND_NOUNS)
+        for kind in sorted({entity.kind for entity in self.entities}):
+            self._kind_nouns.setdefault(kind, kind)
+            self._kind_nouns.setdefault(_KIND_PLURALS.get(kind, f"{kind}s"), kind)
 
     # -- public API -------------------------------------------------------
     def answer(self, text: str) -> str | None:
@@ -822,6 +905,65 @@ class FactEngine:
         if kind is None:
             return len(self.entities)
         return sum(1 for entity in self.entities if entity.kind == kind)
+
+    def find(self, name: str) -> EntityFacts | None:
+        """Public alias lookup, used by the semantic layer."""
+
+        return self._entity(name)
+
+    def of_kind(self, kind: str) -> list[EntityFacts]:
+        return [entity for entity in self.entities if entity.kind == kind]
+
+    def attributes_of(self, entity: EntityFacts) -> dict[str, float | str]:
+        return {key: value for key, value in entity.attributes}
+
+    def members(
+        self, kind: str, scope: str | None = None
+    ) -> list[EntityFacts]:
+        """Every entity of one kind, optionally restricted to a scope."""
+
+        items = [entity for entity in self.entities if entity.kind == kind]
+        if scope:
+            items = [entity for entity in items if _matches_scope(entity, scope)]
+        return items
+
+    def rank(
+        self,
+        kind: str,
+        key: str,
+        *,
+        direction: str = "max",
+        scope: str | None = None,
+        limit: int | None = None,
+    ) -> list[EntityFacts]:
+        """Entities of one kind ordered by a numeric attribute."""
+
+        if key not in _ATTRIBUTE_LABELS:
+            return []
+        candidates = [
+            entity
+            for entity in self.entities
+            if entity.kind == kind and isinstance(entity.get(key), (int, float))
+        ]
+        if scope:
+            candidates = [entity for entity in candidates if _matches_scope(entity, scope)]
+        candidates.sort(key=lambda entity: entity.get(key), reverse=direction == "max")
+        return candidates[:limit] if limit else candidates
+
+    def topic(self, text: str) -> str | None:
+        """Name the entity an answerable question is about, for follow-up tracking."""
+
+        clean = _normalise(text)
+        if not clean:
+            return None
+        clean, _unit = _extract_unit(clean)
+        target = self._attribute_query(clean)
+        if target is not None and target[0].get(target[1]) is not None:
+            return target[0].name
+        picked = self._superlative_pick(clean)
+        if picked is not None:
+            return picked[3].name
+        return None
 
     # -- attribute questions ----------------------------------------------
     def _entity(self, value: str) -> EntityFacts | None:
@@ -1049,6 +1191,28 @@ class FactEngine:
 
     # -- rankings ----------------------------------------------------------
     def _superlative_answer(self, clean: str, unit: _Unit | None = None) -> str | None:
+        picked = self._superlative_pick(clean)
+        if picked is None:
+            return None
+        kind, superlative, key, winner, count, scope = picked
+        value = winner.get(key)
+        if unit is not None and _convert(key, value, unit) is None:  # type: ignore[arg-type]
+            return None
+        plural = _KIND_PLURALS.get(kind, f"{kind}s")
+        label = _headline(kind, superlative)
+        return (
+            f"**{label}:** {winner.name} — {_format_value(key, value, unit)}\n\n"  # type: ignore[arg-type]
+            f"Ranked across the {count} {plural} in my fact table"
+            + (f" that match “{scope}”" if scope else "")
+            + ". "
+            + _source_note([key])
+        )
+
+    def _superlative_pick(
+        self, clean: str
+    ) -> tuple[str, str, str, EntityFacts, int, str | None] | None:
+        """Resolve a ranking question into its winner and candidate count."""
+
         parsed = self._superlative_query(clean)
         if parsed is None:
             return None
@@ -1061,12 +1225,12 @@ class FactEngine:
             # "Smallest mountain" would be true only of this table, not the world.
             return None
         if key == "auto":
-            auto_key = _AUTO_KEYS.get(kind)
+            auto_key = self._auto_key(kind)
             if auto_key is None:
                 return None
             key = auto_key
 
-        candidates = [
+        candidates: list[EntityFacts] = [
             entity
             for entity in self.entities
             if entity.kind == kind and isinstance(entity.get(key), (int, float))
@@ -1078,32 +1242,41 @@ class FactEngine:
 
         pick = max if direction == "max" else min
         winner = pick(candidates, key=lambda entity: entity.get(key))  # type: ignore[arg-type]
-        value = winner.get(key)
-        if unit is not None and _convert(key, value, unit) is None:  # type: ignore[arg-type]
+        return kind, superlative, key, winner, len(candidates), scope
+
+    def _auto_key(self, kind: str) -> str | None:
+        """The metric "largest"/"smallest" means for ``kind``."""
+
+        explicit = _AUTO_KEYS.get(kind)
+        if explicit is not None:
+            return explicit
+        members = [entity for entity in self.entities if entity.kind == kind]
+        if not members:
             return None
-        plural = _KIND_PLURALS.get(kind, f"{kind}s")
-        label = _headline(kind, superlative)
-        return (
-            f"**{label}:** {winner.name} — {_format_value(key, value, unit)}\n\n"  # type: ignore[arg-type]
-            f"Ranked across the {len(candidates)} {plural} in my fact table"
-            + (f" that match “{scope}”" if scope else "")
-            + ". "
-            + _source_note([key])
-        )
+        for key in _AUTO_KEY_PREFERENCE:
+            if all(isinstance(member.get(key), (int, float)) for member in members):
+                return key
+        return None
 
     def _superlative_query(self, clean: str) -> tuple[str, str, str | None] | None:
         patterns = (
-            r"(?:what|which)(?: is| are)? (?:the )?(?P<superlative>[a-z ]+?) "
-            r"(?P<noun>[a-z]+)(?: (?:in|on) (?P<scope>.+))?",
-            r"(?:what|which) (?P<noun>[a-z]+) (?:has|have) (?:the )?(?P<superlative>[a-z ]+)",
+            r"(?:what|which) (?P<noun>[a-z]+) (?:has|have) (?:the )?"
+            r"(?P<superlative>[a-z ]+?)(?: (?:in|on) (?P<scope>.+))?",
             r"(?:what|which) (?P<noun>[a-z]+) is (?P<superlative>[a-z ]+?) "
             r"(?:to|from) (?:the )?sun",
+            # "which planet is the largest": the kind is named before the verb, the
+            # superlative after it. Without this the kind had to come first or the
+            # sentence had to use "has", so half the natural phrasings fell through.
+            r"(?:what|which) (?P<noun>[a-z]+) (?:is|are) (?:the )?"
+            r"(?P<superlative>[a-z ]+?)(?: (?:in|on) (?P<scope>.+))?",
+            r"(?:what|which)(?: is| are)? (?:the )?(?P<superlative>[a-z ]+?) "
+            r"(?P<noun>[a-z]+)(?: (?:in|on) (?P<scope>.+))?",
         )
         for pattern in patterns:
             match = re.fullmatch(pattern, clean)
             if not match:
                 continue
-            kind = _KIND_NOUNS.get(match.group("noun"))
+            kind = self._kind_nouns.get(match.group("noun"))
             if kind is None:
                 continue
             scope = match.groupdict().get("scope")
@@ -1163,4 +1336,58 @@ def _normalise(text: str) -> str:
     return re.sub(r"^(?:the )", "", clean)
 
 
-__all__ = ["EntityFacts", "FactEngine"]
+# -- public helpers for other layers -----------------------------------------
+ATTRIBUTE_LABELS = _ATTRIBUTE_LABELS
+
+
+def attribute_label(key: str) -> str:
+    """Human label for a stored attribute key."""
+
+    return _ATTRIBUTE_LABELS.get(key, key.replace("_", " ").title())
+
+
+def format_value(key: str, value: float | str) -> str:
+    """Format one stored attribute the way the fact cards do."""
+
+    return _format_value(key, value)
+
+
+def format_attribute(
+    key: str, value: float | str, unit: str | None = None
+) -> str:
+    """Format an attribute, optionally converted into a named unit."""
+
+    unit_object = _UNITS.get(_normalise(unit)) if unit else None
+    return _format_value(key, value, unit_object)
+
+
+def known_units() -> tuple[str, ...]:
+    return tuple(sorted(_UNITS))
+
+
+def convert_units(
+    value: float, source: str, target: str
+) -> tuple[float, str] | None:
+    """Convert between two known units of the same dimension."""
+
+    source_unit = _UNITS.get(_normalise(source))
+    target_unit = _UNITS.get(_normalise(target))
+    if source_unit is None or target_unit is None:
+        return None
+    if source_unit.dimension != target_unit.dimension:
+        return None
+    converted = float(value) * source_unit.factor / target_unit.factor
+    label = target_unit.plural if abs(converted) != 1 else target_unit.singular
+    return converted, label
+
+
+__all__ = [
+    "EntityFacts",
+    "FactEngine",
+    "ATTRIBUTE_LABELS",
+    "attribute_label",
+    "format_attribute",
+    "format_value",
+    "known_units",
+    "convert_units",
+]

@@ -12,7 +12,9 @@ import re
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
+from engines.knowledge_index import KnowledgeIndex
 from engines.knowledge_more import build_entries
+from engines.knowledge_synonyms import apply_synonyms
 
 _STOPWORDS = {
     "what",
@@ -58,20 +60,63 @@ _STOPWORDS = {
 }
 
 
+#: Where hand-written entries live and when they were last authored. Used as the
+#: default provenance for every curated entry.
+CURATED_SOURCE = "engines/knowledge.py (curated pack)"
+CURATED_ON = "2026-11-05"
+
+#: Measured match floor. A query whose best BM25 score stays below this is not a
+#: knowledge question; the guard is what keeps unknown questions refused.
+DEFAULT_MIN_SCORE = 2.0
+
+
 @dataclass(frozen=True, slots=True)
 class KnowledgeEntry:
-    """One curated topic."""
+    """One curated topic.
+
+    The first five fields are the original shape every Python pack already uses.
+    The rest carry provenance and recognition aids, all optional so existing packs
+    and user packs stay valid without edits.
+    """
 
     key: str
     title: str
     body: str
     keywords: tuple[str, ...] = ()
     tags: tuple[str, ...] = ()
+    #: Other names this topic is asked about ("sol", "red planet").
+    aliases: tuple[str, ...] = ()
+    #: Paraphrases that are not names of their own; kept apart from aliases so the
+    #: Knowledge Center can show which is which.
+    synonyms: tuple[str, ...] = ()
+    #: Where the text came from. Curated packs name their file; imports name
+    #: their source document and the run that produced them.
+    source: str = CURATED_SOURCE
+    #: Date of the last authored edit, ISO 8601, or the acquisition date.
+    updated: str = CURATED_ON
+    #: "curated" (written by hand), "imported" (approved acquisition) or
+    #: "unverified" (user pack, not reviewed). Never presented as verified fact.
+    verification: str = "curated"
 
     def all_terms(self) -> tuple[str, ...]:
         # Entries often repeat their title as a keyword. De-duplicating keeps each
         # term's scoring weight honest instead of counting a match twice.
-        return tuple(dict.fromkeys((self.key, self.title.lower(), *self.keywords)))
+        return tuple(
+            dict.fromkeys(
+                (
+                    self.key,
+                    self.title.lower(),
+                    *self.keywords,
+                    *self.aliases,
+                    *self.synonyms,
+                )
+            )
+        )
+
+    def provenance(self) -> str:
+        """One line naming where this entry came from, for display and traces."""
+
+        return f"{self.verification} · {self.source} · updated {self.updated}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +139,11 @@ def _entry(
     body: str,
     *keywords: str,
     tags: tuple[str, ...] = (),
+    aliases: tuple[str, ...] = (),
+    synonyms: tuple[str, ...] = (),
+    source: str = CURATED_SOURCE,
+    updated: str = CURATED_ON,
+    verification: str = "curated",
 ) -> KnowledgeEntry:
     return KnowledgeEntry(
         key=key,
@@ -101,6 +151,11 @@ def _entry(
         body=body,
         keywords=keywords,
         tags=tags,
+        aliases=aliases,
+        synonyms=synonyms,
+        source=source,
+        updated=updated,
+        verification=verification,
     )
 
 
@@ -1701,62 +1756,126 @@ _ENTRIES: tuple[KnowledgeEntry, ...] = (
 )
 
 
-_ENTRIES = _ENTRIES + build_entries(_entry)
+#: The second pack records its own file as provenance, so an answer can say
+#: where its text lives without every entry repeating the string.
+_MORE_SOURCE = "engines/knowledge_more.py (curated pack)"
+
+
+def _entry_more(*args: object, **kwargs: object) -> KnowledgeEntry:
+    kwargs.setdefault("source", _MORE_SOURCE)
+    return _entry(*args, **kwargs)  # type: ignore[arg-type]
+
+
+# The curated alternate phrasings are attached here rather than at a call site,
+# so every engine — the brain's, the evaluators', the docs generator's — sees the
+# same library. A pack or a test that builds its own entries is unaffected.
+_ENTRIES = apply_synonyms(_ENTRIES + build_entries(_entry_more))
+
+#: The curated library, before any user packs. Public so a caller can merge packs
+#: without reaching for a private name.
+CURATED_ENTRIES: tuple[KnowledgeEntry, ...] = _ENTRIES
+
+#: Same deterministic seed `core.personality.DEFAULT_SEED` uses. Kept local so
+#: this engine does not depend on the personality layer for one integer.
+DEFAULT_SEED = 0
 
 
 @dataclass(slots=True)
 class KnowledgeEngine:
-    """Scored lookup over the curated entries."""
+    """Scored lookup over the curated entries.
+
+    Ranking comes from the deterministic inverted index in
+    ``engines.knowledge_index`` (BM25 over weighted fields). The coverage and
+    ambiguity guards below are the ones that keep unknown questions refused.
+    """
 
     entries: tuple[KnowledgeEntry, ...] = field(default=_ENTRIES)
-    _random: random.Random = field(default_factory=random.Random)
+    #: Minimum BM25 score for a query to count as a match. Calibrated against the
+    #: authored knowledge suite; see ``docs/plans/P3-STATUS.md``.
+    min_score: float = DEFAULT_MIN_SCORE
+    # Seeded so "a random fact" is reproducible for a given knowledge state; the
+    # variety comes from the sequence of draws, not from system entropy.
+    _random: random.Random = field(default_factory=lambda: random.Random(DEFAULT_SEED))
+    #: Built once in ``__post_init__``; read-only afterwards.
+    index: KnowledgeIndex = field(init=False, repr=False, compare=False)
+    #: Exact keys and lowercased titles, resolved before ranking.
+    _exact: dict[str, KnowledgeEntry] = field(
+        init=False, repr=False, compare=False, default_factory=dict
+    )
+    #: One message per user pack that was skipped, so a bad file is visible
+    #: instead of silently absent.
+    pack_problems: tuple[str, ...] = field(default=(), compare=False)
 
     def __post_init__(self) -> None:
         if not self.entries:
             raise ValueError("Knowledge base is empty")
+        self.index = KnowledgeIndex(self.entries)
+        for entry in self.entries:
+            self._exact.setdefault(entry.key, entry)
+            self._exact.setdefault(entry.title.lower(), entry)
 
     # -- lookup -----------------------------------------------------------
     def lookup(self, query: str) -> KnowledgeEntry | None:
         return self.resolve(query).entry
 
-    def resolve(self, query: str, *, threshold: float = 3.0) -> LookupResult:
+    def is_exact(self, query: str) -> bool:
+        """True when the query *is* a topic's key or title, not just about it.
+
+        Callers use this to prefer another engine for a name it owns: "Germany"
+        is a fact entity, and the knowledge entry that merely mentions Germany
+        must not answer for it.
+        """
+
+        return self.normalise(query) in self._exact
+
+    def resolve(self, query: str, *, threshold: float | None = None) -> LookupResult:
         """Resolve a query, exposing confidence and close alternatives."""
 
         normalised = self.normalise(query)
         empty = LookupResult(None, 0.0, (), normalised)
         if not normalised:
             return empty
-        tokens = _tokens(normalised)
-        if not tokens:
+        if not any(len(word) > 1 for word in re.findall(r"[a-z0-9π]+", normalised)):
+            return empty
+        limit = self.min_score if threshold is None else threshold
+
+        # An exact name is answered as itself before any ranking happens. Adding a
+        # bonus to whoever ranked first was wrong: an entry that merely repeats the
+        # word in its body could outrank the entry the word *is* ("Germany" lost to
+        # "The Berlin Wall"), and the bonus then applied to the wrong entry.
+        exact = self._exact.get(normalised)
+        if exact is not None:
+            return LookupResult(exact, 1.0, (), normalised)
+
+        ranked = self.index.rank(normalised)
+        if not ranked:
+            return empty
+        best_score, best = ranked[0]
+        if best_score < limit:
             return empty
 
-        scored = sorted(
-            ((self._score(entry, normalised, tokens), entry) for entry in self.entries),
-            key=lambda pair: (-pair[0], pair[1].key),
-        )
-        best_score, best = scored[0]
-        if best_score < threshold:
+        # A question about a word no entry has ever used is not a question about a
+        # topic in the library, whatever else in the sentence matches.
+        if self.index.unknown_subject(normalised):
             return empty
 
-        exact = normalised == best.key or normalised == best.title.lower()
-        if not exact:
-            coverage = _coverage(best, tokens)
-            fuzzy = _best_ratio(best, normalised)
-            if coverage < 0.6 and fuzzy < 0.9:
-                return empty
+        # A ranking match still has to explain the question. This is the guard that
+        # keeps a body word from turning an unknown question into an answer.
+        coverage = self.index.coverage(best, normalised)
+        fuzzy = _best_ratio(best, normalised)
+        if coverage < 0.6 and fuzzy < 0.9:
+            return empty
 
-        second_score = scored[1][0] if len(scored) > 1 else 0.0
+        second_score = ranked[1][0] if len(ranked) > 1 else 0.0
         close = tuple(
             entry
-            for score, entry in scored[1:]
-            if score >= threshold and score >= best_score * 0.8
+            for score, entry in ranked[1:]
+            if score >= limit and score >= best_score * 0.8
         )[:2]
-        ambiguous = (
-            not exact
-            and bool(close)
-            and best_score - second_score <= max(1.5, best_score * 0.15)
+        ambiguous = bool(close) and best_score - second_score <= max(
+            1.5, best_score * 0.15
         )
-        confidence = 1.0 if exact else min(0.98, 0.55 + best_score / 40.0)
+        confidence = min(0.98, 0.55 + best_score / 40.0)
         if ambiguous:
             confidence = min(confidence, 0.55)
         return LookupResult(
@@ -1766,52 +1885,56 @@ class KnowledgeEngine:
             normalised,
         )
 
-    def _score(self, entry: KnowledgeEntry, query: str, tokens: set[str]) -> float:
-        score = 0.0
-        if query == entry.key or query == entry.title.lower():
-            return 20.0
+    def search(self, query: str, limit: int = 5) -> list[KnowledgeEntry]:
+        """Ranked entries for the Knowledge Center search box."""
 
-        for term in entry.all_terms():
-            term_clean = term.lower().strip()
-            if not term_clean:
-                continue
-            if term_clean == query:
-                score += 10.0
-            elif len(term_clean) >= 3 and re.search(
-                rf"\b{re.escape(term_clean)}\b", query
-            ):
-                score += 5.0
+        normalised = self.normalise(query)
+        if not normalised:
+            return []
+        return [
+            entry
+            for score, entry in self.index.rank(normalised)
+            if score >= self.min_score
+        ][:limit]
 
-        term_tokens = set()
-        for term in entry.all_terms():
-            term_tokens.update(_tokens(term))
-        overlap = tokens & term_tokens
-        score += 1.6 * len(overlap)
+    def related(self, entry: KnowledgeEntry, limit: int = 3) -> list[KnowledgeEntry]:
+        """Lexical neighbours of an entry, for browsing (not curated edges)."""
 
-        ratios = [
-            SequenceMatcher(None, query, term).ratio()
-            for term in entry.all_terms()
-            if len(term) >= 4
-        ]
-        if ratios:
-            best_ratio = max(ratios)
-            if best_ratio >= 0.78:
-                score += 4.0 * best_ratio
+        return self.index.related(entry, limit)
 
-        return score
+    @staticmethod
+    def negated(query: str) -> bool:
+        """True when the question is phrased as a negation.
+
+        Detection only: a negated question is still resolved by its own words so
+        the answer keeps its evidence, and the caller can decide whether to say
+        that the search was negated. "not" alone would also fire on "note", so
+        the check is word-bounded.
+        """
+
+        return bool(re.search(r"\b(?:not|never|no longer|none of)\b", (query or "").lower()))
 
     def suggestions(self, query: str, limit: int = 3) -> list[str]:
+        """Typo-tolerant title suggestions, best first."""
+
         normalised = self.normalise(query)
-        scored: list[tuple[float, KnowledgeEntry]] = []
+        if not normalised:
+            return []
+        ranked = [entry for _, entry in self.index.rank(normalised)]
+        ratios: list[tuple[float, str, KnowledgeEntry]] = []
         for entry in self.entries:
-            scored.append(
-                (
-                    SequenceMatcher(None, normalised, entry.title.lower()).ratio(),
-                    entry,
-                )
-            )
-        scored.sort(key=lambda item: item[0], reverse=True)
-        return [entry.title for ratio, entry in scored[:limit] if ratio > 0.25]
+            if entry in ranked:
+                continue
+            ratio = SequenceMatcher(None, normalised, entry.title.lower()).ratio()
+            ratios.append((ratio, entry.key, entry))
+        ratios.sort(key=lambda item: (-item[0], item[1]))
+        ordered = ranked[:limit]
+        for _, _, entry in ratios:
+            if len(ordered) >= limit:
+                break
+            if SequenceMatcher(None, normalised, entry.title.lower()).ratio() > 0.25:
+                ordered.append(entry)
+        return [entry.title for entry in ordered]
 
     def random_fact(self) -> KnowledgeEntry:
         return self._random.choice(self.entries)
@@ -1837,37 +1960,12 @@ class KnowledgeEngine:
             "",
             lowered,
         )
+        # "tell me what photosynthesis is" reaches here as "what photosynthesis
+        # is" once the lead-in is stripped; flip the inverted clause back.
+        lowered = re.sub(r"^(?:what|who|which)\s+(?P<topic>.+?)\s+(?:is|are)$", r"\g<topic>", lowered)
         lowered = re.sub(r"^(?:explain|define|describe)\s+", "", lowered)
         lowered = re.sub(r"^(?:the|a|an)\s+", "", lowered)
         return lowered.strip()
-
-
-def _tokens(text: str) -> set[str]:
-    words = re.findall(r"[a-z0-9π]+", text.lower())
-    return {word for word in words if word not in _STOPWORDS and len(word) > 1}
-
-
-def _coverage(entry: KnowledgeEntry, tokens: set[str]) -> float:
-    """Fraction of query tokens plausibly explained by the entry."""
-
-    if not tokens:
-        return 0.0
-    entry_tokens: set[str] = set()
-    for term in entry.all_terms():
-        entry_tokens.update(_tokens(term))
-    matched = 0
-    for token in tokens:
-        if any(
-            token == candidate
-            or (
-                len(token) >= 3
-                and len(candidate) >= 3
-                and (token.startswith(candidate) or candidate.startswith(token))
-            )
-            for candidate in entry_tokens
-        ):
-            matched += 1
-    return matched / len(tokens)
 
 
 def _best_ratio(entry: KnowledgeEntry, query: str) -> float:
@@ -1879,4 +1977,9 @@ def _best_ratio(entry: KnowledgeEntry, query: str) -> float:
     return max(ratios, default=0.0)
 
 
-__all__ = ["KnowledgeEngine", "KnowledgeEntry", "LookupResult"]
+__all__ = [
+    "CURATED_ENTRIES",
+    "KnowledgeEngine",
+    "KnowledgeEntry",
+    "LookupResult",
+]

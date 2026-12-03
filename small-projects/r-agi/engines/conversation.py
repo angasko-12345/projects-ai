@@ -12,7 +12,7 @@ import textwrap
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
-from core.personality import Personality
+from core.personality import DEFAULT_SEED, Personality
 from engines.knowledge import KnowledgeEngine
 
 
@@ -204,11 +204,13 @@ class ConversationEngine:
         personality: Personality,
         knowledge: KnowledgeEngine | None = None,
         *,
-        seed: int | None = None,
+        seed: int = DEFAULT_SEED,
     ) -> None:
         self.personality = personality
         self.knowledge = knowledge
-        self._random = random.Random(seed)
+        # Seeded, never `Random(None)`: the joke and riddle picker must be
+        # reproducible for identical state (see core/personality.DEFAULT_SEED).
+        self._random = random.Random(DEFAULT_SEED if seed is None else seed)
         self._recent_riddles: list[int] = []
 
     # -- greetings --------------------------------------------------------

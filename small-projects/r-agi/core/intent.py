@@ -639,10 +639,12 @@ def _math_noise(text: str) -> bool:
     return any(
         token not in _MATH_FILLER for token in re.findall(r"[a-z]{2,}", stripped)
     )
+
+
 _EQUATION = re.compile(r"^[a-z0-9\s()+\-*/^.,]+=[a-z0-9\s()+\-*/^.,]+$", re.IGNORECASE)
 _QUESTION_START = re.compile(
     r"^(?:what|who|when|where|why|which|how|is|are|does|do|did|can|could|"
-    r"tell me about|explain|define)\b",
+    r"tell me|explain|define)\b",
     re.IGNORECASE,
 )
 

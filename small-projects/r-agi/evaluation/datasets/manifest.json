@@ -1,0 +1,179 @@
+{
+  "dataset_version": "2.0.p3",
+  "held_out": true,
+  "notes": [
+    "P0 datasets were lifted from the human-authored tests that already gate these behaviours, so the first baseline records current behaviour instead of a new target.",
+    "The knowledge suite reads tests/data/knowledge_eval.json directly: one authored copy, no duplication.",
+    "The parity suite is not a quality target: its golden replies were captured from the P0 dispatch chain so that P1's router rewrite can be proven behaviour-preserving.",
+    "semantic_holdout is frozen: it is reported as held_out and never executed on a development run. Only a final pass (--mode final or --include-holdout) runs it and applies its gate.",
+    "P3 added the paraphrase and adversarial-unknown knowledge suites; both are authored datasets, not outputs of the retriever."
+  ],
+  "suites": {
+    "intent": {
+      "file": "evaluation/datasets/intent.jsonl",
+      "format": "intent_v1",
+      "cases": 40,
+      "sha256": "59cf63b28e77e2b2af222681d5a8938787ce6a729f733d51246360ef2e1683d4"
+    },
+    "knowledge": {
+      "file": "tests/data/knowledge_eval.json",
+      "format": "knowledge_eval_v1",
+      "cases": 94,
+      "sha256": "0489136c1a84227c06a4a114824ffa8528ebe2a27e5e5baa11743a3496740382"
+    },
+    "facts": {
+      "file": "evaluation/datasets/facts.jsonl",
+      "format": "facts_v1",
+      "cases": 46,
+      "sha256": "6aca0b626ce55812ff029fef0e5126115d66324bdebad064351620fc67c1ad39"
+    },
+    "math": {
+      "file": "evaluation/datasets/math.jsonl",
+      "format": "math_v1",
+      "cases": 22,
+      "sha256": "685f0b6f52be692a45ff60c34c6fe3e87892eaa992daee0b0450092b29f20d31"
+    },
+    "semantics": {
+      "file": "evaluation/datasets/semantics.jsonl",
+      "format": "semantics_v1",
+      "cases": 14,
+      "sha256": "bf4981b4fc0580fae8dc5759da0a82bc76341cd2cf591c81ed91e7b3dd0ea7a3"
+    },
+    "determinism": {
+      "file": "evaluation/datasets/determinism.jsonl",
+      "format": "determinism_v1",
+      "cases": 12,
+      "sha256": "840ebd4284ce1375e05fcbe0936fd77f698969d6d7990ef0f2a4d9c1f0e2b042"
+    },
+    "parity": {
+      "file": "evaluation/datasets/parity.jsonl",
+      "format": "parity_v1",
+      "cases": 135,
+      "sha256": "321e1dd41c9a2dfe8c274dab86bd00e71c34ebb652e7bc1fbbf34334a933b51c"
+    },
+    "semantic_quality": {
+      "file": "evaluation/datasets/semantic_quality.jsonl",
+      "format": "semantic_quality_v1",
+      "cases": 80,
+      "sha256": "6ae56c65eeeda216d9bf6bb4696a6f9e8dae640b870e94dd5cb94cecd737faf3"
+    },
+    "semantic_holdout": {
+      "file": "evaluation/datasets/semantic_holdout.jsonl",
+      "format": "semantic_quality_v1",
+      "cases": 40,
+      "holdout": true,
+      "sha256": "ce16426bccda9fddac5170eb9cbdb793ae63155f46eaeed6affa3a1167eee303"
+    },
+    "knowledge_paraphrase": {
+      "file": "evaluation/datasets/knowledge_paraphrase.jsonl",
+      "format": "knowledge_paraphrase_v1",
+      "cases": 50,
+      "sha256": "81b7c75b64027b9c20605d5eb0a8ef810e98e3760a60d7383ad2623f4bdbf946"
+    },
+    "knowledge_adversarial": {
+      "file": "evaluation/datasets/knowledge_adversarial.jsonl",
+      "format": "knowledge_adversarial_v1",
+      "cases": 32,
+      "sha256": "c0dfe4ab15df7a8c4ac7b0ffadba98e2bc9b05f124018c27648a4372aa9c57f7"
+    }
+  },
+  "gates": {
+    "intent": {
+      "top1": {
+        "min": 0.95
+      }
+    },
+    "knowledge": {
+      "top1": {
+        "min": 0.95
+      },
+      "unknown_rejection": {
+        "min": 1.0
+      },
+      "leaks": {
+        "max": 0
+      }
+    },
+    "facts": {
+      "answer_correctness": {
+        "min": 1.0
+      },
+      "refusal_correctness": {
+        "min": 1.0
+      }
+    },
+    "math": {
+      "correctness": {
+        "min": 1.0
+      },
+      "unsafe_accepted": {
+        "max": 0
+      }
+    },
+    "semantics": {
+      "expectation_match": {
+        "min": 1.0
+      }
+    },
+    "determinism": {
+      "identical": {
+        "min": 1.0
+      }
+    },
+    "parity": {
+      "identical": {
+        "min": 1.0
+      },
+      "utterances": {
+        "min": 120
+      }
+    },
+    "semantic_quality": {
+      "case_accuracy": {
+        "min": 1.0
+      },
+      "claim_accuracy": {
+        "min": 1.0
+      },
+      "operation_accuracy": {
+        "min": 1.0
+      },
+      "status_accuracy": {
+        "min": 1.0
+      },
+      "refusal_correctness": {
+        "min": 1.0
+      }
+    },
+    "semantic_holdout": {
+      "case_accuracy": {
+        "min": 1.0
+      },
+      "claim_accuracy": {
+        "min": 1.0
+      },
+      "operation_accuracy": {
+        "min": 1.0
+      },
+      "status_accuracy": {
+        "min": 1.0
+      },
+      "refusal_correctness": {
+        "min": 1.0
+      }
+    },
+    "knowledge_paraphrase": {
+      "accuracy": {
+        "min": 0.9
+      }
+    },
+    "knowledge_adversarial": {
+      "refusal": {
+        "min": 1.0
+      },
+      "leaks": {
+        "max": 0
+      }
+    }
+  }
+}

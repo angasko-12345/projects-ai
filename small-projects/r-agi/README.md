@@ -39,7 +39,7 @@ Built with Python, PySide6, SQLite, SymPy, Matplotlib, psutil, pypdf and pyttsx3
 
 | Area | What you get |
 | --- | --- |
-| Chat | Intent classification (30 intents), regex + keyword + fuzzy matching, conversation context, follow-ups, 200 curated topics, 49 structured fact entities with comparisons and rankings, 24 jokes, 16 riddles |
+| Chat | Intent classification (30 intents), a deterministic semantic core for multi-part requests, comparisons, pronoun follow-ups and conversions, 200 curated topics, 50 structured fact entities with comparisons and rankings, 24 jokes, 16 riddles |
 | Personality | Sarcastic, witty, friendly; five intensity levels |
 | Memory | `/remember`, `/recall`, `/forget`, `/clear`; SQLite persistence; sensitive-data guardrails |
 | Mathematics | Arithmetic, fractions, powers, roots, logarithms, trigonometry, factorials, equation solving, simplification, derivatives, integrals, plots and step-by-step explanations |
@@ -48,7 +48,7 @@ Built with Python, PySide6, SQLite, SymPy, Matplotlib, psutil, pypdf and pyttsx3
 | Diagnostics | CPU, RAM, disk, Python/OS details, uptime, message counts, capability checks |
 | Interface | Modern sidebar, conversation history, search, chat bubbles, timestamps, copy, multiline composer, dark/light themes, font scaling, toasts, empty states |
 | Privacy | No network calls, no telemetry, no accounts, no API keys. Everything lives under `data/` in this folder |
-| Quality | Type hints, docstrings, logging, parameterized SQL, background workers, 254 automated tests |
+| Quality | Type hints, docstrings, logging, parameterized SQL, background workers, 351 automated tests |
 
 ---
 
@@ -184,10 +184,15 @@ R-AGI ships **200 hand-written knowledge entries** across space, Earth science,
 biology, chemistry, geography, countries and capitals, history, civics,
 computing, technology, mathematics and statistics, economics, arts and music,
 religion, philosophy, psychology and everyday health. Every entry carries
-aliases and tags. Lookup is pure code — exact keys, phrase containment, token
-overlap and fuzzy scoring — with no retrieval model and no network access. It
-also reports a confidence score and rejects weak partial matches instead of
-answering the wrong topic. When two topics are genuinely close, R-AGI asks a
+aliases, alternate phrasings and tags. Retrieval is a deterministic inverted
+index with Okapi BM25 and documented field weights (title 3.0, keywords 2.0,
+aliases 2.0, body 1.0, tags 0.5) — no embeddings, no vector store, no network. An
+exact topic name is resolved before ranking so a body mention never displaces it,
+curated multi-word phrasings are matched as phrases, and stemming plus a bounded
+synonym table let a question asked in different words reach the right topic. It
+reports a confidence score and refuses instead of answering the wrong topic: a
+match floor, a content-coverage guard, an unknown-subject check and an ambiguity
+margin all have to pass. When two topics are genuinely close, R-AGI asks a
 clarification question with numbered choices; reply with a number or the topic
 name and the conversation continues from there.
 
@@ -204,9 +209,19 @@ what is cybersecurity                 → Cybersecurity
 ```
 
 A second curated pack lives in `engines/knowledge_more.py`; the core set and the
-pack are merged into one searchable library. The **Knowledge** page provides
-search, tags, related topics and a one-click ask action, and the command palette
-includes every topic. If a topic is missing, R-AGI says so instead of inventing
+pack are merged into one searchable library. Topics are connected by **curated
+typed relationships** (`related`, `broader`, `narrower`, `causes`, `part_of`,
+`used_for`) in `engines/knowledge_graph.py`: 162 hand-written edges over 191
+topics, walkable to a bounded depth, never inferred from shared vocabulary. The
+**Knowledge** page shows each topic's alternate phrasings, its provenance line
+(`verification · source · updated`), its curated connections and the lexical
+neighbours that share its vocabulary, with ranked search over the whole library.
+
+You can extend the library without touching code: drop a validated JSON pack in
+`data/knowledge/`. Packs are schema-checked (`version: 1`, slug keys, bounded
+body length, no unknown fields), cannot replace a curated key, are marked
+`unverified` with their own source and date, and a broken pack is skipped whole
+with a logged reason. If a topic is missing, R-AGI says so instead of inventing
 an answer.
 
 ### Structured facts, comparisons and rankings
@@ -514,17 +529,32 @@ r-agi/
 ├── pytest.ini
 │
 ├── core/                    Qt-free orchestration
-│   ├── brain.py             Brain.respond(): classify → context → dispatch → persist
+│   ├── brain.py             Brain.respond(): classify → route → persist (+ timings)
+│   ├── router.py            Explicit route table, one handler per route, commands
+│   ├── services.py          Engine construction: one graph, one owner
+│   ├── errors.py            Engine failure → reply mapping, RouteError
+│   ├── pipeline.py          TurnTimer: diagnostic per-stage timings
+│   ├── answer.py            AssistantReply, SourceRef, TraceStep (canonical contract)
 │   ├── intent.py            30 intents, regex/keyword/fuzzy classifier
 │   ├── context.py           Per-conversation state (last intent, riddle, document)
 │   ├── personality.py       Tone, openers, closers, sarcasm level
 │   ├── memory.py            Explicit facts + sensitive-data refusal
+│   ├── semantics/           Deterministic semantic core (docs/architecture/SEMANTIC_CORE.md)
+│   │   ├── parser.py        Tokens → clauses → structured requests
+│   │   ├── dialogue.py      Subjects, pronouns, ellipsis, corrections, switches
+│   │   ├── execute.py       One handler per operation, honest statuses
+│   │   ├── compose.py       Tables, lists, steps, prose, follow-ups
+│   │   └── pipeline.py      Claim policy and brain-facing facade
 │   └── response_engine.py   Chat formatting, dates, clocks, fallbacks
 │
 ├── engines/                 Pure-Python domain engines
 │   ├── mathematics.py       SymPy parsing, solving, calculus, plots, steps
 │   ├── knowledge.py         200 curated topics with aliases and tags
 │   ├── knowledge_more.py    Second curated knowledge pack (69 topics)
+│   ├── knowledge_index.py   Inverted index, BM25, field weights, stemming
+│   ├── knowledge_synonyms.py Curated alternate phrasings per topic
+│   ├── knowledge_graph.py   Curated typed relationships, bounded traversal
+│   ├── knowledge_packs.py   Validated user JSON packs with provenance
 │   ├── facts.py             Structured attributes, comparisons and rankings
 │   ├── conversation.py      Jokes, riddles, identity and small talk
 │   └── commands.py          Slash-command router, aliases, help generation
@@ -551,7 +581,19 @@ r-agi/
 │   ├── richtext.py          Small, safe Markdown subset for QLabel
 │   └── components/          Buttons, inputs, cards, bubbles, dialogs, toasts…
 │
-├── database/database.py     Schema, migrations, repositories (WAL, RLock)
+├── database/
+│   ├── migrations.py        Versioned, transactional schema upgrades (v1 → head)
+│   └── database.py          Connection, repositories (WAL, RLock)
+│
+├── evaluation/              Measurement, not part of the app
+│   ├── runner.py            Functional suites, gates, baseline comparison
+│   ├── benchmark.py         Latency and memory (report only)
+│   ├── metrics.py           Accuracy, precision/recall, percentiles
+│   ├── report.py            Reproducibility record (git, dataset hashes, env)
+│   ├── datasets/            JSONL suites (parity, semantic quality/holdout, knowledge paraphrase/adversarial) + manifest
+│   └── baselines/           Per-phase baselines (p0–p2) + parity goldens
+│
+├── scripts/docs_index.py    Generates docs/index from the measured code
 ├── assets/icons, assets/fonts
 ├── tests/                   pytest suite
 └── data/                    Created at runtime
@@ -561,14 +603,28 @@ r-agi/
 
 1. `ChatPage` validates the input and appends the user bubble.
 2. `TaskRunner` runs `Brain.respond()` on a `QThreadPool` worker.
-3. `Brain` stores the user message, classifies intent, consults conversation
-   context, dispatches to an engine, and persists the reply.
-4. The worker's result is queued back to the GUI thread.
-5. `ChatPage` renders the reply, refreshes the header, and emits
+3. `Brain` stores the user message, classifies intent, and hands the turn to
+   `core/router.py`, which walks the documented route table (pending
+   clarification → riddle → facts → semantics → command → one route per intent →
+   fallback) and returns the first reply. The route that answered is recorded on
+   the turn; stage timings go into `reply.meta["timings"]` as a diagnostic.
+4. Before intent dispatch, the semantic pipeline tries to claim the message. It
+   handles multi-part requests, comparisons, pronoun follow-ups, conversions,
+   lists and unsupported verbs; if it declines, the classic chain answers as
+   before. See [SEMANTIC_CORE.md](docs/architecture/SEMANTIC_CORE.md).
+5. The worker's result is queued back to the GUI thread.
+6. `ChatPage` renders the reply, refreshes the header, and emits
    `conversation_updated` so the sidebar and window title stay in sync.
 
 `Brain` imports no Qt, which keeps it unit-testable and thread-safe. The SQLite
 connection is shared behind a re-entrant lock; every query is parameterized.
+Schema changes go through `database/migrations.py` (one transaction per version,
+verified backup first), and every reply is a `core/answer.py` `AssistantReply`,
+which now also carries `sources`, `trace` and `confidence` for provenance-aware
+surfaces.
+
+`docs/index/` is generated by `python -m scripts.docs_index --write` and checked
+against the code by the test suite, so its counts cannot drift from the source.
 
 ---
 
@@ -592,7 +648,7 @@ Run the suite from the project root:
 .venv\Scripts\python.exe -m pytest -q
 ```
 
-Current suite (254 tests):
+Current suite (499 tests):
 
 | File | Covers |
 | --- | --- |
@@ -603,9 +659,28 @@ Current suite (254 tests):
 | `tests/test_documents.py` | TXT/MD/PDF loading, encoding fallback, search snippets, extractive summaries, non-execution |
 | `tests/test_knowledge.py` | Topic routing across space, Earth science, biology, chemistry, geography, history, computing, statistics, arts and finance; 200-topic breadth, unique keys and unknown-topic handling |
 | `tests/test_knowledge_eval.py` | 88-question top-1 accuracy evaluation plus 6 unknown questions, confidence and ambiguity behavior |
+| `tests/test_knowledge_graph.py` | Every edge names a real topic; duplicate, self-loop and untyped edges refused; inverse links; bounded cycle-safe traversal |
+| `tests/test_knowledge_packs.py` | Valid packs add topics with provenance; version, field, slug, length, duplicate and collision errors; broken packs skipped whole |
 | `tests/test_facts.py` | Country/planet/mountain/ocean/river attributes, comparison direction, compare tables, rankings and their honesty guards, unit conversions and their refusals, entity cards, unknown entities and brain integration |
 | `tests/test_docqa.py` | Passage splitting with page and line numbers, tf-idf ranking, phrase and active-document boosts, every document-question phrasing, cited brain answers, and the settings toggle |
 | `tests/test_conversation.py` | Joke/riddle inventory and unique IDs, every riddle solution, expanded small-talk rules, whole-word matching, capability text |
+| `tests/test_semantics_parser.py` | Clause splitting, operation detection, entity resolution, domains, constraints, negation, temporal references, misspellings, the required comparison example |
+| `tests/test_semantics_dialogue.py` | Pronouns, plurals, ellipsis, ambiguity, corrections, topic switches, multiple active subjects, summaries |
+| `tests/test_semantics_execution.py` | Comparisons, rankings, attributes, chained conversions, lists, maths, memory, documents and every refusal status |
+| `tests/test_semantics_compose.py` | Tables, lists, numbered steps, status leads, sources, follow-ups and clarifications |
+| `tests/test_semantics_brain.py` | End-to-end multi-intent answers, corrections, ambiguity, misspellings, unsupported requests and the legacy-behaviour regression list |
+| `tests/test_answer_contract.py` | Reply/source/trace defaults, immutability, the closed source-kind vocabulary |
+| `tests/test_import_graph.py` | `core/answer.py` is a stdlib-only leaf, no cycles from a cold start, the app never imports `evaluation` |
+| `tests/test_migrations.py` | Fresh and v1 databases upgrade, rows survive, failing migrations roll back, ordering is enforced, concurrent migrators cannot apply twice, backups verify |
+| `tests/test_evaluation_report.py` | Report schema, fingerprint stability, dataset hash enforcement, metric helpers, committed baseline |
+| `tests/test_evaluation_runner.py` | Declared datasets pass their gates, gate and regression detection, harness isolation |
+| `tests/test_router.py` | Route order, one route per intent, `RouteError`, command registration, pending-clarification precedence, the flag mirror, diagnostic timing keys |
+| `tests/test_services.py` | Engine graph wiring, engine replacement through `Brain`, active-document and saved-name lookups |
+| `tests/test_errors.py` | Engine failure → reply mapping, unknown errors fall through |
+| `tests/test_pipeline.py` | Turn-timer arithmetic against an injected clock (no wall-clock assertions) |
+| `tests/test_parity_corpus.py` | Corpus size and ids, golden coverage, provenance, gate threshold |
+| `tests/test_holdout.py` | Holdout is declared, hash-pinned, not measured on a development run, executed by a final run, ignored by the verdict; semantic datasets are well-formed and use real operations/statuses |
+| `tests/test_docs_truth.py` | `docs/index` is generated, current and consistent with live measurements |
 | `tests/test_richtext.py` | Bold/code rendering, safe italics, no corruption of multiplication in math answers |
 | `tests/conftest.py` | Temporary databases and isolated plot directories |
 
@@ -622,6 +697,44 @@ and summary, settings signals, diagnostics, and graceful voice fallback.
 
 If a failure message contains mathematical Unicode on a legacy Windows console,
 set `PYTHONIOENCODING=utf-8` for the test process.
+
+### Evaluation and benchmarks
+
+Unit tests assert behaviour. Measurements live outside `tests/`:
+
+```bat
+python -m evaluation.runner --mode functional --suite all --check
+python -m evaluation.benchmark --repeat 3
+python -m scripts.docs_index --check
+```
+
+The runner executes the suites in `evaluation/datasets/`, compares each metric
+with the manifest gate and `evaluation/baselines/p1.json`, and writes
+`data/eval/report.json` plus a Markdown companion. Every report records the
+commit, branch, dirty file count, a working-tree fingerprint (including the
+contents of untracked files), dataset versions and SHA-256 hashes, the Python and
+OS versions, installed packages, feature flags, the fixed seed and the per-suite
+outcomes. Same commit + same dataset hashes + same config + same seed must
+reproduce identical metrics; `generated_at_utc` and durations are excluded from
+that check.
+
+The `parity` suite is the P1 refactor gate: 135 cases / 177 turns whose replies
+must stay byte-identical to goldens captured from the pre-router implementation
+(`evaluation/baselines/parity.json`). It is a regression proof, not a quality
+target.
+
+`semantic_quality` is the P2 quality suite: 73 authored conversations asserting
+which subsystem answers (`meta["semantic"]`), which operations run, which outcome
+statuses appear, and that refusals stay honest. `semantic_holdout` is the same
+format over 40 different conversations, **frozen**: a development run reports it
+as `held_out` and never executes it, so nothing can be tuned against it. Only a
+final pass runs it and applies its gate:
+
+```bat
+python -m evaluation.runner --mode final --suite all --include-holdout
+```
+
+No test in `tests/` asserts wall-clock time or throughput.
 
 ---
 

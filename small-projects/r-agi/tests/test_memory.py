@@ -70,6 +70,20 @@ def test_forget_by_id_and_text(database: Database) -> None:
     assert memory.count() == 0
 
 
+def test_generic_forget_target_is_refused(database: Database) -> None:
+    memory = MemoryManager(database)
+    memory.save("I prefer metric units")
+    memory.save("my favourite editor is neovim")
+
+    assert memory.is_ambiguous("it") is True
+    assert memory.forget("it") == []
+    assert memory.count() == 2
+
+    # A real term still deletes only what matches it.
+    assert len(memory.forget("metric")) == 1
+    assert memory.count() == 1
+
+
 def test_clear(database: Database) -> None:
     memory = MemoryManager(database)
     memory.save("fact one")

@@ -6,7 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from features.documents import DocumentError, DocumentReader
+from features.documents import (
+    CorpusDocument,
+    DocumentError,
+    DocumentReader,
+    rank_passages,
+    split_passages,
+)
 
 
 @pytest.fixture()
@@ -94,6 +100,31 @@ def test_utf8_and_cp1252_fallback(tmp_path: Path) -> None:
     legacy_path = tmp_path / "legacy.txt"
     legacy_path.write_bytes(("Café culture. " * 20).encode("cp1252"))
     assert "Café" in DocumentReader().load(legacy_path).text
+
+
+def test_pdf_page_one_is_cited_by_page() -> None:
+    document = CorpusDocument(
+        1,
+        "report.pdf",
+        "pdf",
+        "First page sentence about tides rising twice daily.\f"
+        "Second page sentence about lunar gravity pulling the water.",
+    )
+    passages = split_passages(document)
+    first_page = next(passage for passage in passages if passage.page == 1)
+    assert first_page.citation == "`report.pdf`, page 1"
+    assert all(passage.page >= 1 for passage in passages)
+
+
+def test_unicode_words_survive_retrieval() -> None:
+    document = CorpusDocument(
+        2,
+        "notes.txt",
+        "text",
+        "Le café était délicieux et la terrasse était calme aujourd'hui.",
+    )
+    passages = split_passages(document)
+    assert rank_passages(passages, "café")
 
 
 def test_does_not_execute_content(tmp_path: Path) -> None:

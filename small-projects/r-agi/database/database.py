@@ -17,62 +17,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from database.migrations import SCHEMA_VERSION, migrate
+
 logger = logging.getLogger(__name__)
-
-SCHEMA_VERSION = 1
-
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS conversations (
-    id          TEXT PRIMARY KEY,
-    title       TEXT NOT NULL,
-    created_at  TEXT NOT NULL,
-    updated_at  TEXT NOT NULL,
-    pinned      INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE TABLE IF NOT EXISTS messages (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    conversation_id TEXT NOT NULL,
-    role            TEXT NOT NULL,
-    content         TEXT NOT NULL,
-    kind            TEXT NOT NULL DEFAULT 'text',
-    meta            TEXT NOT NULL DEFAULT '{}',
-    created_at      TEXT NOT NULL,
-    FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
-);
-
-CREATE INDEX IF NOT EXISTS idx_messages_conversation
-    ON messages(conversation_id, id);
-
-CREATE TABLE IF NOT EXISTS memories (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    fact        TEXT NOT NULL COLLATE NOCASE,
-    category    TEXT NOT NULL DEFAULT 'general',
-    source      TEXT NOT NULL DEFAULT 'user',
-    created_at  TEXT NOT NULL,
-    updated_at  TEXT NOT NULL
-);
-
-CREATE UNIQUE INDEX IF NOT EXISTS idx_memories_fact ON memories(fact);
-
-CREATE TABLE IF NOT EXISTS preferences (
-    key   TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS documents (
-    id             INTEGER PRIMARY KEY AUTOINCREMENT,
-    name           TEXT NOT NULL,
-    path           TEXT NOT NULL UNIQUE,
-    kind           TEXT NOT NULL,
-    text           TEXT NOT NULL,
-    pages          INTEGER NOT NULL DEFAULT 0,
-    words          INTEGER NOT NULL DEFAULT 0,
-    created_at     TEXT NOT NULL,
-    last_opened_at TEXT NOT NULL
-);
-"""
-
 
 def utc_now() -> str:
     """Current UTC timestamp as an ISO-8601 string with seconds precision."""
@@ -145,17 +92,16 @@ class Database:
     # -- setup ------------------------------------------------------------
     def _initialise(self) -> None:
         with self._lock:
-            self._conn.executescript(_SCHEMA)
-            self._conn.execute(
-                "INSERT OR IGNORE INTO preferences(key, value) VALUES (?, ?)",
-                ("schema_version", str(SCHEMA_VERSION)),
-            )
+            # The schema is owned by database/migrations.py. It applies only the
+            # versions this release does not have yet, each in its own
+            # transaction, and backs the file up first.
+            version = migrate(self._conn, path=self.path)
             self._conn.execute(
                 "INSERT OR IGNORE INTO preferences(key, value) VALUES (?, ?)",
                 ("created_at", utc_now()),
             )
             self._conn.commit()
-        logger.info("SQLite ready at %s", self.path)
+        logger.info("SQLite ready at %s (schema v%d)", self.path, version)
 
     def close(self) -> None:
         with self._lock:

@@ -24,6 +24,7 @@ from design.components import (
     SearchField,
 )
 from engines.knowledge import KnowledgeEngine, KnowledgeEntry
+from engines.knowledge_graph import KnowledgeGraph
 
 
 class KnowledgePage(QWidget):
@@ -35,10 +36,15 @@ class KnowledgePage(QWidget):
         self,
         knowledge: KnowledgeEngine,
         parent: QWidget | None = None,
+        graph: KnowledgeGraph | None = None,
     ) -> None:
         super().__init__(parent)
         self.knowledge = knowledge
+        #: Curated typed relationships. Lexical neighbours are a separate, clearly
+        #: labelled browsing aid (see `_show_entry`).
+        self.graph = graph if graph is not None else KnowledgeGraph()
         self._entries = sorted(knowledge.entries, key=lambda entry: entry.title.lower())
+        self._titles = {entry.key: entry.title for entry in self._entries}
         self._active: KnowledgeEntry | None = None
 
         root = QVBoxLayout(self)
@@ -119,6 +125,16 @@ class KnowledgePage(QWidget):
         heading.addWidget(self.ask_button, 0, Qt.AlignmentFlag.AlignTop)
         card.add_layout(heading)
 
+        self.aliases_label = QLabel("", card)
+        self.aliases_label.setObjectName("MutedLabel")
+        self.aliases_label.setWordWrap(True)
+        card.add(self.aliases_label)
+
+        self.links_label = QLabel("", card)
+        self.links_label.setObjectName("MutedLabel")
+        self.links_label.setWordWrap(True)
+        card.add(self.links_label)
+
         card.add(Divider(card))
 
         self.body_label = QLabel("", card)
@@ -136,6 +152,11 @@ class KnowledgePage(QWidget):
         card.add(self.related_label)
         card.body.addStretch(1)
 
+        self.provenance_label = QLabel("", card)
+        self.provenance_label.setObjectName("HintLabel")
+        self.provenance_label.setWordWrap(True)
+        card.add(self.provenance_label)
+
         self.footer = QLabel(
             "Type a topic name in chat — even a single word works.",
             card,
@@ -145,18 +166,41 @@ class KnowledgePage(QWidget):
         return card
 
     # -- behaviour --------------------------------------------------------
+    @staticmethod
+    def _haystack(entry: KnowledgeEntry) -> str:
+        return " ".join(
+            (
+                entry.title,
+                entry.key,
+                entry.body,
+                *entry.keywords,
+                *entry.aliases,
+                *entry.synonyms,
+                *entry.tags,
+            )
+        ).lower()
+
     def _populate(self, query: str = "") -> None:
         terms = re.findall(r"[\w'-]+", query.lower())
         self.index.blockSignals(True)
         self.index.clear()
-        for entry in self._entries:
-            haystack = " ".join(
-                (entry.title, entry.key, entry.body, *entry.keywords, *entry.tags)
-            ).lower()
-            if terms and not all(
-                re.search(rf"\b{re.escape(term)}\b", haystack) for term in terms
-            ):
-                continue
+        candidates = self._entries
+        if terms:
+            # Ranked matches first (BM25 over the whole library), then anything a
+            # literal word filter would have found, so a tag or alias still shows.
+            ranked = list(self.knowledge.search(query, limit=40))
+            seen = {entry.key for entry in ranked}
+            literal = [
+                entry
+                for entry in self._entries
+                if entry.key not in seen
+                and all(
+                    re.search(rf"\b{re.escape(term)}\b", self._haystack(entry))
+                    for term in terms
+                )
+            ]
+            candidates = ranked + literal
+        for entry in candidates:
             item = QListWidgetItem(entry.title)
             item.setToolTip(f"{entry.title} · {', '.join(entry.tags)}")
             item.setData(Qt.ItemDataRole.UserRole, entry.key)
@@ -195,20 +239,42 @@ class KnowledgePage(QWidget):
         if entry is None:
             self.title_label.setText("No topic selected")
             self.tags_label.setText("Type a different word or browse the list.")
+            self.aliases_label.setText("")
+            self.links_label.setText("")
             self.body_label.setText("")
             self.related_label.setText("")
+            self.provenance_label.setText("")
             return
 
         self.title_label.setText(entry.title)
         self.tags_label.setText("  ·  ".join(tag.title() for tag in entry.tags))
         self.body_label.setText(entry.body)
+        self.provenance_label.setText(entry.provenance())
+
+        names = [*entry.aliases, *entry.synonyms]
+        self.aliases_label.setText(
+            "Also called: " + ", ".join(names) if names else ""
+        )
+
+        # Curated typed relationships, named exactly as they were authored.
+        links = self.graph.links(entry.key)
+        if links:
+            shown = ", ".join(
+                f"{link.relation.replace('_', ' ')} {self._titles.get(link.key, link.key)}"
+                for link in links[:6]
+            )
+            self.links_label.setText("Connections: " + shown)
+        else:
+            self.links_label.setText("No curated connections for this topic yet.")
+
         related = [
             candidate.title
-            for candidate in self._entries
-            if candidate.key != entry.key and set(candidate.tags) & set(entry.tags)
-        ][:4]
+            for candidate in self.knowledge.related(entry, limit=4)
+        ]
         self.related_label.setText(
-            "Related: " + ", ".join(related) if related else "No closely related topics."
+            "Shares vocabulary with: " + ", ".join(related)
+            if related
+            else "No closely related topics."
         )
 
     def _ask_active(self) -> None:

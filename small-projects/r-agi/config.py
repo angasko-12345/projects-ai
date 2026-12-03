@@ -36,6 +36,8 @@ DATA_DIR: Final[Path] = PROJECT_ROOT / "data"
 DATABASE_PATH: Final[Path] = DATA_DIR / "r_agi.sqlite3"
 LOG_DIR: Final[Path] = DATA_DIR / "logs"
 PLOT_DIR: Final[Path] = DATA_DIR / "plots"
+#: Optional user knowledge packs (JSON). Missing directory means "no packs".
+KNOWLEDGE_PACK_DIR: Final[Path] = DATA_DIR / "knowledge"
 THEME_ASSET_DIR: Final[Path] = DATA_DIR / "theme_assets"
 ASSETS_DIR: Final[Path] = PROJECT_ROOT / "assets"
 
@@ -56,6 +58,35 @@ DEFAULT_SETTINGS: Final[dict[str, Any]] = {
     "font_scale": 1.0,
     "active_document_id": 0,
 }
+
+#: Feature flags with their code defaults. Later phases add their own entry here
+#: and gate their code on it, so a phase can be rolled back without a rebuild.
+#:
+#: ``router`` is structural rather than optional: P1 replaced the inline dispatch
+#: chain with :class:`core.router.Router`, and this build contains no second
+#: dispatch path. Turning it off in preferences logs a warning and keeps routing;
+#: rolling back means reverting to the pre-P1 commit.
+FEATURES: Final[dict[str, bool]] = {
+    "router": True,
+}
+
+#: Each effective flag is mirrored to this preference key at startup, so the
+#: settings page and the evaluation report can show what actually ran.
+FEATURE_PREFERENCE_PREFIX: Final[str] = "feature."
+
+
+def feature_flags(database: Any = None) -> dict[str, bool]:
+    """Resolve every flag and mirror the effective value back to preferences."""
+
+    flags = dict(FEATURES)
+    if database is None:
+        return flags
+    for name, default in FEATURES.items():
+        key = f"{FEATURE_PREFERENCE_PREFIX}{name}"
+        effective = bool(database.get_bool(key, default))
+        flags[name] = effective
+        database.set_preference(key, effective)
+    return flags
 
 
 @dataclass(frozen=True, slots=True)

@@ -8,6 +8,15 @@ from database.database import (
     StoredMessage,
     utc_now,
 )
+from database.migrations import (
+    SCHEMA_VERSION,
+    Migration,
+    MigrationError,
+    current_version,
+    history,
+    migrate,
+    pending,
+)
 
 __all__ = [
     "Database",
@@ -16,4 +25,11 @@ __all__ = [
     "MemoryFact",
     "DocumentRecord",
     "utc_now",
+    "SCHEMA_VERSION",
+    "Migration",
+    "MigrationError",
+    "current_version",
+    "history",
+    "migrate",
+    "pending",
 ]

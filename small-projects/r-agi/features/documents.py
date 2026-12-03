@@ -159,7 +159,9 @@ class Passage:
 
     @property
     def citation(self) -> str:
-        if self.document_kind == "pdf" and self.page > 1:
+        # PDF line numbers restart per page, so a page number is the only useful
+        # anchor there -- including page 1.
+        if self.document_kind == "pdf":
             return f"`{self.document_name}`, page {self.page}"
         return f"`{self.document_name}`, line {self.line}"
 
@@ -344,7 +346,7 @@ class DocumentReader:
     def passages(self, document: CorpusDocument) -> list[Passage]:
         """Cached, page-aware sentences for one document."""
 
-        signature = len(document.text)
+        signature = hash(document.text)
         with self._cache_lock:
             cached = self._passage_cache.get(document.id)
             if cached is not None and cached[0] == signature:
@@ -538,7 +540,9 @@ def _split_sentences(text: str) -> list[str]:
 
 
 def _words(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9']+", (text or "").lower())
+    # Unicode-aware so accented and non-Latin words survive retrieval instead of
+    # being shredded into fragments.
+    return re.findall(r"\w+(?:['\u2019]\w+)*", (text or "").lower(), re.UNICODE)
 
 
 __all__ = [

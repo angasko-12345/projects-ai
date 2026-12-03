@@ -106,7 +106,7 @@ def test_every_riddle_solution_resolves_through_brain(brain: Brain, database: Da
     for riddle in RIDDLES:
         conversation_id = database.create_conversation().id
         context = brain.contexts.get(conversation_id)
-        brain._set_riddle(context, riddle)
+        brain.router.set_riddle(context, riddle)
         answered = brain.respond(riddle.solution, conversation_id)
         assert answered.kind == "riddle", riddle.id
         assert "That's it" in answered.text, riddle.id
@@ -259,3 +259,85 @@ def test_ambiguous_topic_asks_and_resolves(brain: Brain, database: Database) -> 
     assert resolved.kind == "knowledge"
     assert "Alpha" in resolved.text
     assert not context.pending_choices
+
+
+def test_messages_for_returns_the_newest_in_order(database: Database) -> None:
+    conversation_id = database.create_conversation().id
+    for index in range(5):
+        database.add_message(conversation_id, "user", f"message {index}")
+
+    recent = database.messages_for(conversation_id, limit=3)
+    assert [message.content for message in recent] == [
+        "message 2",
+        "message 3",
+        "message 4",
+    ]
+
+
+def test_fact_answer_tracks_the_topic_for_follow_ups(
+    brain: Brain, database: Database
+) -> None:
+    conversation_id = database.create_conversation().id
+    answer = brain.respond("how deep is the Pacific Ocean", conversation_id)
+    assert answer.kind == "knowledge"
+
+    context = brain.contexts.get(conversation_id)
+    assert context.last_topic == "Pacific Ocean"
+    assert context.last_topic_source == "fact"
+
+    more = brain.respond("any more?", conversation_id)
+    assert "Pacific Ocean" in more.text
+
+
+def test_cross_kind_comparison_uses_the_star_row(
+    brain: Brain, database: Database
+) -> None:
+    reply = brain.respond("compare Earth and the Sun", database.create_conversation().id)
+    assert reply.kind == "knowledge"
+    assert "Earth" in reply.text
+    assert "Diameter" in reply.text
+
+
+def test_superlative_respects_its_scope(brain: Brain, database: Database) -> None:
+    conversation_id = database.create_conversation().id
+    reply = brain.respond(
+        "which country has the largest population in Europe", conversation_id
+    )
+    assert "Russia" in reply.text
+    assert "India" not in reply.text
+
+
+def test_inverted_knowledge_question_answers(brain: Brain, database: Database) -> None:
+    reply = brain.respond("tell me what photosynthesis is", database.create_conversation().id)
+    assert reply.kind == "knowledge"
+    assert "Photosynthesis" in reply.text
+
+
+def test_riddle_keeps_a_topic_word_out_of_the_guess_path(
+    brain: Brain, database: Database
+) -> None:
+    conversation_id = database.create_conversation().id
+    assert brain.respond("give me a riddle", conversation_id).kind == "riddle"
+
+    context = brain.contexts.get(conversation_id)
+    riddle_id = context.riddle_id
+    reply = brain.respond("photosynthesis", conversation_id)
+    assert reply.kind == "knowledge"
+    assert context.riddle_id == riddle_id
+    assert context.riddle_attempts == 0
+
+
+def test_refusing_to_give_up_does_not_reveal_the_answer(
+    brain: Brain, database: Database
+) -> None:
+    conversation_id = database.create_conversation().id
+    assert brain.respond("give me a riddle", conversation_id).kind == "riddle"
+
+    context = brain.contexts.get(conversation_id)
+    riddle = brain.conversation.get_riddle(context.riddle_id)
+    assert riddle is not None
+
+    reply = brain.respond("I won't give up", conversation_id)
+    assert reply.kind == "riddle"
+    assert context.riddle_id is not None
+    assert brain.conversation.riddle_reveal(riddle) not in reply.text

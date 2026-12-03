@@ -100,3 +100,61 @@ def test_unknown_topic_returns_none(knowledge: KnowledgeEngine) -> None:
 def test_normalisation_strips_question_lead_ins() -> None:
     assert KnowledgeEngine.normalise("What is the capital of France?") == "capital of france"
     assert KnowledgeEngine.normalise("Tell me about photosynthesis") == "photosynthesis"
+
+
+def test_alternate_phrasings_reach_the_topic(knowledge: KnowledgeEngine) -> None:
+    """P3: a curated phrasing is recognised, not only the topic's own words."""
+
+    entry = knowledge.lookup("how do plants turn sunlight into food")
+    assert entry is not None and entry.title == "Photosynthesis"
+    assert knowledge.lookup("why does the ground shake").title == "Earthquakes"
+    assert knowledge.lookup("how do shots protect you from disease").title == "Vaccines"
+
+
+def test_an_invented_subject_is_refused(knowledge: KnowledgeEngine) -> None:
+    """A word no entry has ever used means the library cannot answer."""
+
+    assert knowledge.lookup("what is the chemical formula of unobtainium") is None
+    assert knowledge.lookup("what is the history of the atlantis empire") is None
+    assert knowledge.lookup("what is a flibbertigibbet") is None
+
+
+def test_plurals_and_case_do_not_change_the_answer(knowledge: KnowledgeEngine) -> None:
+    assert knowledge.lookup("WHat are MOLECULES?").title == "Molecules"
+    assert knowledge.lookup("what is a molecules").title == "Molecules"
+
+
+def test_search_returns_ranked_topics(knowledge: KnowledgeEngine) -> None:
+    results = knowledge.search("photosynthesis", limit=3)
+    assert results
+    assert results[0].title == "Photosynthesis"
+    assert len(results) <= 3
+
+
+def test_related_topics_exclude_the_topic_itself(knowledge: KnowledgeEngine) -> None:
+    entry = knowledge.lookup("gravity")
+    related = knowledge.related(entry, limit=3)
+    assert related
+    assert entry.key not in {candidate.key for candidate in related}
+
+
+def test_is_exact_separates_a_name_from_a_mention(knowledge: KnowledgeEngine) -> None:
+    assert knowledge.is_exact("gravity")
+    assert knowledge.is_exact("Mars")
+    # Germany is a structured-fact entity; the library only mentions it.
+    assert not knowledge.is_exact("germany")
+
+
+def test_negation_is_detected(knowledge: KnowledgeEngine) -> None:
+    assert KnowledgeEngine.negated("gravity is not a force")
+    assert not KnowledgeEngine.negated("a note about gravity")
+
+
+def test_every_curated_phrasing_names_a_real_topic() -> None:
+    from engines.knowledge import CURATED_ENTRIES
+    from engines.knowledge_synonyms import CURATED_SYNONYMS, unknown_keys
+
+    assert unknown_keys(CURATED_ENTRIES) == []
+    for key, phrasings in CURATED_SYNONYMS.items():
+        assert phrasings, key
+        assert all(phrase.strip() for phrase in phrasings), key

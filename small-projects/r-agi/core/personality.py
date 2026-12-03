@@ -16,6 +16,10 @@ from core.intent import detect_sentiment
 MAX_SARCASM = 5
 MIN_SARCASM = 1
 
+#: Default seed for line selection. Deterministic by design: two runs with the
+#: same seed produce the same phrasing (see `docs/architecture/DETERMINISM.md`).
+DEFAULT_SEED = 0
+
 LEVEL_NAMES: dict[int, str] = {
     1: "Warm",
     2: "Playful",
@@ -95,11 +99,18 @@ _QUIPS: tuple[Quip, ...] = (
 
 
 class Personality:
-    """Chooses tone-appropriate phrasing from static templates."""
+    """Chooses tone-appropriate phrasing from static templates.
 
-    def __init__(self, level: int = 3, *, seed: int | None = None) -> None:
+    The line selection is pseudorandom but *seeded*: with the same seed, the
+    same level and the same sequence of calls, the same lines come out. Passing a
+    different seed changes the order, never the content. Unseeded selection
+    (``Random(None)``) would make two identical sessions produce different text,
+    which R-AGI's determinism rule forbids.
+    """
+
+    def __init__(self, level: int = 3, *, seed: int = DEFAULT_SEED) -> None:
         self._level = self.clamp(level)
-        self._random = random.Random(seed)
+        self._random = random.Random(DEFAULT_SEED if seed is None else seed)
         self._recent: dict[str, deque[int]] = defaultdict(lambda: deque(maxlen=4))
 
     # -- configuration ----------------------------------------------------

@@ -34,6 +34,7 @@ class ConversationContext:
     last_assistant_intent: str = "unknown"
     last_reply_kind: str = "text"
     last_topic: str | None = None
+    last_topic_source: str = ""
     last_question: str | None = None
     last_reply: str | None = None
     last_math_expression: str | None = None
@@ -54,6 +55,9 @@ class ConversationContext:
     noted_facts: list[str] = field(default_factory=list)
     seen_topics: set[str] = field(default_factory=set)
     last_command: str | None = None
+    # Semantic dialogue state (subjects, goals, corrections). Typed as Any to
+    # keep core.context free of imports from core.semantics.
+    dialogue: Any = None
 
     def record_user(self, text: str, intent: str) -> None:
         self.turns.append(Turn("user", text, intent))
@@ -77,6 +81,7 @@ class ConversationContext:
         self.last_assistant_intent = "unknown"
         self.last_reply_kind = "text"
         self.last_topic = None
+        self.last_topic_source = ""
         self.last_question = None
         self.last_reply = None
         self.last_math_expression = None
@@ -91,6 +96,7 @@ class ConversationContext:
         self.pending_choices.clear()
         self.noted_facts.clear()
         self.seen_topics.clear()
+        self.dialogue = None
 
 
 class ContextStore:

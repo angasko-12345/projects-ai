@@ -1,0 +1,40 @@
+{"id": "semh.001", "turns": ["compare Spain and Italy"], "expect": {"semantic": true, "operations": ["compare"], "statuses": ["ok"]}, "source": "SEMANTIC_CORE.md §8"}
+{"id": "semh.002", "turns": ["compare Japan and China economically"], "expect": {"semantic": true, "operations": ["compare"], "statuses": ["ok"], "contains": ["GDP (nominal)"]}, "source": "SEMANTIC_CORE.md §3.3, §9"}
+{"id": "semh.003", "turns": ["Compare Norway and Switzerland economically, and tell me which has a larger population."], "expect": {"semantic": true, "operations": ["compare", "rank"], "requests": 2}, "source": "SEMANTIC_CORE.md §3.3"}
+{"id": "semh.004", "turns": ["compare Uranus and Neptune"], "expect": {"semantic": true, "operations": ["compare"], "statuses": ["ok"]}, "source": "SEMANTIC_CORE.md §8"}
+{"id": "semh.005", "turns": ["compare the Yangtze and the Danube"], "expect": {"semantic": true, "operations": ["compare"], "statuses": ["ok"]}, "source": "SEMANTIC_CORE.md §8"}
+{"id": "semh.006", "turns": ["compare Makalu and Lhotse by height"], "expect": {"semantic": true, "operations": ["compare"], "statuses": ["ok"]}, "source": "SEMANTIC_CORE.md §8"}
+{"id": "semh.007", "turns": ["compare Canada, Mexico and Brazil"], "expect": {"semantic": true, "operations": ["compare"], "statuses": ["ok"]}, "source": "SEMANTIC_CORE.md §3.1"}
+{"id": "semh.008", "turns": ["rank the countries by area"], "expect": {"semantic": true, "operations": ["rank"], "statuses": ["ok"]}, "source": "SEMANTIC_CORE.md §6"}
+{"id": "semh.009", "turns": ["which country has the smallest population"], "expect": {"semantic": true, "operations": ["rank"], "statuses": ["ok"]}, "source": "SEMANTIC_CORE.md §3.2"}
+{"id": "semh.010", "turns": ["which planet is the coldest"], "expect": {"semantic": true, "operations": ["rank"]}, "source": "SEMANTIC_CORE.md §3.2"}
+{"id": "semh.011", "turns": ["list the rivers"], "expect": {"semantic": true, "operations": ["list"], "statuses": ["ok"]}, "source": "SEMANTIC_CORE.md §8"}
+{"id": "semh.012", "turns": ["list the countries by area"], "expect": {"semantic": true, "operations": ["list"], "statuses": ["ok"]}, "source": "SEMANTIC_CORE.md §3.3"}
+{"id": "semh.013", "turns": ["convert 12 km to miles"], "expect": {"semantic": true, "operations": ["convert"], "statuses": ["ok"], "kind": "math"}, "source": "SEMANTIC_CORE.md §6"}
+{"id": "semh.014", "turns": ["convert 150 pounds to kg"], "expect": {"semantic": true, "operations": ["convert"], "statuses": ["ok"], "kind": "math"}, "source": "SEMANTIC_CORE.md §8"}
+{"id": "semh.015", "turns": ["convert 8 miles to km, then convert it to metres"], "expect": {"semantic": true, "operations": ["convert"], "requests": 2}, "source": "SEMANTIC_CORE.md §5"}
+{"id": "semh.016", "turns": ["convert miles to km"], "expect": {"semantic": true, "refusal": true, "statuses": ["missing_info"]}, "source": "SEMANTIC_CORE.md §7"}
+{"id": "semh.017", "turns": ["Tell me about India and list the planets"], "expect": {"semantic": true, "operations": ["describe", "list"], "requests": 2}, "source": "SEMANTIC_CORE.md §5"}
+{"id": "semh.018", "turns": ["Tell me about Egypt.", "summarize our conversation"], "expect": {"semantic": true, "operations": ["summarize"], "kind": "text"}, "source": "SEMANTIC_CORE.md §4"}
+{"id": "semh.019", "turns": ["compar Spain and Italy"], "expect": {"semantic": true, "operations": ["compare"]}, "source": "SEMANTIC_CORE.md §3.2"}
+{"id": "semh.020", "turns": ["compare Russia and Atlantica"], "expect": {"semantic": true, "refusal": true, "statuses": ["missing_info"], "contains": ["Atlantica"]}, "source": "SEMANTIC_CORE.md §7"}
+{"id": "semh.021", "turns": ["compose a song about the ocean"], "expect": {"refusal": true}, "source": "SEMANTIC_CORE.md §7 (unsupported verbs are refused, not attempted)"}
+{"id": "semh.022", "turns": ["browse the web for news"], "expect": {"refusal": true}, "source": "SEMANTIC_CORE.md §7"}
+{"id": "semh.023", "turns": ["compare Japan and China as a table"], "expect": {"semantic": true, "operations": ["compare"], "contains": ["|"]}, "source": "SEMANTIC_CORE.md §3.3"}
+{"id": "semh.024", "turns": ["list the oceans as a table"], "expect": {"semantic": true, "operations": ["list"]}, "source": "SEMANTIC_CORE.md §3.3"}
+{"id": "semh.025", "turns": ["Tell me about Norway."], "expect": {"semantic": false}, "source": "SEMANTIC_CORE.md §8"}
+{"id": "semh.026", "turns": ["explain antibiotics"], "expect": {"semantic": false}, "source": "SEMANTIC_CORE.md §8"}
+{"id": "semh.027", "turns": ["what is the population of Japan"], "expect": {"semantic": false, "kind": "knowledge"}, "source": "SEMANTIC_CORE.md §8"}
+{"id": "semh.028", "turns": ["good morning"], "expect": {"semantic": false}, "source": "SEMANTIC_CORE.md §8"}
+{"id": "semh.029", "turns": ["/about"], "expect": {"semantic": false}, "source": "SEMANTIC_CORE.md §8"}
+{"id": "semh.030", "turns": ["solve 3x - 6 = 9"], "expect": {"semantic": false}, "source": "SEMANTIC_CORE.md §8"}
+{"id": "semh.031", "turns": ["give me a riddle"], "expect": {"semantic": false}, "source": "SEMANTIC_CORE.md §8"}
+{"id": "semh.032", "turns": ["remember that I use metric units"], "expect": {"semantic": false}, "source": "SEMANTIC_CORE.md §8"}
+{"id": "semh.033", "turns": ["Tell me about Spain.", "What about its currency?"], "expect": {"semantic": true}, "source": "SEMANTIC_CORE.md §4"}
+{"id": "semh.034", "turns": ["compare Spain and Italy", "what about its capital?"], "expect": {"semantic": true, "kind": "clarification"}, "source": "SEMANTIC_CORE.md §4 (ambiguous pronoun)"}
+{"id": "semh.035", "turns": ["Tell me about Spain.", "no, I meant Brazil"], "expect": {"semantic": true, "contains": ["Brazil"]}, "source": "SEMANTIC_CORE.md §4 (correction)"}
+{"id": "semh.036", "turns": ["Tell me about Spain.", "switch to the Arctic Ocean"], "expect": {"semantic": true}, "source": "SEMANTIC_CORE.md §4 (topic switch)"}
+{"id": "semh.037", "turns": ["what is the area of Japan?", "compare it with China"], "expect": {"semantic": true, "operations": ["compare"]}, "source": "SEMANTIC_CORE.md §4"}
+{"id": "semh.038", "turns": ["how large is Russia?", "and Canada?"], "expect": {"semantic": true}, "source": "SEMANTIC_CORE.md §4"}
+{"id": "semh.039", "turns": ["rank the mountains by height"], "expect": {"semantic": true, "operations": ["rank"], "statuses": ["ok"]}, "source": "SEMANTIC_CORE.md §6"}
+{"id": "semh.040", "turns": ["compare the Southern Ocean and the Arctic Ocean"], "expect": {"semantic": true, "operations": ["compare"], "statuses": ["ok"]}, "source": "SEMANTIC_CORE.md §8"}

@@ -1,0 +1,14 @@
+{"id": "semantics.001", "turns": ["Compare Germany and France economically, and tell me which has a larger population."], "expect": {"kind": "knowledge", "contains": ["Germany vs France", "$4,660 billion", "Population ranking"], "meta": {"semantic": true, "operations": ["compare", "rank"]}}, "source": "tests/test_semantics_brain.py"}
+{"id": "semantics.002", "turns": ["Tell me about Germany.", "What about its economy?"], "expect": {"contains": ["GDP (nominal)"], "meta": {"semantic": true}}, "source": "tests/test_semantics_brain.py"}
+{"id": "semantics.003", "turns": ["Tell me about Germany.", "no, I meant Italy"], "expect": {"contains": ["Italy", "Rome"]}, "source": "tests/test_semantics_brain.py (correction)"}
+{"id": "semantics.004", "turns": ["compare Germany and France", "what about its economy?"], "expect": {"kind": "clarification", "contains": ["Germany", "France"]}, "source": "tests/test_semantics_brain.py (ambiguity)"}
+{"id": "semantics.005", "turns": ["Tell me about Germany and convert 3 km to miles"], "expect": {"contains": ["Germany", "miles"], "meta": {"requests": 2}}, "source": "tests/test_semantics_brain.py"}
+{"id": "semantics.006", "turns": ["compair Germny and Fance"], "expect": {"contains": ["GDP (nominal)"], "meta": {"semantic": true}}, "source": "tests/test_semantics_brain.py (typos)"}
+{"id": "semantics.007", "turns": ["compare Germany and Narnia"], "expect": {"kind": "fallback", "contains": ["Narnia", "won't guess"]}, "source": "tests/test_semantics_brain.py (unknown entity)"}
+{"id": "semantics.008", "turns": ["write me a poem"], "expect": {"kind": "fallback", "contains": ["can't write"]}, "source": "tests/test_semantics_brain.py (unsupported verb)"}
+{"id": "semantics.009", "turns": ["Tell me about Germany.", "let's talk about Mars"], "expect": {"contains": ["Mars"], "not_contains": ["Germany"]}, "source": "tests/test_semantics_brain.py (topic switch)"}
+{"id": "semantics.010", "turns": ["Tell me about Germany.", "what is photosynthesis", "summarize our conversation"], "expect": {"contains": ["Conversation so far"], "kind": "text"}, "source": "tests/test_semantics_brain.py (summary)"}
+{"id": "semantics.011", "turns": ["convert 3 km to miles"], "expect": {"contains": ["1.864"]}, "source": "docs/architecture/SEMANTIC_CORE.md"}
+{"id": "semantics.012", "turns": ["convert 3 km to miles", "and now in feet"], "expect": {"contains": ["feet"]}, "source": "docs/architecture/SEMANTIC_CORE.md (chained conversion)"}
+{"id": "semantics.013", "turns": ["rank the countries by population"], "expect": {"contains": ["Population ranking", "India"], "meta": {"semantic": true}}, "source": "docs/architecture/SEMANTIC_CORE.md"}
+{"id": "semantics.014", "turns": ["what is the GDP of Germany"], "expect": {"contains": ["$4,660 billion"]}, "source": "engines/facts.py (gdp_billion_usd)"}
