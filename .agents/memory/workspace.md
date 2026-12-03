@@ -1,0 +1,72 @@
+# Workspace Memory
+
+> Index of workspaces, repositories, projects, and support directories under `D:\admin\code`. This file owns paths, types, relationships, and pointers only. It does not own repository state or product status.
+>
+> Last verified: 2026-11-13.
+
+## Workspace root
+
+`D:\admin\code` is the container. It is **not** a Git repository. The main Git repository is `D:\admin\code\projects`.
+
+## Main monorepo
+
+| Path | Type | Relationship | Authoritative memory |
+|---|---|---|---|
+| `D:\admin\code\projects` | Git monorepo | Main workspace and repository | `project.md` |
+
+## Products
+
+| Path | Type | Relationship | Authoritative memory |
+|---|---|---|---|
+| `projects\agentops` | Python/PySide6 desktop application | Independent product in the main monorepo | `architecture.md`; `roadmap.md` |
+| `projects\universal-game-agent` | Python RL product | Independent product in the main monorepo | `project.md#product-index`; evidence |
+| `projects\small-projects\mini-llm` | Python/PyTorch product | Independent product in the main monorepo | `project.md#product-index`; evidence |
+| `projects\ai-token-tracker` | Python/SQLite product | Independent product in the main monorepo | `project.md#product-index`; evidence |
+| `projects\qr-generator` | Expo/React Native application | Product in the main monorepo; public distribution is a separate repository | `project.md#qr-generator` |
+| `projects\tiktok-slop-factory` | Python/FFmpeg video pipeline | Independent product in the main monorepo | `project.md#product-index`; evidence |
+| `projects\history-yt` | Python YouTube pipeline | Product in the main monorepo | `history-yt.md` |
+| `projects\rojo\ride-a-noob` | Roblox/Rojo project; nested Git repository | Separate project nested under the main monorepo | `ride-a-noob.md` |
+
+## Research, experiments, and inactive directories
+
+| Path | Type | Relationship | Authoritative memory |
+|---|---|---|---|
+| `projects\youtube-niche-scan` | Python standard-library research tool | Research artifact in the main monorepo; read-only YouTube API use | `side-workspaces.md#youtube-niche-scan` |
+| `projects\small-projects\verytinyllm` | Small Python experiment | Experimental directory in the main monorepo | `side-workspaces.md#verytinyllm` |
+| `projects\small-projects\privacy_audit_tool` | Small utility | Inactive utility in the main monorepo | `project.md#support-directories` |
+| `projects\kaggle-llm` | Empty directory | Not a project; no active content | `side-workspaces.md#kaggle-llm` |
+
+## Related repositories
+
+| Path | Type | Relationship | Authoritative memory |
+|---|---|---|---|
+| `D:\admin\code\qr-generator-public` | Git repository | Public distribution repository for QR Generator | `project.md#qr-generator` |
+| `D:\admin\code\projects\rojo\ride-a-noob` | Git repository | Nested project repository; separate history from `projects` | `ride-a-noob.md` |
+
+## Independent workspaces
+
+| Path | Type | Relationship | Authoritative memory |
+|---|---|---|---|
+| `D:\admin\code\shorts` | Non-Git workspace | Independent vertical-video engine and projects | `side-workspaces.md#shorts` |
+| `D:\admin\code\outreach` | Non-Git workspace | Independent manual outreach workspace | `side-workspaces.md#outreach` |
+
+## Support directories
+
+| Path | Type | Relationship | Authoritative memory |
+|---|---|---|---|
+| `projects\tools\evidence` | Python tooling | Generates and checks `.agents/evidence/verification.json` | `project.md#support-directories` |
+| `projects\tools\obsidian-sync` | Mirror tooling | Obsidian mirror script/hook; outside this memory operation | `project.md#support-directories` |
+| `projects\archive` | Static utilities | Archived HTML and quick scripts; not active products | `project.md#support-directories` |
+| `projects\agent-intercom-fix` | Patch/runbook directory | Agent Intercom Windows fix materials | `project.md#support-directories` |
+| `projects\rojo\Rokit` | Tooling directory | Rojo/Rokit toolchain home for the Roblox project | `ride-a-noob.md#toolchain` |
+
+## External agent stores
+
+The live agent homes are under `D:\admin\code\cli_files`; several are symlinked from the user profile. They are not workspace repositories. See `global.md#agent-memory-locations` for the store list, limits, and synchronization status.
+
+## Navigation rules
+
+- For repository state and repository-level risks, use `project.md#repository-state`.
+- For the nested Roblox repository's Git state, use `ride-a-noob.md`.
+- For product detail, use the project-specific memory listed above; this file does not duplicate it.
+- For instructions and commands, read the relevant `AGENTS.md`. Memory does not replace instructions.
