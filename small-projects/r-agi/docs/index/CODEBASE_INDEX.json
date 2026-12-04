@@ -2,21 +2,21 @@
   "generator": "scripts/docs_index.py",
   "note": "Generated from the working tree by scripts/docs_index.py. Do not hand-edit; run the generator instead.",
   "counts": {
-    "python_files": 149,
+    "python_files": 151,
     "python_files_production": 98,
-    "python_files_tests": 42,
+    "python_files_tests": 43,
     "python_files_evaluation": 5,
-    "python_files_scripts": 1,
+    "python_files_scripts": 2,
     "python_files_root": 2,
-    "source_lines": 41728,
-    "source_lines_production": 30675,
-    "source_lines_tests": 6007,
+    "source_lines": 41977,
+    "source_lines_production": 30684,
+    "source_lines_tests": 6085,
     "source_lines_evaluation": 2074,
     "classes": 209,
     "methods": 921,
-    "functions": 300,
-    "test_files": 41,
-    "test_functions": 430,
+    "functions": 305,
+    "test_files": 42,
+    "test_functions": 434,
     "knowledge_entries": 200,
     "knowledge_notes": 200,
     "knowledge_tags": 39,
@@ -5297,7 +5297,7 @@
     {
       "path": "design/tokens.py",
       "group": "production",
-      "lines": 374,
+      "lines": 383,
       "docstring": "Design tokens for R-AGI.",
       "classes": 2,
       "methods": 0,
@@ -5314,24 +5314,24 @@
         "classes": [
           {
             "name": "Palette",
-            "line": 21,
+            "line": 26,
             "methods": []
           },
           {
             "name": "Elevation",
-            "line": 300,
+            "line": 307,
             "methods": []
           }
         ],
         "functions": [
           {
             "name": "palette_for",
-            "line": 159,
+            "line": 164,
             "decorators": []
           },
           {
             "name": "px",
-            "line": 342,
+            "line": 351,
             "decorators": []
           }
         ]
@@ -10621,6 +10621,57 @@
       }
     },
     {
+      "path": "scripts/export_web_tokens.py",
+      "group": "scripts",
+      "lines": 162,
+      "docstring": "Export design tokens to CSS for the web client.",
+      "classes": 0,
+      "methods": 0,
+      "functions": 5,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "design.tokens"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "argparse",
+        "pathlib",
+        "sys"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "_name",
+            "line": 69,
+            "decorators": []
+          },
+          {
+            "name": "_scale",
+            "line": 73,
+            "decorators": []
+          },
+          {
+            "name": "render",
+            "line": 77,
+            "decorators": []
+          },
+          {
+            "name": "_css_font",
+            "line": 122,
+            "decorators": []
+          },
+          {
+            "name": "main",
+            "line": 130,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
       "path": "tests/conftest.py",
       "group": "tests",
       "lines": 30,
@@ -11236,6 +11287,77 @@
           {
             "name": "test_identity_is_explicit_about_no_model",
             "line": 56,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "tests/test_design_tokens.py",
+      "group": "tests",
+      "lines": 78,
+      "docstring": "The design tokens must stay honest in three ways.",
+      "classes": 0,
+      "methods": 0,
+      "functions": 8,
+      "test_functions": 4,
+      "fixtures": 0,
+      "project_imports": [
+        "design.tokens"
+      ],
+      "external_imports": [
+        "pytest"
+      ],
+      "stdlib_imports": [
+        "__future__",
+        "importlib.util",
+        "pathlib"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "_load_exporter",
+            "line": 22,
+            "decorators": []
+          },
+          {
+            "name": "_channel",
+            "line": 31,
+            "decorators": []
+          },
+          {
+            "name": "_luminance",
+            "line": 36,
+            "decorators": []
+          },
+          {
+            "name": "_contrast",
+            "line": 47,
+            "decorators": []
+          },
+          {
+            "name": "test_palettes_share_role_set",
+            "line": 52,
+            "decorators": []
+          },
+          {
+            "name": "test_body_text_meets_aa_on_every_surface",
+            "line": 60,
+            "decorators": [
+              "pytest.mark.parametrize('palette', [tokens.DARK, tokens.LIGHT], ids=['dark', 'light'])"
+            ]
+          },
+          {
+            "name": "test_ink_accent_is_readable_both_ways",
+            "line": 69,
+            "decorators": [
+              "pytest.mark.parametrize('palette', [tokens.DARK, tokens.LIGHT], ids=['dark', 'light'])"
+            ]
+          },
+          {
+            "name": "test_generated_web_tokens_are_current",
+            "line": 74,
             "decorators": []
           }
         ]

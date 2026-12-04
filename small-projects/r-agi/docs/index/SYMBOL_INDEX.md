@@ -7,11 +7,11 @@ in the working tree; regenerate after moving code.
 
 | Kind | Count |
 | --- | --- |
-| Python files | 149 |
+| Python files | 151 |
 | Classes | 209 |
 | Methods | 921 |
-| Top-level functions (non-test) | 300 |
-| Test functions | 430 |
+| Top-level functions (non-test) | 305 |
+| Test functions | 434 |
 
 ## How to read an entry
 
@@ -922,13 +922,13 @@ _Centralised theme management for R-AGI._
   - `icon` (line 131)
 - `get_theme_manager()` (line 142)
 
-### `design/tokens.py` (374 lines)
+### `design/tokens.py` (383 lines)
 _Design tokens for R-AGI._
 
-- `Palette` (line 21)
-- `Elevation` (line 300)
-- `palette_for()` (line 159)
-- `px()` (line 342)
+- `Palette` (line 26)
+- `Elevation` (line 307)
+- `palette_for()` (line 164)
+- `px()` (line 351)
 
 ### `engines/__init__.py` (18 lines)
 _Rule-based engines used by the R-AGI brain._
@@ -1861,6 +1861,15 @@ _Generate `docs/index` from the repository (P0)._
 - `check()` (line 1056)
 - `main()` (line 1066)
 
+### `scripts/export_web_tokens.py` (162 lines)
+_Export design tokens to CSS for the web client._
+
+- `_name()` (line 69)
+- `_scale()` (line 73)
+- `render()` (line 77)
+- `_css_font()` (line 122)
+- `main()` (line 130)
+
 ## Test modules
 
 | Module | Test functions | Fixtures |
@@ -1871,6 +1880,7 @@ _Generate `docs/index` from the repository (P0)._
 | `tests/test_codeintel.py` | 42 | 0 |
 | `tests/test_context_persist.py` | 6 | 0 |
 | `tests/test_conversation.py` | 6 | 1 |
+| `tests/test_design_tokens.py` | 4 | 0 |
 | `tests/test_docqa.py` | 15 | 1 |
 | `tests/test_docs_truth.py` | 6 | 1 |
 | `tests/test_documents.py` | 11 | 2 |

@@ -8,9 +8,9 @@ case count is higher than the function count.
 
 | Metric | Value |
 | --- | --- |
-| Test files | 41 |
-| Test functions | 430 |
-| Parametrized functions | 21 |
+| Test files | 42 |
+| Test functions | 434 |
+| Parametrized functions | 23 |
 | Production modules | 98 |
 
 ## 2. Collection by file
@@ -23,6 +23,7 @@ case count is higher than the function count.
 | `tests/test_codeintel.py` | 42 | 0 |
 | `tests/test_context_persist.py` | 6 | 0 |
 | `tests/test_conversation.py` | 6 | 1 |
+| `tests/test_design_tokens.py` | 4 | 0 |
 | `tests/test_docqa.py` | 15 | 1 |
 | `tests/test_docs_truth.py` | 6 | 1 |
 | `tests/test_documents.py` | 11 | 2 |
@@ -167,6 +168,14 @@ _Tests for the static conversational content and its selection rules._
 - `test_smalltalk_uses_whole_words`
 - `test_capabilities_cover_new_domains`
 - `test_identity_is_explicit_about_no_model`
+
+### `tests/test_design_tokens.py`
+_The design tokens must stay honest in three ways._
+
+- `test_palettes_share_role_set`
+- `test_body_text_meets_aa_on_every_surface`
+- `test_ink_accent_is_readable_both_ways`
+- `test_generated_web_tokens_are_current`
 
 ### `tests/test_docqa.py`
 _Tests for cross-document Q&A with sentence and page citations._
