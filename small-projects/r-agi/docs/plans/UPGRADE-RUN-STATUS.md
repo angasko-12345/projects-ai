@@ -8,7 +8,7 @@ pass; none is copied from a plan, a README or a previous session.
 | Command | Result |
 | --- | --- |
 | `python -m pytest -q` at the start | 499 passed |
-| `python -m pytest -q` at the end | 600 passed |
+| `python -m pytest -q` at the end | 604 passed |
 | `python -m ruff check .` | clean (0 findings) |
 | `python -m compileall` | clean |
 | `python -m evaluation.runner --suite all --check` | pass |
@@ -55,19 +55,25 @@ keep it out; only a final run measures it.
 | Measurement | Value |
 | --- | --- |
 | modules analysed | 121 (41 under `tests/`) |
-| top-level definitions | 870 |
-| in-repository import edges | 380 |
+| top-level definitions | 876 |
+| in-repository import edges | 382 |
 | import cycles | 10, every one verified as a real walk |
 | definite findings | 2 |
 | heuristic findings | 60 |
 | unresolved in-repository imports | 1 |
 | files that did not parse | 0 |
-| two consecutive runs | byte-identical (fingerprint `1a4fa88d101fc79d`) |
+| two consecutive runs | byte-identical (fingerprint `06ef6b0772a7aeef`) |
 
 The first run reported 9 "duplicate bodies"; requiring at least three statements
 before a body counts dropped the trivial ones (docstring-only protocols and
 re-exports) and left 2 real duplicates. Dead-code and missing-test findings stay
 labelled heuristic.
+
+The Code page surfaces the per-module output rather than leaving it to tests: pick
+a module and it shows what a change there reaches (direct importers, further
+importers, resolved callers) and the proposed patch text for a dead-code
+candidate, always labelled as not applied. Duplicate bodies and missing tests
+deliberately produce no patch — those need a decision, not a deletion.
 
 ### Removed after review
 

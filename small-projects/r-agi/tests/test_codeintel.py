@@ -297,6 +297,60 @@ def test_saving_outside_the_data_directory_is_refused(tmp_path: Path) -> None:
         service.save(report)
 
 
+def _service(root: Path, tmp_path: Path) -> CodeintelService:
+    return CodeintelService(root, output_directory=tmp_path / "data" / "codeintel")
+
+
+def test_the_service_exposes_impact_by_module(tmp_path: Path) -> None:
+    _write(tmp_path, "core/base.py", "x = 1\n")
+    _write(tmp_path, "core/mid.py", "from core import base\n")
+    _write(tmp_path, "core/top.py", "from core import mid\n")
+    service = _service(tmp_path, tmp_path / "out")
+    service.analyze()
+    impact = service.impact("core/base.py")
+    assert impact.importers == ("core/mid.py",)
+    assert impact.transitive_importers == ("core/top.py",)
+    assert service.impact("core/top.py").reach == 0
+
+
+def test_impact_needs_an_analysis_first(tmp_path: Path) -> None:
+    service = _service(tmp_path, tmp_path / "out")
+    with pytest.raises(ValueError):
+        service.impact("core/a.py")
+    with pytest.raises(ValueError):
+        service.proposals("core/a.py")
+
+
+def test_the_service_proposes_a_patch_for_a_dead_code_candidate(tmp_path: Path) -> None:
+    _fixture_repository(tmp_path)
+    service = _service(tmp_path, tmp_path / "out")
+    service.analyze()
+    patches = service.proposals("core/lonely.py")
+    assert patches and patches[0].startswith("# Proposed patch")
+    assert "-def never_called" in patches[0]
+    assert "never_called" in (tmp_path / "core/lonely.py").read_text(encoding="utf-8")
+
+
+def test_the_service_proposes_nothing_for_findings_that_need_a_decision(
+    tmp_path: Path,
+) -> None:
+    """Duplicate bodies are definite findings, but a patch would be a guess."""
+
+    _fixture_repository(tmp_path)
+    service = _service(tmp_path, tmp_path / "out")
+    service.analyze()
+    patches = service.proposals()
+    assert patches
+    assert all(patch.startswith("# Proposed patch") for patch in patches)
+    duplicate_modules = {
+        finding.modules[0]
+        for finding in service.last.report.findings
+        if finding.kind == "duplicate_body"
+    }
+    for module in duplicate_modules:
+        assert service.proposals(module) == ()
+
+
 def test_the_service_never_imports_the_code_it_analyses(tmp_path: Path) -> None:
     _write(tmp_path, "core/boom.py", "raise SystemExit('should never run')\n")
     report = CodeintelService(tmp_path, output_directory=tmp_path / "data" / "codeintel").analyze()

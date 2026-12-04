@@ -10,7 +10,13 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtGui import QFontDatabase
-from PySide6.QtWidgets import QLabel, QPlainTextEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QComboBox,
+    QLabel,
+    QPlainTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
 
 import config
 from design import tokens
@@ -82,6 +88,39 @@ class CodePage(QWidget):
         controls.add(self.status)
         root_layout.addWidget(controls)
 
+        inspect_card = Card(self, padding="lg", spacing="md")
+        inspect_title = QLabel("Inspect a module", inspect_card)
+        inspect_title.setObjectName("CardTitle")
+        inspect_card.add(inspect_title)
+
+        self.module_choice = QComboBox(inspect_card)
+        self.module_choice.setObjectName("KnowledgeList")
+        self.module_choice.currentTextChanged.connect(self._inspect_module)
+        inspect_card.add(self.module_choice)
+
+        self.impact_label = QLabel(
+            "Analyse the repository to see what a change reaches.", inspect_card
+        )
+        self.impact_label.setObjectName("MutedLabel")
+        self.impact_label.setWordWrap(True)
+        inspect_card.add(self.impact_label)
+
+        patch_title = QLabel("Proposed patch (never applied)", inspect_card)
+        patch_title.setObjectName("MutedLabel")
+        inspect_card.add(patch_title)
+
+        self.patch_view = QPlainTextEdit(inspect_card)
+        self.patch_view.setObjectName("CodePatch")
+        self.patch_view.setReadOnly(True)
+        self.patch_view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.patch_view.setFont(
+            QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+        )
+        self.patch_view.setMaximumHeight(160)
+        self.patch_view.setPlainText("")
+        inspect_card.add(self.patch_view)
+        root_layout.addWidget(inspect_card)
+
         report_card = Card(self, padding="lg", spacing="md")
         self.output = QPlainTextEdit(report_card)
         self.output.setObjectName("CodeReport")
@@ -116,6 +155,7 @@ class CodePage(QWidget):
         counts = report.counts()
         self.module_badge.setText(f"{counts['modules']} modules")
         self.output.setPlainText(report.render())
+        self._populate_modules()
         try:
             markdown, _structured = self.service.save(report)
         except (OSError, ValueError) as error:
@@ -125,13 +165,66 @@ class CodePage(QWidget):
         self.status.setText(
             f"{counts['modules']} modules, {counts['import_edges']} import edges, "
             f"{counts['cycles']} cycles, {counts['definite_findings']} definite and "
-            f"{counts['heuristic_findings']} heuristic findings. Saved to "
-            f"{self._label_for_root()}/{self._output_label(markdown)}."
+            f"{counts['heuristic_findings']} heuristic findings. Report saved to "
+            f"{self._output_label(markdown)}."
         )
         self.analyse_button.setEnabled(True)
 
+    def _populate_modules(self) -> None:
+        """Offer every analysed module, starting on one with a patch to look at."""
+
+        analysis = self.service.last
+        if analysis is None:  # pragma: no cover - analyse sets it before this
+            return
+        modules = list(analysis.modules())
+        self.module_choice.blockSignals(True)
+        self.module_choice.clear()
+        self.module_choice.addItems(modules)
+        patched = [
+            module
+            for module in modules
+            if analysis.findings_for(module, kind="dead_code_candidate")
+        ]
+        chosen = patched[0] if patched else (modules[0] if modules else "")
+        if chosen:
+            self.module_choice.setCurrentText(chosen)
+        self.module_choice.blockSignals(False)
+        self._inspect_module(chosen)
+
+    def _inspect_module(self, module: str) -> None:
+        """Show what changing this module reaches, and any patch the analyser proposes."""
+
+        if self.service.last is None or not module:
+            self.impact_label.setText("Analyse the repository to see what a change reaches.")
+            self.patch_view.setPlainText("")
+            return
+        impact = self.service.impact(module)
+        direct = len(impact.importers)
+        further = len(impact.transitive_importers)
+        callers = len(impact.callers)
+        if not (direct or further or callers):
+            self.impact_label.setText(
+                f"No module imports {module} and no resolved call reaches it, so a "
+                "change here stays inside this file."
+            )
+        else:
+            self.impact_label.setText(
+                f"Changing {module} reaches {direct} direct importer(s), {further} "
+                f"further importer(s) and {callers} resolved caller(s)."
+            )
+        patches = self.service.proposals(module)
+        self.patch_view.setPlainText(
+            "\n\n".join(patches)
+            if patches
+            else "No proposed patch for this module: nothing here looks like dead code."
+        )
+
     def _output_label(self, path: Path) -> str:
-        try:
-            return path.relative_to(_project_root()).as_posix()
-        except ValueError:  # pragma: no cover - an external output directory
-            return path.name
+        """Say where the report went without depending on where the app runs from."""
+
+        for base in (_project_root(), self.service.root):
+            try:
+                return path.relative_to(base).as_posix()
+            except ValueError:
+                continue
+        return f"{path.parent.name}/{path.name}"  # pragma: no cover - an unrelated directory

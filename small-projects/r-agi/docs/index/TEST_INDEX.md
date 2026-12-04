@@ -9,7 +9,7 @@ case count is higher than the function count.
 | Metric | Value |
 | --- | --- |
 | Test files | 40 |
-| Test functions | 407 |
+| Test functions | 411 |
 | Parametrized functions | 19 |
 | Production modules | 97 |
 
@@ -20,7 +20,7 @@ case count is higher than the function count.
 | `tests/conftest.py` | 0 | 2 |
 | `tests/test_answer_contract.py` | 6 | 0 |
 | `tests/test_brain.py` | 22 | 0 |
-| `tests/test_codeintel.py` | 26 | 0 |
+| `tests/test_codeintel.py` | 30 | 0 |
 | `tests/test_context_persist.py` | 6 | 0 |
 | `tests/test_conversation.py` | 6 | 1 |
 | `tests/test_docqa.py` | 15 | 1 |
@@ -127,6 +127,10 @@ _Tests for the Codebase Archaeologist: read-only, deterministic, honest labels._
 - `test_the_report_has_no_timestamps_or_absolute_paths`
 - `test_saving_writes_only_the_two_report_files`
 - `test_saving_outside_the_data_directory_is_refused`
+- `test_the_service_exposes_impact_by_module`
+- `test_impact_needs_an_analysis_first`
+- `test_the_service_proposes_a_patch_for_a_dead_code_candidate`
+- `test_the_service_proposes_nothing_for_findings_that_need_a_decision`
 - `test_the_service_never_imports_the_code_it_analyses`
 - `test_structures_expose_classes_and_functions`
 - `test_an_index_keeps_definitions_sorted_by_line`

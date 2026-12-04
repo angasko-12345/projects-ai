@@ -8,15 +8,15 @@
     "python_files_evaluation": 5,
     "python_files_scripts": 1,
     "python_files_root": 2,
-    "source_lines": 40912,
-    "source_lines_production": 30128,
-    "source_lines_tests": 5738,
+    "source_lines": 41124,
+    "source_lines_production": 30286,
+    "source_lines_tests": 5792,
     "source_lines_evaluation": 2074,
-    "classes": 206,
-    "methods": 906,
+    "classes": 207,
+    "methods": 913,
     "functions": 294,
     "test_files": 40,
-    "test_functions": 407,
+    "test_functions": 411,
     "knowledge_entries": 200,
     "knowledge_notes": 200,
     "knowledge_tags": 39,
@@ -7767,7 +7767,7 @@
     {
       "path": "features/codeintel/__init__.py",
       "group": "production",
-      "lines": 48,
+      "lines": 49,
       "docstring": "The Codebase Archaeologist: a read-only analyst for one repository.",
       "classes": 0,
       "methods": 0,
@@ -8181,17 +8181,19 @@
     {
       "path": "features/codeintel/service.py",
       "group": "production",
-      "lines": 68,
+      "lines": 132,
       "docstring": "The Codebase Archaeologist as a service: analyse a repository, write nothing else.",
-      "classes": 1,
-      "methods": 3,
+      "classes": 2,
+      "methods": 8,
       "functions": 0,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [
         "features.codeintel.discover",
         "features.codeintel.heuristics",
+        "features.codeintel.impact",
         "features.codeintel.imports",
+        "features.codeintel.proposals",
         "features.codeintel.relations",
         "features.codeintel.report",
         "features.codeintel.symbols"
@@ -8199,27 +8201,59 @@
       "external_imports": [],
       "stdlib_imports": [
         "__future__",
+        "dataclasses",
         "pathlib"
       ],
       "symbols": {
         "classes": [
           {
+            "name": "Analysis",
+            "line": 32,
+            "methods": [
+              {
+                "name": "modules",
+                "line": 40,
+                "decorators": []
+              },
+              {
+                "name": "findings_for",
+                "line": 43,
+                "decorators": []
+              }
+            ]
+          },
+          {
             "name": "CodeintelService",
-            "line": 24,
+            "line": 51,
             "methods": [
               {
                 "name": "__init__",
-                "line": 27,
+                "line": 54,
                 "decorators": []
               },
               {
                 "name": "analyze",
-                "line": 36,
+                "line": 64,
+                "decorators": []
+              },
+              {
+                "name": "_require_analysis",
+                "line": 90,
+                "decorators": []
+              },
+              {
+                "name": "impact",
+                "line": 95,
+                "decorators": []
+              },
+              {
+                "name": "proposals",
+                "line": 102,
                 "decorators": []
               },
               {
                 "name": "save",
-                "line": 55,
+                "line": 119,
                 "decorators": []
               }
             ]
@@ -9032,10 +9066,10 @@
     {
       "path": "interface/code.py",
       "group": "production",
-      "lines": 137,
+      "lines": 230,
       "docstring": "Code page: read-only analysis of this project's Python source.",
       "classes": 1,
-      "methods": 4,
+      "methods": 6,
       "functions": 1,
       "test_functions": 0,
       "fixtures": 0,
@@ -9057,26 +9091,36 @@
         "classes": [
           {
             "name": "CodePage",
-            "line": 28,
+            "line": 34,
             "methods": [
               {
                 "name": "__init__",
-                "line": 31,
+                "line": 37,
                 "decorators": []
               },
               {
                 "name": "_label_for_root",
-                "line": 98,
+                "line": 137,
                 "decorators": []
               },
               {
                 "name": "analyse",
-                "line": 104,
+                "line": 143,
+                "decorators": []
+              },
+              {
+                "name": "_populate_modules",
+                "line": 173,
+                "decorators": []
+              },
+              {
+                "name": "_inspect_module",
+                "line": 194,
                 "decorators": []
               },
               {
                 "name": "_output_label",
-                "line": 133,
+                "line": 222,
                 "decorators": []
               }
             ]
@@ -9085,7 +9129,7 @@
         "functions": [
           {
             "name": "_project_root",
-            "line": 24,
+            "line": 30,
             "decorators": []
           }
         ]
@@ -10701,12 +10745,12 @@
     {
       "path": "tests/test_codeintel.py",
       "group": "tests",
-      "lines": 332,
+      "lines": 386,
       "docstring": "Tests for the Codebase Archaeologist: read-only, deterministic, honest labels.",
       "classes": 0,
       "methods": 0,
-      "functions": 29,
-      "test_functions": 26,
+      "functions": 34,
+      "test_functions": 30,
       "fixtures": 0,
       "project_imports": [
         "features.codeintel",
@@ -10855,18 +10899,43 @@
             "decorators": []
           },
           {
-            "name": "test_the_service_never_imports_the_code_it_analyses",
+            "name": "_service",
             "line": 300,
             "decorators": []
           },
           {
+            "name": "test_the_service_exposes_impact_by_module",
+            "line": 304,
+            "decorators": []
+          },
+          {
+            "name": "test_impact_needs_an_analysis_first",
+            "line": 316,
+            "decorators": []
+          },
+          {
+            "name": "test_the_service_proposes_a_patch_for_a_dead_code_candidate",
+            "line": 324,
+            "decorators": []
+          },
+          {
+            "name": "test_the_service_proposes_nothing_for_findings_that_need_a_decision",
+            "line": 334,
+            "decorators": []
+          },
+          {
+            "name": "test_the_service_never_imports_the_code_it_analyses",
+            "line": 354,
+            "decorators": []
+          },
+          {
             "name": "test_structures_expose_classes_and_functions",
-            "line": 306,
+            "line": 360,
             "decorators": []
           },
           {
             "name": "test_an_index_keeps_definitions_sorted_by_line",
-            "line": 325,
+            "line": 379,
             "decorators": []
           }
         ]

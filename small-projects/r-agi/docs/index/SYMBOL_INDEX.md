@@ -8,10 +8,10 @@ in the working tree; regenerate after moving code.
 | Kind | Count |
 | --- | --- |
 | Python files | 147 |
-| Classes | 206 |
-| Methods | 906 |
+| Classes | 207 |
+| Methods | 913 |
 | Top-level functions (non-test) | 294 |
-| Test functions | 407 |
+| Test functions | 411 |
 
 ## How to read an entry
 
@@ -1268,7 +1268,7 @@ _Answer relationship questions from the curated knowledge graph._
 _Local feature services: documents, diagnostics and voice._
 
 
-### `features/codeintel/__init__.py` (48 lines)
+### `features/codeintel/__init__.py` (49 lines)
 _The Codebase Archaeologist: a read-only analyst for one repository._
 
 
@@ -1339,13 +1339,19 @@ _The architecture and risk report, as deterministic text._
 - `build_report()` (line 159)
 - `report_json()` (line 180)
 
-### `features/codeintel/service.py` (68 lines)
+### `features/codeintel/service.py` (132 lines)
 _The Codebase Archaeologist as a service: analyse a repository, write nothing else._
 
-- `CodeintelService` (line 24)
-  - `__init__` (line 27)
-  - `analyze` (line 36)
-  - `save` (line 55)
+- `Analysis` (line 32)
+  - `modules` (line 40)
+  - `findings_for` (line 43)
+- `CodeintelService` (line 51)
+  - `__init__` (line 54)
+  - `analyze` (line 64)
+  - `_require_analysis` (line 90)
+  - `impact` (line 95)
+  - `proposals` (line 102)
+  - `save` (line 119)
 
 ### `features/codeintel/symbols.py` (186 lines)
 _A read-only AST index: symbols, imports, calls and body digests._
@@ -1487,15 +1493,17 @@ _Chat page: conversation transcript, composer, attachments and voice._
   - `_on_dictation_error` (line 684)
   - `_apply_theme` (line 695)
 
-### `interface/code.py` (137 lines)
+### `interface/code.py` (230 lines)
 _Code page: read-only analysis of this project's Python source._
 
-- `CodePage` (line 28)
-  - `__init__` (line 31)
-  - `_label_for_root` (line 98)
-  - `analyse` (line 104)
-  - `_output_label` (line 133)
-- `_project_root()` (line 24)
+- `CodePage` (line 34)
+  - `__init__` (line 37)
+  - `_label_for_root` (line 137)
+  - `analyse` (line 143)
+  - `_populate_modules` (line 173)
+  - `_inspect_module` (line 194)
+  - `_output_label` (line 222)
+- `_project_root()` (line 30)
 
 ### `interface/diagnostics.py` (275 lines)
 _Diagnostics page: live vitals, runtime statistics and local capabilities._
@@ -1840,7 +1848,7 @@ _Generate `docs/index` from the repository (P0)._
 | `tests/conftest.py` | 0 | 2 |
 | `tests/test_answer_contract.py` | 6 | 0 |
 | `tests/test_brain.py` | 22 | 0 |
-| `tests/test_codeintel.py` | 26 | 0 |
+| `tests/test_codeintel.py` | 30 | 0 |
 | `tests/test_context_persist.py` | 6 | 0 |
 | `tests/test_conversation.py` | 6 | 1 |
 | `tests/test_docqa.py` | 15 | 1 |

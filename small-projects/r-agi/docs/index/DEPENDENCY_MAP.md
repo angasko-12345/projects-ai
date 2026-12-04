@@ -104,7 +104,7 @@ required for the application to start.
 | `features/codeintel/proposals.py` | `features.codeintel.heuristics`, `features.codeintel.symbols` |
 | `features/codeintel/relations.py` | `features.codeintel.symbols` |
 | `features/codeintel/report.py` | `features.codeintel.heuristics`, `features.codeintel.imports`, `features.codeintel.relations` |
-| `features/codeintel/service.py` | `features.codeintel.discover`, `features.codeintel.heuristics`, `features.codeintel.imports`, `features.codeintel.relations`, `features.codeintel.report`, `features.codeintel.symbols` |
+| `features/codeintel/service.py` | `features.codeintel.discover`, `features.codeintel.heuristics`, `features.codeintel.impact`, `features.codeintel.imports`, `features.codeintel.proposals`, `features.codeintel.relations`, `features.codeintel.report`, `features.codeintel.symbols` |
 | `features/codeintel/symbols.py` | `features.codeintel.discover` |
 | `features/diagnostics.py` | `config` |
 | `interface/__init__.py` | `interface.window` |

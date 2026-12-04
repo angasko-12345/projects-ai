@@ -3,22 +3,49 @@
 Read-only against the analysed tree. The only writes this service performs are
 ``report.md`` and ``report.json`` inside ``data/codeintel/``, and it refuses to
 write anywhere else even if asked.
+
+The last analysis is kept in memory so the parts of the report that are per-module
+(impact and proposed patches) can be asked for by name instead of being computed
+only during the run and thrown away.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from features.codeintel.discover import discover
-from features.codeintel.heuristics import find
-from features.codeintel.imports import build_graph, find_cycles
-from features.codeintel.relations import ambiguous_names, call_edges, structure
+from features.codeintel.heuristics import Finding, find
+from features.codeintel.impact import Impact, impact_of
+from features.codeintel.imports import ImportGraph, build_graph, find_cycles
+from features.codeintel.proposals import proposals_for
+from features.codeintel.relations import CallEdge, ambiguous_names, call_edges, structure
 from features.codeintel.report import CodeReport, build_report, report_json
-from features.codeintel.symbols import index_files
+from features.codeintel.symbols import ModuleIndex, index_files
 
-__all__ = ["CodeintelService", "OUTPUT_DIRECTORY"]
+__all__ = ["Analysis", "CodeintelService", "OUTPUT_DIRECTORY"]
 
 OUTPUT_DIRECTORY = Path("data") / "codeintel"
+
+
+@dataclass(frozen=True, slots=True)
+class Analysis:
+    """Everything one analysis produced, kept so callers can drill into it."""
+
+    report: CodeReport
+    indexes: tuple[ModuleIndex, ...] = ()
+    graph: ImportGraph | None = None
+    calls: tuple[CallEdge, ...] = ()
+
+    def modules(self) -> tuple[str, ...]:
+        return tuple(index.relative for index in self.indexes)
+
+    def findings_for(self, module: str, *, kind: str | None = None) -> tuple[Finding, ...]:
+        return tuple(
+            finding
+            for finding in self.report.findings
+            if module in finding.modules and (kind is None or finding.kind == kind)
+        )
 
 
 class CodeintelService:
@@ -31,9 +58,12 @@ class CodeintelService:
             if output_directory is not None
             else self.root / OUTPUT_DIRECTORY
         )
+        self.last: Analysis | None = None
 
     # -- analysis --------------------------------------------------------
-    def analyze(self, root: str | Path | None = None, *, include_tests: bool = True) -> CodeReport:
+    def analyze(
+        self, root: str | Path | None = None, *, include_tests: bool = True
+    ) -> CodeReport:
         target = Path(root).resolve() if root is not None else self.root
         discovery = discover(target, include_tests=include_tests)
         indexes = index_files(discovery.modules)
@@ -48,8 +78,42 @@ class CodeintelService:
             ),
             ambiguous=ambiguous_names(indexes),
         )
-        self._last_calls = call_edges(indexes)
+        self.last = Analysis(
+            report=report,
+            indexes=indexes,
+            graph=graph,
+            calls=call_edges(indexes),
+        )
         return report
+
+    # -- per-module views ------------------------------------------------
+    def _require_analysis(self) -> Analysis:
+        if self.last is None:
+            raise ValueError("nothing has been analysed yet")
+        return self.last
+
+    def impact(self, module: str) -> Impact:
+        """Who imports this module, directly and through other modules."""
+
+        analysis = self._require_analysis()
+        assert analysis.graph is not None
+        return impact_of(module, analysis.graph, analysis.calls)
+
+    def proposals(self, module: str | None = None, *, limit: int = 3) -> tuple[str, ...]:
+        """Patch text for the dead-code candidates, and for nothing else.
+
+        A duplicate body or a missing test needs a decision rather than a
+        deletion, so those findings deliberately produce no patch here.
+        """
+
+        analysis = self._require_analysis()
+        findings = tuple(
+            finding
+            for finding in analysis.report.findings
+            if finding.kind == "dead_code_candidate"
+            and (module is None or module in finding.modules)
+        )
+        return proposals_for(findings, analysis.indexes, limit=limit)
 
     # -- the only writes -------------------------------------------------
     def save(self, report: CodeReport) -> tuple[Path, Path]:

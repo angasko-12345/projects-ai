@@ -15,11 +15,12 @@ from features.codeintel.imports import ImportGraph, build_graph, cycle_is_real, 
 from features.codeintel.proposals import proposal_text, proposals_for
 from features.codeintel.relations import CallEdge, ModuleStructure, call_edges, structure
 from features.codeintel.report import CodeReport, build_report, report_json
-from features.codeintel.service import CodeintelService
+from features.codeintel.service import Analysis, CodeintelService
 from features.codeintel.symbols import ModuleIndex, Symbol, index_file, index_files
 
 __all__ = [
     "ALLOWED_ROOTS",
+    "Analysis",
     "CallEdge",
     "CodeReport",
     "CodeintelService",
