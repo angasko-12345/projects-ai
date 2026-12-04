@@ -44,6 +44,7 @@ from engines.knowledge_packs import apply_packs
 from engines.mathematics import MathEngine
 from engines.reasoning import ReasoningEngine
 from engines.relations import RelationshipEngine
+from features.codeintel import CodeintelService
 from features.diagnostics import Diagnostics
 from features.documents import DocumentReader
 
@@ -88,6 +89,7 @@ class Services:
     graph: KnowledgeGraph
     relations: RelationshipEngine
     reasoning: ReasoningEngine
+    analyst: CodeintelService
     flags: dict[str, bool]
     #: U4/U5 stores. Both are convenience surfaces: neither can change an answer.
     snapshots: ContextSnapshotStore
@@ -156,6 +158,9 @@ class Services:
         reasoning = ReasoningEngine(
             graph, facts, enabled=flags.get("reasoning", True)
         )
+        # The analyst is lazy: it only parses the repository when the chat asks for
+        # patch text, and then reuses that one read-only analysis.
+        analyst = CodeintelService(config.PROJECT_ROOT)
         memory = MemoryManager(database)
         documents = DocumentReader()
         diagnostics = Diagnostics()
@@ -193,6 +198,7 @@ class Services:
             graph=graph,
             relations=relations,
             reasoning=reasoning,
+            analyst=analyst,
             flags=flags,
             snapshots=ContextSnapshotStore(
                 database, enabled=flags.get("context_persistence", True)

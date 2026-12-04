@@ -9,9 +9,9 @@ case count is higher than the function count.
 | Metric | Value |
 | --- | --- |
 | Test files | 41 |
-| Test functions | 418 |
-| Parametrized functions | 19 |
-| Production modules | 97 |
+| Test functions | 427 |
+| Parametrized functions | 21 |
+| Production modules | 98 |
 
 ## 2. Collection by file
 
@@ -20,7 +20,7 @@ case count is higher than the function count.
 | `tests/conftest.py` | 0 | 2 |
 | `tests/test_answer_contract.py` | 6 | 0 |
 | `tests/test_brain.py` | 22 | 0 |
-| `tests/test_codeintel.py` | 30 | 0 |
+| `tests/test_codeintel.py` | 39 | 0 |
 | `tests/test_context_persist.py` | 6 | 0 |
 | `tests/test_conversation.py` | 6 | 1 |
 | `tests/test_docqa.py` | 15 | 1 |
@@ -134,6 +134,15 @@ _Tests for the Codebase Archaeologist: read-only, deterministic, honest labels._
 - `test_the_service_proposes_nothing_for_findings_that_need_a_decision`
 - `test_the_service_never_imports_the_code_it_analyses`
 - `test_structures_expose_classes_and_functions`
+- `test_patch_requests_are_recognised`
+- `test_other_questions_are_not_patch_requests`
+- `test_a_module_resolves_from_path_package_or_unique_basename`
+- `test_an_ambiguous_basename_lists_the_candidates`
+- `test_a_module_without_a_candidate_gets_a_plain_no`
+- `test_a_module_outside_the_allow_list_is_refused`
+- `test_a_dead_code_candidate_gets_the_same_diff_as_the_page`
+- `test_the_chat_answers_a_patch_request_without_touching_the_file`
+- `test_the_chat_says_no_when_a_module_has_nothing_to_patch`
 - `test_an_index_keeps_definitions_sorted_by_line`
 
 ### `tests/test_context_persist.py`

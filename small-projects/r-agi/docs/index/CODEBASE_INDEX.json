@@ -2,21 +2,21 @@
   "generator": "scripts/docs_index.py",
   "note": "Generated from the working tree by scripts/docs_index.py. Do not hand-edit; run the generator instead.",
   "counts": {
-    "python_files": 148,
-    "python_files_production": 97,
+    "python_files": 149,
+    "python_files_production": 98,
     "python_files_tests": 42,
     "python_files_evaluation": 5,
     "python_files_scripts": 1,
     "python_files_root": 2,
-    "source_lines": 41302,
-    "source_lines_production": 30381,
-    "source_lines_tests": 5875,
+    "source_lines": 41640,
+    "source_lines_production": 30608,
+    "source_lines_tests": 5986,
     "source_lines_evaluation": 2074,
-    "classes": 207,
-    "methods": 917,
-    "functions": 294,
+    "classes": 209,
+    "methods": 919,
+    "functions": 299,
     "test_files": 41,
-    "test_functions": 418,
+    "test_functions": 427,
     "knowledge_entries": 200,
     "knowledge_notes": 200,
     "knowledge_tags": 39,
@@ -1192,10 +1192,10 @@
     {
       "path": "core/router.py",
       "group": "production",
-      "lines": 1464,
+      "lines": 1492,
       "docstring": "Explicit, inspectable turn routing.",
       "classes": 4,
-      "methods": 66,
+      "methods": 67,
       "functions": 0,
       "test_functions": 0,
       "fixtures": 0,
@@ -1216,6 +1216,7 @@
         "engines.knowledge",
         "engines.mathematics",
         "engines.reasoning.explain",
+        "features.codeintel.query",
         "features.documents"
       ],
       "external_imports": [],
@@ -1232,36 +1233,36 @@
         "classes": [
           {
             "name": "TurnHost",
-            "line": 100,
+            "line": 101,
             "methods": [
               {
                 "name": "contexts",
-                "line": 104,
+                "line": 105,
                 "decorators": [
                   "property"
                 ]
               },
               {
                 "name": "current_conversation",
-                "line": 106,
+                "line": 107,
                 "decorators": []
               }
             ]
           },
           {
             "name": "Turn",
-            "line": 110,
+            "line": 111,
             "methods": [
               {
                 "name": "sentiment",
-                "line": 119,
+                "line": 120,
                 "decorators": [
                   "property"
                 ]
               },
               {
                 "name": "intent",
-                "line": 123,
+                "line": 124,
                 "decorators": [
                   "property"
                 ]
@@ -1270,326 +1271,331 @@
           },
           {
             "name": "Route",
-            "line": 128,
+            "line": 129,
             "methods": [
               {
                 "name": "claims",
-                "line": 140,
+                "line": 141,
                 "decorators": []
               }
             ]
           },
           {
             "name": "Router",
-            "line": 144,
+            "line": 145,
             "methods": [
               {
                 "name": "__init__",
-                "line": 147,
+                "line": 148,
                 "decorators": []
               },
               {
                 "name": "dispatch",
-                "line": 154,
+                "line": 155,
                 "decorators": []
               },
               {
                 "name": "describe",
-                "line": 171,
+                "line": 172,
                 "decorators": []
               },
               {
                 "name": "route_names",
-                "line": 183,
+                "line": 184,
                 "decorators": []
               },
               {
                 "name": "_build_routes",
-                "line": 187,
+                "line": 188,
                 "decorators": []
               },
               {
                 "name": "_route_pending_clarification",
-                "line": 316,
+                "line": 323,
                 "decorators": []
               },
               {
                 "name": "_route_riddle",
-                "line": 328,
+                "line": 335,
                 "decorators": []
               },
               {
                 "name": "_route_facts",
-                "line": 331,
+                "line": 338,
                 "decorators": []
               },
               {
                 "name": "_route_relations",
-                "line": 346,
+                "line": 353,
                 "decorators": []
               },
               {
                 "name": "_route_reasoning",
-                "line": 389,
+                "line": 396,
+                "decorators": []
+              },
+              {
+                "name": "_route_patch",
+                "line": 433,
                 "decorators": []
               },
               {
                 "name": "_route_semantic",
-                "line": 426,
+                "line": 454,
                 "decorators": []
               },
               {
                 "name": "_route_fallback",
-                "line": 436,
+                "line": 464,
                 "decorators": []
               },
               {
                 "name": "_bare_topic_reply",
-                "line": 453,
+                "line": 481,
                 "decorators": []
               },
               {
                 "name": "_route_command",
-                "line": 483,
+                "line": 511,
                 "decorators": []
               },
               {
                 "name": "_route_social",
-                "line": 486,
+                "line": 514,
                 "decorators": []
               },
               {
                 "name": "_route_joke",
-                "line": 509,
+                "line": 537,
                 "decorators": []
               },
               {
                 "name": "_route_riddle_start",
-                "line": 512,
+                "line": 540,
                 "decorators": []
               },
               {
                 "name": "_route_math",
-                "line": 523,
+                "line": 551,
                 "decorators": []
               },
               {
                 "name": "_route_plot",
-                "line": 526,
+                "line": 554,
                 "decorators": []
               },
               {
                 "name": "_route_memory",
-                "line": 529,
+                "line": 557,
                 "decorators": []
               },
               {
                 "name": "_route_documents",
-                "line": 550,
+                "line": 578,
                 "decorators": []
               },
               {
                 "name": "_route_knowledge",
-                "line": 558,
+                "line": 586,
                 "decorators": []
               },
               {
                 "name": "_route_clock",
-                "line": 561,
+                "line": 589,
                 "decorators": []
               },
               {
                 "name": "_route_diagnostics",
-                "line": 566,
+                "line": 594,
                 "decorators": []
               },
               {
                 "name": "_route_follow_up",
-                "line": 574,
+                "line": 602,
                 "decorators": []
               },
               {
                 "name": "_route_social_reply",
-                "line": 577,
+                "line": 605,
                 "decorators": []
               },
               {
                 "name": "_math_reply",
-                "line": 595,
+                "line": 623,
                 "decorators": []
               },
               {
                 "name": "_plot_reply",
-                "line": 610,
+                "line": 638,
                 "decorators": []
               },
               {
                 "name": "_memory_save",
-                "line": 625,
+                "line": 653,
                 "decorators": []
               },
               {
                 "name": "_memory_forget",
-                "line": 643,
+                "line": 671,
                 "decorators": []
               },
               {
                 "name": "_active_document",
-                "line": 673,
+                "line": 701,
                 "decorators": []
               },
               {
                 "name": "_document_summary",
-                "line": 676,
+                "line": 704,
                 "decorators": []
               },
               {
                 "name": "_document_search",
-                "line": 698,
+                "line": 726,
                 "decorators": []
               },
               {
                 "name": "_document_question",
-                "line": 725,
+                "line": 753,
                 "decorators": []
               },
               {
                 "name": "_knowledge_answer",
-                "line": 794,
+                "line": 822,
                 "decorators": []
               },
               {
                 "name": "_pending_choice",
-                "line": 825,
+                "line": 853,
                 "decorators": []
               },
               {
                 "name": "_clarify_knowledge",
-                "line": 857,
+                "line": 885,
                 "decorators": []
               },
               {
                 "name": "_knowledge_reply",
-                "line": 884,
+                "line": 912,
                 "decorators": []
               },
               {
                 "name": "_time_reply",
-                "line": 930,
+                "line": 958,
                 "decorators": []
               },
               {
                 "name": "_date_reply",
-                "line": 941,
+                "line": 969,
                 "decorators": []
               },
               {
                 "name": "_follow_up",
-                "line": 949,
+                "line": 977,
                 "decorators": []
               },
               {
                 "name": "_joke_reply",
-                "line": 1020,
+                "line": 1048,
                 "decorators": []
               },
               {
                 "name": "set_riddle",
-                "line": 1038,
+                "line": 1066,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "clear_riddle",
-                "line": 1045,
+                "line": 1073,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "_riddle_interaction",
-                "line": 1051,
+                "line": 1079,
                 "decorators": []
               },
               {
                 "name": "_register_commands",
-                "line": 1152,
+                "line": 1180,
                 "decorators": []
               },
               {
                 "name": "_handle_command",
-                "line": 1269,
+                "line": 1297,
                 "decorators": []
               },
               {
                 "name": "_cmd_help",
-                "line": 1282,
+                "line": 1310,
                 "decorators": []
               },
               {
                 "name": "_cmd_about",
-                "line": 1285,
+                "line": 1313,
                 "decorators": []
               },
               {
                 "name": "_cmd_time",
-                "line": 1298,
+                "line": 1326,
                 "decorators": []
               },
               {
                 "name": "_cmd_date",
-                "line": 1301,
+                "line": 1329,
                 "decorators": []
               },
               {
                 "name": "_cmd_math",
-                "line": 1304,
+                "line": 1332,
                 "decorators": []
               },
               {
                 "name": "_cmd_history",
-                "line": 1322,
+                "line": 1350,
                 "decorators": []
               },
               {
                 "name": "_cmd_clear",
-                "line": 1349,
+                "line": 1377,
                 "decorators": []
               },
               {
                 "name": "_cmd_feedback",
-                "line": 1366,
+                "line": 1394,
                 "decorators": []
               },
               {
                 "name": "_cmd_remember",
-                "line": 1410,
+                "line": 1438,
                 "decorators": []
               },
               {
                 "name": "_cmd_recall",
-                "line": 1427,
+                "line": 1455,
                 "decorators": []
               },
               {
                 "name": "_cmd_forget",
-                "line": 1434,
+                "line": 1462,
                 "decorators": []
               },
               {
                 "name": "_cmd_diagnostics",
-                "line": 1445,
+                "line": 1473,
                 "decorators": []
               },
               {
                 "name": "_cmd_settings",
-                "line": 1453,
+                "line": 1481,
                 "decorators": []
               },
               {
                 "name": "_cmd_exit",
-                "line": 1459,
+                "line": 1487,
                 "decorators": []
               }
             ]
@@ -2647,7 +2653,7 @@
     {
       "path": "core/services.py",
       "group": "production",
-      "lines": 256,
+      "lines": 262,
       "docstring": "Engine construction, in one place, behind one object.",
       "classes": 2,
       "methods": 7,
@@ -2674,6 +2680,7 @@
         "engines.mathematics",
         "engines.reasoning",
         "engines.relations",
+        "features.codeintel",
         "features.diagnostics",
         "features.documents"
       ],
@@ -2690,53 +2697,53 @@
         "classes": [
           {
             "name": "_SummaryHook",
-            "line": 62,
+            "line": 63,
             "methods": [
               {
                 "name": "__init__",
-                "line": 73,
+                "line": 74,
                 "decorators": []
               },
               {
                 "name": "__call__",
-                "line": 76,
+                "line": 77,
                 "decorators": []
               }
             ]
           },
           {
             "name": "Services",
-            "line": 83,
+            "line": 84,
             "methods": [
               {
                 "name": "build",
-                "line": 110,
+                "line": 112,
                 "decorators": [
                   "classmethod"
                 ]
               },
               {
                 "name": "active_document",
-                "line": 218,
+                "line": 224,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "saved_name",
-                "line": 234,
+                "line": 240,
                 "decorators": []
               },
               {
                 "name": "note_name",
-                "line": 248,
+                "line": 254,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "stats",
-                "line": 255,
+                "line": 261,
                 "decorators": []
               }
             ]
@@ -8051,6 +8058,68 @@
       }
     },
     {
+      "path": "features/codeintel/query.py",
+      "group": "production",
+      "lines": 179,
+      "docstring": "Ask the analyst for a proposed patch from the chat, read-only.",
+      "classes": 2,
+      "methods": 0,
+      "functions": 5,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "features.codeintel.proposals",
+        "features.codeintel.service"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "dataclasses",
+        "re"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "PatchRequest",
+            "line": 41,
+            "methods": []
+          },
+          {
+            "name": "PatchAnswer",
+            "line": 48,
+            "methods": []
+          }
+        ],
+        "functions": [
+          {
+            "name": "_clean_module",
+            "line": 60,
+            "decorators": []
+          },
+          {
+            "name": "patch_request",
+            "line": 64,
+            "decorators": []
+          },
+          {
+            "name": "resolve_module",
+            "line": 83,
+            "decorators": []
+          },
+          {
+            "name": "_describe_candidates",
+            "line": 114,
+            "decorators": []
+          },
+          {
+            "name": "patch_answer",
+            "line": 121,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
       "path": "features/codeintel/relations.py",
       "group": "production",
       "lines": 97,
@@ -8186,10 +8255,10 @@
     {
       "path": "features/codeintel/service.py",
       "group": "production",
-      "lines": 132,
+      "lines": 146,
       "docstring": "The Codebase Archaeologist as a service: analyse a repository, write nothing else.",
       "classes": 2,
-      "methods": 8,
+      "methods": 9,
       "functions": 0,
       "test_functions": 0,
       "fixtures": 0,
@@ -8242,23 +8311,28 @@
                 "decorators": []
               },
               {
+                "name": "ensure",
+                "line": 89,
+                "decorators": []
+              },
+              {
                 "name": "_require_analysis",
-                "line": 90,
+                "line": 104,
                 "decorators": []
               },
               {
                 "name": "impact",
-                "line": 95,
+                "line": 109,
                 "decorators": []
               },
               {
                 "name": "proposals",
-                "line": 102,
+                "line": 116,
                 "decorators": []
               },
               {
                 "name": "save",
-                "line": 119,
+                "line": 133,
                 "decorators": []
               }
             ]
@@ -10766,17 +10840,18 @@
     {
       "path": "tests/test_codeintel.py",
       "group": "tests",
-      "lines": 386,
+      "lines": 496,
       "docstring": "Tests for the Codebase Archaeologist: read-only, deterministic, honest labels.",
       "classes": 0,
       "methods": 0,
-      "functions": 34,
-      "test_functions": 30,
+      "functions": 43,
+      "test_functions": 39,
       "fixtures": 0,
       "project_imports": [
         "features.codeintel",
         "features.codeintel.discover",
-        "features.codeintel.heuristics"
+        "features.codeintel.heuristics",
+        "features.codeintel.query"
       ],
       "external_imports": [
         "pytest"
@@ -10791,172 +10866,221 @@
         "functions": [
           {
             "name": "_write",
-            "line": 33,
+            "line": 34,
             "decorators": []
           },
           {
             "name": "_fixture_repository",
-            "line": 40,
+            "line": 41,
             "decorators": []
           },
           {
             "name": "_indexes",
-            "line": 93,
+            "line": 94,
             "decorators": []
           },
           {
             "name": "test_discovery_stops_at_the_allow_list",
-            "line": 98,
+            "line": 99,
             "decorators": []
           },
           {
             "name": "test_discovery_is_sorted_and_flags_tests",
-            "line": 107,
+            "line": 108,
             "decorators": []
           },
           {
             "name": "test_a_missing_root_is_an_error_not_an_empty_repository",
-            "line": 120,
+            "line": 121,
             "decorators": []
           },
           {
             "name": "test_the_allow_list_does_not_include_the_data_directory",
-            "line": 125,
+            "line": 126,
             "decorators": []
           },
           {
             "name": "test_symbols_carry_line_ranges",
-            "line": 130,
+            "line": 131,
             "decorators": []
           },
           {
             "name": "test_a_file_that_does_not_parse_is_kept_with_its_error",
-            "line": 140,
+            "line": 141,
             "decorators": []
           },
           {
             "name": "test_relative_imports_are_not_resolved_into_false_edges",
-            "line": 146,
+            "line": 147,
             "decorators": []
           },
           {
             "name": "test_the_import_graph_resolves_in_repository_names",
-            "line": 154,
+            "line": 155,
             "decorators": []
           },
           {
             "name": "test_a_reported_cycle_is_a_real_walk",
-            "line": 162,
+            "line": 163,
             "decorators": []
           },
           {
             "name": "test_a_straight_line_has_no_cycles",
-            "line": 170,
+            "line": 171,
             "decorators": []
           },
           {
             "name": "test_a_cycle_that_is_not_an_edge_is_rejected",
-            "line": 176,
+            "line": 177,
             "decorators": []
           },
           {
             "name": "test_duplicate_bodies_are_reported_as_definite",
-            "line": 181,
+            "line": 182,
             "decorators": []
           },
           {
             "name": "test_tiny_bodies_are_not_called_duplicates",
-            "line": 190,
+            "line": 191,
             "decorators": []
           },
           {
             "name": "test_dead_code_and_missing_test_are_labelled_heuristic",
-            "line": 198,
+            "line": 199,
             "decorators": []
           },
           {
             "name": "test_a_module_with_a_real_test_is_not_reported_untested",
-            "line": 209,
+            "line": 210,
             "decorators": []
           },
           {
             "name": "test_impact_lists_importers_and_transitive_importers",
-            "line": 218,
+            "line": 219,
             "decorators": []
           },
           {
             "name": "test_a_proposal_is_patch_text_and_is_never_applied",
-            "line": 228,
+            "line": 229,
             "decorators": []
           },
           {
             "name": "test_a_duplicate_finding_gets_no_automatic_patch",
-            "line": 247,
+            "line": 248,
             "decorators": []
           },
           {
             "name": "test_self_analysis_is_deterministic_byte_for_byte",
-            "line": 255,
+            "line": 256,
             "decorators": []
           },
           {
             "name": "test_self_analysis_reports_real_cycles",
-            "line": 264,
+            "line": 265,
             "decorators": []
           },
           {
             "name": "test_the_report_has_no_timestamps_or_absolute_paths",
-            "line": 272,
+            "line": 273,
             "decorators": []
           },
           {
             "name": "test_saving_writes_only_the_two_report_files",
-            "line": 283,
+            "line": 284,
             "decorators": []
           },
           {
             "name": "test_saving_outside_the_data_directory_is_refused",
-            "line": 293,
+            "line": 294,
             "decorators": []
           },
           {
             "name": "_service",
-            "line": 300,
+            "line": 301,
             "decorators": []
           },
           {
             "name": "test_the_service_exposes_impact_by_module",
-            "line": 304,
+            "line": 305,
             "decorators": []
           },
           {
             "name": "test_impact_needs_an_analysis_first",
-            "line": 316,
+            "line": 317,
             "decorators": []
           },
           {
             "name": "test_the_service_proposes_a_patch_for_a_dead_code_candidate",
-            "line": 324,
+            "line": 325,
             "decorators": []
           },
           {
             "name": "test_the_service_proposes_nothing_for_findings_that_need_a_decision",
-            "line": 334,
+            "line": 335,
             "decorators": []
           },
           {
             "name": "test_the_service_never_imports_the_code_it_analyses",
-            "line": 354,
+            "line": 355,
             "decorators": []
           },
           {
             "name": "test_structures_expose_classes_and_functions",
-            "line": 360,
+            "line": 361,
+            "decorators": []
+          },
+          {
+            "name": "test_patch_requests_are_recognised",
+            "line": 391,
+            "decorators": [
+              "pytest.mark.parametrize(('text', 'module'), (('show the proposed patch for core/feedback.py', 'core/feedback.py'), ('patch for core/feedback.py', 'core/feedback.py'), ('what patch would you suggest for core.feedback', 'core.feedback'), ('dead code in engines/knowledge.py', 'engines/knowledge.py'), ('show me the patch to utils.py', 'utils.py')))"
+            ]
+          },
+          {
+            "name": "test_other_questions_are_not_patch_requests",
+            "line": 407,
+            "decorators": [
+              "pytest.mark.parametrize('text', ('what is a patch of land', 'how do I patch a tyre', 'show me the code for core/feedback.py', 'what is a dead code base', ''))"
+            ]
+          },
+          {
+            "name": "test_a_module_resolves_from_path_package_or_unique_basename",
+            "line": 411,
+            "decorators": []
+          },
+          {
+            "name": "test_an_ambiguous_basename_lists_the_candidates",
+            "line": 420,
+            "decorators": []
+          },
+          {
+            "name": "test_a_module_without_a_candidate_gets_a_plain_no",
+            "line": 432,
+            "decorators": []
+          },
+          {
+            "name": "test_a_module_outside_the_allow_list_is_refused",
+            "line": 440,
+            "decorators": []
+          },
+          {
+            "name": "test_a_dead_code_candidate_gets_the_same_diff_as_the_page",
+            "line": 448,
+            "decorators": []
+          },
+          {
+            "name": "test_the_chat_answers_a_patch_request_without_touching_the_file",
+            "line": 461,
+            "decorators": []
+          },
+          {
+            "name": "test_the_chat_says_no_when_a_module_has_nothing_to_patch",
+            "line": 481,
             "decorators": []
           },
           {
             "name": "test_an_index_keeps_definitions_sorted_by_line",
-            "line": 379,
+            "line": 489,
             "decorators": []
           }
         ]
@@ -13361,7 +13485,7 @@
     {
       "path": "tests/test_router.py",
       "group": "tests",
-      "lines": 164,
+      "lines": 165,
       "docstring": "Tests for the explicit routing table (P1).",
       "classes": 0,
       "methods": 0,
@@ -13387,52 +13511,52 @@
         "functions": [
           {
             "name": "_turn",
-            "line": 50,
+            "line": 51,
             "decorators": []
           },
           {
             "name": "test_route_order_is_the_documented_precedence",
-            "line": 59,
+            "line": 60,
             "decorators": []
           },
           {
             "name": "test_every_intent_is_claimed_by_exactly_one_route",
-            "line": 67,
+            "line": 68,
             "decorators": []
           },
           {
             "name": "test_describe_mirrors_the_route_table",
-            "line": 85,
+            "line": 86,
             "decorators": []
           },
           {
             "name": "test_dispatch_records_the_route_it_used",
-            "line": 93,
+            "line": 94,
             "decorators": []
           },
           {
             "name": "test_router_raises_when_the_table_cannot_answer",
-            "line": 100,
+            "line": 101,
             "decorators": []
           },
           {
             "name": "test_the_router_registers_every_command",
-            "line": 113,
+            "line": 114,
             "decorators": []
           },
           {
             "name": "test_a_command_clears_a_pending_clarification",
-            "line": 118,
+            "line": 119,
             "decorators": []
           },
           {
             "name": "test_the_router_flag_is_mirrored_to_preferences",
-            "line": 142,
+            "line": 143,
             "decorators": []
           },
           {
             "name": "test_timings_name_the_stage_and_the_route",
-            "line": 155,
+            "line": 156,
             "decorators": []
           }
         ]

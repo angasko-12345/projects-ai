@@ -44,6 +44,7 @@ from engines.conversation import Riddle
 from engines.knowledge import KnowledgeEntry, LookupResult
 from engines.mathematics import MathError
 from engines.reasoning.explain import trace_steps
+from features.codeintel.query import patch_answer, patch_request
 from features.documents import CorpusDocument, rank_passages
 
 logger = logging.getLogger(__name__)
@@ -215,6 +216,12 @@ class Router:
                 "Derive an answer from premises: yes/no comparisons and chains.",
                 (),
                 self._route_reasoning,
+            ),
+            Route(
+                "patch",
+                "Show the analyst's proposed patch for a module, without applying it.",
+                (),
+                self._route_patch,
             ),
             Route(
                 "semantic",
@@ -421,6 +428,27 @@ class Router:
             },
             sources=tuple(sources),
             trace=trace,
+        )
+
+    def _route_patch(self, turn: Turn) -> AssistantReply | None:
+        """Answer a request for proposed patch text, read-only (Code analyst)."""
+
+        request = patch_request(turn.text)
+        if request is None:
+            return None
+        try:
+            analysis = self.services.analyst.ensure()
+        except (OSError, ValueError) as error:
+            return AssistantReply(
+                f"I could not read the repository to build a patch: {error}",
+                kind="error",
+                meta={"patch_applied": False},
+            )
+        answer = patch_answer(analysis, request)
+        return AssistantReply(
+            answer.text,
+            kind="knowledge",
+            meta={"patch_module": answer.module, "patch_applied": False},
         )
 
     def _route_semantic(self, turn: Turn) -> AssistantReply | None:

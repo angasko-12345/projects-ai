@@ -43,7 +43,7 @@ required for the application to start.
 | `core/memory.py` | `database.database` |
 | `core/personality.py` | `core.intent` |
 | `core/response_engine.py` | `core.personality`, `database.database`, `engines.knowledge`, `engines.mathematics`, `features.diagnostics`, `features.documents` |
-| `core/router.py` | `config`, `core.answer`, `core.context`, `core.errors`, `core.feedback`, `core.intent`, `core.memory`, `core.pipeline`, `core.response_engine`, `core.services`, `database.database`, `engines.commands`, `engines.conversation`, `engines.knowledge`, `engines.mathematics`, `engines.reasoning.explain`, `features.documents` |
+| `core/router.py` | `config`, `core.answer`, `core.context`, `core.errors`, `core.feedback`, `core.intent`, `core.memory`, `core.pipeline`, `core.response_engine`, `core.services`, `database.database`, `engines.commands`, `engines.conversation`, `engines.knowledge`, `engines.mathematics`, `engines.reasoning.explain`, `features.codeintel.query`, `features.documents` |
 | `core/semantics/__init__.py` | `core.semantics.compose`, `core.semantics.dialogue`, `core.semantics.execute`, `core.semantics.parser`, `core.semantics.pipeline`, `core.semantics.resolve`, `core.semantics.tokens`, `core.semantics.types` |
 | `core/semantics/capabilities.py` | `core.semantics.types` |
 | `core/semantics/compose.py` | `core.semantics.types` |
@@ -54,7 +54,7 @@ required for the application to start.
 | `core/semantics/pipeline.py` | `core.intent`, `core.semantics.capabilities`, `core.semantics.compose`, `core.semantics.dialogue`, `core.semantics.execute`, `core.semantics.lexicon`, `core.semantics.parser`, `core.semantics.resolve`, `core.semantics.types`, `engines.facts`, `engines.knowledge` |
 | `core/semantics/resolve.py` | `engines.facts`, `engines.knowledge` |
 | `core/semantics/types.py` | `core.answer` |
-| `core/services.py` | `config`, `core.context`, `core.context_state`, `core.feedback`, `core.memory`, `core.personality`, `core.response_engine`, `core.semantics`, `database.database`, `engines.commands`, `engines.conversation`, `engines.facts`, `engines.knowledge`, `engines.knowledge_graph`, `engines.knowledge_overrides`, `engines.knowledge_packs`, `engines.mathematics`, `engines.reasoning`, `engines.relations`, `features.diagnostics`, `features.documents` |
+| `core/services.py` | `config`, `core.context`, `core.context_state`, `core.feedback`, `core.memory`, `core.personality`, `core.response_engine`, `core.semantics`, `database.database`, `engines.commands`, `engines.conversation`, `engines.facts`, `engines.knowledge`, `engines.knowledge_graph`, `engines.knowledge_overrides`, `engines.knowledge_packs`, `engines.mathematics`, `engines.reasoning`, `engines.relations`, `features.codeintel`, `features.diagnostics`, `features.documents` |
 | `data/scratch/old_knowledge.py` | `engines.knowledge_more` |
 | `database/__init__.py` | `database.database`, `database.migrations` |
 | `database/database.py` | `config`, `database.migrations` |
@@ -102,6 +102,7 @@ required for the application to start.
 | `features/codeintel/impact.py` | `features.codeintel.imports`, `features.codeintel.relations` |
 | `features/codeintel/imports.py` | `features.codeintel.symbols` |
 | `features/codeintel/proposals.py` | `features.codeintel.heuristics`, `features.codeintel.symbols` |
+| `features/codeintel/query.py` | `features.codeintel.proposals`, `features.codeintel.service` |
 | `features/codeintel/relations.py` | `features.codeintel.symbols` |
 | `features/codeintel/report.py` | `features.codeintel.heuristics`, `features.codeintel.imports`, `features.codeintel.relations` |
 | `features/codeintel/service.py` | `features.codeintel.discover`, `features.codeintel.heuristics`, `features.codeintel.impact`, `features.codeintel.imports`, `features.codeintel.proposals`, `features.codeintel.relations`, `features.codeintel.report`, `features.codeintel.symbols` |
@@ -122,7 +123,7 @@ required for the application to start.
 | `tests/conftest.py` | `core.brain`, `database.database` |
 | `tests/test_answer_contract.py` | `core.answer`, `core.brain` |
 | `tests/test_brain.py` | `core.brain`, `database.database`, `engines.conversation`, `engines.knowledge` |
-| `tests/test_codeintel.py` | `features.codeintel`, `features.codeintel.discover`, `features.codeintel.heuristics` |
+| `tests/test_codeintel.py` | `features.codeintel`, `features.codeintel.discover`, `features.codeintel.heuristics`, `features.codeintel.query` |
 | `tests/test_context_persist.py` | `core.brain`, `core.context`, `core.context_state`, `database.database` |
 | `tests/test_conversation.py` | `core.personality`, `engines.conversation`, `engines.knowledge` |
 | `tests/test_docqa.py` | `config`, `core.brain`, `core.intent`, `database.database`, `features.documents` |

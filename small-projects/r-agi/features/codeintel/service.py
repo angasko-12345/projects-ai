@@ -86,6 +86,20 @@ class CodeintelService:
         )
         return report
 
+    def ensure(self) -> Analysis:
+        """Analyse once and reuse it, for callers that ask per turn.
+
+        The chat path uses this so a request for patch text does not re-parse the
+        repository every time. The Code page calls :meth:`analyze` directly, which
+        is what makes its button a fresh look rather than a cached one.
+        """
+
+        if self.last is None:
+            self.analyze()
+        analysis = self.last
+        assert analysis is not None  # analyze() always sets it
+        return analysis
+
     # -- per-module views ------------------------------------------------
     def _require_analysis(self) -> Analysis:
         if self.last is None:

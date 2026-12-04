@@ -8,7 +8,7 @@ pass; none is copied from a plan, a README or a previous session.
 | Command | Result |
 | --- | --- |
 | `python -m pytest -q` at the start | 499 passed |
-| `python -m pytest -q` at the end | 611 passed |
+| `python -m pytest -q` at the end | 628 passed |
 | `python -m ruff check .` | clean (0 findings) |
 | `python -m compileall` | clean |
 | `python -m evaluation.runner --suite all --check` | pass |
@@ -55,15 +55,15 @@ keep it out; only a final run measures it.
 
 | Measurement | Value |
 | --- | --- |
-| modules analysed | 122 (42 under `tests/`) |
-| top-level definitions | 883 |
-| in-repository import edges | 384 |
+| modules analysed | 123 (42 under `tests/`) |
+| top-level definitions | 899 |
+| in-repository import edges | 389 |
 | import cycles | 10, every one verified as a real walk |
 | definite findings | 2 |
-| heuristic findings | 60 |
+| heuristic findings | 61 |
 | unresolved in-repository imports | 1 |
 | files that did not parse | 0 |
-| two consecutive runs | byte-identical (fingerprint `1fc4aeb87dcf16cd`) |
+| two consecutive runs | byte-identical (fingerprint `d6eba0ac38691a21`) |
 
 The first run reported 9 "duplicate bodies"; requiring at least three statements
 before a body counts dropped the trivial ones (docstring-only protocols and
@@ -77,6 +77,14 @@ candidate, always labelled as not applied. Duplicate bodies and missing tests
 deliberately produce no patch — those need a decision, not a deletion. The
 analysis itself runs on the shared `TaskRunner`, so the window does not freeze
 while ~120 files are parsed and the report is written.
+
+The same patch text is reachable from the chat, so the analyst output does not
+need the page: `show the proposed patch for core/feedback.py` (or
+`dead code in engines/knowledge.py`) answers with the identical diff in a fenced
+block, labelled read-only. The route parses the repository once per process and
+reuses that analysis; it never writes, and the reply carries
+`patch_applied: False` as a checked field rather than a promise. The page keeps
+its own fresh analysis per click, which is what makes its button a re-read.
 
 ### Removed after review
 

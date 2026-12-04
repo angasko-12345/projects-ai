@@ -26,6 +26,7 @@ from features.codeintel import (
 )
 from features.codeintel.discover import ALLOWED_ROOTS
 from features.codeintel.heuristics import Finding
+from features.codeintel.query import PatchRequest, patch_answer, patch_request, resolve_module
 
 REPOSITORY = Path(__file__).resolve().parent.parent
 
@@ -374,6 +375,115 @@ def test_structures_expose_classes_and_functions(tmp_path: Path) -> None:
     rows = structure(_indexes(tmp_path))
     assert rows[0].classes == ("Thing",)
     assert rows[0].functions == ("helper",)
+
+
+# -- the chat-side patch request ----------------------------------------
+@pytest.mark.parametrize(
+    ("text", "module"),
+    (
+        ("show the proposed patch for core/feedback.py", "core/feedback.py"),
+        ("patch for core/feedback.py", "core/feedback.py"),
+        ("what patch would you suggest for core.feedback", "core.feedback"),
+        ("dead code in engines/knowledge.py", "engines/knowledge.py"),
+        ("show me the patch to utils.py", "utils.py"),
+    ),
+)
+def test_patch_requests_are_recognised(text: str, module: str) -> None:
+    request = patch_request(text)
+    assert request is not None
+    assert request.module == module
+
+
+@pytest.mark.parametrize(
+    "text",
+    (
+        "what is a patch of land",
+        "how do I patch a tyre",
+        "show me the code for core/feedback.py",
+        "what is a dead code base",
+        "",
+    ),
+)
+def test_other_questions_are_not_patch_requests(text: str) -> None:
+    assert patch_request(text) is None
+
+
+def test_a_module_resolves_from_path_package_or_unique_basename(tmp_path: Path) -> None:
+    _fixture_repository(tmp_path)
+    analysis = _service(tmp_path, tmp_path / "out").ensure()
+    assert resolve_module(analysis, "core/a.py")[0] == "core/a.py"
+    assert resolve_module(analysis, "core.a")[0] == "core/a.py"
+    assert resolve_module(analysis, "lonely.py")[0] == "core/lonely.py"
+    assert resolve_module(analysis, "missing.py") == (None, ())
+
+
+def test_an_ambiguous_basename_lists_the_candidates(tmp_path: Path) -> None:
+    _write(tmp_path, "core/util.py", "x = 1\n")
+    _write(tmp_path, "engines/util.py", "x = 1\n")
+    analysis = _service(tmp_path, tmp_path / "out").ensure()
+    module, candidates = resolve_module(analysis, "util.py")
+    assert module is None
+    assert candidates == ("core/util.py", "engines/util.py")
+    answer = patch_answer(analysis, PatchRequest("util.py"))
+    assert answer.kind == "ambiguous"
+    assert "core/util.py" in answer.text and "engines/util.py" in answer.text
+
+
+def test_a_module_without_a_candidate_gets_a_plain_no(tmp_path: Path) -> None:
+    _fixture_repository(tmp_path)
+    analysis = _service(tmp_path, tmp_path / "out").ensure()
+    answer = patch_answer(analysis, PatchRequest("core/a.py"))
+    assert answer.kind == "none"
+    assert "No proposed patch" in answer.text
+
+
+def test_a_module_outside_the_allow_list_is_refused(tmp_path: Path) -> None:
+    _fixture_repository(tmp_path)
+    analysis = _service(tmp_path, tmp_path / "out").ensure()
+    answer = patch_answer(analysis, PatchRequest("data/secret.py"))
+    assert answer.kind == "unknown"
+    assert "do not analyse" in answer.text
+
+
+def test_a_dead_code_candidate_gets_the_same_diff_as_the_page(tmp_path: Path) -> None:
+    _fixture_repository(tmp_path)
+    service = _service(tmp_path, tmp_path / "out")
+    analysis = service.ensure()
+    answer = patch_answer(analysis, PatchRequest("core/lonely.py"))
+    assert answer.kind == "patch"
+    assert answer.module == "core/lonely.py"
+    assert "read-only, never applied" in answer.text
+    assert "--- a/core/lonely.py" in answer.text
+    assert "-def never_called" in answer.text
+    assert service.proposals("core/lonely.py")[0].strip() in answer.text
+
+
+def test_the_chat_answers_a_patch_request_without_touching_the_file(brain) -> None:
+    analysis = brain.services.analyst.ensure()
+    module = next(
+        candidate
+        for candidate in analysis.modules()
+        if analysis.findings_for(candidate, kind="dead_code_candidate")
+    )
+    target = REPOSITORY / module
+    before = target.read_bytes()
+    reply = brain.respond(
+        f"show the proposed patch for {module}", brain.db.create_conversation().id
+    )
+    assert reply.kind == "knowledge"
+    assert reply.meta["patch_applied"] is False
+    assert reply.meta["patch_module"] == module
+    assert "read-only, never applied" in reply.text
+    assert "```diff" in reply.text
+    assert target.read_bytes() == before
+
+
+def test_the_chat_says_no_when_a_module_has_nothing_to_patch(brain) -> None:
+    reply = brain.respond(
+        "show the proposed patch for core/answer.py",
+        brain.db.create_conversation().id,
+    )
+    assert "No proposed patch" in reply.text or "do not analyse" in reply.text
 
 
 def test_an_index_keeps_definitions_sorted_by_line(tmp_path: Path) -> None:

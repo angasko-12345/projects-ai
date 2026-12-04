@@ -7,11 +7,11 @@ in the working tree; regenerate after moving code.
 
 | Kind | Count |
 | --- | --- |
-| Python files | 148 |
-| Classes | 207 |
-| Methods | 917 |
-| Top-level functions (non-test) | 294 |
-| Test functions | 418 |
+| Python files | 149 |
+| Classes | 209 |
+| Methods | 919 |
+| Top-level functions (non-test) | 299 |
+| Test functions | 427 |
 
 ## How to read an entry
 
@@ -218,79 +218,80 @@ _Response formatting between the engines and the chat surface._
 - `format_clock()` (line 77)
 - `format_date()` (line 82)
 
-### `core/router.py` (1464 lines)
+### `core/router.py` (1492 lines)
 _Explicit, inspectable turn routing._
 
-- `TurnHost` (line 100)
-  - `contexts` (line 104)
-  - `current_conversation` (line 106)
-- `Turn` (line 110)
-  - `sentiment` (line 119)
-  - `intent` (line 123)
-- `Route` (line 128)
-  - `claims` (line 140)
-- `Router` (line 144)
-  - `__init__` (line 147)
-  - `dispatch` (line 154)
-  - `describe` (line 171)
-  - `route_names` (line 183)
-  - `_build_routes` (line 187)
-  - `_route_pending_clarification` (line 316)
-  - `_route_riddle` (line 328)
-  - `_route_facts` (line 331)
-  - `_route_relations` (line 346)
-  - `_route_reasoning` (line 389)
-  - `_route_semantic` (line 426)
-  - `_route_fallback` (line 436)
-  - `_bare_topic_reply` (line 453)
-  - `_route_command` (line 483)
-  - `_route_social` (line 486)
-  - `_route_joke` (line 509)
-  - `_route_riddle_start` (line 512)
-  - `_route_math` (line 523)
-  - `_route_plot` (line 526)
-  - `_route_memory` (line 529)
-  - `_route_documents` (line 550)
-  - `_route_knowledge` (line 558)
-  - `_route_clock` (line 561)
-  - `_route_diagnostics` (line 566)
-  - `_route_follow_up` (line 574)
-  - `_route_social_reply` (line 577)
-  - `_math_reply` (line 595)
-  - `_plot_reply` (line 610)
-  - `_memory_save` (line 625)
-  - `_memory_forget` (line 643)
-  - `_active_document` (line 673)
-  - `_document_summary` (line 676)
-  - `_document_search` (line 698)
-  - `_document_question` (line 725)
-  - `_knowledge_answer` (line 794)
-  - `_pending_choice` (line 825)
-  - `_clarify_knowledge` (line 857)
-  - `_knowledge_reply` (line 884)
-  - `_time_reply` (line 930)
-  - `_date_reply` (line 941)
-  - `_follow_up` (line 949)
-  - `_joke_reply` (line 1020)
-  - `set_riddle` (line 1038)
-  - `clear_riddle` (line 1045)
-  - `_riddle_interaction` (line 1051)
-  - `_register_commands` (line 1152)
-  - `_handle_command` (line 1269)
-  - `_cmd_help` (line 1282)
-  - `_cmd_about` (line 1285)
-  - `_cmd_time` (line 1298)
-  - `_cmd_date` (line 1301)
-  - `_cmd_math` (line 1304)
-  - `_cmd_history` (line 1322)
-  - `_cmd_clear` (line 1349)
-  - `_cmd_feedback` (line 1366)
-  - `_cmd_remember` (line 1410)
-  - `_cmd_recall` (line 1427)
-  - `_cmd_forget` (line 1434)
-  - `_cmd_diagnostics` (line 1445)
-  - `_cmd_settings` (line 1453)
-  - `_cmd_exit` (line 1459)
+- `TurnHost` (line 101)
+  - `contexts` (line 105)
+  - `current_conversation` (line 107)
+- `Turn` (line 111)
+  - `sentiment` (line 120)
+  - `intent` (line 124)
+- `Route` (line 129)
+  - `claims` (line 141)
+- `Router` (line 145)
+  - `__init__` (line 148)
+  - `dispatch` (line 155)
+  - `describe` (line 172)
+  - `route_names` (line 184)
+  - `_build_routes` (line 188)
+  - `_route_pending_clarification` (line 323)
+  - `_route_riddle` (line 335)
+  - `_route_facts` (line 338)
+  - `_route_relations` (line 353)
+  - `_route_reasoning` (line 396)
+  - `_route_patch` (line 433)
+  - `_route_semantic` (line 454)
+  - `_route_fallback` (line 464)
+  - `_bare_topic_reply` (line 481)
+  - `_route_command` (line 511)
+  - `_route_social` (line 514)
+  - `_route_joke` (line 537)
+  - `_route_riddle_start` (line 540)
+  - `_route_math` (line 551)
+  - `_route_plot` (line 554)
+  - `_route_memory` (line 557)
+  - `_route_documents` (line 578)
+  - `_route_knowledge` (line 586)
+  - `_route_clock` (line 589)
+  - `_route_diagnostics` (line 594)
+  - `_route_follow_up` (line 602)
+  - `_route_social_reply` (line 605)
+  - `_math_reply` (line 623)
+  - `_plot_reply` (line 638)
+  - `_memory_save` (line 653)
+  - `_memory_forget` (line 671)
+  - `_active_document` (line 701)
+  - `_document_summary` (line 704)
+  - `_document_search` (line 726)
+  - `_document_question` (line 753)
+  - `_knowledge_answer` (line 822)
+  - `_pending_choice` (line 853)
+  - `_clarify_knowledge` (line 885)
+  - `_knowledge_reply` (line 912)
+  - `_time_reply` (line 958)
+  - `_date_reply` (line 969)
+  - `_follow_up` (line 977)
+  - `_joke_reply` (line 1048)
+  - `set_riddle` (line 1066)
+  - `clear_riddle` (line 1073)
+  - `_riddle_interaction` (line 1079)
+  - `_register_commands` (line 1180)
+  - `_handle_command` (line 1297)
+  - `_cmd_help` (line 1310)
+  - `_cmd_about` (line 1313)
+  - `_cmd_time` (line 1326)
+  - `_cmd_date` (line 1329)
+  - `_cmd_math` (line 1332)
+  - `_cmd_history` (line 1350)
+  - `_cmd_clear` (line 1377)
+  - `_cmd_feedback` (line 1394)
+  - `_cmd_remember` (line 1438)
+  - `_cmd_recall` (line 1455)
+  - `_cmd_forget` (line 1462)
+  - `_cmd_diagnostics` (line 1473)
+  - `_cmd_settings` (line 1481)
+  - `_cmd_exit` (line 1487)
 
 ### `core/semantics/__init__.py` (72 lines)
 _Deterministic semantic understanding for R-AGI._
@@ -476,18 +477,18 @@ _Typed intermediate representation for R-AGI's deterministic semantic layer._
   - `statuses` (line 216)
   - `all_ok` (line 220)
 
-### `core/services.py` (256 lines)
+### `core/services.py` (262 lines)
 _Engine construction, in one place, behind one object._
 
-- `_SummaryHook` (line 62)
-  - `__init__` (line 73)
-  - `__call__` (line 76)
-- `Services` (line 83)
-  - `build` (line 110)
-  - `active_document` (line 218)
-  - `saved_name` (line 234)
-  - `note_name` (line 248)
-  - `stats` (line 255)
+- `_SummaryHook` (line 63)
+  - `__init__` (line 74)
+  - `__call__` (line 77)
+- `Services` (line 84)
+  - `build` (line 112)
+  - `active_document` (line 224)
+  - `saved_name` (line 240)
+  - `note_name` (line 254)
+  - `stats` (line 261)
 
 ### `database/__init__.py` (35 lines)
 _Database package for R-AGI._
@@ -1317,6 +1318,17 @@ _Patch text for one finding, and nothing else._
 - `proposal_text()` (line 18)
 - `proposals_for()` (line 55)
 
+### `features/codeintel/query.py` (179 lines)
+_Ask the analyst for a proposed patch from the chat, read-only._
+
+- `PatchRequest` (line 41)
+- `PatchAnswer` (line 48)
+- `_clean_module()` (line 60)
+- `patch_request()` (line 64)
+- `resolve_module()` (line 83)
+- `_describe_candidates()` (line 114)
+- `patch_answer()` (line 121)
+
 ### `features/codeintel/relations.py` (97 lines)
 _Structure and static call paths._
 
@@ -1340,7 +1352,7 @@ _The architecture and risk report, as deterministic text._
 - `build_report()` (line 159)
 - `report_json()` (line 180)
 
-### `features/codeintel/service.py` (132 lines)
+### `features/codeintel/service.py` (146 lines)
 _The Codebase Archaeologist as a service: analyse a repository, write nothing else._
 
 - `Analysis` (line 32)
@@ -1349,10 +1361,11 @@ _The Codebase Archaeologist as a service: analyse a repository, write nothing el
 - `CodeintelService` (line 51)
   - `__init__` (line 54)
   - `analyze` (line 64)
-  - `_require_analysis` (line 90)
-  - `impact` (line 95)
-  - `proposals` (line 102)
-  - `save` (line 119)
+  - `ensure` (line 89)
+  - `_require_analysis` (line 104)
+  - `impact` (line 109)
+  - `proposals` (line 116)
+  - `save` (line 133)
 
 ### `features/codeintel/symbols.py` (186 lines)
 _A read-only AST index: symbols, imports, calls and body digests._
@@ -1852,7 +1865,7 @@ _Generate `docs/index` from the repository (P0)._
 | `tests/conftest.py` | 0 | 2 |
 | `tests/test_answer_contract.py` | 6 | 0 |
 | `tests/test_brain.py` | 22 | 0 |
-| `tests/test_codeintel.py` | 30 | 0 |
+| `tests/test_codeintel.py` | 39 | 0 |
 | `tests/test_context_persist.py` | 6 | 0 |
 | `tests/test_conversation.py` | 6 | 1 |
 | `tests/test_docqa.py` | 15 | 1 |

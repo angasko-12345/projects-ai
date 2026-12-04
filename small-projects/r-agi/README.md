@@ -48,7 +48,7 @@ Built with Python, PySide6, SQLite, SymPy, Matplotlib, psutil, pypdf and pyttsx3
 | Diagnostics | CPU, RAM, disk, Python/OS details, uptime, message counts, capability checks |
 | Interface | Modern sidebar, conversation history, search, chat bubbles, timestamps, copy, multiline composer, dark/light themes, font scaling, toasts, empty states |
 | Privacy | No network calls, no telemetry, no accounts, no API keys. Everything lives under `data/` in this folder |
-| Quality | Type hints, docstrings, logging, parameterized SQL, background workers, 611 automated tests |
+| Quality | Type hints, docstrings, logging, parameterized SQL, background workers, 628 automated tests |
 
 ---
 
@@ -177,6 +177,18 @@ tell me more
 Riddle mode remembers the current riddle, accepts fuzzy answers, gives hints
 after wrong attempts and reveals the solution after three misses. Type
 `give up` to end it.
+
+The code analyst is reachable from the chat too, without opening the Code page:
+
+```text
+show the proposed patch for core/feedback.py
+what patch would you suggest for core.feedback
+dead code in engines/knowledge.py
+```
+
+It returns the same diff the Code page shows, labelled read-only. Nothing is ever
+applied: `patch_applied` is always `False` and the file on disk is untouched. The
+first question parses the repository once; later questions reuse that analysis.
 
 ### Knowledge library
 
@@ -648,7 +660,7 @@ Run the suite from the project root:
 .venv\Scripts\python.exe -m pytest -q
 ```
 
-Current suite (611 tests):
+Current suite (628 tests):
 
 | File | Covers |
 | --- | --- |
@@ -690,7 +702,7 @@ Current suite (611 tests):
 | `tests/test_feedback.py` | Three verdicts write rows, answers stay byte-identical, no answer path reads feedback |
 | `tests/test_knowledge_overrides.py` | Override applies, removal restores the curated body byte-identically, pack disable |
 | `tests/test_reasoning.py` | Unification, transitive chaining, cycle safety, fact and iteration caps, contradictions, citations, route |
-| `tests/test_codeintel.py` | Allow-listed discovery, AST index, real import cycles, definite vs heuristic labels, per-module impact and proposed patch text, deterministic byte-identical reports, writes confined |
+| `tests/test_codeintel.py` | Allow-listed discovery, AST index, real import cycles, definite vs heuristic labels, per-module impact and proposed patch text (Code page and chat), deterministic byte-identical reports, writes confined |
 | `tests/conftest.py` | Temporary databases and isolated plot directories |
 
 Useful invocations:

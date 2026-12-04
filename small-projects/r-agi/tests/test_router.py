@@ -29,6 +29,7 @@ PRECEDENCE = (
     "facts",
     "relations",
     "reasoning",
+    "patch",
     "semantic",
     "command",
     "social",
