@@ -2,21 +2,21 @@
   "generator": "scripts/docs_index.py",
   "note": "Generated from the working tree by scripts/docs_index.py. Do not hand-edit; run the generator instead.",
   "counts": {
-    "python_files": 153,
-    "python_files_production": 102,
-    "python_files_tests": 42,
+    "python_files": 147,
+    "python_files_production": 97,
+    "python_files_tests": 41,
     "python_files_evaluation": 5,
     "python_files_scripts": 1,
     "python_files_root": 2,
-    "source_lines": 41840,
-    "source_lines_production": 30780,
-    "source_lines_tests": 6014,
+    "source_lines": 40912,
+    "source_lines_production": 30128,
+    "source_lines_tests": 5738,
     "source_lines_evaluation": 2074,
-    "classes": 222,
-    "methods": 940,
-    "functions": 297,
-    "test_files": 41,
-    "test_functions": 429,
+    "classes": 206,
+    "methods": 906,
+    "functions": 294,
+    "test_files": 40,
+    "test_functions": 407,
     "knowledge_entries": 200,
     "knowledge_notes": 200,
     "knowledge_tags": 39,
@@ -108,7 +108,7 @@
     {
       "path": "config.py",
       "group": "root",
-      "lines": 208,
+      "lines": 206,
       "docstring": "Application metadata, filesystem layout and persisted defaults for R-AGI.",
       "classes": 1,
       "methods": 0,
@@ -132,44 +132,44 @@
         "classes": [
           {
             "name": "AppPaths",
-            "line": 106,
+            "line": 104,
             "methods": []
           }
         ],
         "functions": [
           {
             "name": "feature_flags",
-            "line": 91,
+            "line": 89,
             "decorators": []
           },
           {
             "name": "paths",
-            "line": 117,
+            "line": 115,
             "decorators": []
           },
           {
             "name": "ensure_directories",
-            "line": 130,
+            "line": 128,
             "decorators": []
           },
           {
             "name": "uptime_seconds",
-            "line": 146,
+            "line": 144,
             "decorators": []
           },
           {
             "name": "format_duration",
-            "line": 152,
+            "line": 150,
             "decorators": []
           },
           {
             "name": "boolish",
-            "line": 168,
+            "line": 166,
             "decorators": []
           },
           {
             "name": "configure_logging",
-            "line": 178,
+            "line": 176,
             "decorators": []
           }
         ]
@@ -352,395 +352,6 @@
           {
             "name": "_make_title",
             "line": 265,
-            "decorators": []
-          }
-        ]
-      }
-    },
-    {
-      "path": "core/cognitive/__init__.py",
-      "group": "production",
-      "lines": 34,
-      "docstring": "The cognitive scaffold (U11 groundwork): descriptors, registry, council, coordinator.",
-      "classes": 0,
-      "methods": 0,
-      "functions": 0,
-      "test_functions": 0,
-      "fixtures": 0,
-      "project_imports": [
-        "core.cognitive.contract",
-        "core.cognitive.coordinator",
-        "core.cognitive.council",
-        "core.cognitive.registry"
-      ],
-      "external_imports": [],
-      "stdlib_imports": [
-        "__future__"
-      ],
-      "symbols": {
-        "classes": [],
-        "functions": []
-      }
-    },
-    {
-      "path": "core/cognitive/contract.py",
-      "group": "production",
-      "lines": 88,
-      "docstring": "Engine descriptors and outcomes: the contract every cognitive engine obeys.",
-      "classes": 3,
-      "methods": 4,
-      "functions": 0,
-      "test_functions": 0,
-      "fixtures": 0,
-      "project_imports": [],
-      "external_imports": [],
-      "stdlib_imports": [
-        "__future__",
-        "dataclasses",
-        "typing"
-      ],
-      "symbols": {
-        "classes": [
-          {
-            "name": "EngineDescriptor",
-            "line": 27,
-            "methods": [
-              {
-                "name": "to_dict",
-                "line": 39,
-                "decorators": []
-              }
-            ]
-          },
-          {
-            "name": "EngineOutcome",
-            "line": 53,
-            "methods": [
-              {
-                "name": "admissible",
-                "line": 72,
-                "decorators": [
-                  "property"
-                ]
-              }
-            ]
-          },
-          {
-            "name": "EngineProtocol",
-            "line": 83,
-            "methods": [
-              {
-                "name": "describe",
-                "line": 86,
-                "decorators": []
-              },
-              {
-                "name": "handle",
-                "line": 88,
-                "decorators": []
-              }
-            ]
-          }
-        ],
-        "functions": []
-      }
-    },
-    {
-      "path": "core/cognitive/coordinator.py",
-      "group": "production",
-      "lines": 274,
-      "docstring": "The coordinator: plan, run bounded, verify, compose with provenance.",
-      "classes": 7,
-      "methods": 13,
-      "functions": 2,
-      "test_functions": 0,
-      "fixtures": 0,
-      "project_imports": [
-        "core.cognitive.contract",
-        "core.cognitive.council",
-        "core.cognitive.registry"
-      ],
-      "external_imports": [],
-      "stdlib_imports": [
-        "__future__",
-        "dataclasses"
-      ],
-      "symbols": {
-        "classes": [
-          {
-            "name": "CoordinationRequest",
-            "line": 30,
-            "methods": []
-          },
-          {
-            "name": "CoordinationResult",
-            "line": 39,
-            "methods": [
-              {
-                "name": "contested",
-                "line": 49,
-                "decorators": [
-                  "property"
-                ]
-              }
-            ]
-          },
-          {
-            "name": "_Adapter",
-            "line": 63,
-            "methods": [
-              {
-                "name": "describe",
-                "line": 68,
-                "decorators": []
-              },
-              {
-                "name": "handle",
-                "line": 71,
-                "decorators": []
-              }
-            ]
-          },
-          {
-            "name": "FactEngineAdapter",
-            "line": 75,
-            "methods": [
-              {
-                "name": "__init__",
-                "line": 78,
-                "decorators": []
-              },
-              {
-                "name": "handle",
-                "line": 91,
-                "decorators": []
-              }
-            ]
-          },
-          {
-            "name": "RelationshipAdapter",
-            "line": 106,
-            "methods": [
-              {
-                "name": "__init__",
-                "line": 109,
-                "decorators": []
-              },
-              {
-                "name": "handle",
-                "line": 122,
-                "decorators": []
-              }
-            ]
-          },
-          {
-            "name": "ReasoningAdapter",
-            "line": 147,
-            "methods": [
-              {
-                "name": "__init__",
-                "line": 150,
-                "decorators": []
-              },
-              {
-                "name": "handle",
-                "line": 163,
-                "decorators": []
-              }
-            ]
-          },
-          {
-            "name": "Coordinator",
-            "line": 196,
-            "methods": [
-              {
-                "name": "__init__",
-                "line": 199,
-                "decorators": []
-              },
-              {
-                "name": "plan",
-                "line": 211,
-                "decorators": []
-              },
-              {
-                "name": "run",
-                "line": 224,
-                "decorators": []
-              },
-              {
-                "name": "_compose",
-                "line": 250,
-                "decorators": []
-              }
-            ]
-          }
-        ],
-        "functions": [
-          {
-            "name": "_hop_label",
-            "line": 53,
-            "decorators": []
-          },
-          {
-            "name": "build_registry",
-            "line": 183,
-            "decorators": []
-          }
-        ]
-      }
-    },
-    {
-      "path": "core/cognitive/council.py",
-      "group": "production",
-      "lines": 140,
-      "docstring": "The council: structured disagreement, never a vote.",
-      "classes": 3,
-      "methods": 4,
-      "functions": 0,
-      "test_functions": 0,
-      "fixtures": 0,
-      "project_imports": [
-        "core.cognitive.contract"
-      ],
-      "external_imports": [],
-      "stdlib_imports": [
-        "__future__",
-        "dataclasses"
-      ],
-      "symbols": {
-        "classes": [
-          {
-            "name": "Disagreement",
-            "line": 19,
-            "methods": []
-          },
-          {
-            "name": "CouncilVerdict",
-            "line": 28,
-            "methods": [
-              {
-                "name": "contested",
-                "line": 37,
-                "decorators": [
-                  "property"
-                ]
-              },
-              {
-                "name": "spoken",
-                "line": 41,
-                "decorators": [
-                  "property"
-                ]
-              },
-              {
-                "name": "describe",
-                "line": 50,
-                "decorators": []
-              }
-            ]
-          },
-          {
-            "name": "Council",
-            "line": 59,
-            "methods": [
-              {
-                "name": "convene",
-                "line": 62,
-                "decorators": []
-              }
-            ]
-          }
-        ],
-        "functions": []
-      }
-    },
-    {
-      "path": "core/cognitive/registry.py",
-      "group": "production",
-      "lines": 97,
-      "docstring": "The engine registry: discovery, validation and capability lookup.",
-      "classes": 2,
-      "methods": 10,
-      "functions": 1,
-      "test_functions": 0,
-      "fixtures": 0,
-      "project_imports": [
-        "core.cognitive.contract"
-      ],
-      "external_imports": [],
-      "stdlib_imports": [
-        "__future__",
-        "re"
-      ],
-      "symbols": {
-        "classes": [
-          {
-            "name": "RegistryError",
-            "line": 19,
-            "methods": []
-          },
-          {
-            "name": "EngineRegistry",
-            "line": 50,
-            "methods": [
-              {
-                "name": "__init__",
-                "line": 53,
-                "decorators": []
-              },
-              {
-                "name": "register",
-                "line": 56,
-                "decorators": []
-              },
-              {
-                "name": "ids",
-                "line": 67,
-                "decorators": []
-              },
-              {
-                "name": "descriptors",
-                "line": 70,
-                "decorators": []
-              },
-              {
-                "name": "descriptor",
-                "line": 73,
-                "decorators": []
-              },
-              {
-                "name": "engine",
-                "line": 77,
-                "decorators": []
-              },
-              {
-                "name": "with_capability",
-                "line": 81,
-                "decorators": []
-              },
-              {
-                "name": "with_mode",
-                "line": 88,
-                "decorators": []
-              },
-              {
-                "name": "describe",
-                "line": 93,
-                "decorators": []
-              },
-              {
-                "name": "__len__",
-                "line": 96,
-                "decorators": []
-              }
-            ]
-          }
-        ],
-        "functions": [
-          {
-            "name": "validate_descriptor",
-            "line": 23,
             "decorators": []
           }
         ]
@@ -1581,7 +1192,7 @@
     {
       "path": "core/router.py",
       "group": "production",
-      "lines": 1475,
+      "lines": 1464,
       "docstring": "Explicit, inspectable turn routing.",
       "classes": 4,
       "methods": 66,
@@ -1591,7 +1202,6 @@
       "project_imports": [
         "config",
         "core.answer",
-        "core.cognitive",
         "core.context",
         "core.errors",
         "core.feedback",
@@ -1622,36 +1232,36 @@
         "classes": [
           {
             "name": "TurnHost",
-            "line": 101,
+            "line": 100,
             "methods": [
               {
                 "name": "contexts",
-                "line": 105,
+                "line": 104,
                 "decorators": [
                   "property"
                 ]
               },
               {
                 "name": "current_conversation",
-                "line": 107,
+                "line": 106,
                 "decorators": []
               }
             ]
           },
           {
             "name": "Turn",
-            "line": 111,
+            "line": 110,
             "methods": [
               {
                 "name": "sentiment",
-                "line": 120,
+                "line": 119,
                 "decorators": [
                   "property"
                 ]
               },
               {
                 "name": "intent",
-                "line": 124,
+                "line": 123,
                 "decorators": [
                   "property"
                 ]
@@ -1660,326 +1270,326 @@
           },
           {
             "name": "Route",
-            "line": 129,
+            "line": 128,
             "methods": [
               {
                 "name": "claims",
-                "line": 141,
+                "line": 140,
                 "decorators": []
               }
             ]
           },
           {
             "name": "Router",
-            "line": 145,
+            "line": 144,
             "methods": [
               {
                 "name": "__init__",
-                "line": 148,
+                "line": 147,
                 "decorators": []
               },
               {
                 "name": "dispatch",
-                "line": 155,
+                "line": 154,
                 "decorators": []
               },
               {
                 "name": "describe",
-                "line": 172,
+                "line": 171,
                 "decorators": []
               },
               {
                 "name": "route_names",
-                "line": 184,
+                "line": 183,
                 "decorators": []
               },
               {
                 "name": "_build_routes",
-                "line": 188,
+                "line": 187,
                 "decorators": []
               },
               {
                 "name": "_route_pending_clarification",
-                "line": 317,
+                "line": 316,
                 "decorators": []
               },
               {
                 "name": "_route_riddle",
-                "line": 329,
+                "line": 328,
                 "decorators": []
               },
               {
                 "name": "_route_facts",
-                "line": 332,
+                "line": 331,
                 "decorators": []
               },
               {
                 "name": "_route_relations",
-                "line": 347,
+                "line": 346,
                 "decorators": []
               },
               {
                 "name": "_route_reasoning",
-                "line": 390,
+                "line": 389,
                 "decorators": []
               },
               {
                 "name": "_route_semantic",
-                "line": 437,
+                "line": 426,
                 "decorators": []
               },
               {
                 "name": "_route_fallback",
-                "line": 447,
+                "line": 436,
                 "decorators": []
               },
               {
                 "name": "_bare_topic_reply",
-                "line": 464,
+                "line": 453,
                 "decorators": []
               },
               {
                 "name": "_route_command",
-                "line": 494,
+                "line": 483,
                 "decorators": []
               },
               {
                 "name": "_route_social",
-                "line": 497,
+                "line": 486,
                 "decorators": []
               },
               {
                 "name": "_route_joke",
-                "line": 520,
+                "line": 509,
                 "decorators": []
               },
               {
                 "name": "_route_riddle_start",
-                "line": 523,
+                "line": 512,
                 "decorators": []
               },
               {
                 "name": "_route_math",
-                "line": 534,
+                "line": 523,
                 "decorators": []
               },
               {
                 "name": "_route_plot",
-                "line": 537,
+                "line": 526,
                 "decorators": []
               },
               {
                 "name": "_route_memory",
-                "line": 540,
+                "line": 529,
                 "decorators": []
               },
               {
                 "name": "_route_documents",
-                "line": 561,
+                "line": 550,
                 "decorators": []
               },
               {
                 "name": "_route_knowledge",
-                "line": 569,
+                "line": 558,
                 "decorators": []
               },
               {
                 "name": "_route_clock",
-                "line": 572,
+                "line": 561,
                 "decorators": []
               },
               {
                 "name": "_route_diagnostics",
-                "line": 577,
+                "line": 566,
                 "decorators": []
               },
               {
                 "name": "_route_follow_up",
-                "line": 585,
+                "line": 574,
                 "decorators": []
               },
               {
                 "name": "_route_social_reply",
-                "line": 588,
+                "line": 577,
                 "decorators": []
               },
               {
                 "name": "_math_reply",
-                "line": 606,
+                "line": 595,
                 "decorators": []
               },
               {
                 "name": "_plot_reply",
-                "line": 621,
+                "line": 610,
                 "decorators": []
               },
               {
                 "name": "_memory_save",
-                "line": 636,
+                "line": 625,
                 "decorators": []
               },
               {
                 "name": "_memory_forget",
-                "line": 654,
+                "line": 643,
                 "decorators": []
               },
               {
                 "name": "_active_document",
-                "line": 684,
+                "line": 673,
                 "decorators": []
               },
               {
                 "name": "_document_summary",
-                "line": 687,
+                "line": 676,
                 "decorators": []
               },
               {
                 "name": "_document_search",
-                "line": 709,
+                "line": 698,
                 "decorators": []
               },
               {
                 "name": "_document_question",
-                "line": 736,
+                "line": 725,
                 "decorators": []
               },
               {
                 "name": "_knowledge_answer",
-                "line": 805,
+                "line": 794,
                 "decorators": []
               },
               {
                 "name": "_pending_choice",
-                "line": 836,
+                "line": 825,
                 "decorators": []
               },
               {
                 "name": "_clarify_knowledge",
-                "line": 868,
+                "line": 857,
                 "decorators": []
               },
               {
                 "name": "_knowledge_reply",
-                "line": 895,
+                "line": 884,
                 "decorators": []
               },
               {
                 "name": "_time_reply",
-                "line": 941,
+                "line": 930,
                 "decorators": []
               },
               {
                 "name": "_date_reply",
-                "line": 952,
+                "line": 941,
                 "decorators": []
               },
               {
                 "name": "_follow_up",
-                "line": 960,
+                "line": 949,
                 "decorators": []
               },
               {
                 "name": "_joke_reply",
-                "line": 1031,
+                "line": 1020,
                 "decorators": []
               },
               {
                 "name": "set_riddle",
-                "line": 1049,
+                "line": 1038,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "clear_riddle",
-                "line": 1056,
+                "line": 1045,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "_riddle_interaction",
-                "line": 1062,
+                "line": 1051,
                 "decorators": []
               },
               {
                 "name": "_register_commands",
-                "line": 1163,
+                "line": 1152,
                 "decorators": []
               },
               {
                 "name": "_handle_command",
-                "line": 1280,
+                "line": 1269,
                 "decorators": []
               },
               {
                 "name": "_cmd_help",
-                "line": 1293,
+                "line": 1282,
                 "decorators": []
               },
               {
                 "name": "_cmd_about",
-                "line": 1296,
+                "line": 1285,
                 "decorators": []
               },
               {
                 "name": "_cmd_time",
-                "line": 1309,
+                "line": 1298,
                 "decorators": []
               },
               {
                 "name": "_cmd_date",
-                "line": 1312,
+                "line": 1301,
                 "decorators": []
               },
               {
                 "name": "_cmd_math",
-                "line": 1315,
+                "line": 1304,
                 "decorators": []
               },
               {
                 "name": "_cmd_history",
-                "line": 1333,
+                "line": 1322,
                 "decorators": []
               },
               {
                 "name": "_cmd_clear",
-                "line": 1360,
+                "line": 1349,
                 "decorators": []
               },
               {
                 "name": "_cmd_feedback",
-                "line": 1377,
+                "line": 1366,
                 "decorators": []
               },
               {
                 "name": "_cmd_remember",
-                "line": 1421,
+                "line": 1410,
                 "decorators": []
               },
               {
                 "name": "_cmd_recall",
-                "line": 1438,
+                "line": 1427,
                 "decorators": []
               },
               {
                 "name": "_cmd_forget",
-                "line": 1445,
+                "line": 1434,
                 "decorators": []
               },
               {
                 "name": "_cmd_diagnostics",
-                "line": 1456,
+                "line": 1445,
                 "decorators": []
               },
               {
                 "name": "_cmd_settings",
-                "line": 1464,
+                "line": 1453,
                 "decorators": []
               },
               {
                 "name": "_cmd_exit",
-                "line": 1470,
+                "line": 1459,
                 "decorators": []
               }
             ]
@@ -3037,7 +2647,7 @@
     {
       "path": "core/services.py",
       "group": "production",
-      "lines": 261,
+      "lines": 255,
       "docstring": "Engine construction, in one place, behind one object.",
       "classes": 2,
       "methods": 7,
@@ -3046,8 +2656,6 @@
       "fixtures": 0,
       "project_imports": [
         "config",
-        "core.cognitive",
-        "core.cognitive.Coordinator",
         "core.context",
         "core.context_state",
         "core.feedback",
@@ -3082,53 +2690,53 @@
         "classes": [
           {
             "name": "_SummaryHook",
-            "line": 63,
+            "line": 62,
             "methods": [
               {
                 "name": "__init__",
-                "line": 74,
+                "line": 73,
                 "decorators": []
               },
               {
                 "name": "__call__",
-                "line": 77,
+                "line": 76,
                 "decorators": []
               }
             ]
           },
           {
             "name": "Services",
-            "line": 84,
+            "line": 83,
             "methods": [
               {
                 "name": "build",
-                "line": 112,
+                "line": 110,
                 "decorators": [
                   "classmethod"
                 ]
               },
               {
                 "name": "active_document",
-                "line": 223,
+                "line": 217,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "saved_name",
-                "line": 239,
+                "line": 233,
                 "decorators": []
               },
               {
                 "name": "note_name",
-                "line": 253,
+                "line": 247,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "stats",
-                "line": 260,
+                "line": 254,
                 "decorators": []
               }
             ]
@@ -11259,170 +10867,6 @@
           {
             "name": "test_an_index_keeps_definitions_sorted_by_line",
             "line": 325,
-            "decorators": []
-          }
-        ]
-      }
-    },
-    {
-      "path": "tests/test_cognitive.py",
-      "group": "tests",
-      "lines": 276,
-      "docstring": "Tests for the cognitive scaffold: contract, registry, council, coordinator.",
-      "classes": 1,
-      "methods": 3,
-      "functions": 23,
-      "test_functions": 22,
-      "fixtures": 0,
-      "project_imports": [
-        "core.cognitive",
-        "core.cognitive.Coordinator",
-        "core.cognitive.Council"
-      ],
-      "external_imports": [
-        "pytest"
-      ],
-      "stdlib_imports": [
-        "__future__"
-      ],
-      "symbols": {
-        "classes": [
-          {
-            "name": "Stub",
-            "line": 25,
-            "methods": [
-              {
-                "name": "__init__",
-                "line": 28,
-                "decorators": []
-              },
-              {
-                "name": "describe",
-                "line": 40,
-                "decorators": []
-              },
-              {
-                "name": "handle",
-                "line": 43,
-                "decorators": []
-              }
-            ]
-          }
-        ],
-        "functions": [
-          {
-            "name": "test_a_complete_descriptor_has_no_problems",
-            "line": 49,
-            "decorators": []
-          },
-          {
-            "name": "test_every_field_is_checked",
-            "line": 60,
-            "decorators": []
-          },
-          {
-            "name": "test_a_conclusion_without_premises_is_not_admissible",
-            "line": 74,
-            "decorators": []
-          },
-          {
-            "name": "test_registry_rejects_an_invalid_descriptor",
-            "line": 82,
-            "decorators": []
-          },
-          {
-            "name": "test_registry_rejects_a_duplicate_id",
-            "line": 88,
-            "decorators": []
-          },
-          {
-            "name": "test_capability_lookup_returns_only_matching_engines",
-            "line": 95,
-            "decorators": []
-          },
-          {
-            "name": "test_mode_lookup_respects_the_declared_modes",
-            "line": 108,
-            "decorators": []
-          },
-          {
-            "name": "test_the_listing_is_deterministic_and_complete",
-            "line": 117,
-            "decorators": []
-          },
-          {
-            "name": "test_agreement_names_one_answer_with_two_citations",
-            "line": 125,
-            "decorators": []
-          },
-          {
-            "name": "test_conflicting_conclusions_are_reported_not_voted",
-            "line": 134,
-            "decorators": []
-          },
-          {
-            "name": "test_a_majority_does_not_win",
-            "line": 146,
-            "decorators": []
-          },
-          {
-            "name": "test_a_conclusion_without_evidence_is_a_constraint_violation",
-            "line": 155,
-            "decorators": []
-          },
-          {
-            "name": "test_refusals_are_not_disagreements",
-            "line": 162,
-            "decorators": []
-          },
-          {
-            "name": "test_a_raising_engine_is_reported_as_an_error",
-            "line": 170,
-            "decorators": []
-          },
-          {
-            "name": "_registry",
-            "line": 179,
-            "decorators": []
-          },
-          {
-            "name": "test_the_planner_selects_only_the_engines_a_capability_needs",
-            "line": 203,
-            "decorators": []
-          },
-          {
-            "name": "test_the_planner_orders_engines_deterministically",
-            "line": 210,
-            "decorators": []
-          },
-          {
-            "name": "test_the_coordinator_runs_only_planned_engines",
-            "line": 216,
-            "decorators": []
-          },
-          {
-            "name": "test_unresolvable_disagreement_shows_both_sides",
-            "line": 228,
-            "decorators": []
-          },
-          {
-            "name": "test_agreeing_engines_compose_one_answer",
-            "line": 243,
-            "decorators": []
-          },
-          {
-            "name": "test_no_engine_speaking_composes_nothing",
-            "line": 256,
-            "decorators": []
-          },
-          {
-            "name": "test_the_build_registers_its_real_engines",
-            "line": 265,
-            "decorators": []
-          },
-          {
-            "name": "test_the_reasoning_route_cross_checks_its_answer",
-            "line": 269,
             "decorators": []
           }
         ]

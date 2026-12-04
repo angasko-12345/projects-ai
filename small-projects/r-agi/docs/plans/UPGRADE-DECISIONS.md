@@ -93,6 +93,31 @@ The service refuses any output directory whose path does not contain
 repository it examines; a test points it at a module that raises on import and
 the analysis still completes.
 
+## D14 — The cognitive scaffold was deleted after measurement
+
+The registry, council and coordinator (633 source lines, 276 test lines) were
+built, wired into the reasoning route as a cross-check, and then measured over
+every query the project has for those routes: 50 reasoning cases and 30
+relationship cases.
+
+* The council contested **0 of 80** replies.
+* `facts` produced a conclusion **0** times on those shapes; `reasoning` and
+  `relations` each concluded only on their own disjoint shapes, so a genuine
+  conflict was impossible rather than merely absent.
+* Four `constraint_violation` entries were false positives: count answers have no
+  premises by design, and the contract called that unsound.
+* The two metadata keys it added (`composition`, `engines`) were read by nothing.
+
+What it claimed to provide — every conclusion rests on real premises — is
+already asserted by the runner's premise-fidelity metric (50 cases, zero
+violations) and guaranteed by construction. Keeping a framework for a second
+opinion that cannot exist is how code nobody can delete gets written. The design
+is preserved in `docs/architecture/COGNITIVE.md` with the measurement and the
+conditions under which it is worth rebuilding (two engines sharing a shape, and
+a corpus with a real conflict). `upgrade_parity.json` was recaptured deliberately
+because the reasoning replies' metadata changed; the immutable 177-turn corpus was
+not touched.
+
 ## D13 — U13 gets a verdict, not an assumption
 
 Exploration mode is **not built**. There is nothing to randomise until the

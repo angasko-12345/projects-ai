@@ -26,7 +26,6 @@ from pathlib import Path
 from typing import Any
 
 import config
-from core.cognitive import Coordinator, build_registry
 from core.context import ConversationContext
 from core.context_state import ContextSnapshotStore
 from core.feedback import FeedbackStore
@@ -89,7 +88,6 @@ class Services:
     graph: KnowledgeGraph
     relations: RelationshipEngine
     reasoning: ReasoningEngine
-    cognitive: Coordinator
     flags: dict[str, bool]
     #: U4/U5 stores. Both are convenience surfaces: neither can change an answer.
     snapshots: ContextSnapshotStore
@@ -157,9 +155,6 @@ class Services:
         reasoning = ReasoningEngine(
             graph, facts, enabled=flags.get("reasoning", True)
         )
-        # Orchestration only: the coordinator is given the engines this build
-        # actually has and may select among them, never invent one.
-        cognitive = Coordinator(build_registry(facts, relations, reasoning))
         memory = MemoryManager(database)
         documents = DocumentReader()
         diagnostics = Diagnostics()
@@ -197,7 +192,6 @@ class Services:
             graph=graph,
             relations=relations,
             reasoning=reasoning,
-            cognitive=cognitive,
             flags=flags,
             snapshots=ContextSnapshotStore(
                 database, enabled=flags.get("context_persistence", True)

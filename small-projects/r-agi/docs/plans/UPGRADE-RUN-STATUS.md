@@ -8,7 +8,7 @@ pass; none is copied from a plan, a README or a previous session.
 | Command | Result |
 | --- | --- |
 | `python -m pytest -q` at the start | 499 passed |
-| `python -m pytest -q` at the end | 622 passed |
+| `python -m pytest -q` at the end | 600 passed |
 | `python -m ruff check .` | clean (0 findings) |
 | `python -m compileall` | clean |
 | `python -m evaluation.runner --suite all --check` | pass |
@@ -26,7 +26,7 @@ pass; none is copied from a plan, a README or a previous session.
 | semantics | 14 | expectation 1.0 | 1.0 |
 | determinism | 12 | identical 1.0 | 1.0 |
 | parity | 135 cases / 177 turns | identical 1.0 | 1.0 |
-| upgrade_parity | 24 cases / 24 turns | identical 1.0 | 1.0 |
+| upgrade_parity | 24 cases / 24 turns | identical 1.0 (recaptured, see below) | 1.0 |
 | semantic_quality | 80 | every metric 1.0 | 1.0 |
 | knowledge_paraphrase | 50 | 0.96 (48 answered) | 0.90 |
 | knowledge_adversarial | 32 | refusal 1.0, leaks 0 | pass |
@@ -54,20 +54,33 @@ keep it out; only a final run measures it.
 
 | Measurement | Value |
 | --- | --- |
-| modules analysed | 127 (42 under `tests/`) |
-| top-level definitions | 912 |
-| in-repository import edges | 392 |
+| modules analysed | 121 (41 under `tests/`) |
+| top-level definitions | 870 |
+| in-repository import edges | 380 |
 | import cycles | 10, every one verified as a real walk |
 | definite findings | 2 |
-| heuristic findings | 65 |
+| heuristic findings | 60 |
 | unresolved in-repository imports | 1 |
 | files that did not parse | 0 |
-| two consecutive runs | byte-identical (fingerprint `e0f94c6cc438a664`) |
+| two consecutive runs | byte-identical (fingerprint `1a4fa88d101fc79d`) |
 
 The first run reported 9 "duplicate bodies"; requiring at least three statements
 before a body counts dropped the trivial ones (docstring-only protocols and
 re-exports) and left 2 real duplicates. Dead-code and missing-test findings stay
 labelled heuristic.
+
+### Removed after review
+
+The cognitive scaffold (registry, council, coordinator) was built, wired into the
+reasoning route and then measured across the 80 queries those routes have: it
+contested **0** replies, `facts` never concluded on those shapes, and the two
+metadata keys it added were read by nothing. It was deleted with its tests and its
+flag. The reasoning route keeps its own provenance (rule, premises, depth,
+`truncated`) and the runner still asserts premise fidelity over 50 cases.
+`evaluation/baselines/upgrade_parity.json` was recaptured because the reasoning
+replies' metadata changed; the immutable 177-turn corpus stayed at 1.0. Full
+reasoning and measurement in `UPGRADE-DECISIONS.md` D14 and
+`docs/architecture/COGNITIVE.md`.
 
 ## What did not work
 
@@ -82,6 +95,8 @@ labelled heuristic.
   long. Threading it is deferred, not done.
 * The analyst's "dead code" and "missing test" findings are heuristic: they cannot
   see dynamic references or indirect test coverage.
+* The cognitive scaffold was over-built for its use: it added no observable
+  behaviour, so it was removed rather than kept as groundwork.
 
 ## Stop line
 
@@ -97,7 +112,7 @@ plainly not started. There is no stub code behind a "Not started" entry.
 | U4 knowledge pack import/disable | Done |
 | U5 feedback submission + review destination | Done |
 | U6 reasoning engine with provenance | Done |
-| Cognitive scaffold (registry/council/coordinator) | Done |
+| Cognitive scaffold (registry/council/coordinator) | Built, measured, removed (D14) |
 | Codebase Archaeologist | Done |
 | Code page over the analyst | Done |
 | Knowledge page maintenance UI | Done |

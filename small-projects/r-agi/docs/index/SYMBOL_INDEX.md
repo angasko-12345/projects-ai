@@ -7,11 +7,11 @@ in the working tree; regenerate after moving code.
 
 | Kind | Count |
 | --- | --- |
-| Python files | 153 |
-| Classes | 222 |
-| Methods | 940 |
-| Top-level functions (non-test) | 297 |
-| Test functions | 429 |
+| Python files | 147 |
+| Classes | 206 |
+| Methods | 906 |
+| Top-level functions (non-test) | 294 |
+| Test functions | 407 |
 
 ## How to read an entry
 
@@ -19,17 +19,17 @@ in the working tree; regenerate after moving code.
 
 ## root
 
-### `config.py` (208 lines)
+### `config.py` (206 lines)
 _Application metadata, filesystem layout and persisted defaults for R-AGI._
 
-- `AppPaths` (line 106)
-- `feature_flags()` (line 91)
-- `paths()` (line 117)
-- `ensure_directories()` (line 130)
-- `uptime_seconds()` (line 146)
-- `format_duration()` (line 152)
-- `boolish()` (line 168)
-- `configure_logging()` (line 178)
+- `AppPaths` (line 104)
+- `feature_flags()` (line 89)
+- `paths()` (line 115)
+- `ensure_directories()` (line 128)
+- `uptime_seconds()` (line 144)
+- `format_duration()` (line 150)
+- `boolish()` (line 166)
+- `configure_logging()` (line 176)
 
 ### `main.py` (128 lines)
 _R-AGI (Real AGI) entry point._
@@ -70,75 +70,6 @@ _The R-AGI brain: turn orchestration, persistence and configuration._
   - `_ensure_title` (line 254)
 - `_engine()` (line 45)
 - `_make_title()` (line 265)
-
-### `core/cognitive/__init__.py` (34 lines)
-_The cognitive scaffold (U11 groundwork): descriptors, registry, council, coordinator._
-
-
-### `core/cognitive/contract.py` (88 lines)
-_Engine descriptors and outcomes: the contract every cognitive engine obeys._
-
-- `EngineDescriptor` (line 27)
-  - `to_dict` (line 39)
-- `EngineOutcome` (line 53)
-  - `admissible` (line 72)
-- `EngineProtocol` (line 83)
-  - `describe` (line 86)
-  - `handle` (line 88)
-
-### `core/cognitive/coordinator.py` (274 lines)
-_The coordinator: plan, run bounded, verify, compose with provenance._
-
-- `CoordinationRequest` (line 30)
-- `CoordinationResult` (line 39)
-  - `contested` (line 49)
-- `_Adapter` (line 63)
-  - `describe` (line 68)
-  - `handle` (line 71)
-- `FactEngineAdapter` (line 75)
-  - `__init__` (line 78)
-  - `handle` (line 91)
-- `RelationshipAdapter` (line 106)
-  - `__init__` (line 109)
-  - `handle` (line 122)
-- `ReasoningAdapter` (line 147)
-  - `__init__` (line 150)
-  - `handle` (line 163)
-- `Coordinator` (line 196)
-  - `__init__` (line 199)
-  - `plan` (line 211)
-  - `run` (line 224)
-  - `_compose` (line 250)
-- `_hop_label()` (line 53)
-- `build_registry()` (line 183)
-
-### `core/cognitive/council.py` (140 lines)
-_The council: structured disagreement, never a vote._
-
-- `Disagreement` (line 19)
-- `CouncilVerdict` (line 28)
-  - `contested` (line 37)
-  - `spoken` (line 41)
-  - `describe` (line 50)
-- `Council` (line 59)
-  - `convene` (line 62)
-
-### `core/cognitive/registry.py` (97 lines)
-_The engine registry: discovery, validation and capability lookup._
-
-- `RegistryError` (line 19)
-- `EngineRegistry` (line 50)
-  - `__init__` (line 53)
-  - `register` (line 56)
-  - `ids` (line 67)
-  - `descriptors` (line 70)
-  - `descriptor` (line 73)
-  - `engine` (line 77)
-  - `with_capability` (line 81)
-  - `with_mode` (line 88)
-  - `describe` (line 93)
-  - `__len__` (line 96)
-- `validate_descriptor()` (line 23)
 
 ### `core/context.py` (151 lines)
 _Conversation context tracking._
@@ -287,79 +218,79 @@ _Response formatting between the engines and the chat surface._
 - `format_clock()` (line 77)
 - `format_date()` (line 82)
 
-### `core/router.py` (1475 lines)
+### `core/router.py` (1464 lines)
 _Explicit, inspectable turn routing._
 
-- `TurnHost` (line 101)
-  - `contexts` (line 105)
-  - `current_conversation` (line 107)
-- `Turn` (line 111)
-  - `sentiment` (line 120)
-  - `intent` (line 124)
-- `Route` (line 129)
-  - `claims` (line 141)
-- `Router` (line 145)
-  - `__init__` (line 148)
-  - `dispatch` (line 155)
-  - `describe` (line 172)
-  - `route_names` (line 184)
-  - `_build_routes` (line 188)
-  - `_route_pending_clarification` (line 317)
-  - `_route_riddle` (line 329)
-  - `_route_facts` (line 332)
-  - `_route_relations` (line 347)
-  - `_route_reasoning` (line 390)
-  - `_route_semantic` (line 437)
-  - `_route_fallback` (line 447)
-  - `_bare_topic_reply` (line 464)
-  - `_route_command` (line 494)
-  - `_route_social` (line 497)
-  - `_route_joke` (line 520)
-  - `_route_riddle_start` (line 523)
-  - `_route_math` (line 534)
-  - `_route_plot` (line 537)
-  - `_route_memory` (line 540)
-  - `_route_documents` (line 561)
-  - `_route_knowledge` (line 569)
-  - `_route_clock` (line 572)
-  - `_route_diagnostics` (line 577)
-  - `_route_follow_up` (line 585)
-  - `_route_social_reply` (line 588)
-  - `_math_reply` (line 606)
-  - `_plot_reply` (line 621)
-  - `_memory_save` (line 636)
-  - `_memory_forget` (line 654)
-  - `_active_document` (line 684)
-  - `_document_summary` (line 687)
-  - `_document_search` (line 709)
-  - `_document_question` (line 736)
-  - `_knowledge_answer` (line 805)
-  - `_pending_choice` (line 836)
-  - `_clarify_knowledge` (line 868)
-  - `_knowledge_reply` (line 895)
-  - `_time_reply` (line 941)
-  - `_date_reply` (line 952)
-  - `_follow_up` (line 960)
-  - `_joke_reply` (line 1031)
-  - `set_riddle` (line 1049)
-  - `clear_riddle` (line 1056)
-  - `_riddle_interaction` (line 1062)
-  - `_register_commands` (line 1163)
-  - `_handle_command` (line 1280)
-  - `_cmd_help` (line 1293)
-  - `_cmd_about` (line 1296)
-  - `_cmd_time` (line 1309)
-  - `_cmd_date` (line 1312)
-  - `_cmd_math` (line 1315)
-  - `_cmd_history` (line 1333)
-  - `_cmd_clear` (line 1360)
-  - `_cmd_feedback` (line 1377)
-  - `_cmd_remember` (line 1421)
-  - `_cmd_recall` (line 1438)
-  - `_cmd_forget` (line 1445)
-  - `_cmd_diagnostics` (line 1456)
-  - `_cmd_settings` (line 1464)
-  - `_cmd_exit` (line 1470)
+- `TurnHost` (line 100)
+  - `contexts` (line 104)
+  - `current_conversation` (line 106)
+- `Turn` (line 110)
+  - `sentiment` (line 119)
+  - `intent` (line 123)
+- `Route` (line 128)
+  - `claims` (line 140)
+- `Router` (line 144)
+  - `__init__` (line 147)
+  - `dispatch` (line 154)
+  - `describe` (line 171)
+  - `route_names` (line 183)
+  - `_build_routes` (line 187)
+  - `_route_pending_clarification` (line 316)
+  - `_route_riddle` (line 328)
+  - `_route_facts` (line 331)
+  - `_route_relations` (line 346)
+  - `_route_reasoning` (line 389)
+  - `_route_semantic` (line 426)
+  - `_route_fallback` (line 436)
+  - `_bare_topic_reply` (line 453)
+  - `_route_command` (line 483)
+  - `_route_social` (line 486)
+  - `_route_joke` (line 509)
+  - `_route_riddle_start` (line 512)
+  - `_route_math` (line 523)
+  - `_route_plot` (line 526)
+  - `_route_memory` (line 529)
+  - `_route_documents` (line 550)
+  - `_route_knowledge` (line 558)
+  - `_route_clock` (line 561)
+  - `_route_diagnostics` (line 566)
+  - `_route_follow_up` (line 574)
+  - `_route_social_reply` (line 577)
+  - `_math_reply` (line 595)
+  - `_plot_reply` (line 610)
+  - `_memory_save` (line 625)
+  - `_memory_forget` (line 643)
+  - `_active_document` (line 673)
+  - `_document_summary` (line 676)
+  - `_document_search` (line 698)
+  - `_document_question` (line 725)
+  - `_knowledge_answer` (line 794)
+  - `_pending_choice` (line 825)
+  - `_clarify_knowledge` (line 857)
+  - `_knowledge_reply` (line 884)
+  - `_time_reply` (line 930)
+  - `_date_reply` (line 941)
+  - `_follow_up` (line 949)
+  - `_joke_reply` (line 1020)
+  - `set_riddle` (line 1038)
+  - `clear_riddle` (line 1045)
+  - `_riddle_interaction` (line 1051)
+  - `_register_commands` (line 1152)
+  - `_handle_command` (line 1269)
+  - `_cmd_help` (line 1282)
+  - `_cmd_about` (line 1285)
+  - `_cmd_time` (line 1298)
+  - `_cmd_date` (line 1301)
+  - `_cmd_math` (line 1304)
+  - `_cmd_history` (line 1322)
+  - `_cmd_clear` (line 1349)
+  - `_cmd_feedback` (line 1366)
+  - `_cmd_remember` (line 1410)
+  - `_cmd_recall` (line 1427)
+  - `_cmd_forget` (line 1434)
+  - `_cmd_diagnostics` (line 1445)
+  - `_cmd_settings` (line 1453)
+  - `_cmd_exit` (line 1459)
 
 ### `core/semantics/__init__.py` (72 lines)
 _Deterministic semantic understanding for R-AGI._
@@ -545,18 +476,18 @@ _Typed intermediate representation for R-AGI's deterministic semantic layer._
   - `statuses` (line 216)
   - `all_ok` (line 220)
 
-### `core/services.py` (261 lines)
+### `core/services.py` (255 lines)
 _Engine construction, in one place, behind one object._
 
-- `_SummaryHook` (line 63)
-  - `__init__` (line 74)
-  - `__call__` (line 77)
-- `Services` (line 84)
-  - `build` (line 112)
-  - `active_document` (line 223)
-  - `saved_name` (line 239)
-  - `note_name` (line 253)
-  - `stats` (line 260)
+- `_SummaryHook` (line 62)
+  - `__init__` (line 73)
+  - `__call__` (line 76)
+- `Services` (line 83)
+  - `build` (line 110)
+  - `active_document` (line 217)
+  - `saved_name` (line 233)
+  - `note_name` (line 247)
+  - `stats` (line 254)
 
 ### `database/__init__.py` (35 lines)
 _Database package for R-AGI._
@@ -1910,7 +1841,6 @@ _Generate `docs/index` from the repository (P0)._
 | `tests/test_answer_contract.py` | 6 | 0 |
 | `tests/test_brain.py` | 22 | 0 |
 | `tests/test_codeintel.py` | 26 | 0 |
-| `tests/test_cognitive.py` | 22 | 0 |
 | `tests/test_context_persist.py` | 6 | 0 |
 | `tests/test_conversation.py` | 6 | 1 |
 | `tests/test_docqa.py` | 15 | 1 |

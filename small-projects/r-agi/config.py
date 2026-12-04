@@ -79,8 +79,6 @@ FEATURES: Final[dict[str, bool]] = {
     "feedback": True,
     #: U6: bounded forward chaining over typed premises.
     "reasoning": True,
-    #: P4: the engine registry, council and coordinator in front of the engines.
-    "cognitive": True,
 }
 
 #: Each effective flag is mirrored to this preference key at startup, so the

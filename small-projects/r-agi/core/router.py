@@ -30,7 +30,6 @@ from typing import Any, Protocol
 
 import config
 from core.answer import AssistantReply, SourceRef, TraceStep
-from core.cognitive import CoordinationRequest
 from core.context import ContextStore, ConversationContext
 from core.errors import RouteError
 from core.feedback import FeedbackError
@@ -400,15 +399,7 @@ class Router:
         answer = self.services.reasoning.answer(turn.text)
         if answer is None or answer.kind == "unknown_entity":
             return None
-        # Ask the other engines the same question before publishing. A
-        # derivation that another engine contradicts is shown with both sides
-        # rather than silently preferred.
-        verdict = self.services.cognitive.run(
-            CoordinationRequest(turn.text, capabilities=("answer",))
-        )
         text = answer.text
-        if verdict.contested and verdict.text:
-            text = verdict.text
         sources: list[SourceRef] = [
             SourceRef("rule", derivation.rule, "reasoning")
             for derivation in answer.derivations
@@ -424,8 +415,6 @@ class Router:
             kind="knowledge",
             meta={
                 "reasoning": answer.kind,
-                "composition": verdict.composition,
-                "engines": list(verdict.engines),
                 "rule": answer.meta.get("rule"),
                 "premises": list(answer.premises),
                 "truncated": bool(getattr(self.services.reasoning.store, "truncated", False)),

@@ -1,10 +1,12 @@
 # The cognitive layer: contracts, derivation, disagreement
 
-This document describes what was built in the upgrade run and, more importantly,
-what each part is allowed to do. The short version: R-AGI still answers from
-curated tables and a small parser. What is new is that one class of question is
-answered by **derivation with recorded premises**, and that a **council** reports
-when two engines disagree instead of one of them quietly winning.
+This document describes what was built in the upgrade run, what was measured, and
+what was removed as a result. The short version: R-AGI still answers from curated
+tables and a small parser. One class of question is now answered by **derivation
+with recorded premises**. A general orchestration layer (registry, council,
+coordinator) was built for that, measured against the corpus, and deleted because
+it changed nothing — the measurement and the conditions for rebuilding it are
+recorded below.
 
 Everything here is standard library. Nothing learns, adapts or fetches.
 
@@ -51,39 +53,62 @@ routes so the refusal keeps its usual wording.
 `truncated` is carried into the reply's metadata, so a reply can be honest about
 being incomplete.
 
-## The cognitive scaffold (`core/cognitive/`)
+### Why its provenance is trustworthy without a second opinion
 
-Orchestration only. It exists so that "which engine answered this, and do the
-others agree?" has a real answer.
+Every premise in a derivation is a `TypedFact` that came out of the store, and
+the store is built only from `engines/facts.py` and
+`engines/knowledge_graph.py`. The evaluation suite asserts this independently:
+`premise_fidelity` re-checks each premise against the store and reports zero
+violations over 50 cases. A wrong conclusion would therefore have to come from a
+wrong curated row, which is a data problem and is visible as one.
 
-* `contract.py` — `EngineDescriptor` (id, version, capabilities, accepts,
-  returns, limits, modes, errors) and `EngineOutcome`. An outcome is *admissible*
-  only if it has a conclusion with premises or evidence, or is an explicit
-  refusal with a reason.
-* `registry.py` — validation, capability lookup, mode lookup, a deterministic
-  id-ordered listing. A descriptor that fails validation cannot be registered.
-* `council.py` — convenes outcomes. It groups identical conclusions as agreement.
-  Two different conclusions are a `conflicting_conclusions` disagreement with both
-  sides attached; a conclusion with no evidence is a `constraint_violation`; a
-  raised exception is an `engine_error`; a refusal from an engine the question
-  was not for is `missing_evidence` and does **not** block an answer. There is no
-  majority vote anywhere in the file.
-* `coordinator.py` — plans from requested capabilities (never a fixed engine
-  list), runs at most `max_engines`, and composes: one admissible conclusion is
-  the answer, agreeing engines produce one answer with several citations, and a
-  conflict produces both answers with both evidence sets.
+## The cognitive scaffold: built, measured, removed
 
-### Where the coordinator is used
+A four-module layer was built (`core/cognitive/`: `contract.py`, `registry.py`,
+`council.py`, `coordinator.py`, 633 source lines and 276 test lines) with these
+rules:
 
-The reasoning route cross-checks every derivation with the other registered
-engines (facts, relations) before publishing it. If the council reports a
-conflict, the reply shows both sides instead of the derivation. The reply's
-metadata records `composition` and the engines that were asked, and every
-derivation contributes `SourceRef`s and `TraceStep`s, so the answer is
-inspectable.
+* every engine declares id, version, capabilities, accepted input, returned
+  output, limits, modes and errors, and cannot be registered otherwise;
+* an outcome is admissible only if it has a conclusion with premises or evidence,
+  or is a refusal with a reason;
+* the council groups agreement, reports conflicting conclusions with both sides,
+  and **never majority-votes**;
+* the coordinator selects engines by capability, runs at most `max_engines`, and
+  composes: one conclusion, an agreed conclusion, or both sides of a conflict.
 
-The coordinator is **not** a second router: it never sees a turn before the
-dispatch table does, and no route was reordered for it.
+The reasoning route used it as a cross-check before publishing a derivation. That
+use was measured over every query the project has for those routes (50 reasoning
+cases and 30 relationship cases, 80 in total):
+
+| Measurement | Result |
+| --- | --- |
+| replies the council contested or changed | **0 of 80** |
+| composition split | 56 `single`, 24 `none` |
+| engines that ever produced a conclusion | `reasoning` 36, `relations` 20, `facts` **0** |
+| disagreements recorded | 52 `missing_evidence` (expected refusals), 4 `constraint_violation` |
+| cost per query | 0.11 ms mean, 2.7 ms worst |
+
+Two facts decided the outcome. First, `facts` never concludes on these shapes and
+`relations` declines them, while `reasoning` and `relations` own disjoint shapes —
+so a genuine two-engine conflict is not rare, it is **impossible** in this engine
+population. Second, all four `constraint_violation` entries were false positives:
+the count answers (`how many mountains are there`) have no premises by design, and
+the contract treated that valid shape as unsound.
+
+The layer was therefore deleted, along with its tests and its flag. What it
+provided is already provided elsewhere: premise fidelity is asserted by the
+runner, and the derivation is traceable through `SourceRef`s and `TraceStep`s in
+the reply.
+
+### When to rebuild it
+
+When two engines genuinely share a question shape — for example `facts` and
+`reasoning` both answering comparisons, or the semantic layer's compare operation
+feeding the same question — **and** a corpus contains at least one real conflict.
+At that point the council has something to report and a benchmark that can fail.
+The design above is the specification to rebuild from; there is no version of it
+worth keeping as unwired code.
 
 ## Feedback, overrides and packs (schema v2)
 
@@ -105,6 +130,6 @@ page, which is its review destination.
 ## What this layer is not
 
 There is no planner, no skill library, no acquisition, no adaptation, no
-self-modification and no exploration mode. The council reports disagreement; it
-does not learn from it. The reasoner derives only what a declared rule and real
-premises support.
+self-modification and no exploration mode. There is no orchestrator: each route
+owns its shapes, and the one class of question that needs several premises is
+answered by the reasoner alone, with its premises shown.

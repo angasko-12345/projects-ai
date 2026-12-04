@@ -1,6 +1,6 @@
 {
   "golden_version": 1,
-  "source": "routes added in the upgrade run (U2 relations, U6 reasoning)",
+  "source": "routes added in the upgrade run (U2 relations, U6 reasoning); recaptured after the cognitive scaffold was removed",
   "note": "Captured from the implementation the refactor must preserve. Regenerating this file to make a failing parity case pass defeats the gate.",
   "turn_fields": [
     "text",
@@ -239,12 +239,6 @@
         "image_path": false,
         "meta": {
           "reasoning": "derived",
-          "composition": "single",
-          "engines": [
-            "facts",
-            "reasoning",
-            "relations"
-          ],
           "rule": "order.height_m",
           "premises": [
             "Mount Everest height_m 8848.86",
@@ -263,12 +257,6 @@
         "image_path": false,
         "meta": {
           "reasoning": "derived",
-          "composition": "single",
-          "engines": [
-            "facts",
-            "reasoning",
-            "relations"
-          ],
           "rule": "order.height_m",
           "premises": [
             "K2 height_m 8611",
@@ -287,12 +275,6 @@
         "image_path": false,
         "meta": {
           "reasoning": "derived",
-          "composition": "single",
-          "engines": [
-            "facts",
-            "reasoning",
-            "relations"
-          ],
           "rule": "order.height_m",
           "premises": [
             "Kangchenjunga height_m 8586",
@@ -311,12 +293,6 @@
         "image_path": false,
         "meta": {
           "reasoning": "derived",
-          "composition": "single",
-          "engines": [
-            "facts",
-            "reasoning",
-            "relations"
-          ],
           "rule": "order.height_m",
           "premises": [
             "Lhotse height_m 8516",
@@ -335,12 +311,6 @@
         "image_path": false,
         "meta": {
           "reasoning": "derived",
-          "composition": "single",
-          "engines": [
-            "facts",
-            "reasoning",
-            "relations"
-          ],
           "rule": "order.height_m",
           "premises": [
             "Makalu height_m 8485",
@@ -359,12 +329,6 @@
         "image_path": false,
         "meta": {
           "reasoning": "derived",
-          "composition": "single",
-          "engines": [
-            "facts",
-            "reasoning",
-            "relations"
-          ],
           "rule": "order.height_m",
           "premises": [
             "Annapurna I height_m 8091",
@@ -383,12 +347,6 @@
         "image_path": false,
         "meta": {
           "reasoning": "derived",
-          "composition": "single",
-          "engines": [
-            "facts",
-            "reasoning",
-            "relations"
-          ],
           "rule": "order.height_m",
           "premises": [
             "Cho Oyu height_m 8188",
@@ -407,12 +365,6 @@
         "image_path": false,
         "meta": {
           "reasoning": "derived",
-          "composition": "single",
-          "engines": [
-            "facts",
-            "reasoning",
-            "relations"
-          ],
           "rule": "order.height_m",
           "premises": [
             "Nanga Parbat height_m 8126",
@@ -431,12 +383,6 @@
         "image_path": false,
         "meta": {
           "reasoning": "derived",
-          "composition": "single",
-          "engines": [
-            "facts",
-            "reasoning",
-            "relations"
-          ],
           "rule": "order.height_m",
           "premises": [
             "Manaslu height_m 8163",
@@ -455,12 +401,6 @@
         "image_path": false,
         "meta": {
           "reasoning": "derived",
-          "composition": "single",
-          "engines": [
-            "facts",
-            "reasoning",
-            "relations"
-          ],
           "rule": "order.height_m",
           "premises": [
             "Dhaulagiri I height_m 8167",

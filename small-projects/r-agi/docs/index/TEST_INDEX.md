@@ -8,10 +8,10 @@ case count is higher than the function count.
 
 | Metric | Value |
 | --- | --- |
-| Test files | 41 |
-| Test functions | 429 |
+| Test files | 40 |
+| Test functions | 407 |
 | Parametrized functions | 19 |
-| Production modules | 102 |
+| Production modules | 97 |
 
 ## 2. Collection by file
 
@@ -21,7 +21,6 @@ case count is higher than the function count.
 | `tests/test_answer_contract.py` | 6 | 0 |
 | `tests/test_brain.py` | 22 | 0 |
 | `tests/test_codeintel.py` | 26 | 0 |
-| `tests/test_cognitive.py` | 22 | 0 |
 | `tests/test_context_persist.py` | 6 | 0 |
 | `tests/test_conversation.py` | 6 | 1 |
 | `tests/test_docqa.py` | 15 | 1 |
@@ -131,32 +130,6 @@ _Tests for the Codebase Archaeologist: read-only, deterministic, honest labels._
 - `test_the_service_never_imports_the_code_it_analyses`
 - `test_structures_expose_classes_and_functions`
 - `test_an_index_keeps_definitions_sorted_by_line`
-
-### `tests/test_cognitive.py`
-_Tests for the cognitive scaffold: contract, registry, council, coordinator._
-
-- `test_a_complete_descriptor_has_no_problems`
-- `test_every_field_is_checked`
-- `test_a_conclusion_without_premises_is_not_admissible`
-- `test_registry_rejects_an_invalid_descriptor`
-- `test_registry_rejects_a_duplicate_id`
-- `test_capability_lookup_returns_only_matching_engines`
-- `test_mode_lookup_respects_the_declared_modes`
-- `test_the_listing_is_deterministic_and_complete`
-- `test_agreement_names_one_answer_with_two_citations`
-- `test_conflicting_conclusions_are_reported_not_voted`
-- `test_a_majority_does_not_win`
-- `test_a_conclusion_without_evidence_is_a_constraint_violation`
-- `test_refusals_are_not_disagreements`
-- `test_a_raising_engine_is_reported_as_an_error`
-- `test_the_planner_selects_only_the_engines_a_capability_needs`
-- `test_the_planner_orders_engines_deterministically`
-- `test_the_coordinator_runs_only_planned_engines`
-- `test_unresolvable_disagreement_shows_both_sides`
-- `test_agreeing_engines_compose_one_answer`
-- `test_no_engine_speaking_composes_nothing`
-- `test_the_build_registers_its_real_engines`
-- `test_the_reasoning_route_cross_checks_its_answer`
 
 ### `tests/test_context_persist.py`
 _U4: conversation context survives a restart._
