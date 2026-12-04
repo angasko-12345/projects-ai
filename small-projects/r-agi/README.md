@@ -48,7 +48,7 @@ Built with Python, PySide6, SQLite, SymPy, Matplotlib, psutil, pypdf and pyttsx3
 | Diagnostics | CPU, RAM, disk, Python/OS details, uptime, message counts, capability checks |
 | Interface | Modern sidebar, conversation history, search, chat bubbles, timestamps, copy, multiline composer, dark/light themes, font scaling, toasts, empty states |
 | Privacy | No network calls, no telemetry, no accounts, no API keys. Everything lives under `data/` in this folder |
-| Quality | Type hints, docstrings, logging, parameterized SQL, background workers, 351 automated tests |
+| Quality | Type hints, docstrings, logging, parameterized SQL, background workers, 622 automated tests |
 
 ---
 
@@ -648,7 +648,7 @@ Run the suite from the project root:
 .venv\Scripts\python.exe -m pytest -q
 ```
 
-Current suite (499 tests):
+Current suite (622 tests):
 
 | File | Covers |
 | --- | --- |
@@ -682,6 +682,15 @@ Current suite (499 tests):
 | `tests/test_holdout.py` | Holdout is declared, hash-pinned, not measured on a development run, executed by a final run, ignored by the verdict; semantic datasets are well-formed and use real operations/statuses |
 | `tests/test_docs_truth.py` | `docs/index` is generated, current and consistent with live measurements |
 | `tests/test_richtext.py` | Bold/code rendering, safe italics, no corruption of multiplication in math answers |
+| `tests/test_knowledge_specificity.py` | Per-type edge direction, the margin, the tie-break flag and its provenance, rollback |
+| `tests/test_relations.py` | Exact endpoints only, bounded traversal, typed edges, refusals, no fabricated edges |
+| `tests/test_migrations_v2.py` | One additive v2 group, v1 fixture upgrade, failed migration rolls back, stores survive reopen |
+| `tests/test_context_persist.py` | Snapshot/restore across a relaunch, sensitive text redacted, missing rows tolerated |
+| `tests/test_feedback.py` | Three verdicts write rows, answers stay byte-identical, no answer path reads feedback |
+| `tests/test_knowledge_overrides.py` | Override applies, removal restores the curated body byte-identically, pack disable |
+| `tests/test_reasoning.py` | Unification, transitive chaining, cycle safety, fact and iteration caps, contradictions, citations, route |
+| `tests/test_cognitive.py` | Descriptor validation, capability lookup, council reports rather than votes, coordinator selection and composition |
+| `tests/test_codeintel.py` | Allow-listed discovery, AST index, real import cycles, definite vs heuristic labels, deterministic byte-identical reports, writes confined |
 | `tests/conftest.py` | Temporary databases and isolated plot directories |
 
 Useful invocations:

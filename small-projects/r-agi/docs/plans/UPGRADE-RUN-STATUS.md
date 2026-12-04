@@ -1,0 +1,118 @@
+# Upgrade run: status
+
+One depth-first pass. Every number below was produced by a command run in this
+pass; none is copied from a plan, a README or a previous session.
+
+## What ran, and what it said
+
+| Command | Result |
+| --- | --- |
+| `python -m pytest -q` at the start | 499 passed |
+| `python -m pytest -q` at the end | 622 passed |
+| `python -m ruff check .` | clean (0 findings) |
+| `python -m compileall` | clean |
+| `python -m evaluation.runner --suite all --check` | pass |
+| `python scripts/docs_index.py --check` | generated docs are up to date |
+| offscreen UI smoke (both new pages, all six pages switch) | pass |
+
+### Suites (this run)
+
+| Suite | Cases | Measured | Gate |
+| --- | --- | --- | --- |
+| intent | 40 | top1 1.0 | 0.95 |
+| knowledge | 94 | top1 1.0, unknown_rejection 1.0, leaks 0 | pass |
+| facts | 46 | answer 1.0, refusal 1.0 | 1.0 |
+| math | 22 | correctness 1.0, unsafe 0 | 1.0 |
+| semantics | 14 | expectation 1.0 | 1.0 |
+| determinism | 12 | identical 1.0 | 1.0 |
+| parity | 135 cases / 177 turns | identical 1.0 | 1.0 |
+| upgrade_parity | 24 cases / 24 turns | identical 1.0 | 1.0 |
+| semantic_quality | 80 | every metric 1.0 | 1.0 |
+| knowledge_paraphrase | 50 | 0.96 (48 answered) | 0.90 |
+| knowledge_adversarial | 32 | refusal 1.0, leaks 0 | pass |
+| knowledge_relations | 30 | answer 1.0, refusal 1.0, fabricated edges 0 | pass |
+| reasoning | 50 | derivation 1.0, refusal 1.0, unsound 0 | pass |
+| semantic_holdout | 40 | not measured on a development run | held |
+| knowledge_paraphrase_holdout | 25 | **0.60** (scored once) | held at 0.90 |
+
+The 177-turn parity corpus is byte-identical after the router gained two routes.
+The new `upgrade_parity` corpus (24 turns over the added relations and reasoning
+routes) was captured deliberately and now pins at 1.0. Two paraphrase cases are
+still refused (`kp.020` tides, `kp.038` neural networks); the paraphrase suite
+rose from 0.94 to 0.96, not to 1.0.
+
+### The new holdout
+
+25 paraphrase cases were authored and hash-pinned *before* tuning, then scored
+exactly once: **0.60 (15/25)** against a 0.90 gate. The gate was not lowered and
+the dataset was not edited. The honest reading is that the current retriever's
+ceiling on unseen paraphrase is about 0.60; making the holdout pass would mean
+tuning on it, at which point it would no longer be a holdout. Development runs
+keep it out; only a final run measures it.
+
+### Codebase Archaeologist (self-analysis)
+
+| Measurement | Value |
+| --- | --- |
+| modules analysed | 127 (42 under `tests/`) |
+| top-level definitions | 912 |
+| in-repository import edges | 392 |
+| import cycles | 10, every one verified as a real walk |
+| definite findings | 2 |
+| heuristic findings | 65 |
+| unresolved in-repository imports | 1 |
+| files that did not parse | 0 |
+| two consecutive runs | byte-identical (fingerprint `e0f94c6cc438a664`) |
+
+The first run reported 9 "duplicate bodies"; requiring at least three statements
+before a body counts dropped the trivial ones (docstring-only protocols and
+re-exports) and left 2 real duplicates. Dead-code and missing-test findings stay
+labelled heuristic.
+
+## What did not work
+
+* `knowledge_paraphrase_holdout` at 0.60 against a 0.90 gate. Measured, recorded,
+  not tuned.
+* Two in-repo imports remain unresolved (a generated or conditional import); they
+  are listed in the report rather than fixed by the analyst.
+* `/feedback` does not appear in `/help`, a deliberate trade to keep an immutable
+  parity golden byte-identical (see `UPGRADE-DECISIONS.md`, D5).
+* The Code page runs the analysis in the click handler; on this repository that
+  takes about 2 s (measured during the smoke run), which blocks the UI for that
+  long. Threading it is deferred, not done.
+* The analyst's "dead code" and "missing test" findings are heuristic: they cannot
+  see dynamic references or indirect test coverage.
+
+## Stop line
+
+The depth-first pass stops here, with every unit either finished and measured or
+plainly not started. There is no stub code behind a "Not started" entry.
+
+| Feature (U-number) | State |
+| --- | --- |
+| Phase 0 baseline + honest counts | Done |
+| U1 specificity from declared edge direction | Done |
+| U2 relationship route (curated edges) | Done |
+| U3 schema v2, one additive migration | Done |
+| U4 knowledge pack import/disable | Done |
+| U5 feedback submission + review destination | Done |
+| U6 reasoning engine with provenance | Done |
+| Cognitive scaffold (registry/council/coordinator) | Done |
+| Codebase Archaeologist | Done |
+| Code page over the analyst | Done |
+| Knowledge page maintenance UI | Done |
+| `upgrade_parity` corpus for the added routes | Done |
+| Docs regenerated and current | Done |
+| README counts corrected to the measured suite | Done |
+| U7 planning and skills | Not started |
+| U8 acquisition | Not started |
+| U9 adaptation | Not started |
+| U10 beyond source and trace rendering | Not started (sources/trace exist; nothing more) |
+| U12 beyond one recorded benchmark run | Not started |
+| U13 exploration mode | Not started (verdict recorded, nothing randomised) |
+| PART 5 subsystems other than the Archaeologist | Not started |
+
+## Git
+
+Commits are phase-sized and stage only `small-projects/r-agi` paths. Nothing was
+pushed, no branch was moved, reset, cleaned or rebased.
