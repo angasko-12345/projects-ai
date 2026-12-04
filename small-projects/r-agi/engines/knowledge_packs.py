@@ -13,6 +13,7 @@ from one can never be presented as curated fact.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Iterable
@@ -194,9 +195,40 @@ def load_pack(path: Path) -> tuple[KnowledgeEntry, ...]:
     return tuple(loaded)
 
 
+def pack_digest(path: Path) -> str:
+    """SHA-256 of a pack file, so a re-import can be recognised."""
+
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def import_pack(source: Path, directory: Path) -> tuple[Path, tuple[KnowledgeEntry, ...]]:
+    """Copy a validated pack into the library directory.
+
+    Validation happens **before** anything is written, so a bad file cannot leave
+    a half-imported pack behind. A file with the same name and different contents
+    is stored beside the original rather than overwriting someone's work.
+    """
+
+    source = Path(source)
+    entries = load_pack(source)
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    payload = source.read_bytes()
+    target = directory / source.name
+    counter = 2
+    while target.exists() and target.read_bytes() != payload:
+        target = directory / f"{source.stem}-{counter}{source.suffix}"
+        counter += 1
+    if not target.exists():
+        target.write_bytes(payload)
+    return target, entries
+
+
 def apply_packs(
     base: tuple[KnowledgeEntry, ...],
     directory: Path | None,
+    *,
+    disabled: Iterable[str] = (),
 ) -> tuple[tuple[KnowledgeEntry, ...], tuple[str, ...]]:
     """Curated entries plus every valid pack in ``directory``.
 
@@ -215,7 +247,12 @@ def apply_packs(
     problems: list[str] = []
     entries = list(base)
     taken = {entry.key for entry in base}
-    files = sorted(candidate for candidate in path.glob("*.json") if candidate.is_file())
+    blocked = {str(Path(item)) for item in disabled}
+    files = sorted(
+        candidate
+        for candidate in path.glob("*.json")
+        if candidate.is_file() and str(candidate) not in blocked
+    )
     if len(files) > MAX_PACKS:
         problems.append(
             f"{path.name}: {len(files)} pack files, only the first {MAX_PACKS} were read"
@@ -254,6 +291,8 @@ __all__ = [
     "PACK_VERSION",
     "PackError",
     "apply_packs",
+    "import_pack",
     "load_pack",
+    "pack_digest",
     "pack_keys",
 ]

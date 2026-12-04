@@ -2,26 +2,26 @@
   "generator": "scripts/docs_index.py",
   "note": "Generated from the working tree by scripts/docs_index.py. Do not hand-edit; run the generator instead.",
   "counts": {
-    "python_files": 116,
-    "python_files_production": 74,
-    "python_files_tests": 33,
+    "python_files": 153,
+    "python_files_production": 102,
+    "python_files_tests": 42,
     "python_files_evaluation": 5,
     "python_files_scripts": 1,
     "python_files_root": 2,
-    "source_lines": 35327,
-    "source_lines_production": 26122,
-    "source_lines_tests": 4355,
-    "source_lines_evaluation": 1878,
-    "classes": 175,
-    "methods": 802,
-    "functions": 241,
-    "test_files": 32,
-    "test_functions": 311,
+    "source_lines": 41840,
+    "source_lines_production": 30780,
+    "source_lines_tests": 6014,
+    "source_lines_evaluation": 2074,
+    "classes": 222,
+    "methods": 940,
+    "functions": 297,
+    "test_files": 41,
+    "test_functions": 429,
     "knowledge_entries": 200,
     "knowledge_notes": 200,
     "knowledge_tags": 39,
     "knowledge_documents": 0,
-    "knowledge_edges": 162,
+    "knowledge_edges": 163,
     "knowledge_relationship_types": 6,
     "knowledge_topics_linked": 190,
     "knowledge_topics_with_phrasings": 49,
@@ -30,13 +30,14 @@
     "fact_entities": 50,
     "fact_attributes": 17,
     "intents": 30,
-    "commands": 13,
+    "commands": 14,
     "command_names": [
       "about",
       "clear",
       "date",
       "diagnostics",
       "exit",
+      "feedback",
       "forget",
       "help",
       "history",
@@ -48,11 +49,11 @@
     ],
     "jokes": 24,
     "riddles": 16,
-    "schema_version": 1,
-    "migrations": 1,
+    "schema_version": 2,
+    "migrations": 2,
     "semantic_modules": 11,
     "semantic_lines": 3696,
-    "evaluation_suites": 11
+    "evaluation_suites": 15
   },
   "fact_kinds": {
     "country": 20,
@@ -107,7 +108,7 @@
     {
       "path": "config.py",
       "group": "root",
-      "lines": 195,
+      "lines": 208,
       "docstring": "Application metadata, filesystem layout and persisted defaults for R-AGI.",
       "classes": 1,
       "methods": 0,
@@ -131,44 +132,44 @@
         "classes": [
           {
             "name": "AppPaths",
-            "line": 93,
+            "line": 106,
             "methods": []
           }
         ],
         "functions": [
           {
             "name": "feature_flags",
-            "line": 78,
+            "line": 91,
             "decorators": []
           },
           {
             "name": "paths",
-            "line": 104,
-            "decorators": []
-          },
-          {
-            "name": "ensure_directories",
             "line": 117,
             "decorators": []
           },
           {
+            "name": "ensure_directories",
+            "line": 130,
+            "decorators": []
+          },
+          {
             "name": "uptime_seconds",
-            "line": 133,
+            "line": 146,
             "decorators": []
           },
           {
             "name": "format_duration",
-            "line": 139,
+            "line": 152,
             "decorators": []
           },
           {
             "name": "boolish",
-            "line": 155,
+            "line": 168,
             "decorators": []
           },
           {
             "name": "configure_logging",
-            "line": 165,
+            "line": 178,
             "decorators": []
           }
         ]
@@ -246,15 +247,14 @@
     {
       "path": "core/brain.py",
       "group": "production",
-      "lines": 254,
+      "lines": 281,
       "docstring": "The R-AGI brain: turn orchestration, persistence and configuration.",
       "classes": 1,
-      "methods": 11,
+      "methods": 12,
       "functions": 2,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [
-        "config",
         "core.answer",
         "core.context",
         "core.errors",
@@ -278,61 +278,66 @@
         "classes": [
           {
             "name": "Brain",
-            "line": 63,
+            "line": 62,
             "methods": [
               {
                 "name": "__init__",
-                "line": 81,
+                "line": 80,
                 "decorators": []
               },
               {
                 "name": "set_sarcasm_level",
-                "line": 108,
-                "decorators": []
-              },
-              {
-                "name": "set_theme",
                 "line": 112,
                 "decorators": []
               },
               {
+                "name": "set_theme",
+                "line": 116,
+                "decorators": []
+              },
+              {
                 "name": "set_document_citations",
-                "line": 115,
+                "line": 119,
                 "decorators": []
               },
               {
                 "name": "set_active_document",
-                "line": 121,
+                "line": 125,
                 "decorators": []
               },
               {
                 "name": "respond",
-                "line": 130,
+                "line": 134,
+                "decorators": []
+              },
+              {
+                "name": "reload_knowledge",
+                "line": 192,
                 "decorators": []
               },
               {
                 "name": "_store_message",
-                "line": 180,
-                "decorators": []
-              },
-              {
-                "name": "_safe_dispatch",
                 "line": 207,
                 "decorators": []
               },
               {
+                "name": "_safe_dispatch",
+                "line": 234,
+                "decorators": []
+              },
+              {
                 "name": "current_conversation",
-                "line": 221,
+                "line": 248,
                 "decorators": []
               },
               {
                 "name": "_current_conversation",
-                "line": 224,
+                "line": 251,
                 "decorators": []
               },
               {
                 "name": "_ensure_title",
-                "line": 227,
+                "line": 254,
                 "decorators": []
               }
             ]
@@ -341,12 +346,401 @@
         "functions": [
           {
             "name": "_engine",
-            "line": 46,
+            "line": 45,
             "decorators": []
           },
           {
             "name": "_make_title",
-            "line": 238,
+            "line": 265,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "core/cognitive/__init__.py",
+      "group": "production",
+      "lines": 34,
+      "docstring": "The cognitive scaffold (U11 groundwork): descriptors, registry, council, coordinator.",
+      "classes": 0,
+      "methods": 0,
+      "functions": 0,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "core.cognitive.contract",
+        "core.cognitive.coordinator",
+        "core.cognitive.council",
+        "core.cognitive.registry"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": []
+      }
+    },
+    {
+      "path": "core/cognitive/contract.py",
+      "group": "production",
+      "lines": 88,
+      "docstring": "Engine descriptors and outcomes: the contract every cognitive engine obeys.",
+      "classes": 3,
+      "methods": 4,
+      "functions": 0,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "dataclasses",
+        "typing"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "EngineDescriptor",
+            "line": 27,
+            "methods": [
+              {
+                "name": "to_dict",
+                "line": 39,
+                "decorators": []
+              }
+            ]
+          },
+          {
+            "name": "EngineOutcome",
+            "line": 53,
+            "methods": [
+              {
+                "name": "admissible",
+                "line": 72,
+                "decorators": [
+                  "property"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "EngineProtocol",
+            "line": 83,
+            "methods": [
+              {
+                "name": "describe",
+                "line": 86,
+                "decorators": []
+              },
+              {
+                "name": "handle",
+                "line": 88,
+                "decorators": []
+              }
+            ]
+          }
+        ],
+        "functions": []
+      }
+    },
+    {
+      "path": "core/cognitive/coordinator.py",
+      "group": "production",
+      "lines": 274,
+      "docstring": "The coordinator: plan, run bounded, verify, compose with provenance.",
+      "classes": 7,
+      "methods": 13,
+      "functions": 2,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "core.cognitive.contract",
+        "core.cognitive.council",
+        "core.cognitive.registry"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "dataclasses"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "CoordinationRequest",
+            "line": 30,
+            "methods": []
+          },
+          {
+            "name": "CoordinationResult",
+            "line": 39,
+            "methods": [
+              {
+                "name": "contested",
+                "line": 49,
+                "decorators": [
+                  "property"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "_Adapter",
+            "line": 63,
+            "methods": [
+              {
+                "name": "describe",
+                "line": 68,
+                "decorators": []
+              },
+              {
+                "name": "handle",
+                "line": 71,
+                "decorators": []
+              }
+            ]
+          },
+          {
+            "name": "FactEngineAdapter",
+            "line": 75,
+            "methods": [
+              {
+                "name": "__init__",
+                "line": 78,
+                "decorators": []
+              },
+              {
+                "name": "handle",
+                "line": 91,
+                "decorators": []
+              }
+            ]
+          },
+          {
+            "name": "RelationshipAdapter",
+            "line": 106,
+            "methods": [
+              {
+                "name": "__init__",
+                "line": 109,
+                "decorators": []
+              },
+              {
+                "name": "handle",
+                "line": 122,
+                "decorators": []
+              }
+            ]
+          },
+          {
+            "name": "ReasoningAdapter",
+            "line": 147,
+            "methods": [
+              {
+                "name": "__init__",
+                "line": 150,
+                "decorators": []
+              },
+              {
+                "name": "handle",
+                "line": 163,
+                "decorators": []
+              }
+            ]
+          },
+          {
+            "name": "Coordinator",
+            "line": 196,
+            "methods": [
+              {
+                "name": "__init__",
+                "line": 199,
+                "decorators": []
+              },
+              {
+                "name": "plan",
+                "line": 211,
+                "decorators": []
+              },
+              {
+                "name": "run",
+                "line": 224,
+                "decorators": []
+              },
+              {
+                "name": "_compose",
+                "line": 250,
+                "decorators": []
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "_hop_label",
+            "line": 53,
+            "decorators": []
+          },
+          {
+            "name": "build_registry",
+            "line": 183,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "core/cognitive/council.py",
+      "group": "production",
+      "lines": 140,
+      "docstring": "The council: structured disagreement, never a vote.",
+      "classes": 3,
+      "methods": 4,
+      "functions": 0,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "core.cognitive.contract"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "dataclasses"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "Disagreement",
+            "line": 19,
+            "methods": []
+          },
+          {
+            "name": "CouncilVerdict",
+            "line": 28,
+            "methods": [
+              {
+                "name": "contested",
+                "line": 37,
+                "decorators": [
+                  "property"
+                ]
+              },
+              {
+                "name": "spoken",
+                "line": 41,
+                "decorators": [
+                  "property"
+                ]
+              },
+              {
+                "name": "describe",
+                "line": 50,
+                "decorators": []
+              }
+            ]
+          },
+          {
+            "name": "Council",
+            "line": 59,
+            "methods": [
+              {
+                "name": "convene",
+                "line": 62,
+                "decorators": []
+              }
+            ]
+          }
+        ],
+        "functions": []
+      }
+    },
+    {
+      "path": "core/cognitive/registry.py",
+      "group": "production",
+      "lines": 97,
+      "docstring": "The engine registry: discovery, validation and capability lookup.",
+      "classes": 2,
+      "methods": 10,
+      "functions": 1,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "core.cognitive.contract"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "re"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "RegistryError",
+            "line": 19,
+            "methods": []
+          },
+          {
+            "name": "EngineRegistry",
+            "line": 50,
+            "methods": [
+              {
+                "name": "__init__",
+                "line": 53,
+                "decorators": []
+              },
+              {
+                "name": "register",
+                "line": 56,
+                "decorators": []
+              },
+              {
+                "name": "ids",
+                "line": 67,
+                "decorators": []
+              },
+              {
+                "name": "descriptors",
+                "line": 70,
+                "decorators": []
+              },
+              {
+                "name": "descriptor",
+                "line": 73,
+                "decorators": []
+              },
+              {
+                "name": "engine",
+                "line": 77,
+                "decorators": []
+              },
+              {
+                "name": "with_capability",
+                "line": 81,
+                "decorators": []
+              },
+              {
+                "name": "with_mode",
+                "line": 88,
+                "decorators": []
+              },
+              {
+                "name": "describe",
+                "line": 93,
+                "decorators": []
+              },
+              {
+                "name": "__len__",
+                "line": 96,
+                "decorators": []
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "validate_descriptor",
+            "line": 23,
             "decorators": []
           }
         ]
@@ -456,6 +850,78 @@
       }
     },
     {
+      "path": "core/context_state.py",
+      "group": "production",
+      "lines": 194,
+      "docstring": "Persist the parts of a conversation that make the next turn coherent (U4).",
+      "classes": 1,
+      "methods": 3,
+      "functions": 4,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "core.context",
+        "core.memory",
+        "database.database"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "collections",
+        "dataclasses",
+        "json",
+        "logging",
+        "typing"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "ContextSnapshotStore",
+            "line": 150,
+            "methods": [
+              {
+                "name": "save",
+                "line": 156,
+                "decorators": []
+              },
+              {
+                "name": "load",
+                "line": 176,
+                "decorators": []
+              },
+              {
+                "name": "forget",
+                "line": 193,
+                "decorators": []
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "_clip",
+            "line": 54,
+            "decorators": []
+          },
+          {
+            "name": "snapshot",
+            "line": 59,
+            "decorators": []
+          },
+          {
+            "name": "_payload_is_sensitive",
+            "line": 85,
+            "decorators": []
+          },
+          {
+            "name": "restore",
+            "line": 98,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
       "path": "core/errors.py",
       "group": "production",
       "lines": 81,
@@ -507,6 +973,73 @@
             "decorators": []
           }
         ]
+      }
+    },
+    {
+      "path": "core/feedback.py",
+      "group": "production",
+      "lines": 114,
+      "docstring": "A destination for \"that's wrong\" (U5).",
+      "classes": 3,
+      "methods": 5,
+      "functions": 0,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "core.memory",
+        "database.database"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "dataclasses",
+        "logging"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "FeedbackError",
+            "line": 39,
+            "methods": []
+          },
+          {
+            "name": "VerdictGroup",
+            "line": 44,
+            "methods": []
+          },
+          {
+            "name": "FeedbackStore",
+            "line": 53,
+            "methods": [
+              {
+                "name": "record",
+                "line": 59,
+                "decorators": []
+              },
+              {
+                "name": "groups",
+                "line": 101,
+                "decorators": []
+              },
+              {
+                "name": "recent",
+                "line": 107,
+                "decorators": []
+              },
+              {
+                "name": "delete",
+                "line": 110,
+                "decorators": []
+              },
+              {
+                "name": "count",
+                "line": 113,
+                "decorators": []
+              }
+            ]
+          }
+        ],
+        "functions": []
       }
     },
     {
@@ -613,11 +1146,11 @@
     {
       "path": "core/memory.py",
       "group": "production",
-      "lines": 185,
+      "lines": 197,
       "docstring": "Persistent memory with an explicit privacy guardrail.",
       "classes": 3,
       "methods": 12,
-      "functions": 0,
+      "functions": 1,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [
@@ -634,76 +1167,76 @@
         "classes": [
           {
             "name": "MemoryError",
-            "line": 72,
+            "line": 86,
             "methods": []
           },
           {
             "name": "SaveResult",
-            "line": 77,
+            "line": 91,
             "methods": []
           },
           {
             "name": "MemoryManager",
-            "line": 82,
+            "line": 96,
             "methods": [
               {
                 "name": "__init__",
-                "line": 85,
+                "line": 99,
                 "decorators": []
               },
               {
                 "name": "is_sensitive",
-                "line": 89,
+                "line": 103,
                 "decorators": []
               },
               {
                 "name": "save",
-                "line": 97,
+                "line": 108,
                 "decorators": []
               },
               {
                 "name": "is_ambiguous",
-                "line": 121,
+                "line": 132,
                 "decorators": []
               },
               {
                 "name": "forget",
-                "line": 130,
+                "line": 141,
                 "decorators": []
               },
               {
                 "name": "forget_id",
-                "line": 146,
+                "line": 157,
                 "decorators": []
               },
               {
                 "name": "clear",
-                "line": 149,
-                "decorators": []
-              },
-              {
-                "name": "recall",
-                "line": 155,
-                "decorators": []
-              },
-              {
-                "name": "all",
                 "line": 160,
                 "decorators": []
               },
               {
-                "name": "count",
-                "line": 163,
-                "decorators": []
-              },
-              {
-                "name": "get",
+                "name": "recall",
                 "line": 166,
                 "decorators": []
               },
               {
-                "name": "_normalise",
+                "name": "all",
                 "line": 171,
+                "decorators": []
+              },
+              {
+                "name": "count",
+                "line": 174,
+                "decorators": []
+              },
+              {
+                "name": "get",
+                "line": 177,
+                "decorators": []
+              },
+              {
+                "name": "_normalise",
+                "line": 182,
                 "decorators": [
                   "staticmethod"
                 ]
@@ -711,7 +1244,13 @@
             ]
           }
         ],
-        "functions": []
+        "functions": [
+          {
+            "name": "is_sensitive_text",
+            "line": 72,
+            "decorators": []
+          }
+        ]
       }
     },
     {
@@ -1042,18 +1581,20 @@
     {
       "path": "core/router.py",
       "group": "production",
-      "lines": 1316,
+      "lines": 1475,
       "docstring": "Explicit, inspectable turn routing.",
       "classes": 4,
-      "methods": 63,
+      "methods": 66,
       "functions": 0,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [
         "config",
         "core.answer",
+        "core.cognitive",
         "core.context",
         "core.errors",
+        "core.feedback",
         "core.intent",
         "core.memory",
         "core.pipeline",
@@ -1064,6 +1605,7 @@
         "engines.conversation",
         "engines.knowledge",
         "engines.mathematics",
+        "engines.reasoning.explain",
         "features.documents"
       ],
       "external_imports": [],
@@ -1080,36 +1622,36 @@
         "classes": [
           {
             "name": "TurnHost",
-            "line": 98,
+            "line": 101,
             "methods": [
               {
                 "name": "contexts",
-                "line": 102,
+                "line": 105,
                 "decorators": [
                   "property"
                 ]
               },
               {
                 "name": "current_conversation",
-                "line": 104,
+                "line": 107,
                 "decorators": []
               }
             ]
           },
           {
             "name": "Turn",
-            "line": 108,
+            "line": 111,
             "methods": [
               {
                 "name": "sentiment",
-                "line": 117,
+                "line": 120,
                 "decorators": [
                   "property"
                 ]
               },
               {
                 "name": "intent",
-                "line": 121,
+                "line": 124,
                 "decorators": [
                   "property"
                 ]
@@ -1118,311 +1660,326 @@
           },
           {
             "name": "Route",
-            "line": 126,
+            "line": 129,
             "methods": [
               {
                 "name": "claims",
-                "line": 138,
+                "line": 141,
                 "decorators": []
               }
             ]
           },
           {
             "name": "Router",
-            "line": 142,
+            "line": 145,
             "methods": [
               {
                 "name": "__init__",
-                "line": 145,
+                "line": 148,
                 "decorators": []
               },
               {
                 "name": "dispatch",
-                "line": 152,
+                "line": 155,
                 "decorators": []
               },
               {
                 "name": "describe",
-                "line": 169,
+                "line": 172,
                 "decorators": []
               },
               {
                 "name": "route_names",
-                "line": 181,
+                "line": 184,
                 "decorators": []
               },
               {
                 "name": "_build_routes",
-                "line": 185,
+                "line": 188,
                 "decorators": []
               },
               {
                 "name": "_route_pending_clarification",
-                "line": 302,
-                "decorators": []
-              },
-              {
-                "name": "_route_riddle",
-                "line": 314,
-                "decorators": []
-              },
-              {
-                "name": "_route_facts",
                 "line": 317,
                 "decorators": []
               },
               {
-                "name": "_route_semantic",
+                "name": "_route_riddle",
+                "line": 329,
+                "decorators": []
+              },
+              {
+                "name": "_route_facts",
                 "line": 332,
                 "decorators": []
               },
               {
+                "name": "_route_relations",
+                "line": 347,
+                "decorators": []
+              },
+              {
+                "name": "_route_reasoning",
+                "line": 390,
+                "decorators": []
+              },
+              {
+                "name": "_route_semantic",
+                "line": 437,
+                "decorators": []
+              },
+              {
                 "name": "_route_fallback",
-                "line": 342,
+                "line": 447,
                 "decorators": []
               },
               {
                 "name": "_bare_topic_reply",
-                "line": 359,
-                "decorators": []
-              },
-              {
-                "name": "_route_command",
-                "line": 389,
-                "decorators": []
-              },
-              {
-                "name": "_route_social",
-                "line": 392,
-                "decorators": []
-              },
-              {
-                "name": "_route_joke",
-                "line": 415,
-                "decorators": []
-              },
-              {
-                "name": "_route_riddle_start",
-                "line": 418,
-                "decorators": []
-              },
-              {
-                "name": "_route_math",
-                "line": 429,
-                "decorators": []
-              },
-              {
-                "name": "_route_plot",
-                "line": 432,
-                "decorators": []
-              },
-              {
-                "name": "_route_memory",
-                "line": 435,
-                "decorators": []
-              },
-              {
-                "name": "_route_documents",
-                "line": 456,
-                "decorators": []
-              },
-              {
-                "name": "_route_knowledge",
                 "line": 464,
                 "decorators": []
               },
               {
+                "name": "_route_command",
+                "line": 494,
+                "decorators": []
+              },
+              {
+                "name": "_route_social",
+                "line": 497,
+                "decorators": []
+              },
+              {
+                "name": "_route_joke",
+                "line": 520,
+                "decorators": []
+              },
+              {
+                "name": "_route_riddle_start",
+                "line": 523,
+                "decorators": []
+              },
+              {
+                "name": "_route_math",
+                "line": 534,
+                "decorators": []
+              },
+              {
+                "name": "_route_plot",
+                "line": 537,
+                "decorators": []
+              },
+              {
+                "name": "_route_memory",
+                "line": 540,
+                "decorators": []
+              },
+              {
+                "name": "_route_documents",
+                "line": 561,
+                "decorators": []
+              },
+              {
+                "name": "_route_knowledge",
+                "line": 569,
+                "decorators": []
+              },
+              {
                 "name": "_route_clock",
-                "line": 467,
+                "line": 572,
                 "decorators": []
               },
               {
                 "name": "_route_diagnostics",
-                "line": 472,
+                "line": 577,
                 "decorators": []
               },
               {
                 "name": "_route_follow_up",
-                "line": 480,
+                "line": 585,
                 "decorators": []
               },
               {
                 "name": "_route_social_reply",
-                "line": 483,
+                "line": 588,
                 "decorators": []
               },
               {
                 "name": "_math_reply",
-                "line": 501,
+                "line": 606,
                 "decorators": []
               },
               {
                 "name": "_plot_reply",
-                "line": 516,
+                "line": 621,
                 "decorators": []
               },
               {
                 "name": "_memory_save",
-                "line": 531,
+                "line": 636,
                 "decorators": []
               },
               {
                 "name": "_memory_forget",
-                "line": 549,
+                "line": 654,
                 "decorators": []
               },
               {
                 "name": "_active_document",
-                "line": 579,
+                "line": 684,
                 "decorators": []
               },
               {
                 "name": "_document_summary",
-                "line": 582,
+                "line": 687,
                 "decorators": []
               },
               {
                 "name": "_document_search",
-                "line": 604,
+                "line": 709,
                 "decorators": []
               },
               {
                 "name": "_document_question",
-                "line": 631,
+                "line": 736,
                 "decorators": []
               },
               {
                 "name": "_knowledge_answer",
-                "line": 700,
+                "line": 805,
                 "decorators": []
               },
               {
                 "name": "_pending_choice",
-                "line": 731,
-                "decorators": []
-              },
-              {
-                "name": "_clarify_knowledge",
-                "line": 763,
-                "decorators": []
-              },
-              {
-                "name": "_knowledge_reply",
-                "line": 790,
-                "decorators": []
-              },
-              {
-                "name": "_time_reply",
                 "line": 836,
                 "decorators": []
               },
               {
+                "name": "_clarify_knowledge",
+                "line": 868,
+                "decorators": []
+              },
+              {
+                "name": "_knowledge_reply",
+                "line": 895,
+                "decorators": []
+              },
+              {
+                "name": "_time_reply",
+                "line": 941,
+                "decorators": []
+              },
+              {
                 "name": "_date_reply",
-                "line": 847,
+                "line": 952,
                 "decorators": []
               },
               {
                 "name": "_follow_up",
-                "line": 855,
+                "line": 960,
                 "decorators": []
               },
               {
                 "name": "_joke_reply",
-                "line": 926,
+                "line": 1031,
                 "decorators": []
               },
               {
                 "name": "set_riddle",
-                "line": 944,
+                "line": 1049,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "clear_riddle",
-                "line": 951,
+                "line": 1056,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "_riddle_interaction",
-                "line": 957,
+                "line": 1062,
                 "decorators": []
               },
               {
                 "name": "_register_commands",
-                "line": 1058,
+                "line": 1163,
                 "decorators": []
               },
               {
                 "name": "_handle_command",
-                "line": 1165,
+                "line": 1280,
                 "decorators": []
               },
               {
                 "name": "_cmd_help",
-                "line": 1178,
+                "line": 1293,
                 "decorators": []
               },
               {
                 "name": "_cmd_about",
-                "line": 1181,
+                "line": 1296,
                 "decorators": []
               },
               {
                 "name": "_cmd_time",
-                "line": 1194,
+                "line": 1309,
                 "decorators": []
               },
               {
                 "name": "_cmd_date",
-                "line": 1197,
+                "line": 1312,
                 "decorators": []
               },
               {
                 "name": "_cmd_math",
-                "line": 1200,
+                "line": 1315,
                 "decorators": []
               },
               {
                 "name": "_cmd_history",
-                "line": 1218,
+                "line": 1333,
                 "decorators": []
               },
               {
                 "name": "_cmd_clear",
-                "line": 1245,
+                "line": 1360,
+                "decorators": []
+              },
+              {
+                "name": "_cmd_feedback",
+                "line": 1377,
                 "decorators": []
               },
               {
                 "name": "_cmd_remember",
-                "line": 1262,
+                "line": 1421,
                 "decorators": []
               },
               {
                 "name": "_cmd_recall",
-                "line": 1279,
+                "line": 1438,
                 "decorators": []
               },
               {
                 "name": "_cmd_forget",
-                "line": 1286,
+                "line": 1445,
                 "decorators": []
               },
               {
                 "name": "_cmd_diagnostics",
-                "line": 1297,
+                "line": 1456,
                 "decorators": []
               },
               {
                 "name": "_cmd_settings",
-                "line": 1305,
+                "line": 1464,
                 "decorators": []
               },
               {
                 "name": "_cmd_exit",
-                "line": 1311,
+                "line": 1470,
                 "decorators": []
               }
             ]
@@ -2480,7 +3037,7 @@
     {
       "path": "core/services.py",
       "group": "production",
-      "lines": 209,
+      "lines": 261,
       "docstring": "Engine construction, in one place, behind one object.",
       "classes": 2,
       "methods": 7,
@@ -2489,7 +3046,11 @@
       "fixtures": 0,
       "project_imports": [
         "config",
+        "core.cognitive",
+        "core.cognitive.Coordinator",
         "core.context",
+        "core.context_state",
+        "core.feedback",
         "core.memory",
         "core.personality",
         "core.response_engine",
@@ -2500,8 +3061,11 @@
         "engines.facts",
         "engines.knowledge",
         "engines.knowledge_graph",
+        "engines.knowledge_overrides",
         "engines.knowledge_packs",
         "engines.mathematics",
+        "engines.reasoning",
+        "engines.relations",
         "features.diagnostics",
         "features.documents"
       ],
@@ -2518,53 +3082,53 @@
         "classes": [
           {
             "name": "_SummaryHook",
-            "line": 57,
+            "line": 63,
             "methods": [
               {
                 "name": "__init__",
-                "line": 68,
+                "line": 74,
                 "decorators": []
               },
               {
                 "name": "__call__",
-                "line": 71,
+                "line": 77,
                 "decorators": []
               }
             ]
           },
           {
             "name": "Services",
-            "line": 78,
+            "line": 84,
             "methods": [
               {
                 "name": "build",
-                "line": 99,
+                "line": 112,
                 "decorators": [
                   "classmethod"
                 ]
               },
               {
                 "name": "active_document",
-                "line": 171,
+                "line": 223,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "saved_name",
-                "line": 187,
+                "line": 239,
                 "decorators": []
               },
               {
                 "name": "note_name",
-                "line": 201,
+                "line": 253,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "stats",
-                "line": 208,
+                "line": 260,
                 "decorators": []
               }
             ]
@@ -2722,11 +3286,11 @@
     {
       "path": "database/database.py",
       "group": "production",
-      "lines": 573,
+      "lines": 896,
       "docstring": "SQLite persistence for R-AGI.",
-      "classes": 5,
-      "methods": 39,
-      "functions": 5,
+      "classes": 8,
+      "methods": 55,
+      "functions": 8,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [
@@ -2764,207 +3328,302 @@
             "methods": []
           },
           {
-            "name": "DocumentRecord",
+            "name": "KnowledgeOverride",
             "line": 63,
             "methods": []
           },
           {
+            "name": "PackFile",
+            "line": 78,
+            "methods": []
+          },
+          {
+            "name": "FeedbackRecord",
+            "line": 90,
+            "methods": []
+          },
+          {
+            "name": "DocumentRecord",
+            "line": 106,
+            "methods": []
+          },
+          {
             "name": "Database",
-            "line": 75,
+            "line": 118,
             "methods": [
               {
                 "name": "__init__",
-                "line": 78,
+                "line": 121,
                 "decorators": []
               },
               {
                 "name": "_initialise",
-                "line": 93,
-                "decorators": []
-              },
-              {
-                "name": "close",
-                "line": 106,
-                "decorators": []
-              },
-              {
-                "name": "create_conversation",
-                "line": 119,
-                "decorators": []
-              },
-              {
-                "name": "get_conversation",
                 "line": 136,
                 "decorators": []
               },
               {
+                "name": "close",
+                "line": 149,
+                "decorators": []
+              },
+              {
+                "name": "create_conversation",
+                "line": 162,
+                "decorators": []
+              },
+              {
+                "name": "get_conversation",
+                "line": 179,
+                "decorators": []
+              },
+              {
                 "name": "list_conversations",
-                "line": 148,
+                "line": 191,
                 "decorators": []
               },
               {
                 "name": "search_conversations",
-                "line": 160,
+                "line": 203,
                 "decorators": []
               },
               {
                 "name": "rename_conversation",
-                "line": 175,
+                "line": 218,
                 "decorators": []
               },
               {
                 "name": "touch_conversation",
-                "line": 184,
+                "line": 227,
                 "decorators": []
               },
               {
                 "name": "delete_conversation",
-                "line": 192,
+                "line": 235,
                 "decorators": []
               },
               {
                 "name": "clear_conversations",
-                "line": 200,
+                "line": 243,
                 "decorators": []
               },
               {
                 "name": "conversation_count",
-                "line": 206,
+                "line": 249,
                 "decorators": []
               },
               {
                 "name": "add_message",
-                "line": 212,
+                "line": 255,
                 "decorators": []
               },
               {
                 "name": "messages_for",
-                "line": 246,
+                "line": 289,
                 "decorators": []
               },
               {
                 "name": "clear_messages",
-                "line": 262,
+                "line": 305,
                 "decorators": []
               },
               {
                 "name": "message_count",
-                "line": 274,
+                "line": 317,
                 "decorators": []
               },
               {
                 "name": "last_conversation",
-                "line": 285,
+                "line": 328,
                 "decorators": []
               },
               {
                 "name": "set_preference",
-                "line": 290,
+                "line": 333,
                 "decorators": []
               },
               {
                 "name": "get_preference",
-                "line": 303,
+                "line": 346,
                 "decorators": []
               },
               {
                 "name": "get_bool",
-                "line": 310,
+                "line": 353,
                 "decorators": []
               },
               {
                 "name": "get_int",
-                "line": 315,
+                "line": 358,
                 "decorators": []
               },
               {
                 "name": "get_float",
-                "line": 321,
+                "line": 364,
                 "decorators": []
               },
               {
                 "name": "all_preferences",
-                "line": 327,
+                "line": 370,
                 "decorators": []
               },
               {
                 "name": "delete_preference",
-                "line": 332,
-                "decorators": []
-              },
-              {
-                "name": "add_memory",
-                "line": 338,
-                "decorators": []
-              },
-              {
-                "name": "list_memories",
-                "line": 367,
-                "decorators": []
-              },
-              {
-                "name": "search_memories",
                 "line": 375,
                 "decorators": []
               },
               {
+                "name": "add_memory",
+                "line": 381,
+                "decorators": []
+              },
+              {
+                "name": "list_memories",
+                "line": 410,
+                "decorators": []
+              },
+              {
+                "name": "search_memories",
+                "line": 418,
+                "decorators": []
+              },
+              {
                 "name": "find_memory",
-                "line": 385,
+                "line": 428,
                 "decorators": []
               },
               {
                 "name": "get_memory",
-                "line": 392,
+                "line": 435,
                 "decorators": []
               },
               {
                 "name": "delete_memory",
-                "line": 399,
+                "line": 442,
                 "decorators": []
               },
               {
                 "name": "delete_memories_matching",
-                "line": 407,
+                "line": 450,
                 "decorators": []
               },
               {
                 "name": "clear_memories",
-                "line": 419,
+                "line": 462,
                 "decorators": []
               },
               {
                 "name": "memory_count",
-                "line": 425,
+                "line": 468,
                 "decorators": []
               },
               {
                 "name": "save_document",
-                "line": 431,
-                "decorators": []
-              },
-              {
-                "name": "list_documents",
-                "line": 459,
-                "decorators": []
-              },
-              {
-                "name": "get_document",
-                "line": 467,
-                "decorators": []
-              },
-              {
-                "name": "delete_document",
                 "line": 474,
                 "decorators": []
               },
               {
+                "name": "list_documents",
+                "line": 502,
+                "decorators": []
+              },
+              {
+                "name": "get_document",
+                "line": 510,
+                "decorators": []
+              },
+              {
+                "name": "delete_document",
+                "line": 517,
+                "decorators": []
+              },
+              {
                 "name": "document_count",
-                "line": 482,
+                "line": 525,
+                "decorators": []
+              },
+              {
+                "name": "save_override",
+                "line": 531,
+                "decorators": []
+              },
+              {
+                "name": "list_overrides",
+                "line": 580,
+                "decorators": []
+              },
+              {
+                "name": "get_override",
+                "line": 589,
+                "decorators": []
+              },
+              {
+                "name": "set_override_active",
+                "line": 597,
+                "decorators": []
+              },
+              {
+                "name": "delete_override",
+                "line": 606,
+                "decorators": []
+              },
+              {
+                "name": "record_pack_file",
+                "line": 615,
+                "decorators": []
+              },
+              {
+                "name": "list_pack_files",
+                "line": 637,
+                "decorators": []
+              },
+              {
+                "name": "set_pack_enabled",
+                "line": 644,
+                "decorators": []
+              },
+              {
+                "name": "delete_pack_file",
+                "line": 653,
+                "decorators": []
+              },
+              {
+                "name": "save_context_state",
+                "line": 662,
+                "decorators": []
+              },
+              {
+                "name": "load_context_state",
+                "line": 675,
+                "decorators": []
+              },
+              {
+                "name": "delete_context_state",
+                "line": 685,
+                "decorators": []
+              },
+              {
+                "name": "add_feedback",
+                "line": 695,
+                "decorators": []
+              },
+              {
+                "name": "list_feedback",
+                "line": 740,
+                "decorators": []
+              },
+              {
+                "name": "feedback_counts",
+                "line": 748,
+                "decorators": []
+              },
+              {
+                "name": "delete_feedback",
+                "line": 758,
                 "decorators": []
               },
               {
                 "name": "stats",
-                "line": 488,
+                "line": 767,
                 "decorators": []
               }
             ]
@@ -2978,22 +3637,37 @@
           },
           {
             "name": "_conversation_from_row",
-            "line": 511,
+            "line": 790,
             "decorators": []
           },
           {
             "name": "_message_from_row",
-            "line": 524,
+            "line": 803,
             "decorators": []
           },
           {
             "name": "_memory_from_row",
-            "line": 540,
+            "line": 819,
+            "decorators": []
+          },
+          {
+            "name": "_override_from_row",
+            "line": 830,
+            "decorators": []
+          },
+          {
+            "name": "_pack_from_row",
+            "line": 844,
+            "decorators": []
+          },
+          {
+            "name": "_feedback_from_row",
+            "line": 855,
             "decorators": []
           },
           {
             "name": "_document_from_row",
-            "line": 551,
+            "line": 871,
             "decorators": []
           }
         ]
@@ -3002,11 +3676,11 @@
     {
       "path": "database/migrations.py",
       "group": "production",
-      "lines": 477,
+      "lines": 563,
       "docstring": "Versioned, transactional migrations for R-AGI's SQLite database.",
       "classes": 2,
       "methods": 0,
-      "functions": 16,
+      "functions": 17,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [],
@@ -3026,94 +3700,99 @@
         "classes": [
           {
             "name": "MigrationError",
-            "line": 58,
+            "line": 62,
             "methods": []
           },
           {
             "name": "Migration",
-            "line": 67,
+            "line": 71,
             "methods": []
           }
         ],
         "functions": [
           {
             "name": "_v1_baseline",
-            "line": 80,
+            "line": 84,
+            "decorators": []
+          },
+          {
+            "name": "_v2_upgrade_group",
+            "line": 159,
             "decorators": []
           },
           {
             "name": "registry",
-            "line": 167,
+            "line": 253,
             "decorators": []
           },
           {
             "name": "validate_registry",
-            "line": 173,
+            "line": 259,
             "decorators": []
           },
           {
             "name": "checksum",
-            "line": 201,
-            "decorators": []
-          },
-          {
-            "name": "_utc_now",
-            "line": 210,
-            "decorators": []
-          },
-          {
-            "name": "_has_table",
-            "line": 214,
-            "decorators": []
-          },
-          {
-            "name": "ensure_history",
-            "line": 221,
-            "decorators": []
-          },
-          {
-            "name": "history",
-            "line": 234,
-            "decorators": []
-          },
-          {
-            "name": "current_version",
-            "line": 245,
-            "decorators": []
-          },
-          {
-            "name": "pending",
-            "line": 257,
-            "decorators": []
-          },
-          {
-            "name": "_table_counts",
-            "line": 274,
-            "decorators": []
-          },
-          {
-            "name": "backup",
             "line": 287,
             "decorators": []
           },
           {
+            "name": "_utc_now",
+            "line": 296,
+            "decorators": []
+          },
+          {
+            "name": "_has_table",
+            "line": 300,
+            "decorators": []
+          },
+          {
+            "name": "ensure_history",
+            "line": 307,
+            "decorators": []
+          },
+          {
+            "name": "history",
+            "line": 320,
+            "decorators": []
+          },
+          {
+            "name": "current_version",
+            "line": 331,
+            "decorators": []
+          },
+          {
+            "name": "pending",
+            "line": 343,
+            "decorators": []
+          },
+          {
+            "name": "_table_counts",
+            "line": 360,
+            "decorators": []
+          },
+          {
+            "name": "backup",
+            "line": 373,
+            "decorators": []
+          },
+          {
             "name": "_begin",
-            "line": 324,
+            "line": 410,
             "decorators": []
           },
           {
             "name": "_apply_one",
-            "line": 340,
+            "line": 426,
             "decorators": []
           },
           {
             "name": "migrate",
-            "line": 384,
+            "line": 470,
             "decorators": []
           },
           {
             "name": "verify_history",
-            "line": 436,
+            "line": 522,
             "decorators": []
           }
         ]
@@ -4754,7 +5433,7 @@
     {
       "path": "design/icons.py",
       "group": "production",
-      "lines": 232,
+      "lines": 233,
       "docstring": "Icon set for R-AGI.",
       "classes": 0,
       "methods": 0,
@@ -4776,22 +5455,22 @@
         "functions": [
           {
             "name": "svg_bytes",
-            "line": 144,
+            "line": 145,
             "decorators": []
           },
           {
             "name": "pixmap",
-            "line": 160,
+            "line": 161,
             "decorators": []
           },
           {
             "name": "icon",
-            "line": 182,
+            "line": 183,
             "decorators": []
           },
           {
             "name": "app_icon",
-            "line": 196,
+            "line": 197,
             "decorators": []
           }
         ]
@@ -5069,7 +5748,7 @@
     {
       "path": "engines/commands.py",
       "group": "production",
-      "lines": 166,
+      "lines": 171,
       "docstring": "Slash-command registry.",
       "classes": 4,
       "methods": 8,
@@ -5095,56 +5774,56 @@
           },
           {
             "name": "CommandResult",
-            "line": 29,
+            "line": 32,
             "methods": []
           },
           {
             "name": "_Registration",
-            "line": 45,
+            "line": 48,
             "methods": []
           },
           {
             "name": "CommandRouter",
-            "line": 50,
+            "line": 53,
             "methods": [
               {
                 "name": "__init__",
-                "line": 53,
+                "line": 56,
                 "decorators": []
               },
               {
                 "name": "register",
-                "line": 58,
+                "line": 61,
                 "decorators": []
               },
               {
                 "name": "specs",
-                "line": 79,
+                "line": 82,
                 "decorators": []
               },
               {
                 "name": "has",
-                "line": 85,
+                "line": 88,
                 "decorators": []
               },
               {
                 "name": "handle",
-                "line": 89,
+                "line": 92,
                 "decorators": []
               },
               {
                 "name": "help_text",
-                "line": 130,
+                "line": 133,
                 "decorators": []
               },
               {
                 "name": "_resolve",
-                "line": 152,
+                "line": 157,
                 "decorators": []
               },
               {
                 "name": "_closest",
-                "line": 158,
+                "line": 163,
                 "decorators": []
               }
             ]
@@ -5586,14 +6265,15 @@
     {
       "path": "engines/knowledge.py",
       "group": "production",
-      "lines": 1985,
+      "lines": 2053,
       "docstring": "Curated, offline knowledge base.",
       "classes": 3,
-      "methods": 15,
+      "methods": 16,
       "functions": 3,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [
+        "engines.knowledge_graph",
         "engines.knowledge_index",
         "engines.knowledge_more",
         "engines.knowledge_synonyms"
@@ -5610,27 +6290,27 @@
         "classes": [
           {
             "name": "KnowledgeEntry",
-            "line": 74,
+            "line": 84,
             "methods": [
               {
                 "name": "all_terms",
-                "line": 101,
+                "line": 111,
                 "decorators": []
               },
               {
                 "name": "provenance",
-                "line": 116,
+                "line": 126,
                 "decorators": []
               }
             ]
           },
           {
             "name": "LookupResult",
-            "line": 123,
+            "line": 133,
             "methods": [
               {
                 "name": "ambiguous",
-                "line": 132,
+                "line": 145,
                 "decorators": [
                   "property"
                 ]
@@ -5639,68 +6319,73 @@
           },
           {
             "name": "KnowledgeEngine",
-            "line": 1784,
+            "line": 1797,
             "methods": [
               {
                 "name": "__post_init__",
-                "line": 1809,
+                "line": 1827,
                 "decorators": []
               },
               {
                 "name": "lookup",
-                "line": 1818,
+                "line": 1841,
                 "decorators": []
               },
               {
                 "name": "is_exact",
-                "line": 1821,
+                "line": 1844,
                 "decorators": []
               },
               {
                 "name": "resolve",
-                "line": 1831,
+                "line": 1854,
+                "decorators": []
+              },
+              {
+                "name": "_specific_edge",
+                "line": 1938,
                 "decorators": []
               },
               {
                 "name": "search",
-                "line": 1888,
+                "line": 1953,
                 "decorators": []
               },
               {
                 "name": "related",
-                "line": 1900,
+                "line": 1965,
                 "decorators": []
               },
               {
                 "name": "negated",
-                "line": 1906,
+                "line": 1971,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "suggestions",
-                "line": 1917,
+                "line": 1982,
                 "decorators": []
               },
               {
                 "name": "random_fact",
-                "line": 1939,
+                "line": 2004,
                 "decorators": []
               },
               {
                 "name": "count",
-                "line": 1942,
+                "line": 2007,
                 "decorators": []
               },
               {
                 "name": "topics",
-                "line": 1945,
+                "line": 2010,
                 "decorators": []
               },
               {
                 "name": "normalise",
-                "line": 1950,
+                "line": 2015,
                 "decorators": [
                   "staticmethod"
                 ]
@@ -5711,17 +6396,17 @@
         "functions": [
           {
             "name": "_entry",
-            "line": 136,
+            "line": 149,
             "decorators": []
           },
           {
             "name": "_entry_more",
-            "line": 1764,
+            "line": 1777,
             "decorators": []
           },
           {
             "name": "_best_ratio",
-            "line": 1971,
+            "line": 2036,
             "decorators": []
           }
         ]
@@ -5730,10 +6415,10 @@
     {
       "path": "engines/knowledge_graph.py",
       "group": "production",
-      "lines": 388,
+      "lines": 455,
       "docstring": "Curated typed relationships between knowledge topics.",
       "classes": 3,
-      "methods": 10,
+      "methods": 13,
       "functions": 2,
       "test_functions": 0,
       "fixtures": 0,
@@ -5748,67 +6433,82 @@
         "classes": [
           {
             "name": "Edge",
-            "line": 45,
+            "line": 69,
             "methods": [
               {
                 "name": "__post_init__",
-                "line": 53,
+                "line": 77,
                 "decorators": []
               },
               {
                 "name": "describe",
-                "line": 57,
+                "line": 81,
+                "decorators": []
+              },
+              {
+                "name": "specificity",
+                "line": 84,
                 "decorators": []
               }
             ]
           },
           {
             "name": "Link",
-            "line": 244,
+            "line": 288,
             "methods": []
           },
           {
             "name": "KnowledgeGraph",
-            "line": 255,
+            "line": 299,
             "methods": [
               {
                 "name": "__post_init__",
-                "line": 267,
+                "line": 311,
                 "decorators": []
               },
               {
                 "name": "keys",
-                "line": 277,
+                "line": 321,
                 "decorators": []
               },
               {
                 "name": "validate",
-                "line": 280,
+                "line": 324,
                 "decorators": []
               },
               {
                 "name": "count",
-                "line": 305,
+                "line": 349,
                 "decorators": []
               },
               {
                 "name": "count_by_relation",
-                "line": 308,
+                "line": 352,
                 "decorators": []
               },
               {
                 "name": "links",
-                "line": 314,
+                "line": 358,
                 "decorators": []
               },
               {
                 "name": "traverse",
-                "line": 330,
+                "line": 374,
                 "decorators": []
               },
               {
                 "name": "related",
-                "line": 364,
+                "line": 408,
+                "decorators": []
+              },
+              {
+                "name": "general_edge",
+                "line": 414,
+                "decorators": []
+              },
+              {
+                "name": "is_general_of",
+                "line": 430,
                 "decorators": []
               }
             ]
@@ -5817,12 +6517,12 @@
         "functions": [
           {
             "name": "_edge",
-            "line": 61,
+            "line": 100,
             "decorators": []
           },
           {
             "name": "knowledge_graph",
-            "line": 370,
+            "line": 436,
             "decorators": []
           }
         ]
@@ -5979,13 +6679,61 @@
       }
     },
     {
+      "path": "engines/knowledge_overrides.py",
+      "group": "production",
+      "lines": 113,
+      "docstring": "Apply, preview and remove knowledge overrides (U3).",
+      "classes": 1,
+      "methods": 0,
+      "functions": 3,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "database.database",
+        "engines.knowledge"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "collections.abc",
+        "dataclasses",
+        "difflib"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "OverridePreview",
+            "line": 30,
+            "methods": []
+          }
+        ],
+        "functions": [
+          {
+            "name": "apply_overrides",
+            "line": 40,
+            "decorators": []
+          },
+          {
+            "name": "restore_entries",
+            "line": 72,
+            "decorators": []
+          },
+          {
+            "name": "preview_override",
+            "line": 86,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
       "path": "engines/knowledge_packs.py",
       "group": "production",
-      "lines": 259,
+      "lines": 298,
       "docstring": "Optional user knowledge packs: validated JSON, never code.",
       "classes": 1,
       "methods": 0,
-      "functions": 5,
+      "functions": 7,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [
@@ -5995,6 +6743,7 @@
       "stdlib_imports": [
         "__future__",
         "collections.abc",
+        "hashlib",
         "json",
         "pathlib",
         "re",
@@ -6004,34 +6753,44 @@
         "classes": [
           {
             "name": "PackError",
-            "line": 53,
+            "line": 54,
             "methods": []
           }
         ],
         "functions": [
           {
             "name": "_string_list",
-            "line": 57,
+            "line": 58,
             "decorators": []
           },
           {
             "name": "_entry_from",
-            "line": 75,
+            "line": 76,
             "decorators": []
           },
           {
             "name": "load_pack",
-            "line": 125,
+            "line": 126,
+            "decorators": []
+          },
+          {
+            "name": "pack_digest",
+            "line": 198,
+            "decorators": []
+          },
+          {
+            "name": "import_pack",
+            "line": 204,
             "decorators": []
           },
           {
             "name": "apply_packs",
-            "line": 197,
+            "line": 227,
             "decorators": []
           },
           {
             "name": "pack_keys",
-            "line": 242,
+            "line": 279,
             "decorators": []
           }
         ]
@@ -6251,6 +7010,562 @@
           {
             "name": "_rule_name",
             "line": 1097,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "engines/reasoning/__init__.py",
+      "group": "production",
+      "lines": 30,
+      "docstring": "Deterministic reasoning over typed premises (U6).",
+      "classes": 0,
+      "methods": 0,
+      "functions": 0,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "engines.reasoning.engine",
+        "engines.reasoning.explain",
+        "engines.reasoning.model",
+        "engines.reasoning.query",
+        "engines.reasoning.store",
+        "engines.reasoning.unify"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": []
+      }
+    },
+    {
+      "path": "engines/reasoning/engine.py",
+      "group": "production",
+      "lines": 143,
+      "docstring": "Bounded forward chaining (U6).",
+      "classes": 1,
+      "methods": 6,
+      "functions": 0,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "engines.reasoning.model",
+        "engines.reasoning.store",
+        "engines.reasoning.unify"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "collections.abc"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "Reasoner",
+            "line": 25,
+            "methods": [
+              {
+                "name": "__init__",
+                "line": 28,
+                "decorators": []
+              },
+              {
+                "name": "run",
+                "line": 46,
+                "decorators": []
+              },
+              {
+                "name": "derivations",
+                "line": 67,
+                "decorators": [
+                  "property"
+                ]
+              },
+              {
+                "name": "depth_of",
+                "line": 70,
+                "decorators": []
+              },
+              {
+                "name": "_apply",
+                "line": 74,
+                "decorators": []
+              },
+              {
+                "name": "contradictions",
+                "line": 127,
+                "decorators": []
+              }
+            ]
+          }
+        ],
+        "functions": []
+      }
+    },
+    {
+      "path": "engines/reasoning/explain.py",
+      "group": "production",
+      "lines": 38,
+      "docstring": "Turn a derivation into an inspectable trace (U6 / U10 groundwork).",
+      "classes": 0,
+      "methods": 0,
+      "functions": 2,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "engines.reasoning.model"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "describe_derivation",
+            "line": 16,
+            "decorators": []
+          },
+          {
+            "name": "trace_steps",
+            "line": 21,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "engines/reasoning/model.py",
+      "group": "production",
+      "lines": 68,
+      "docstring": "Typed premises, rules and derivations for the reasoning engine (U6).",
+      "classes": 4,
+      "methods": 3,
+      "functions": 0,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "dataclasses"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "TypedFact",
+            "line": 17,
+            "methods": [
+              {
+                "name": "key",
+                "line": 31,
+                "decorators": []
+              },
+              {
+                "name": "describe",
+                "line": 34,
+                "decorators": []
+              }
+            ]
+          },
+          {
+            "name": "Rule",
+            "line": 39,
+            "methods": []
+          },
+          {
+            "name": "NumericOrderRule",
+            "line": 49,
+            "methods": []
+          },
+          {
+            "name": "Derivation",
+            "line": 59,
+            "methods": [
+              {
+                "name": "premises_described",
+                "line": 67,
+                "decorators": []
+              }
+            ]
+          }
+        ],
+        "functions": []
+      }
+    },
+    {
+      "path": "engines/reasoning/query.py",
+      "group": "production",
+      "lines": 370,
+      "docstring": "Answer questions by deriving, not by looking up (U6).",
+      "classes": 2,
+      "methods": 10,
+      "functions": 2,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "engines.facts",
+        "engines.knowledge_graph",
+        "engines.reasoning.engine",
+        "engines.reasoning.explain",
+        "engines.reasoning.model",
+        "engines.reasoning.rules_builtin",
+        "engines.reasoning.store"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "dataclasses",
+        "re"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "ReasoningAnswer",
+            "line": 56,
+            "methods": [
+              {
+                "name": "premises",
+                "line": 71,
+                "decorators": [
+                  "property"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "ReasoningEngine",
+            "line": 94,
+            "methods": [
+              {
+                "name": "__init__",
+                "line": 97,
+                "decorators": []
+              },
+              {
+                "name": "answer",
+                "line": 148,
+                "decorators": []
+              },
+              {
+                "name": "_entity",
+                "line": 170,
+                "decorators": []
+              },
+              {
+                "name": "_topic",
+                "line": 175,
+                "decorators": []
+              },
+              {
+                "name": "_compare",
+                "line": 181,
+                "decorators": []
+              },
+              {
+                "name": "_chain",
+                "line": 238,
+                "decorators": []
+              },
+              {
+                "name": "_count",
+                "line": 291,
+                "decorators": []
+              },
+              {
+                "name": "_paths",
+                "line": 318,
+                "decorators": []
+              },
+              {
+                "name": "_outgoing",
+                "line": 340,
+                "decorators": []
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "_clean",
+            "line": 78,
+            "decorators": []
+          },
+          {
+            "name": "_number",
+            "line": 90,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "engines/reasoning/rules_builtin.py",
+      "group": "production",
+      "lines": 75,
+      "docstring": "The built-in rule set (U6).",
+      "classes": 0,
+      "methods": 0,
+      "functions": 1,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "engines.reasoning.model"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "collections.abc"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "numeric_rules",
+            "line": 63,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "engines/reasoning/store.py",
+      "group": "production",
+      "lines": 80,
+      "docstring": "A finite fact base with indexes and hard caps (U6).",
+      "classes": 1,
+      "methods": 9,
+      "functions": 0,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "engines.reasoning.model"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "collections",
+        "collections.abc"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "FactStore",
+            "line": 19,
+            "methods": [
+              {
+                "name": "__init__",
+                "line": 22,
+                "decorators": []
+              },
+              {
+                "name": "add",
+                "line": 36,
+                "decorators": []
+              },
+              {
+                "name": "get",
+                "line": 56,
+                "decorators": []
+              },
+              {
+                "name": "subjects",
+                "line": 59,
+                "decorators": []
+              },
+              {
+                "name": "triples",
+                "line": 62,
+                "decorators": []
+              },
+              {
+                "name": "attributes",
+                "line": 70,
+                "decorators": []
+              },
+              {
+                "name": "all",
+                "line": 73,
+                "decorators": []
+              },
+              {
+                "name": "__len__",
+                "line": 76,
+                "decorators": []
+              },
+              {
+                "name": "__contains__",
+                "line": 79,
+                "decorators": []
+              }
+            ]
+          }
+        ],
+        "functions": []
+      }
+    },
+    {
+      "path": "engines/reasoning/unify.py",
+      "group": "production",
+      "lines": 49,
+      "docstring": "Unification over typed facts (U6).",
+      "classes": 0,
+      "methods": 0,
+      "functions": 3,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "engines.reasoning.model"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "_is_variable",
+            "line": 18,
+            "decorators": []
+          },
+          {
+            "name": "unify",
+            "line": 22,
+            "decorators": []
+          },
+          {
+            "name": "substitute",
+            "line": 40,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "engines/relations.py",
+      "group": "production",
+      "lines": 479,
+      "docstring": "Answer relationship questions from the curated knowledge graph.",
+      "classes": 3,
+      "methods": 12,
+      "functions": 4,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "engines.knowledge",
+        "engines.knowledge_graph"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "dataclasses",
+        "re"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "RelationHop",
+            "line": 135,
+            "methods": [
+              {
+                "name": "describe",
+                "line": 145,
+                "decorators": []
+              }
+            ]
+          },
+          {
+            "name": "RelationAnswer",
+            "line": 150,
+            "methods": []
+          },
+          {
+            "name": "RelationshipEngine",
+            "line": 183,
+            "methods": [
+              {
+                "name": "__init__",
+                "line": 186,
+                "decorators": []
+              },
+              {
+                "name": "topic",
+                "line": 204,
+                "decorators": []
+              },
+              {
+                "name": "answer",
+                "line": 213,
+                "decorators": []
+              },
+              {
+                "name": "_single_answer",
+                "line": 240,
+                "decorators": []
+              },
+              {
+                "name": "_pair_answer",
+                "line": 283,
+                "decorators": []
+              },
+              {
+                "name": "_title",
+                "line": 343,
+                "decorators": []
+              },
+              {
+                "name": "_hops",
+                "line": 347,
+                "decorators": []
+              },
+              {
+                "name": "_neighbours",
+                "line": 366,
+                "decorators": []
+              },
+              {
+                "name": "_shortest_path",
+                "line": 392,
+                "decorators": []
+              },
+              {
+                "name": "_links",
+                "line": 421,
+                "decorators": []
+              },
+              {
+                "name": "_edge_for",
+                "line": 426,
+                "decorators": []
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "_clean",
+            "line": 177,
+            "decorators": []
+          },
+          {
+            "name": "_wanted_relations",
+            "line": 436,
+            "decorators": []
+          },
+          {
+            "name": "_label",
+            "line": 455,
+            "decorators": []
+          },
+          {
+            "name": "_headline",
+            "line": 465,
             "decorators": []
           }
         ]
@@ -6574,11 +7889,11 @@
     {
       "path": "evaluation/runner.py",
       "group": "evaluation",
-      "lines": 992,
+      "lines": 1188,
       "docstring": "Functional evaluation runner for R-AGI (P0).",
       "classes": 2,
       "methods": 7,
-      "functions": 27,
+      "functions": 31,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [
@@ -6588,7 +7903,10 @@
         "database.database",
         "engines.facts",
         "engines.knowledge",
+        "engines.knowledge_graph",
         "engines.mathematics",
+        "engines.reasoning",
+        "engines.relations",
         "evaluation.metrics",
         "evaluation.report"
       ],
@@ -6600,6 +7918,7 @@
         "dataclasses",
         "json",
         "pathlib",
+        "re",
         "sys",
         "tempfile",
         "typing"
@@ -6608,49 +7927,49 @@
         "classes": [
           {
             "name": "SuiteResult",
-            "line": 69,
+            "line": 76,
             "methods": [
               {
                 "name": "status",
-                "line": 81,
+                "line": 88,
                 "decorators": [
                   "property"
                 ]
               },
               {
                 "name": "as_dict",
-                "line": 86,
+                "line": 93,
                 "decorators": []
               }
             ]
           },
           {
             "name": "_BrainHarness",
-            "line": 343,
+            "line": 499,
             "methods": [
               {
                 "name": "__init__",
-                "line": 346,
+                "line": 502,
                 "decorators": []
               },
               {
                 "name": "conversation",
-                "line": 359,
+                "line": 515,
                 "decorators": []
               },
               {
                 "name": "close",
-                "line": 362,
+                "line": 518,
                 "decorators": []
               },
               {
                 "name": "__enter__",
-                "line": 367,
+                "line": 523,
                 "decorators": []
               },
               {
                 "name": "__exit__",
-                "line": 370,
+                "line": 526,
                 "decorators": []
               }
             ]
@@ -6659,137 +7978,157 @@
         "functions": [
           {
             "name": "_feature_flags",
-            "line": 98,
+            "line": 105,
             "decorators": []
           },
           {
             "name": "_thresholds",
-            "line": 109,
+            "line": 116,
             "decorators": []
           },
           {
             "name": "_apply_gates",
-            "line": 117,
+            "line": 124,
             "decorators": []
           },
           {
             "name": "run_intent",
-            "line": 137,
+            "line": 144,
             "decorators": []
           },
           {
             "name": "run_knowledge",
-            "line": 167,
+            "line": 174,
             "decorators": []
           },
           {
             "name": "run_knowledge_paraphrase",
-            "line": 204,
+            "line": 211,
+            "decorators": []
+          },
+          {
+            "name": "run_knowledge_relations",
+            "line": 238,
+            "decorators": []
+          },
+          {
+            "name": "run_reasoning",
+            "line": 307,
             "decorators": []
           },
           {
             "name": "run_knowledge_adversarial",
-            "line": 230,
+            "line": 386,
             "decorators": []
           },
           {
             "name": "run_facts",
-            "line": 255,
+            "line": 411,
             "decorators": []
           },
           {
             "name": "run_math",
-            "line": 299,
+            "line": 455,
             "decorators": []
           },
           {
             "name": "_check_reply",
-            "line": 374,
+            "line": 530,
             "decorators": []
           },
           {
             "name": "run_semantics",
-            "line": 395,
+            "line": 551,
             "decorators": []
           },
           {
             "name": "run_determinism",
-            "line": 414,
+            "line": 570,
             "decorators": []
           },
           {
             "name": "_jsonable",
-            "line": 446,
+            "line": 602,
+            "decorators": []
+          },
+          {
+            "name": "_normalise_clock_stamp",
+            "line": 626,
+            "decorators": []
+          },
+          {
+            "name": "_parity_comparable",
+            "line": 630,
             "decorators": []
           },
           {
             "name": "reply_signature",
-            "line": 463,
+            "line": 638,
             "decorators": []
           },
           {
             "name": "_apply_parity_setup",
-            "line": 481,
+            "line": 656,
             "decorators": []
           },
           {
             "name": "replay_parity",
-            "line": 503,
+            "line": 678,
             "decorators": []
           },
           {
             "name": "run_parity",
-            "line": 524,
+            "line": 699,
             "decorators": []
           },
           {
             "name": "load_parity_golden",
-            "line": 576,
+            "line": 759,
             "decorators": []
           },
           {
             "name": "capture_parity",
-            "line": 583,
+            "line": 766,
             "decorators": []
           },
           {
             "name": "run_semantic_quality",
-            "line": 606,
+            "line": 789,
             "decorators": []
           },
           {
             "name": "_check_semantic_expectations",
-            "line": 675,
+            "line": 858,
             "decorators": []
           },
           {
             "name": "_suite_cases",
-            "line": 731,
+            "line": 922,
             "decorators": []
           },
           {
             "name": "run_suites",
-            "line": 739,
+            "line": 930,
             "decorators": []
           },
           {
             "name": "compare_to_baseline",
-            "line": 779,
+            "line": 970,
             "decorators": []
           },
           {
             "name": "_parse_args",
-            "line": 809,
+            "line": 1000,
             "decorators": []
           },
           {
             "name": "record_dataset_hashes",
-            "line": 868,
+            "line": 1064,
             "decorators": []
           },
           {
             "name": "main",
-            "line": 893,
+            "line": 1089,
             "decorators": []
           }
         ]
@@ -6815,6 +8154,554 @@
       "symbols": {
         "classes": [],
         "functions": []
+      }
+    },
+    {
+      "path": "features/codeintel/__init__.py",
+      "group": "production",
+      "lines": 48,
+      "docstring": "The Codebase Archaeologist: a read-only analyst for one repository.",
+      "classes": 0,
+      "methods": 0,
+      "functions": 0,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "features.codeintel.discover",
+        "features.codeintel.heuristics",
+        "features.codeintel.impact",
+        "features.codeintel.imports",
+        "features.codeintel.proposals",
+        "features.codeintel.relations",
+        "features.codeintel.report",
+        "features.codeintel.service",
+        "features.codeintel.symbols"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": []
+      }
+    },
+    {
+      "path": "features/codeintel/discover.py",
+      "group": "production",
+      "lines": 94,
+      "docstring": "Which files the Codebase Archaeologist is allowed to look at.",
+      "classes": 2,
+      "methods": 1,
+      "functions": 2,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "dataclasses",
+        "pathlib"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "ModuleFile",
+            "line": 36,
+            "methods": []
+          },
+          {
+            "name": "Discovery",
+            "line": 46,
+            "methods": [
+              {
+                "name": "by_package",
+                "line": 53,
+                "decorators": []
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "_package_for",
+            "line": 57,
+            "decorators": []
+          },
+          {
+            "name": "discover",
+            "line": 61,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "features/codeintel/heuristics.py",
+      "group": "production",
+      "lines": 142,
+      "docstring": "Heuristics, each labelled as such.",
+      "classes": 1,
+      "methods": 0,
+      "functions": 5,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "features.codeintel.imports",
+        "features.codeintel.symbols"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "dataclasses"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "Finding",
+            "line": 22,
+            "methods": []
+          }
+        ],
+        "functions": [
+          {
+            "name": "duplicate_bodies",
+            "line": 32,
+            "decorators": []
+          },
+          {
+            "name": "_referenced_elsewhere",
+            "line": 59,
+            "decorators": []
+          },
+          {
+            "name": "dead_code_candidates",
+            "line": 70,
+            "decorators": []
+          },
+          {
+            "name": "missing_tests",
+            "line": 100,
+            "decorators": []
+          },
+          {
+            "name": "find",
+            "line": 132,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "features/codeintel/impact.py",
+      "group": "production",
+      "lines": 56,
+      "docstring": "What a change to one module can reach.",
+      "classes": 1,
+      "methods": 1,
+      "functions": 1,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "features.codeintel.imports",
+        "features.codeintel.relations"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "dataclasses"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "Impact",
+            "line": 19,
+            "methods": [
+              {
+                "name": "reach",
+                "line": 26,
+                "decorators": [
+                  "property"
+                ]
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "impact_of",
+            "line": 30,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "features/codeintel/imports.py",
+      "group": "production",
+      "lines": 113,
+      "docstring": "The in-repository import graph and its cycles.",
+      "classes": 1,
+      "methods": 3,
+      "functions": 4,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "features.codeintel.symbols"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "dataclasses"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "ImportGraph",
+            "line": 19,
+            "methods": [
+              {
+                "name": "nodes",
+                "line": 26,
+                "decorators": []
+              },
+              {
+                "name": "dependencies",
+                "line": 29,
+                "decorators": []
+              },
+              {
+                "name": "dependents",
+                "line": 32,
+                "decorators": []
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "_resolve",
+            "line": 36,
+            "decorators": []
+          },
+          {
+            "name": "build_graph",
+            "line": 49,
+            "decorators": []
+          },
+          {
+            "name": "find_cycles",
+            "line": 75,
+            "decorators": []
+          },
+          {
+            "name": "cycle_is_real",
+            "line": 104,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "features/codeintel/proposals.py",
+      "group": "production",
+      "lines": 71,
+      "docstring": "Patch text for one finding, and nothing else.",
+      "classes": 0,
+      "methods": 0,
+      "functions": 2,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "features.codeintel.heuristics",
+        "features.codeintel.symbols"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "difflib"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "proposal_text",
+            "line": 18,
+            "decorators": []
+          },
+          {
+            "name": "proposals_for",
+            "line": 55,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "features/codeintel/relations.py",
+      "group": "production",
+      "lines": 97,
+      "docstring": "Structure and static call paths.",
+      "classes": 2,
+      "methods": 1,
+      "functions": 3,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "features.codeintel.symbols"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "dataclasses"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "ModuleStructure",
+            "line": 18,
+            "methods": [
+              {
+                "name": "definition_count",
+                "line": 28,
+                "decorators": [
+                  "property"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "CallEdge",
+            "line": 33,
+            "methods": []
+          }
+        ],
+        "functions": [
+          {
+            "name": "structure",
+            "line": 39,
+            "decorators": []
+          },
+          {
+            "name": "call_edges",
+            "line": 69,
+            "decorators": []
+          },
+          {
+            "name": "ambiguous_names",
+            "line": 90,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "features/codeintel/report.py",
+      "group": "production",
+      "lines": 181,
+      "docstring": "The architecture and risk report, as deterministic text.",
+      "classes": 1,
+      "methods": 6,
+      "functions": 2,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "features.codeintel.heuristics",
+        "features.codeintel.imports",
+        "features.codeintel.relations"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "dataclasses",
+        "hashlib",
+        "json"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "CodeReport",
+            "line": 22,
+            "methods": [
+              {
+                "name": "of_certainty",
+                "line": 35,
+                "decorators": []
+              },
+              {
+                "name": "cycles_verified",
+                "line": 38,
+                "decorators": []
+              },
+              {
+                "name": "counts",
+                "line": 45,
+                "decorators": []
+              },
+              {
+                "name": "render",
+                "line": 59,
+                "decorators": []
+              },
+              {
+                "name": "as_dict",
+                "line": 134,
+                "decorators": []
+              },
+              {
+                "name": "fingerprint",
+                "line": 153,
+                "decorators": []
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "build_report",
+            "line": 159,
+            "decorators": []
+          },
+          {
+            "name": "report_json",
+            "line": 180,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "features/codeintel/service.py",
+      "group": "production",
+      "lines": 68,
+      "docstring": "The Codebase Archaeologist as a service: analyse a repository, write nothing else.",
+      "classes": 1,
+      "methods": 3,
+      "functions": 0,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "features.codeintel.discover",
+        "features.codeintel.heuristics",
+        "features.codeintel.imports",
+        "features.codeintel.relations",
+        "features.codeintel.report",
+        "features.codeintel.symbols"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "pathlib"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "CodeintelService",
+            "line": 24,
+            "methods": [
+              {
+                "name": "__init__",
+                "line": 27,
+                "decorators": []
+              },
+              {
+                "name": "analyze",
+                "line": 36,
+                "decorators": []
+              },
+              {
+                "name": "save",
+                "line": 55,
+                "decorators": []
+              }
+            ]
+          }
+        ],
+        "functions": []
+      }
+    },
+    {
+      "path": "features/codeintel/symbols.py",
+      "group": "production",
+      "lines": 186,
+      "docstring": "A read-only AST index: symbols, imports, calls and body digests.",
+      "classes": 2,
+      "methods": 5,
+      "functions": 3,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "features.codeintel.discover"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "ast",
+        "dataclasses",
+        "hashlib",
+        "pathlib"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "Symbol",
+            "line": 31,
+            "methods": [
+              {
+                "name": "is_public",
+                "line": 42,
+                "decorators": [
+                  "property"
+                ]
+              },
+              {
+                "name": "qualified",
+                "line": 46,
+                "decorators": [
+                  "property"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "ModuleIndex",
+            "line": 51,
+            "methods": [
+              {
+                "name": "symbol",
+                "line": 67,
+                "decorators": []
+              },
+              {
+                "name": "source",
+                "line": 70,
+                "decorators": []
+              },
+              {
+                "name": "public_definitions",
+                "line": 77,
+                "decorators": []
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "_digest",
+            "line": 85,
+            "decorators": []
+          },
+          {
+            "name": "index_file",
+            "line": 92,
+            "decorators": []
+          },
+          {
+            "name": "index_files",
+            "line": 185,
+            "decorators": []
+          }
+        ]
       }
     },
     {
@@ -7535,6 +9422,68 @@
       }
     },
     {
+      "path": "interface/code.py",
+      "group": "production",
+      "lines": 137,
+      "docstring": "Code page: read-only analysis of this project's Python source.",
+      "classes": 1,
+      "methods": 4,
+      "functions": 1,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "config",
+        "design.components",
+        "design.tokens",
+        "features.codeintel",
+        "features.codeintel.report"
+      ],
+      "external_imports": [
+        "PySide6"
+      ],
+      "stdlib_imports": [
+        "__future__",
+        "pathlib"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "CodePage",
+            "line": 28,
+            "methods": [
+              {
+                "name": "__init__",
+                "line": 31,
+                "decorators": []
+              },
+              {
+                "name": "_label_for_root",
+                "line": 98,
+                "decorators": []
+              },
+              {
+                "name": "analyse",
+                "line": 104,
+                "decorators": []
+              },
+              {
+                "name": "_output_label",
+                "line": 133,
+                "decorators": []
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "_project_root",
+            "line": 24,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
       "path": "interface/diagnostics.py",
       "group": "production",
       "lines": 275,
@@ -7788,77 +9737,116 @@
     {
       "path": "interface/knowledge.py",
       "group": "production",
-      "lines": 285,
+      "lines": 490,
       "docstring": "Knowledge page: browse the curated offline library.",
       "classes": 1,
-      "methods": 9,
+      "methods": 16,
       "functions": 0,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [
+        "config",
+        "database.database",
         "design.components",
         "design.tokens",
         "engines.knowledge",
-        "engines.knowledge_graph"
+        "engines.knowledge_graph",
+        "engines.knowledge_packs"
       ],
       "external_imports": [
         "PySide6"
       ],
       "stdlib_imports": [
         "__future__",
+        "collections.abc",
         "re"
       ],
       "symbols": {
         "classes": [
           {
             "name": "KnowledgePage",
-            "line": 30,
+            "line": 37,
             "methods": [
               {
                 "name": "__init__",
-                "line": 35,
+                "line": 42,
                 "decorators": []
               },
               {
                 "name": "_build_index",
-                "line": 82,
+                "line": 96,
                 "decorators": []
               },
               {
                 "name": "_build_detail",
-                "line": 101,
+                "line": 115,
+                "decorators": []
+              },
+              {
+                "name": "_build_maintenance",
+                "line": 187,
+                "decorators": []
+              },
+              {
+                "name": "_refresh_maintenance",
+                "line": 246,
+                "decorators": []
+              },
+              {
+                "name": "_reload",
+                "line": 275,
+                "decorators": []
+              },
+              {
+                "name": "_import_pack",
+                "line": 288,
+                "decorators": []
+              },
+              {
+                "name": "_toggle_pack",
+                "line": 312,
+                "decorators": []
+              },
+              {
+                "name": "_override_active",
+                "line": 332,
+                "decorators": []
+              },
+              {
+                "name": "_remove_override",
+                "line": 361,
                 "decorators": []
               },
               {
                 "name": "_haystack",
-                "line": 170,
+                "line": 375,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "_populate",
-                "line": 183,
+                "line": 388,
                 "decorators": []
               },
               {
                 "name": "_filter",
-                "line": 221,
+                "line": 426,
                 "decorators": []
               },
               {
                 "name": "_selection_changed",
-                "line": 224,
+                "line": 429,
                 "decorators": []
               },
               {
                 "name": "_show_entry",
-                "line": 236,
+                "line": 441,
                 "decorators": []
               },
               {
                 "name": "_ask_active",
-                "line": 280,
+                "line": 485,
                 "decorators": []
               }
             ]
@@ -8164,7 +10152,7 @@
     {
       "path": "interface/sidebar.py",
       "group": "production",
-      "lines": 453,
+      "lines": 454,
       "docstring": "Left navigation: brand, new chat, conversation search and pages.",
       "classes": 3,
       "methods": 25,
@@ -8194,145 +10182,145 @@
         "classes": [
           {
             "name": "ElidedLabel",
-            "line": 48,
+            "line": 49,
             "methods": [
               {
                 "name": "__init__",
-                "line": 51,
+                "line": 52,
                 "decorators": []
               },
               {
                 "name": "set_full_text",
-                "line": 59,
+                "line": 60,
                 "decorators": []
               },
               {
                 "name": "_elide",
-                "line": 64,
+                "line": 65,
                 "decorators": []
               },
               {
                 "name": "resizeEvent",
-                "line": 70,
+                "line": 71,
                 "decorators": []
               }
             ]
           },
           {
             "name": "ConversationRow",
-            "line": 75,
+            "line": 76,
             "methods": [
               {
                 "name": "__init__",
-                "line": 82,
+                "line": 83,
                 "decorators": []
               },
               {
                 "name": "refresh",
-                "line": 147,
+                "line": 148,
                 "decorators": []
               },
               {
                 "name": "set_active",
-                "line": 156,
+                "line": 157,
                 "decorators": []
               },
               {
                 "name": "enterEvent",
-                "line": 162,
+                "line": 163,
                 "decorators": []
               },
               {
                 "name": "leaveEvent",
-                "line": 166,
+                "line": 167,
                 "decorators": []
               },
               {
                 "name": "mousePressEvent",
-                "line": 170,
+                "line": 171,
                 "decorators": []
               },
               {
                 "name": "mouseDoubleClickEvent",
-                "line": 175,
+                "line": 176,
                 "decorators": []
               },
               {
                 "name": "contextMenuEvent",
-                "line": 180,
+                "line": 181,
                 "decorators": []
               }
             ]
           },
           {
             "name": "Sidebar",
-            "line": 206,
+            "line": 207,
             "methods": [
               {
                 "name": "__init__",
-                "line": 218,
+                "line": 219,
                 "decorators": []
               },
               {
                 "name": "collapsed",
-                "line": 340,
+                "line": 341,
                 "decorators": [
                   "property"
                 ]
               },
               {
                 "name": "set_conversations",
-                "line": 344,
+                "line": 345,
                 "decorators": []
               },
               {
                 "name": "set_active_conversation",
-                "line": 372,
+                "line": 373,
                 "decorators": []
               },
               {
                 "name": "conversation_ids",
-                "line": 377,
+                "line": 378,
                 "decorators": []
               },
               {
                 "name": "refresh_conversation",
-                "line": 380,
+                "line": 381,
                 "decorators": []
               },
               {
                 "name": "set_active_page",
-                "line": 387,
+                "line": 388,
                 "decorators": []
               },
               {
                 "name": "focus_search",
-                "line": 394,
+                "line": 395,
                 "decorators": []
               },
               {
                 "name": "clear_search",
-                "line": 399,
+                "line": 400,
                 "decorators": []
               },
               {
                 "name": "_toggle_collapse",
-                "line": 403,
+                "line": 404,
                 "decorators": []
               },
               {
                 "name": "set_collapsed",
-                "line": 407,
+                "line": 408,
                 "decorators": []
               },
               {
                 "name": "_apply_theme",
-                "line": 440,
+                "line": 441,
                 "decorators": []
               },
               {
                 "name": "_queue_search",
-                "line": 449,
+                "line": 450,
                 "decorators": []
               }
             ]
@@ -8341,7 +10329,7 @@
         "functions": [
           {
             "name": "_relative_timestamp",
-            "line": 194,
+            "line": 195,
             "decorators": []
           }
         ]
@@ -8350,10 +10338,10 @@
     {
       "path": "interface/window.py",
       "group": "production",
-      "lines": 538,
+      "lines": 559,
       "docstring": "Main application window and page orchestration.",
       "classes": 1,
-      "methods": 32,
+      "methods": 33,
       "functions": 0,
       "test_functions": 0,
       "fixtures": 0,
@@ -8367,6 +10355,7 @@
         "design.theme_manager",
         "features.voice",
         "interface.chat",
+        "interface.code",
         "interface.diagnostics",
         "interface.documents",
         "interface.knowledge",
@@ -8387,168 +10376,173 @@
         "classes": [
           {
             "name": "MainWindow",
-            "line": 36,
+            "line": 37,
             "methods": [
               {
                 "name": "__init__",
-                "line": 39,
+                "line": 40,
+                "decorators": []
+              },
+              {
+                "name": "_reload_knowledge",
+                "line": 132,
                 "decorators": []
               },
               {
                 "name": "_connect_signals",
-                "line": 123,
+                "line": 144,
                 "decorators": []
               },
               {
                 "name": "_install_shortcuts",
-                "line": 148,
+                "line": 169,
                 "decorators": []
               },
               {
                 "name": "_apply_startup_preferences",
-                "line": 164,
+                "line": 185,
                 "decorators": []
               },
               {
                 "name": "_create_conversation",
-                "line": 173,
+                "line": 194,
                 "decorators": []
               },
               {
                 "name": "new_conversation",
-                "line": 177,
+                "line": 198,
                 "decorators": []
               },
               {
                 "name": "_activate_conversation",
-                "line": 195,
+                "line": 216,
                 "decorators": []
               },
               {
                 "name": "_refresh_conversations",
-                "line": 221,
+                "line": 242,
                 "decorators": []
               },
               {
                 "name": "_on_search",
-                "line": 232,
+                "line": 253,
                 "decorators": []
               },
               {
                 "name": "_delete_conversation",
-                "line": 236,
+                "line": 257,
                 "decorators": []
               },
               {
                 "name": "_rename_conversation",
-                "line": 264,
-                "decorators": []
-              },
-              {
-                "name": "_on_conversation_updated",
                 "line": 285,
                 "decorators": []
               },
               {
+                "name": "_on_conversation_updated",
+                "line": 306,
+                "decorators": []
+              },
+              {
                 "name": "_update_window_title",
-                "line": 305,
+                "line": 326,
                 "decorators": []
               },
               {
                 "name": "open_palette",
-                "line": 317,
+                "line": 338,
                 "decorators": []
               },
               {
                 "name": "_fill_prompt",
-                "line": 365,
+                "line": 386,
                 "decorators": []
               },
               {
                 "name": "_ask_topic",
-                "line": 370,
+                "line": 391,
                 "decorators": []
               },
               {
                 "name": "show_page",
-                "line": 375,
+                "line": 396,
                 "decorators": []
               },
               {
                 "name": "toggle_sidebar",
-                "line": 384,
+                "line": 405,
                 "decorators": []
               },
               {
                 "name": "_handle_action",
-                "line": 388,
+                "line": 409,
                 "decorators": []
               },
               {
                 "name": "_confirm_clear_chat",
-                "line": 400,
+                "line": 421,
                 "decorators": []
               },
               {
                 "name": "_use_document",
-                "line": 422,
+                "line": 443,
                 "decorators": []
               },
               {
                 "name": "_on_document_removed",
-                "line": 438,
+                "line": 459,
                 "decorators": []
               },
               {
                 "name": "_speak",
-                "line": 447,
+                "line": 468,
                 "decorators": []
               },
               {
                 "name": "_speech_text",
-                "line": 471,
+                "line": 492,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "_on_speak_error",
-                "line": 478,
+                "line": 499,
                 "decorators": []
               },
               {
                 "name": "_stop_speaking",
-                "line": 482,
-                "decorators": []
-              },
-              {
-                "name": "_on_tts_changed",
-                "line": 486,
-                "decorators": []
-              },
-              {
-                "name": "_toggle_theme",
-                "line": 493,
-                "decorators": []
-              },
-              {
-                "name": "set_theme",
-                "line": 496,
-                "decorators": []
-              },
-              {
-                "name": "_on_theme_changed",
                 "line": 503,
                 "decorators": []
               },
               {
+                "name": "_on_tts_changed",
+                "line": 507,
+                "decorators": []
+              },
+              {
+                "name": "_toggle_theme",
+                "line": 514,
+                "decorators": []
+              },
+              {
+                "name": "set_theme",
+                "line": 517,
+                "decorators": []
+              },
+              {
+                "name": "_on_theme_changed",
+                "line": 524,
+                "decorators": []
+              },
+              {
                 "name": "_update_window_icon",
-                "line": 506,
+                "line": 527,
                 "decorators": []
               },
               {
                 "name": "closeEvent",
-                "line": 511,
+                "line": 532,
                 "decorators": []
               }
             ]
@@ -9091,6 +11085,401 @@
           {
             "name": "test_refusing_to_give_up_does_not_reveal_the_answer",
             "line": 330,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "tests/test_codeintel.py",
+      "group": "tests",
+      "lines": 332,
+      "docstring": "Tests for the Codebase Archaeologist: read-only, deterministic, honest labels.",
+      "classes": 0,
+      "methods": 0,
+      "functions": 29,
+      "test_functions": 26,
+      "fixtures": 0,
+      "project_imports": [
+        "features.codeintel",
+        "features.codeintel.discover",
+        "features.codeintel.heuristics"
+      ],
+      "external_imports": [
+        "pytest"
+      ],
+      "stdlib_imports": [
+        "__future__",
+        "pathlib",
+        "textwrap"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "_write",
+            "line": 33,
+            "decorators": []
+          },
+          {
+            "name": "_fixture_repository",
+            "line": 40,
+            "decorators": []
+          },
+          {
+            "name": "_indexes",
+            "line": 93,
+            "decorators": []
+          },
+          {
+            "name": "test_discovery_stops_at_the_allow_list",
+            "line": 98,
+            "decorators": []
+          },
+          {
+            "name": "test_discovery_is_sorted_and_flags_tests",
+            "line": 107,
+            "decorators": []
+          },
+          {
+            "name": "test_a_missing_root_is_an_error_not_an_empty_repository",
+            "line": 120,
+            "decorators": []
+          },
+          {
+            "name": "test_the_allow_list_does_not_include_the_data_directory",
+            "line": 125,
+            "decorators": []
+          },
+          {
+            "name": "test_symbols_carry_line_ranges",
+            "line": 130,
+            "decorators": []
+          },
+          {
+            "name": "test_a_file_that_does_not_parse_is_kept_with_its_error",
+            "line": 140,
+            "decorators": []
+          },
+          {
+            "name": "test_relative_imports_are_not_resolved_into_false_edges",
+            "line": 146,
+            "decorators": []
+          },
+          {
+            "name": "test_the_import_graph_resolves_in_repository_names",
+            "line": 154,
+            "decorators": []
+          },
+          {
+            "name": "test_a_reported_cycle_is_a_real_walk",
+            "line": 162,
+            "decorators": []
+          },
+          {
+            "name": "test_a_straight_line_has_no_cycles",
+            "line": 170,
+            "decorators": []
+          },
+          {
+            "name": "test_a_cycle_that_is_not_an_edge_is_rejected",
+            "line": 176,
+            "decorators": []
+          },
+          {
+            "name": "test_duplicate_bodies_are_reported_as_definite",
+            "line": 181,
+            "decorators": []
+          },
+          {
+            "name": "test_tiny_bodies_are_not_called_duplicates",
+            "line": 190,
+            "decorators": []
+          },
+          {
+            "name": "test_dead_code_and_missing_test_are_labelled_heuristic",
+            "line": 198,
+            "decorators": []
+          },
+          {
+            "name": "test_a_module_with_a_real_test_is_not_reported_untested",
+            "line": 209,
+            "decorators": []
+          },
+          {
+            "name": "test_impact_lists_importers_and_transitive_importers",
+            "line": 218,
+            "decorators": []
+          },
+          {
+            "name": "test_a_proposal_is_patch_text_and_is_never_applied",
+            "line": 228,
+            "decorators": []
+          },
+          {
+            "name": "test_a_duplicate_finding_gets_no_automatic_patch",
+            "line": 247,
+            "decorators": []
+          },
+          {
+            "name": "test_self_analysis_is_deterministic_byte_for_byte",
+            "line": 255,
+            "decorators": []
+          },
+          {
+            "name": "test_self_analysis_reports_real_cycles",
+            "line": 264,
+            "decorators": []
+          },
+          {
+            "name": "test_the_report_has_no_timestamps_or_absolute_paths",
+            "line": 272,
+            "decorators": []
+          },
+          {
+            "name": "test_saving_writes_only_the_two_report_files",
+            "line": 283,
+            "decorators": []
+          },
+          {
+            "name": "test_saving_outside_the_data_directory_is_refused",
+            "line": 293,
+            "decorators": []
+          },
+          {
+            "name": "test_the_service_never_imports_the_code_it_analyses",
+            "line": 300,
+            "decorators": []
+          },
+          {
+            "name": "test_structures_expose_classes_and_functions",
+            "line": 306,
+            "decorators": []
+          },
+          {
+            "name": "test_an_index_keeps_definitions_sorted_by_line",
+            "line": 325,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "tests/test_cognitive.py",
+      "group": "tests",
+      "lines": 276,
+      "docstring": "Tests for the cognitive scaffold: contract, registry, council, coordinator.",
+      "classes": 1,
+      "methods": 3,
+      "functions": 23,
+      "test_functions": 22,
+      "fixtures": 0,
+      "project_imports": [
+        "core.cognitive",
+        "core.cognitive.Coordinator",
+        "core.cognitive.Council"
+      ],
+      "external_imports": [
+        "pytest"
+      ],
+      "stdlib_imports": [
+        "__future__"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "Stub",
+            "line": 25,
+            "methods": [
+              {
+                "name": "__init__",
+                "line": 28,
+                "decorators": []
+              },
+              {
+                "name": "describe",
+                "line": 40,
+                "decorators": []
+              },
+              {
+                "name": "handle",
+                "line": 43,
+                "decorators": []
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "test_a_complete_descriptor_has_no_problems",
+            "line": 49,
+            "decorators": []
+          },
+          {
+            "name": "test_every_field_is_checked",
+            "line": 60,
+            "decorators": []
+          },
+          {
+            "name": "test_a_conclusion_without_premises_is_not_admissible",
+            "line": 74,
+            "decorators": []
+          },
+          {
+            "name": "test_registry_rejects_an_invalid_descriptor",
+            "line": 82,
+            "decorators": []
+          },
+          {
+            "name": "test_registry_rejects_a_duplicate_id",
+            "line": 88,
+            "decorators": []
+          },
+          {
+            "name": "test_capability_lookup_returns_only_matching_engines",
+            "line": 95,
+            "decorators": []
+          },
+          {
+            "name": "test_mode_lookup_respects_the_declared_modes",
+            "line": 108,
+            "decorators": []
+          },
+          {
+            "name": "test_the_listing_is_deterministic_and_complete",
+            "line": 117,
+            "decorators": []
+          },
+          {
+            "name": "test_agreement_names_one_answer_with_two_citations",
+            "line": 125,
+            "decorators": []
+          },
+          {
+            "name": "test_conflicting_conclusions_are_reported_not_voted",
+            "line": 134,
+            "decorators": []
+          },
+          {
+            "name": "test_a_majority_does_not_win",
+            "line": 146,
+            "decorators": []
+          },
+          {
+            "name": "test_a_conclusion_without_evidence_is_a_constraint_violation",
+            "line": 155,
+            "decorators": []
+          },
+          {
+            "name": "test_refusals_are_not_disagreements",
+            "line": 162,
+            "decorators": []
+          },
+          {
+            "name": "test_a_raising_engine_is_reported_as_an_error",
+            "line": 170,
+            "decorators": []
+          },
+          {
+            "name": "_registry",
+            "line": 179,
+            "decorators": []
+          },
+          {
+            "name": "test_the_planner_selects_only_the_engines_a_capability_needs",
+            "line": 203,
+            "decorators": []
+          },
+          {
+            "name": "test_the_planner_orders_engines_deterministically",
+            "line": 210,
+            "decorators": []
+          },
+          {
+            "name": "test_the_coordinator_runs_only_planned_engines",
+            "line": 216,
+            "decorators": []
+          },
+          {
+            "name": "test_unresolvable_disagreement_shows_both_sides",
+            "line": 228,
+            "decorators": []
+          },
+          {
+            "name": "test_agreeing_engines_compose_one_answer",
+            "line": 243,
+            "decorators": []
+          },
+          {
+            "name": "test_no_engine_speaking_composes_nothing",
+            "line": 256,
+            "decorators": []
+          },
+          {
+            "name": "test_the_build_registers_its_real_engines",
+            "line": 265,
+            "decorators": []
+          },
+          {
+            "name": "test_the_reasoning_route_cross_checks_its_answer",
+            "line": 269,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "tests/test_context_persist.py",
+      "group": "tests",
+      "lines": 110,
+      "docstring": "U4: conversation context survives a restart.",
+      "classes": 0,
+      "methods": 0,
+      "functions": 6,
+      "test_functions": 6,
+      "fixtures": 0,
+      "project_imports": [
+        "core.brain",
+        "core.context",
+        "core.context_state",
+        "database.database"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "pathlib"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "test_a_follow_up_works_after_a_restart",
+            "line": 24,
+            "decorators": []
+          },
+          {
+            "name": "test_a_pending_clarification_survives",
+            "line": 56,
+            "decorators": []
+          },
+          {
+            "name": "test_a_sensitive_snapshot_writes_nothing",
+            "line": 70,
+            "decorators": []
+          },
+          {
+            "name": "test_a_snapshot_from_a_newer_build_is_discarded",
+            "line": 84,
+            "decorators": []
+          },
+          {
+            "name": "test_snapshots_are_bounded",
+            "line": 91,
+            "decorators": []
+          },
+          {
+            "name": "test_deleting_a_conversation_deletes_its_snapshot",
+            "line": 102,
             "decorators": []
           }
         ]
@@ -9807,6 +12196,70 @@
       }
     },
     {
+      "path": "tests/test_feedback.py",
+      "group": "tests",
+      "lines": 109,
+      "docstring": "U5: feedback is recorded and never changes an answer.",
+      "classes": 0,
+      "methods": 0,
+      "functions": 7,
+      "test_functions": 7,
+      "fixtures": 0,
+      "project_imports": [
+        "core.brain",
+        "core.feedback",
+        "database.database"
+      ],
+      "external_imports": [
+        "pytest"
+      ],
+      "stdlib_imports": [
+        "__future__",
+        "pathlib",
+        "re"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "test_all_three_verdicts_are_recorded",
+            "line": 22,
+            "decorators": []
+          },
+          {
+            "name": "test_the_review_list_groups_by_topic",
+            "line": 36,
+            "decorators": []
+          },
+          {
+            "name": "test_an_unknown_verdict_is_refused",
+            "line": 50,
+            "decorators": []
+          },
+          {
+            "name": "test_a_sensitive_note_is_refused",
+            "line": 59,
+            "decorators": []
+          },
+          {
+            "name": "test_answers_are_identical_before_and_after_feedback",
+            "line": 71,
+            "decorators": []
+          },
+          {
+            "name": "test_no_answer_engine_reads_feedback",
+            "line": 84,
+            "decorators": []
+          },
+          {
+            "name": "test_the_command_records_a_row",
+            "line": 101,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
       "path": "tests/test_holdout.py",
       "group": "tests",
       "lines": 137,
@@ -10300,6 +12753,87 @@
       }
     },
     {
+      "path": "tests/test_knowledge_overrides.py",
+      "group": "tests",
+      "lines": 167,
+      "docstring": "U3: overrides and pack import, with exact restoration.",
+      "classes": 0,
+      "methods": 0,
+      "functions": 10,
+      "test_functions": 8,
+      "fixtures": 0,
+      "project_imports": [
+        "core.brain",
+        "database.database",
+        "engines.knowledge",
+        "engines.knowledge_overrides",
+        "engines.knowledge_packs"
+      ],
+      "external_imports": [
+        "pytest"
+      ],
+      "stdlib_imports": [
+        "__future__",
+        "json",
+        "pathlib"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "_curated",
+            "line": 23,
+            "decorators": []
+          },
+          {
+            "name": "_pack",
+            "line": 27,
+            "decorators": []
+          },
+          {
+            "name": "test_an_override_replaces_the_body_and_keeps_the_curated_copy",
+            "line": 54,
+            "decorators": []
+          },
+          {
+            "name": "test_removing_an_override_restores_the_curated_entry_exactly",
+            "line": 78,
+            "decorators": []
+          },
+          {
+            "name": "test_an_override_of_an_unknown_key_is_ignored",
+            "line": 88,
+            "decorators": []
+          },
+          {
+            "name": "test_a_brain_serves_the_override_and_then_the_original",
+            "line": 101,
+            "decorators": []
+          },
+          {
+            "name": "test_the_preview_shows_a_diff",
+            "line": 128,
+            "decorators": []
+          },
+          {
+            "name": "test_a_pack_import_validates_before_writing",
+            "line": 136,
+            "decorators": []
+          },
+          {
+            "name": "test_a_disabled_pack_is_not_read",
+            "line": 145,
+            "decorators": []
+          },
+          {
+            "name": "test_importing_the_same_pack_twice_does_not_duplicate_it",
+            "line": 159,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
       "path": "tests/test_knowledge_packs.py",
       "group": "tests",
       "lines": 141,
@@ -10374,6 +12908,75 @@
           {
             "name": "test_pack_entries_stay_part_of_the_library_index",
             "line": 136,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "tests/test_knowledge_specificity.py",
+      "group": "tests",
+      "lines": 106,
+      "docstring": "U1: the curated specificity tie-break.",
+      "classes": 0,
+      "methods": 0,
+      "functions": 9,
+      "test_functions": 9,
+      "fixtures": 0,
+      "project_imports": [
+        "engines.knowledge",
+        "engines.knowledge_graph"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "test_every_relation_type_declares_its_direction",
+            "line": 25,
+            "decorators": []
+          },
+          {
+            "name": "test_only_directional_types_carry_a_specificity_claim",
+            "line": 29,
+            "decorators": []
+          },
+          {
+            "name": "test_direction_is_read_the_right_way_round",
+            "line": 37,
+            "decorators": []
+          },
+          {
+            "name": "test_general_edge_only_matches_the_declared_direction",
+            "line": 52,
+            "decorators": []
+          },
+          {
+            "name": "test_the_tie_break_prefers_the_curated_specific_topic",
+            "line": 66,
+            "decorators": []
+          },
+          {
+            "name": "test_disabling_the_flag_restores_the_previous_behaviour",
+            "line": 77,
+            "decorators": []
+          },
+          {
+            "name": "test_the_margin_is_a_fraction_not_a_magic_number",
+            "line": 85,
+            "decorators": []
+          },
+          {
+            "name": "test_no_graph_means_no_preference",
+            "line": 89,
+            "decorators": []
+          },
+          {
+            "name": "test_specificity_never_invents_an_edge",
+            "line": 97,
             "decorators": []
           }
         ]
@@ -10553,7 +13156,7 @@
     {
       "path": "tests/test_migrations.py",
       "group": "tests",
-      "lines": 369,
+      "lines": 372,
       "docstring": "Schema migration tests.",
       "classes": 0,
       "methods": 0,
@@ -10627,22 +13230,85 @@
           },
           {
             "name": "test_registry_gap_is_rejected_before_any_write",
-            "line": 277,
+            "line": 279,
             "decorators": []
           },
           {
             "name": "test_a_later_phase_receives_all_earlier_versions",
-            "line": 308,
+            "line": 310,
             "decorators": []
           },
           {
             "name": "test_migrating_inside_an_open_transaction_is_refused",
-            "line": 329,
+            "line": 331,
             "decorators": []
           },
           {
             "name": "test_a_concurrent_migrator_raises_instead_of_applying_twice",
-            "line": 343,
+            "line": 345,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "tests/test_migrations_v2.py",
+      "group": "tests",
+      "lines": 170,
+      "docstring": "Schema v2: the first upgrade group.",
+      "classes": 0,
+      "methods": 0,
+      "functions": 7,
+      "test_functions": 6,
+      "fixtures": 0,
+      "project_imports": [
+        "database.database",
+        "database.migrations"
+      ],
+      "external_imports": [
+        "pytest"
+      ],
+      "stdlib_imports": [
+        "__future__",
+        "pathlib",
+        "sqlite3"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "_v1_database",
+            "line": 36,
+            "decorators": []
+          },
+          {
+            "name": "test_the_registry_is_contiguous_and_current",
+            "line": 56,
+            "decorators": []
+          },
+          {
+            "name": "test_a_real_v1_database_upgrades_and_keeps_its_rows",
+            "line": 62,
+            "decorators": []
+          },
+          {
+            "name": "test_the_upgrade_is_idempotent",
+            "line": 86,
+            "decorators": []
+          },
+          {
+            "name": "test_a_failing_upgrade_rolls_back_completely",
+            "line": 98,
+            "decorators": []
+          },
+          {
+            "name": "test_new_tables_round_trip",
+            "line": 127,
+            "decorators": []
+          },
+          {
+            "name": "test_context_state_requires_a_real_conversation",
+            "line": 162,
             "decorators": []
           }
         ]
@@ -10804,6 +13470,259 @@
       }
     },
     {
+      "path": "tests/test_reasoning.py",
+      "group": "tests",
+      "lines": 226,
+      "docstring": "Tests for the U6 reasoning engine: chaining, caps, refusals and citations.",
+      "classes": 0,
+      "methods": 0,
+      "functions": 23,
+      "test_functions": 22,
+      "fixtures": 1,
+      "project_imports": [
+        "core.answer",
+        "engines.facts",
+        "engines.knowledge_graph",
+        "engines.reasoning",
+        "engines.reasoning.explain",
+        "engines.reasoning.rules_builtin",
+        "engines.reasoning.unify"
+      ],
+      "external_imports": [
+        "pytest"
+      ],
+      "stdlib_imports": [
+        "__future__"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "engine",
+            "line": 28,
+            "decorators": [
+              "pytest.fixture(scope='module')"
+            ]
+          },
+          {
+            "name": "test_unify_binds_variables_and_rejects_clashes",
+            "line": 33,
+            "decorators": []
+          },
+          {
+            "name": "test_substitute_fills_a_conclusion_pattern",
+            "line": 40,
+            "decorators": []
+          },
+          {
+            "name": "test_transitive_part_of_is_derived_with_premises",
+            "line": 49,
+            "decorators": []
+          },
+          {
+            "name": "test_a_cycle_never_proves_that_a_thing_is_part_of_itself",
+            "line": 69,
+            "decorators": []
+          },
+          {
+            "name": "test_causes_transitivity_keeps_a_separate_indirect_edge",
+            "line": 84,
+            "decorators": []
+          },
+          {
+            "name": "test_the_fact_cap_truncates_and_says_so",
+            "line": 98,
+            "decorators": []
+          },
+          {
+            "name": "test_the_iteration_cap_truncates_a_long_chain",
+            "line": 110,
+            "decorators": []
+          },
+          {
+            "name": "test_contradictions_are_reported_not_resolved",
+            "line": 121,
+            "decorators": []
+          },
+          {
+            "name": "test_multi_valued_attributes_are_not_contradictions",
+            "line": 134,
+            "decorators": []
+          },
+          {
+            "name": "test_a_comparison_cites_both_numbers",
+            "line": 145,
+            "decorators": []
+          },
+          {
+            "name": "test_a_false_comparison_says_no",
+            "line": 153,
+            "decorators": []
+          },
+          {
+            "name": "test_a_missing_attribute_is_refused",
+            "line": 158,
+            "decorators": []
+          },
+          {
+            "name": "test_an_unknown_entity_is_not_guessed",
+            "line": 164,
+            "decorators": []
+          },
+          {
+            "name": "test_a_two_hop_chain_is_shown_step_by_step",
+            "line": 169,
+            "decorators": []
+          },
+          {
+            "name": "test_related_is_not_promoted_to_causes",
+            "line": 176,
+            "decorators": []
+          },
+          {
+            "name": "test_a_count_is_labelled_as_a_sample",
+            "line": 181,
+            "decorators": []
+          },
+          {
+            "name": "test_an_unrecognised_shape_returns_none",
+            "line": 187,
+            "decorators": []
+          },
+          {
+            "name": "test_every_derivation_can_be_explained",
+            "line": 191,
+            "decorators": []
+          },
+          {
+            "name": "test_numeric_rules_only_cover_attributes_that_exist",
+            "line": 202,
+            "decorators": []
+          },
+          {
+            "name": "test_a_disabled_engine_claims_nothing",
+            "line": 207,
+            "decorators": []
+          },
+          {
+            "name": "test_the_router_defers_on_an_unknown_entity",
+            "line": 213,
+            "decorators": []
+          },
+          {
+            "name": "test_the_router_answers_and_cites_premises",
+            "line": 220,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "tests/test_relations.py",
+      "group": "tests",
+      "lines": 147,
+      "docstring": "U2: relationship questions answered from curated edges.",
+      "classes": 0,
+      "methods": 0,
+      "functions": 14,
+      "test_functions": 12,
+      "fixtures": 1,
+      "project_imports": [
+        "core.brain",
+        "database.database",
+        "engines.knowledge",
+        "engines.knowledge_graph",
+        "engines.relations"
+      ],
+      "external_imports": [
+        "pytest"
+      ],
+      "stdlib_imports": [
+        "__future__",
+        "json",
+        "pathlib"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "engine",
+            "line": 31,
+            "decorators": [
+              "pytest.fixture()"
+            ]
+          },
+          {
+            "name": "_cases",
+            "line": 36,
+            "decorators": []
+          },
+          {
+            "name": "test_every_answer_edge_exists_in_the_curated_table",
+            "line": 44,
+            "decorators": []
+          },
+          {
+            "name": "test_the_dataset_answers_its_own_expectations",
+            "line": 53,
+            "decorators": []
+          },
+          {
+            "name": "test_question_shapes",
+            "line": 74,
+            "decorators": [
+              "pytest.mark.parametrize(('question', 'kind'), [('what causes tides', 'answers'), ('what does gravity cause', 'answers'), ('what is photosynthesis part of', 'answers'), ('what is part of a plant', 'answers'), ('what is related to gravity', 'answers'), ('how are gravity and tides connected', 'answers')])"
+            ]
+          },
+          {
+            "name": "test_an_unknown_endpoint_is_never_fuzzy_matched",
+            "line": 80,
+            "decorators": []
+          },
+          {
+            "name": "test_no_edge_is_a_refusal_not_a_neighbour",
+            "line": 88,
+            "decorators": []
+          },
+          {
+            "name": "test_two_real_topics_with_no_path_say_so",
+            "line": 96,
+            "decorators": []
+          },
+          {
+            "name": "test_the_walk_is_bounded",
+            "line": 102,
+            "decorators": []
+          },
+          {
+            "name": "test_a_non_relation_question_is_not_claimed",
+            "line": 110,
+            "decorators": []
+          },
+          {
+            "name": "test_why_questions_are_not_hijacked",
+            "line": 115,
+            "decorators": []
+          },
+          {
+            "name": "test_brain_answers_through_the_relations_route",
+            "line": 120,
+            "decorators": []
+          },
+          {
+            "name": "test_the_route_flag_turns_it_off",
+            "line": 133,
+            "decorators": []
+          },
+          {
+            "name": "test_a_plain_topic_question_is_untouched",
+            "line": 143,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
       "path": "tests/test_richtext.py",
       "group": "tests",
       "lines": 30,
@@ -10850,7 +13769,7 @@
     {
       "path": "tests/test_router.py",
       "group": "tests",
-      "lines": 151,
+      "lines": 164,
       "docstring": "Tests for the explicit routing table (P1).",
       "classes": 0,
       "methods": 0,
@@ -10876,52 +13795,52 @@
         "functions": [
           {
             "name": "_turn",
-            "line": 43,
+            "line": 50,
             "decorators": []
           },
           {
             "name": "test_route_order_is_the_documented_precedence",
-            "line": 52,
+            "line": 59,
             "decorators": []
           },
           {
             "name": "test_every_intent_is_claimed_by_exactly_one_route",
-            "line": 60,
+            "line": 67,
             "decorators": []
           },
           {
             "name": "test_describe_mirrors_the_route_table",
-            "line": 78,
+            "line": 85,
             "decorators": []
           },
           {
             "name": "test_dispatch_records_the_route_it_used",
-            "line": 86,
-            "decorators": []
-          },
-          {
-            "name": "test_router_raises_when_the_table_cannot_answer",
             "line": 93,
             "decorators": []
           },
           {
+            "name": "test_router_raises_when_the_table_cannot_answer",
+            "line": 100,
+            "decorators": []
+          },
+          {
             "name": "test_the_router_registers_every_command",
-            "line": 106,
+            "line": 113,
             "decorators": []
           },
           {
             "name": "test_a_command_clears_a_pending_clarification",
-            "line": 111,
+            "line": 118,
             "decorators": []
           },
           {
             "name": "test_the_router_flag_is_mirrored_to_preferences",
-            "line": 135,
+            "line": 142,
             "decorators": []
           },
           {
             "name": "test_timings_name_the_stage_and_the_route",
-            "line": 142,
+            "line": 155,
             "decorators": []
           }
         ]

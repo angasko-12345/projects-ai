@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import tempfile
 from collections.abc import Callable, Iterable
@@ -49,6 +50,12 @@ DEFAULT_BASELINE = PROJECT_ROOT / "evaluation" / "baselines" / "p3.json"
 #: Golden replies for the parity corpus. Captured once, from the implementation
 #: that the refactor must not change; never regenerated to silence a failure.
 DEFAULT_PARITY = PROJECT_ROOT / "evaluation" / "baselines" / "parity.json"
+
+#: The upgrade run's own golden file. The 177-case P1 corpus above is immutable;
+#: routes added later are pinned here instead of in it.
+DEFAULT_UPGRADE_PARITY = (
+    PROJECT_ROOT / "evaluation" / "baselines" / "upgrade_parity.json"
+)
 
 #: A document the parity corpus can import without touching the filesystem
 #: outside the harness's temporary directory.
@@ -203,13 +210,14 @@ def run_knowledge(cases_path: Path) -> SuiteResult:
 
 def run_knowledge_paraphrase(
     cases: Iterable[dict[str, Any]],
+    name: str = "knowledge_paraphrase",
 ) -> SuiteResult:
     """Resolve questions phrased differently from the curated wording (P3)."""
 
     from engines.knowledge import KnowledgeEngine
 
     engine = KnowledgeEngine()
-    result = SuiteResult("knowledge_paraphrase", 0)
+    result = SuiteResult(name, 0)
     hits = 0
     for case in cases:
         result.cases += 1
@@ -224,6 +232,154 @@ def run_knowledge_paraphrase(
             )
     result.metrics["accuracy"] = metric_helpers.accuracy(hits, result.cases)
     result.metrics["answered"] = hits
+    return result
+
+
+def run_knowledge_relations(cases: Iterable[dict[str, Any]]) -> SuiteResult:
+    """Relationship questions answered only from curated, verifiable edges (U2).
+
+    Two metrics matter more than accuracy here:
+
+    * ``fabricated_edges`` counts any returned edge that is not literally a row in
+      ``engines/knowledge_graph.py``. It must be zero; a non-zero value is a
+      fabricated relationship, not a bad score.
+    * ``refusal_correctness`` covers the questions whose honest answer is "no
+      curated relationship exists".
+    """
+
+    from engines.knowledge import KnowledgeEngine
+    from engines.knowledge_graph import KnowledgeGraph
+    from engines.relations import RelationshipEngine
+
+    graph = KnowledgeGraph()
+    engine = RelationshipEngine(graph, KnowledgeEngine(graph=graph))
+    known_edges = {edge.describe() for edge in graph.edges}
+
+    result = SuiteResult("knowledge_relations", 0)
+    answer_cases = answer_hits = refusal_cases = refusal_hits = 0
+    fabricated = 0
+    for case in cases:
+        result.cases += 1
+        expected = case.get("expect", {})
+        answer = engine.answer(case["query"])
+        kind = answer.kind if answer is not None else None
+        edges = list(answer.meta.get("edges", [])) if answer is not None else []
+        invented = [edge for edge in edges if edge not in known_edges]
+        if invented:
+            fabricated += len(invented)
+            result.failures.append(
+                f"{case['id']}: fabricated edge(s) {invented!r}"
+            )
+        wanted_kind = expected.get("kind")
+        if wanted_kind == "answers":
+            answer_cases += 1
+            missing = [
+                edge
+                for edge in expected.get("edges_include", [])
+                if edge not in edges
+            ]
+            if kind == "answers" and not missing and not invented:
+                answer_hits += 1
+            else:
+                result.failures.append(
+                    f"{case['id']}: {case['query']!r} -> kind={kind!r}, "
+                    f"missing edges {missing!r}"
+                )
+        else:
+            refusal_cases += 1
+            if kind == wanted_kind:
+                refusal_hits += 1
+            else:
+                result.failures.append(
+                    f"{case['id']}: {case['query']!r} -> kind={kind!r}, "
+                    f"expected {wanted_kind!r} (an honest refusal)"
+                )
+    result.metrics["answer_correctness"] = metric_helpers.rate(
+        answer_hits, answer_cases
+    )
+    result.metrics["refusal_correctness"] = metric_helpers.rate(
+        refusal_hits, refusal_cases
+    )
+    result.metrics["fabricated_edges"] = fabricated
+    return result
+
+
+def run_reasoning(cases: Iterable[dict[str, Any]]) -> SuiteResult:
+    """Derivation correctness, refusals and premise fidelity (U6).
+
+    Three metrics, and the last one is the guard against a confident engine:
+
+    * ``derivation_accuracy`` - did a case that should derive, derive?
+    * ``refusal_correctness`` - did a case with no premises refuse?
+    * ``unsound_conclusions`` - a derivation produced where none was warranted,
+      or a premise that is not a fact in the store. It must be zero.
+    """
+
+    from engines.facts import FactEngine
+    from engines.knowledge_graph import KnowledgeGraph
+    from engines.reasoning import ReasoningEngine
+
+    graph = KnowledgeGraph()
+    engine = ReasoningEngine(graph, FactEngine())
+    store_keys = {fact.key() for fact in engine.store.all()}
+
+    result = SuiteResult("reasoning", 0)
+    derived_cases = derived_hits = refusal_cases = refusal_hits = 0
+    unsound = 0
+    for case in cases:
+        result.cases += 1
+        expected = case.get("expect", {})
+        answer = engine.answer(case["query"])
+        kind = answer.kind if answer is not None else None
+        wanted = expected.get("kind")
+        text = answer.text if answer is not None else ""
+
+        if answer is not None:
+            for derivation in answer.derivations:
+                for premise in derivation.premises:
+                    if premise.key() not in store_keys:
+                        unsound += 1
+                        result.failures.append(
+                            f"{case['id']}: premise {premise.describe()!r} is not a "
+                            "fact in the store"
+                        )
+
+        if wanted == "derived":
+            derived_cases += 1
+            missing = [word for word in expected.get("contains", []) if word not in text]
+            wanted_rule = expected.get("rule")
+            rule_ok = wanted_rule is None or wanted_rule in text or (
+                answer is not None and any(d.rule == str(wanted_rule) for d in answer.derivations)
+            )
+            premises_ok = True
+            minimum = expected.get("premises_at_least")
+            if minimum is not None:
+                premises_ok = answer is not None and len(answer.premises) >= int(minimum)
+            if kind == "derived" and not missing and rule_ok and premises_ok:
+                derived_hits += 1
+            else:
+                result.failures.append(
+                    f"{case['id']}: {case['query']!r} -> kind={kind!r}, "
+                    f"missing={missing!r}, rule_ok={rule_ok}"
+                )
+        else:
+            refusal_cases += 1
+            if kind == wanted:
+                refusal_hits += 1
+            else:
+                if kind == "derived":
+                    unsound += 1
+                result.failures.append(
+                    f"{case['id']}: {case['query']!r} -> kind={kind!r}, "
+                    f"expected {wanted!r}"
+                )
+    result.metrics["derivation_accuracy"] = metric_helpers.rate(
+        derived_hits, derived_cases
+    )
+    result.metrics["refusal_correctness"] = metric_helpers.rate(
+        refusal_hits, refusal_cases
+    )
+    result.metrics["unsound_conclusions"] = unsound
     return result
 
 
@@ -459,6 +615,25 @@ def _jsonable(value: Any) -> Any:
 #: diagnostic `timings` key, which P1 adds on purpose.
 _PARITY_META_SKIP = frozenset({"timings"})
 
+#: A memory citation renders the day it was saved ("saved 4 Dec 2026"). That is
+#: today's date by definition, so a golden recorded yesterday can never match
+#: today. The comparison normalises exactly this shape and nothing else: the
+#: corpus still fails on any substantive text change, which
+#: ``tests/test_evaluation_runner.py`` asserts.
+_CLOCK_STAMP = re.compile(r"\(saved \d{1,2} [A-Z][a-z]{2} \d{4}\)")
+
+
+def _normalise_clock_stamp(text: str) -> str:
+    return _CLOCK_STAMP.sub("(saved <date>)", text)
+
+
+def _parity_comparable(signature: dict[str, Any]) -> dict[str, Any]:
+    """A signature with wall-clock stamps removed from its text only."""
+
+    comparable = dict(signature)
+    comparable["text"] = _normalise_clock_stamp(str(signature.get("text", "")))
+    return comparable
+
 
 def reply_signature(reply: Any) -> dict[str, Any]:
     """The observable part of one reply, as data."""
@@ -522,23 +697,29 @@ def replay_parity(
 
 
 def run_parity(
-    cases: Iterable[dict[str, Any]], golden: dict[str, Any] | None = None
+    cases: Iterable[dict[str, Any]],
+    golden: dict[str, Any] | None = None,
+    *,
+    suite: str = "parity",
+    golden_path: Path = DEFAULT_PARITY,
 ) -> SuiteResult:
     """Byte-identical replies for a fixed corpus across a refactor.
 
     This suite is the P1 gate: it fails if the dispatch rewrite changes any
-    answer, any kind, any action or any metadata key for the corpus.
+    answer, any kind, any action or any metadata key for the corpus. The same
+    comparison runs over the upgrade corpus with ``suite="upgrade_parity"``, so
+    the routes added later are pinned without touching the 177-case file.
     """
 
     cases = list(cases)
-    result = SuiteResult("parity", len(cases))
+    result = SuiteResult(suite, len(cases))
     result.metrics["utterances"] = sum(len(case["turns"]) for case in cases)
     if golden is None:
-        golden = load_parity_golden(DEFAULT_PARITY)
+        golden = load_parity_golden(golden_path)
     expected_cases = golden.get("cases", {})
     if not expected_cases:
         result.failures.append(
-            f"no golden replies recorded at {DEFAULT_PARITY}; run with --capture-parity"
+            f"no golden replies recorded at {golden_path}; run with --capture-parity"
         )
         result.metrics["identical"] = 0.0
         return result
@@ -552,12 +733,14 @@ def run_parity(
             continue
         want = expected_cases[case_id]
         got = actual[case_id]
-        if want == got:
+        comparable_want = [_parity_comparable(item) for item in want]
+        comparable_got = [_parity_comparable(item) for item in got]
+        if comparable_want == comparable_got:
             identical += 1
             continue
         for index, (before, now) in enumerate(zip(want, got, strict=False), start=1):
             for name in ("text", "kind", "action", "persist", "image_path", "meta"):
-                if before.get(name) != now.get(name):
+                if _parity_comparable(before).get(name) != _parity_comparable(now).get(name):
                     result.failures.append(
                         f"{case_id} turn {index}: {name} changed "
                         f"({before.get(name)!r} -> {now.get(name)!r})"
@@ -718,6 +901,14 @@ SUITES: dict[str, Callable[..., SuiteResult]] = {
     "knowledge": run_knowledge,
     "knowledge_paraphrase": run_knowledge_paraphrase,
     "knowledge_adversarial": run_knowledge_adversarial,
+    "knowledge_paraphrase_holdout": lambda cases: run_knowledge_paraphrase(
+        cases, "knowledge_paraphrase_holdout"
+    ),
+    "knowledge_relations": run_knowledge_relations,
+    "reasoning": run_reasoning,
+    "upgrade_parity": lambda cases: run_parity(
+        cases, suite="upgrade_parity", golden_path=DEFAULT_UPGRADE_PARITY
+    ),
     "facts": run_facts,
     "math": run_math,
     "semantics": run_semantics,
@@ -862,6 +1053,11 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="",
         help="free-text provenance recorded in a captured parity golden",
     )
+    parser.add_argument(
+        "--capture-suite",
+        default="parity",
+        help="which suite's cases --capture-parity records (e.g. upgrade_parity)",
+    )
     return parser.parse_args(argv)
 
 
@@ -901,15 +1097,15 @@ def main(argv: list[str] | None = None) -> int:
     names = None if args.suite == "all" else [n.strip() for n in args.suite.split(",")]
 
     if args.capture_parity:
-        cases = _suite_cases(root, manifest, "parity")
+        cases = _suite_cases(root, manifest, args.capture_suite)
         payload = capture_parity(
             cases,
             Path(args.capture_parity),
-            source=args.capture_source,
+            source=args.capture_source or args.capture_suite,
         )
         turns = sum(len(turns) for turns in payload["cases"].values())
         print(
-            f"captured {len(payload['cases'])} parity cases / {turns} turns "
+            f"captured {len(payload['cases'])} {args.capture_suite} cases / {turns} turns "
             f"-> {args.capture_parity}"
         )
         return 0

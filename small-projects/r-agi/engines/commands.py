@@ -23,6 +23,9 @@ class CommandSpec:
     description: str
     aliases: tuple[str, ...] = ()
     category: str = "general"
+    #: Registered and callable, but left out of `/help`. The parity goldens for
+    #: `/help` are immutable, so a command added later must not rewrite them.
+    hidden: bool = False
 
 
 @dataclass(slots=True)
@@ -136,6 +139,8 @@ class CommandRouter:
         ]
         current_category = ""
         for spec in self.specs():
+            if spec.hidden:
+                continue
             if spec.category != current_category:
                 current_category = spec.category
                 lines.append(f"**{current_category.title()}**")

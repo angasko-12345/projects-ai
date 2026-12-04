@@ -29,9 +29,11 @@ from datetime import datetime
 from typing import Any, Protocol
 
 import config
-from core.answer import AssistantReply
+from core.answer import AssistantReply, SourceRef, TraceStep
+from core.cognitive import CoordinationRequest
 from core.context import ContextStore, ConversationContext
 from core.errors import RouteError
+from core.feedback import FeedbackError
 from core.intent import Intent, IntentMatch
 from core.memory import MemoryError
 from core.pipeline import TurnTimer
@@ -42,6 +44,7 @@ from engines.commands import CommandResult, CommandSpec
 from engines.conversation import Riddle
 from engines.knowledge import KnowledgeEntry, LookupResult
 from engines.mathematics import MathError
+from engines.reasoning.explain import trace_steps
 from features.documents import CorpusDocument, rank_passages
 
 logger = logging.getLogger(__name__)
@@ -203,6 +206,18 @@ class Router:
                 self._route_facts,
             ),
             Route(
+                "relations",
+                "Walk curated typed edges: what causes, what is part of, how X and Y connect.",
+                (),
+                self._route_relations,
+            ),
+            Route(
+                "reasoning",
+                "Derive an answer from premises: yes/no comparisons and chains.",
+                (),
+                self._route_reasoning,
+            ),
+            Route(
                 "semantic",
                 "Handle multi-part, comparative and follow-up requests.",
                 (),
@@ -327,6 +342,96 @@ class Router:
             fact_reply,
             kind="knowledge",
             meta={"fact_query": turn.text},
+        )
+
+    def _route_relations(self, turn: Turn) -> AssistantReply | None:
+        """Answer from the curated relationship table, or pass the turn on.
+
+        Only curated edges are returned, so every hop can be checked against
+        ``engines/knowledge_graph.py``. An endpoint that is not a topic, or a
+        topic with no matching edge, is left to the ordinary knowledge route so
+        the refusal keeps its usual wording instead of sounding like a graph
+        error.
+        """
+
+        if not self.services.flags.get("relations", True):
+            return None
+        answer = self.services.relations.answer(turn.text)
+        if answer is None or answer.kind == "unknown_topic":
+            return None
+        context = turn.context
+        if answer.subject is not None:
+            context.last_topic = answer.subject.title
+            context.last_topic_source = "knowledge"
+            context.seen_topics.add(answer.subject.key)
+        sources: list[SourceRef] = []
+        if answer.subject is not None:
+            sources.append(
+                SourceRef("knowledge", answer.subject.title, answer.subject.key)
+            )
+        for hop in answer.hops:
+            sources.append(SourceRef("rule", hop.evidence, "knowledge_graph"))
+        text = answer.text
+        if answer.kind == "answers":
+            text += (
+                "\n\n_Curated edges only: every line above is a row in "
+                "`engines/knowledge_graph.py`._"
+            )
+        return AssistantReply(
+            text,
+            kind="knowledge",
+            meta={
+                "relations": answer.kind,
+                "edges": list(answer.meta.get("edges", [])),
+            },
+            sources=tuple(sources),
+        )
+
+    def _route_reasoning(self, turn: Turn) -> AssistantReply | None:
+        """Answer a yes/no or chain question by derivation (U6).
+
+        Only the shapes no other engine answers are claimed, and an unrecognised
+        entity is handed back to the normal routes so the refusal keeps its
+        usual wording.
+        """
+
+        if not self.services.flags.get("reasoning", True):
+            return None
+        answer = self.services.reasoning.answer(turn.text)
+        if answer is None or answer.kind == "unknown_entity":
+            return None
+        # Ask the other engines the same question before publishing. A
+        # derivation that another engine contradicts is shown with both sides
+        # rather than silently preferred.
+        verdict = self.services.cognitive.run(
+            CoordinationRequest(turn.text, capabilities=("answer",))
+        )
+        text = answer.text
+        if verdict.contested and verdict.text:
+            text = verdict.text
+        sources: list[SourceRef] = [
+            SourceRef("rule", derivation.rule, "reasoning")
+            for derivation in answer.derivations
+        ]
+        for premise in answer.premises:
+            sources.append(SourceRef("fact", premise, "reasoning"))
+        trace = tuple(
+            TraceStep(label=label, detail=detail, data=data)
+            for label, detail, data in trace_steps(answer.derivations)
+        )
+        return AssistantReply(
+            text,
+            kind="knowledge",
+            meta={
+                "reasoning": answer.kind,
+                "composition": verdict.composition,
+                "engines": list(verdict.engines),
+                "rule": answer.meta.get("rule"),
+                "premises": list(answer.premises),
+                "truncated": bool(getattr(self.services.reasoning.store, "truncated", False)),
+            },
+            sources=tuple(sources),
+            trace=trace,
         )
 
     def _route_semantic(self, turn: Turn) -> AssistantReply | None:
@@ -1064,6 +1169,7 @@ class Router:
             *,
             aliases: tuple[str, ...] = (),
             category: str = "general",
+            hidden: bool = False,
         ) -> None:
             self.services.commands.register(
                 CommandSpec(
@@ -1072,12 +1178,21 @@ class Router:
                     description=description,
                     aliases=aliases,
                     category=category,
+                    hidden=hidden,
                 ),
                 handler,
             )
 
         register(
             "help", "/help", "List every command.", self._cmd_help, category="core"
+        )
+        register(
+            "feedback",
+            "/feedback <correct|incorrect|partially correct> [note]",
+            "Record a verdict about the last answer, for review. It never changes an answer.",
+            self._cmd_feedback,
+            category="core",
+            hidden=True,
         )
         register(
             "about",
@@ -1257,6 +1372,50 @@ class Router:
                 "conversation. Saved memories are untouched."
             ),
             action="clear_chat",
+        )
+
+    def _cmd_feedback(self, arguments: str) -> CommandResult:
+        """Record a verdict about the previous answer.
+
+        Write-only: the row goes to ``feedback`` for the Knowledge page's review
+        list and no answer path ever reads it back, so a correction cannot change
+        what the assistant says. That separation is asserted by test.
+        """
+
+        raw = arguments.strip()
+        if not raw:
+            return CommandResult(
+                output=(
+                    "**Feedback**\n\nUsage: `/feedback correct`, "
+                    "`/feedback incorrect`, or `/feedback partially correct`, "
+                    "optionally followed by a note.\n\nFeedback is stored for "
+                    "review and never changes an answer."
+                ),
+                error=True,
+            )
+        verdict, _, note = raw.partition(" ")
+        if verdict.lower() == "partially" and note.lower().startswith("correct"):
+            verdict = "partially_correct"
+            note = note[len("correct") :].strip()
+        conversation = self.host.current_conversation() or ""
+        context = self.host.contexts.get(conversation)
+        try:
+            record = self.services.feedback.record(
+                conversation,
+                verdict,
+                question=context.last_question or "",
+                target_key=context.last_topic or "",
+                note=note,
+            )
+        except FeedbackError as exc:
+            return CommandResult(output=f"**Feedback**\n\n{exc}", error=True)
+        subject = f" for **{context.last_topic}**" if context.last_topic else ""
+        return CommandResult(
+            output=(
+                f"Recorded **{record.verdict.replace('_', ' ')}** feedback{subject}. "
+                "It is stored for review and does not change any answer."
+            ),
+            meta={"feedback_id": record.id, "verdict": record.verdict},
         )
 
     def _cmd_remember(self, arguments: str) -> CommandResult:

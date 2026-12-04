@@ -26,7 +26,10 @@ from pathlib import Path
 from typing import Any
 
 import config
+from core.cognitive import Coordinator, build_registry
 from core.context import ConversationContext
+from core.context_state import ContextSnapshotStore
+from core.feedback import FeedbackStore
 from core.memory import MemoryManager
 from core.personality import Personality
 from core.response_engine import ResponseEngine
@@ -37,8 +40,11 @@ from engines.conversation import ConversationEngine
 from engines.facts import FactEngine
 from engines.knowledge import CURATED_ENTRIES, KnowledgeEngine
 from engines.knowledge_graph import KnowledgeGraph
+from engines.knowledge_overrides import apply_overrides
 from engines.knowledge_packs import apply_packs
 from engines.mathematics import MathEngine
+from engines.reasoning import ReasoningEngine
+from engines.relations import RelationshipEngine
 from features.diagnostics import Diagnostics
 from features.documents import DocumentReader
 
@@ -81,6 +87,13 @@ class Services:
     database: Database
     knowledge: KnowledgeEngine
     graph: KnowledgeGraph
+    relations: RelationshipEngine
+    reasoning: ReasoningEngine
+    cognitive: Coordinator
+    flags: dict[str, bool]
+    #: U4/U5 stores. Both are convenience surfaces: neither can change an answer.
+    snapshots: ContextSnapshotStore
+    feedback: FeedbackStore
     facts: FactEngine
     math: MathEngine
     memory: MemoryManager
@@ -103,8 +116,15 @@ class Services:
         # User packs are optional and additive: a missing directory is "no packs",
         # and a pack that fails validation is skipped whole and reported, never
         # applied halfway. Curated keys cannot be replaced by a pack.
+        # A pack the user disabled from the Knowledge page is simply not read; its
+        # file stays on disk, so re-enabling is the same code path in reverse.
+        disabled_packs = {
+            record.path
+            for record in database.list_pack_files()
+            if not record.enabled
+        }
         pack_entries, pack_problems = apply_packs(
-            CURATED_ENTRIES, config.KNOWLEDGE_PACK_DIR
+            CURATED_ENTRIES, config.KNOWLEDGE_PACK_DIR, disabled=disabled_packs
         )
         if pack_problems:
             logger.warning(
@@ -112,10 +132,34 @@ class Services:
                 len(pack_problems),
                 "; ".join(pack_problems),
             )
+        # The graph is built before the engine because the retriever consults it
+        # for one thing only: a curated edge may settle a near-tie between a
+        # topic and the broader host that shares its words.
+        graph = KnowledgeGraph()
+        flags = config.feature_flags(database)
+        # Overrides are applied last: a curated body, then validated packs, then a
+        # user override naming a key that already exists. Removal is therefore just
+        # "stop applying it", and the curated text is untouched underneath.
+        overrides = database.list_overrides()
+        entries = apply_overrides(pack_entries, overrides)
         knowledge = KnowledgeEngine(
-            entries=pack_entries, pack_problems=pack_problems
+            entries=entries,
+            pack_problems=pack_problems,
+            graph=graph,
+            specificity_tiebreak=flags.get("specificity_tiebreak", True),
+        )
+        relations = RelationshipEngine(
+            graph, knowledge, enabled=flags.get("relations", True)
         )
         facts = FactEngine()
+        # Built once: forward chaining over the curated graph is bounded and its
+        # result is a fixed point, so re-deriving per turn would only cost time.
+        reasoning = ReasoningEngine(
+            graph, facts, enabled=flags.get("reasoning", True)
+        )
+        # Orchestration only: the coordinator is given the engines this build
+        # actually has and may select among them, never invent one.
+        cognitive = Coordinator(build_registry(facts, relations, reasoning))
         memory = MemoryManager(database)
         documents = DocumentReader()
         diagnostics = Diagnostics()
@@ -150,7 +194,15 @@ class Services:
         return cls(
             database=database,
             knowledge=knowledge,
-            graph=KnowledgeGraph(),
+            graph=graph,
+            relations=relations,
+            reasoning=reasoning,
+            cognitive=cognitive,
+            flags=flags,
+            snapshots=ContextSnapshotStore(
+                database, enabled=flags.get("context_persistence", True)
+            ),
+            feedback=FeedbackStore(database, enabled=flags.get("feedback", True)),
             facts=facts,
             math=math,
             memory=memory,

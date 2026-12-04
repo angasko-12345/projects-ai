@@ -1,9 +1,13 @@
 """Versioned, transactional migrations for R-AGI's SQLite database.
 
-The database schema grows one version per development phase (v1 baseline in
-P0, then v2 knowledge, v3 memory/feedback, v4 ranking weights, v5 plans,
-v6 acquisition). This module is the only place that is allowed to change the
-schema, and it enforces four rules:
+The database schema grows one version per upgrade group. v1 is the original
+baseline (P0). v2 is the first upgrade group and carries four tables that belong
+together: knowledge overrides, imported pack files, persisted conversation
+context and feedback. Later groups (plans, adaptation, acquisition) are not
+registered here yet and therefore do not exist.
+
+This module is the only place that is allowed to change the schema, and it
+enforces four rules:
 
 1. **Ordering.** The registry must be contiguous from version 1 with no gaps
    and no duplicates. A migration cannot be reached unless every earlier
@@ -37,9 +41,9 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-#: Newest schema version this code knows how to produce. Each phase that adds a
-#: migration raises this number; the plan's §6.2 table is the authority.
-SCHEMA_VERSION = 1
+#: Newest schema version this code knows how to produce. A migration is added
+#: only when a whole upgrade group is finished and tested together.
+SCHEMA_VERSION = 2
 
 #: How long a migrator waits for the write lock before giving up.
 DEFAULT_BUSY_TIMEOUT_MS = 5000
@@ -152,12 +156,94 @@ CREATE TABLE IF NOT EXISTS documents (
 """,
 )
 
-#: The registry, in ascending version order. Later phases append here.
+def _v2_upgrade_group(conn: sqlite3.Connection) -> None:
+    """U3-U5: overrides, pack files, persisted context and feedback.
+
+    Four tables, one transaction. They are versioned together because they were
+    designed and tested together; splitting them would produce three migrations
+    that have never run against real data. Every statement is additive and
+    ``IF NOT EXISTS``, so re-running is safe and no existing row is touched.
+    """
+
+    for statement in _V2_STATEMENTS:
+        conn.execute(statement)
+
+
+_V2_STATEMENTS: tuple[str, ...] = (
+    # U3: a curated entry may be replaced by an override, and the curated text is
+    # kept in the row so removal restores it byte for byte.
+    """
+CREATE TABLE IF NOT EXISTS knowledge_overrides (
+    entry_key     TEXT PRIMARY KEY,
+    title         TEXT NOT NULL,
+    body          TEXT NOT NULL,
+    source        TEXT NOT NULL,
+    verification  TEXT NOT NULL DEFAULT 'override',
+    curated_title TEXT NOT NULL DEFAULT '',
+    curated_body  TEXT NOT NULL DEFAULT '',
+    created_at    TEXT NOT NULL,
+    active        INTEGER NOT NULL DEFAULT 1
+)
+""",
+    """
+CREATE INDEX IF NOT EXISTS idx_overrides_active
+    ON knowledge_overrides(active)
+""",
+    # U3: which pack files were imported, when, and whether they are enabled.
+    """
+CREATE TABLE IF NOT EXISTS knowledge_pack_files (
+    path        TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    sha256      TEXT NOT NULL,
+    entry_count INTEGER NOT NULL DEFAULT 0,
+    imported_at TEXT NOT NULL,
+    enabled     INTEGER NOT NULL DEFAULT 1
+)
+""",
+    # U4: one bounded snapshot per conversation, restored when it is reopened.
+    """
+CREATE TABLE IF NOT EXISTS context_state (
+    conversation_id TEXT PRIMARY KEY,
+    state           TEXT NOT NULL,
+    version         INTEGER NOT NULL DEFAULT 1,
+    updated_at      TEXT NOT NULL,
+    FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+)
+""",
+    # U5: feedback is recorded, never read by an answer path.
+    """
+CREATE TABLE IF NOT EXISTS feedback (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id TEXT NOT NULL,
+    message_id      INTEGER,
+    question        TEXT NOT NULL DEFAULT '',
+    answer_kind     TEXT NOT NULL DEFAULT '',
+    target_kind     TEXT NOT NULL DEFAULT 'knowledge',
+    target_key      TEXT NOT NULL DEFAULT '',
+    verdict         TEXT NOT NULL,
+    note            TEXT NOT NULL DEFAULT '',
+    created_at      TEXT NOT NULL
+)
+""",
+    """
+CREATE INDEX IF NOT EXISTS idx_feedback_target
+    ON feedback(target_key, created_at)
+""",
+)
+
+#: The registry, in ascending version order. Later groups append here.
 _MIGRATIONS: tuple[Migration, ...] = (
     Migration(
         version=1,
         description="baseline: conversations, messages, memories, preferences, documents",
         apply=_v1_baseline,
+    ),
+    Migration(
+        version=2,
+        description=(
+            "upgrade group 1: knowledge overrides, pack files, context state, feedback"
+        ),
+        apply=_v2_upgrade_group,
     ),
 )
 

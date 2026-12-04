@@ -12,6 +12,7 @@ import re
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
+from engines.knowledge_graph import Edge, KnowledgeGraph
 from engines.knowledge_index import KnowledgeIndex
 from engines.knowledge_more import build_entries
 from engines.knowledge_synonyms import apply_synonyms
@@ -68,6 +69,15 @@ CURATED_ON = "2026-11-05"
 #: Measured match floor. A query whose best BM25 score stays below this is not a
 #: knowledge question; the guard is what keeps unknown questions refused.
 DEFAULT_MIN_SCORE = 2.0
+
+#: How close the top two candidates must score before a curated specificity edge
+#: is allowed to reorder them. Expressed as a fraction of the winner's score so it
+#: scales with query length instead of being an absolute magic number.
+SPECIFICITY_MARGIN = 0.10
+
+#: Compiled default for the tie-break. ``core.services`` overrides it from the
+#: ``specificity_tiebreak`` feature flag, which is the rollback switch.
+SPECIFICITY_TIEBREAK = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,6 +137,9 @@ class LookupResult:
     confidence: float
     alternatives: tuple[KnowledgeEntry, ...] = ()
     query: str = ""
+    #: Why a near-tie was resolved by a curated edge, empty when it was not. The
+    #: answer path shows this as provenance, so a preference is never silent.
+    specificity: str = ""
 
     @property
     def ambiguous(self) -> bool:
@@ -1805,10 +1818,20 @@ class KnowledgeEngine:
     #: One message per user pack that was skipped, so a bad file is visible
     #: instead of silently absent.
     pack_problems: tuple[str, ...] = field(default=(), compare=False)
+    #: Curated edges. When absent, no specificity preference is made at all: the
+    #: retriever never guesses a hierarchy it cannot point at an edge for.
+    graph: KnowledgeGraph | None = field(default=None, compare=False, repr=False)
+    #: Rollback switch for :data:`SPECIFICITY_MARGIN`; set from the feature flag.
+    specificity_tiebreak: bool = field(default=SPECIFICITY_TIEBREAK, compare=False)
 
     def __post_init__(self) -> None:
         if not self.entries:
             raise ValueError("Knowledge base is empty")
+        # Default to the curated graph so the tie-break behaves identically in the
+        # app, the tests and the evaluation runner. A key the graph does not know
+        # simply never matches, which is what a synthetic test corpus wants.
+        if self.graph is None:
+            self.graph = KnowledgeGraph()
         self.index = KnowledgeIndex(self.entries)
         for entry in self.entries:
             self._exact.setdefault(entry.key, entry)
@@ -1859,6 +1882,30 @@ class KnowledgeEngine:
         if self.index.unknown_subject(normalised):
             return empty
 
+        second_score = ranked[1][0] if len(ranked) > 1 else 0.0
+
+        # A curated edge may settle this near-tie *before* the coverage guard runs:
+        # the guard measures whether the winner explains the question, and when the
+        # winner is the broader host the guard is measuring the wrong topic. This
+        # is the U1 fix for cases like "how do websites store your password
+        # safely", where the right topic ranks second by a few percent.
+        #
+        # Only relation types with a declared direction may do this (see
+        # ``knowledge_graph.GENERAL_ENDPOINT``), and the decision becomes visible
+        # provenance rather than a silent reorder.
+        specificity = ""
+        if self.specificity_tiebreak and len(ranked) > 1:
+            gap = best_score - second_score
+            close_enough = gap <= best_score * SPECIFICITY_MARGIN
+            if best_score > 0 and second_score >= limit and close_enough:
+                edge = self._specific_edge(best, ranked[1][1])
+                if edge is not None:
+                    specificity = (
+                        f"ranked over a broader topic: {best.title} "
+                        f"({edge.describe()}, curated)"
+                    )
+                    best, best_score = ranked[1][1], second_score
+
         # A ranking match still has to explain the question. This is the guard that
         # keeps a body word from turning an unknown question into an answer.
         coverage = self.index.coverage(best, normalised)
@@ -1866,7 +1913,6 @@ class KnowledgeEngine:
         if coverage < 0.6 and fuzzy < 0.9:
             return empty
 
-        second_score = ranked[1][0] if len(ranked) > 1 else 0.0
         close = tuple(
             entry
             for score, entry in ranked[1:]
@@ -1876,6 +1922,10 @@ class KnowledgeEngine:
             1.5, best_score * 0.15
         )
         confidence = min(0.98, 0.55 + best_score / 40.0)
+        # A curated specificity decision replaces the ambiguity question: an edge
+        # already answered it, so asking the user would be pretending not to know.
+        if specificity:
+            return LookupResult(best, confidence, (), normalised, specificity)
         if ambiguous:
             confidence = min(confidence, 0.55)
         return LookupResult(
@@ -1884,6 +1934,21 @@ class KnowledgeEngine:
             close if ambiguous else (),
             normalised,
         )
+
+    def _specific_edge(self, top: KnowledgeEntry, runner_up: KnowledgeEntry) -> Edge | None:
+        """The curated edge that makes ``runner_up`` the narrower topic of ``top``.
+
+        Returns ``None`` unless the edge table explicitly says ``top`` is the
+        general case, and also when it says the opposite (``top`` is already the
+        specific topic, so there is nothing to prefer).
+        """
+
+        if self.graph is None:
+            return None
+        edge = self.graph.general_edge(top.key, runner_up.key)
+        if edge is not None:
+            return edge
+        return None
 
     def search(self, query: str, limit: int = 5) -> list[KnowledgeEntry]:
         """Ranked entries for the Knowledge Center search box."""
@@ -1979,6 +2044,9 @@ def _best_ratio(entry: KnowledgeEntry, query: str) -> float:
 
 __all__ = [
     "CURATED_ENTRIES",
+    "DEFAULT_MIN_SCORE",
+    "SPECIFICITY_MARGIN",
+    "SPECIFICITY_TIEBREAK",
     "KnowledgeEngine",
     "KnowledgeEntry",
     "LookupResult",

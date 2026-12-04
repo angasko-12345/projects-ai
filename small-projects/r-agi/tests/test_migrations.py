@@ -244,7 +244,9 @@ def test_failing_migration_rolls_back_and_leaves_the_version_unchanged(
     path = tmp_path / "broken.sqlite3"
     conn = _connect(path)
     try:
-        migrate(conn, path=path)
+        # Stop at v1 deliberately: this test exercises a *synthetic* registry
+        # whose version 2 is the failing one, so the real v2 must not have run.
+        migrate(conn, path=path, target=1)
 
         def explode(connection: sqlite3.Connection) -> None:
             connection.execute("CREATE TABLE half_applied (id INTEGER PRIMARY KEY)")
@@ -347,7 +349,8 @@ def test_a_concurrent_migrator_raises_instead_of_applying_twice(
     holder = _connect(path)
     conn = _connect(path)
     try:
-        migrate(conn, path=path)
+        # v1 only, so the synthetic registry's version 2 is still pending below.
+        migrate(conn, path=path, target=1)
         registry = (
             _extra(1, "baseline", "CREATE TABLE IF NOT EXISTS t1 (id INTEGER)"),
             _extra(2, "phase v2", "CREATE TABLE t2 (id INTEGER)"),

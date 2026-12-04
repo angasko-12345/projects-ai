@@ -40,6 +40,7 @@ PAGES: tuple[tuple[str, str, str], ...] = (
     ("chat", "Chat", "message"),
     ("documents", "Documents", "book"),
     ("knowledge", "Knowledge", "list"),
+    ("code", "Code", "code"),
     ("diagnostics", "Diagnostics", "activity"),
     ("settings", "Settings", "settings"),
 )

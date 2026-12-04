@@ -8,7 +8,7 @@ the quality figures come from the recorded evaluation baseline.
 | Store | Size | Owner | Retrieval |
 | --- | --- | --- | --- |
 | Curated topics | 200 entries | `engines/knowledge.py`, `engines/knowledge_more.py` | BM25 inverted index over title, keywords, aliases and body |
-| Typed relationships | 162 edges over 190 topics | `engines/knowledge_graph.py` | curated traversal, bounded depth |
+| Typed relationships | 163 edges over 190 topics | `engines/knowledge_graph.py` | curated traversal, bounded depth |
 | User packs | 0 imported topics | `engines/knowledge_packs.py` | validated JSON, same index |
 | Structured facts | 50 entities | `engines/facts.py` | pattern match to an attribute, then formatted from the table |
 | Imported documents | 0 in the index | `features/documents.py` | sentence ranking with citations |
@@ -79,7 +79,7 @@ the quality figures come from the recorded evaluation baseline.
 | --- | --- |
 | `related` | 86 |
 | `broader` | 1 |
-| `narrower` | 0 |
+| `narrower` | 1 |
 | `causes` | 13 |
 | `part_of` | 52 |
 | `used_for` | 10 |

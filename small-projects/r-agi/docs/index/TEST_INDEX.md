@@ -8,10 +8,10 @@ case count is higher than the function count.
 
 | Metric | Value |
 | --- | --- |
-| Test files | 32 |
-| Test functions | 311 |
-| Parametrized functions | 18 |
-| Production modules | 74 |
+| Test files | 41 |
+| Test functions | 429 |
+| Parametrized functions | 19 |
+| Production modules | 102 |
 
 ## 2. Collection by file
 
@@ -20,6 +20,9 @@ case count is higher than the function count.
 | `tests/conftest.py` | 0 | 2 |
 | `tests/test_answer_contract.py` | 6 | 0 |
 | `tests/test_brain.py` | 22 | 0 |
+| `tests/test_codeintel.py` | 26 | 0 |
+| `tests/test_cognitive.py` | 22 | 0 |
+| `tests/test_context_persist.py` | 6 | 0 |
 | `tests/test_conversation.py` | 6 | 1 |
 | `tests/test_docqa.py` | 15 | 1 |
 | `tests/test_docs_truth.py` | 6 | 1 |
@@ -28,19 +31,25 @@ case count is higher than the function count.
 | `tests/test_evaluation_report.py` | 12 | 0 |
 | `tests/test_evaluation_runner.py` | 7 | 0 |
 | `tests/test_facts.py` | 21 | 1 |
+| `tests/test_feedback.py` | 7 | 0 |
 | `tests/test_holdout.py` | 10 | 0 |
 | `tests/test_import_graph.py` | 6 | 0 |
 | `tests/test_intent.py` | 11 | 1 |
 | `tests/test_knowledge.py` | 13 | 1 |
 | `tests/test_knowledge_eval.py` | 4 | 2 |
 | `tests/test_knowledge_graph.py` | 11 | 2 |
+| `tests/test_knowledge_overrides.py` | 8 | 0 |
 | `tests/test_knowledge_packs.py` | 8 | 0 |
+| `tests/test_knowledge_specificity.py` | 9 | 0 |
 | `tests/test_math.py` | 12 | 1 |
 | `tests/test_memory.py` | 9 | 0 |
 | `tests/test_migrations.py` | 11 | 0 |
+| `tests/test_migrations_v2.py` | 6 | 0 |
 | `tests/test_no_network.py` | 4 | 0 |
 | `tests/test_parity_corpus.py` | 6 | 0 |
 | `tests/test_pipeline.py` | 3 | 0 |
+| `tests/test_reasoning.py` | 22 | 1 |
+| `tests/test_relations.py` | 12 | 1 |
 | `tests/test_richtext.py` | 4 | 0 |
 | `tests/test_router.py` | 9 | 0 |
 | `tests/test_semantics_brain.py` | 17 | 1 |
@@ -92,6 +101,72 @@ _Integration tests for the brain: routing, persistence and guardrails._
 - `test_inverted_knowledge_question_answers`
 - `test_riddle_keeps_a_topic_word_out_of_the_guess_path`
 - `test_refusing_to_give_up_does_not_reveal_the_answer`
+
+### `tests/test_codeintel.py`
+_Tests for the Codebase Archaeologist: read-only, deterministic, honest labels._
+
+- `test_discovery_stops_at_the_allow_list`
+- `test_discovery_is_sorted_and_flags_tests`
+- `test_a_missing_root_is_an_error_not_an_empty_repository`
+- `test_the_allow_list_does_not_include_the_data_directory`
+- `test_symbols_carry_line_ranges`
+- `test_a_file_that_does_not_parse_is_kept_with_its_error`
+- `test_relative_imports_are_not_resolved_into_false_edges`
+- `test_the_import_graph_resolves_in_repository_names`
+- `test_a_reported_cycle_is_a_real_walk`
+- `test_a_straight_line_has_no_cycles`
+- `test_a_cycle_that_is_not_an_edge_is_rejected`
+- `test_duplicate_bodies_are_reported_as_definite`
+- `test_tiny_bodies_are_not_called_duplicates`
+- `test_dead_code_and_missing_test_are_labelled_heuristic`
+- `test_a_module_with_a_real_test_is_not_reported_untested`
+- `test_impact_lists_importers_and_transitive_importers`
+- `test_a_proposal_is_patch_text_and_is_never_applied`
+- `test_a_duplicate_finding_gets_no_automatic_patch`
+- `test_self_analysis_is_deterministic_byte_for_byte`
+- `test_self_analysis_reports_real_cycles`
+- `test_the_report_has_no_timestamps_or_absolute_paths`
+- `test_saving_writes_only_the_two_report_files`
+- `test_saving_outside_the_data_directory_is_refused`
+- `test_the_service_never_imports_the_code_it_analyses`
+- `test_structures_expose_classes_and_functions`
+- `test_an_index_keeps_definitions_sorted_by_line`
+
+### `tests/test_cognitive.py`
+_Tests for the cognitive scaffold: contract, registry, council, coordinator._
+
+- `test_a_complete_descriptor_has_no_problems`
+- `test_every_field_is_checked`
+- `test_a_conclusion_without_premises_is_not_admissible`
+- `test_registry_rejects_an_invalid_descriptor`
+- `test_registry_rejects_a_duplicate_id`
+- `test_capability_lookup_returns_only_matching_engines`
+- `test_mode_lookup_respects_the_declared_modes`
+- `test_the_listing_is_deterministic_and_complete`
+- `test_agreement_names_one_answer_with_two_citations`
+- `test_conflicting_conclusions_are_reported_not_voted`
+- `test_a_majority_does_not_win`
+- `test_a_conclusion_without_evidence_is_a_constraint_violation`
+- `test_refusals_are_not_disagreements`
+- `test_a_raising_engine_is_reported_as_an_error`
+- `test_the_planner_selects_only_the_engines_a_capability_needs`
+- `test_the_planner_orders_engines_deterministically`
+- `test_the_coordinator_runs_only_planned_engines`
+- `test_unresolvable_disagreement_shows_both_sides`
+- `test_agreeing_engines_compose_one_answer`
+- `test_no_engine_speaking_composes_nothing`
+- `test_the_build_registers_its_real_engines`
+- `test_the_reasoning_route_cross_checks_its_answer`
+
+### `tests/test_context_persist.py`
+_U4: conversation context survives a restart._
+
+- `test_a_follow_up_works_after_a_restart`
+- `test_a_pending_clarification_survives`
+- `test_a_sensitive_snapshot_writes_nothing`
+- `test_a_snapshot_from_a_newer_build_is_discarded`
+- `test_snapshots_are_bounded`
+- `test_deleting_a_conversation_deletes_its_snapshot`
 
 ### `tests/test_conversation.py`
 _Tests for the static conversational content and its selection rules._
@@ -208,6 +283,17 @@ _Tests for the curated structured fact layer._
 - `test_brain_answers_converted_units`
 - `test_brain_falls_back_to_a_fact_card`
 
+### `tests/test_feedback.py`
+_U5: feedback is recorded and never changes an answer._
+
+- `test_all_three_verdicts_are_recorded`
+- `test_the_review_list_groups_by_topic`
+- `test_an_unknown_verdict_is_refused`
+- `test_a_sensitive_note_is_refused`
+- `test_answers_are_identical_before_and_after_feedback`
+- `test_no_answer_engine_reads_feedback`
+- `test_the_command_records_a_row`
+
 ### `tests/test_holdout.py`
 _Tests for the frozen-holdout mechanism and the P2 semantic datasets._
 
@@ -287,6 +373,18 @@ _Tests for the curated typed knowledge relationships (P3)._
 - `test_traversal_can_follow_one_relation`
 - `test_knowledge_graph_refuses_to_build_on_a_broken_table`
 
+### `tests/test_knowledge_overrides.py`
+_U3: overrides and pack import, with exact restoration._
+
+- `test_an_override_replaces_the_body_and_keeps_the_curated_copy`
+- `test_removing_an_override_restores_the_curated_entry_exactly`
+- `test_an_override_of_an_unknown_key_is_ignored`
+- `test_a_brain_serves_the_override_and_then_the_original`
+- `test_the_preview_shows_a_diff`
+- `test_a_pack_import_validates_before_writing`
+- `test_a_disabled_pack_is_not_read`
+- `test_importing_the_same_pack_twice_does_not_duplicate_it`
+
 ### `tests/test_knowledge_packs.py`
 _Tests for validated user knowledge packs (P3)._
 
@@ -298,6 +396,19 @@ _Tests for validated user knowledge packs (P3)._
 - `test_non_json_and_non_object_documents_are_refused`
 - `test_a_pack_cannot_replace_curated_knowledge`
 - `test_pack_entries_stay_part_of_the_library_index`
+
+### `tests/test_knowledge_specificity.py`
+_U1: the curated specificity tie-break._
+
+- `test_every_relation_type_declares_its_direction`
+- `test_only_directional_types_carry_a_specificity_claim`
+- `test_direction_is_read_the_right_way_round`
+- `test_general_edge_only_matches_the_declared_direction`
+- `test_the_tie_break_prefers_the_curated_specific_topic`
+- `test_disabling_the_flag_restores_the_previous_behaviour`
+- `test_the_margin_is_a_fraction_not_a_magic_number`
+- `test_no_graph_means_no_preference`
+- `test_specificity_never_invents_an_edge`
 
 ### `tests/test_math.py`
 _Tests for the SymPy-backed mathematics engine._
@@ -343,6 +454,16 @@ _Schema migration tests._
 - `test_migrating_inside_an_open_transaction_is_refused`
 - `test_a_concurrent_migrator_raises_instead_of_applying_twice`
 
+### `tests/test_migrations_v2.py`
+_Schema v2: the first upgrade group._
+
+- `test_the_registry_is_contiguous_and_current`
+- `test_a_real_v1_database_upgrades_and_keeps_its_rows`
+- `test_the_upgrade_is_idempotent`
+- `test_a_failing_upgrade_rolls_back_completely`
+- `test_new_tables_round_trip`
+- `test_context_state_requires_a_real_conversation`
+
 ### `tests/test_no_network.py`
 _Offline-first guard (plan §3.1)._
 
@@ -367,6 +488,48 @@ _Tests for the turn timer (P1)._
 - `test_timer_measures_each_stage_with_an_injected_clock`
 - `test_timer_records_stage_names_in_order`
 - `test_a_fresh_timer_reports_only_the_total`
+
+### `tests/test_reasoning.py`
+_Tests for the U6 reasoning engine: chaining, caps, refusals and citations._
+
+- `test_unify_binds_variables_and_rejects_clashes`
+- `test_substitute_fills_a_conclusion_pattern`
+- `test_transitive_part_of_is_derived_with_premises`
+- `test_a_cycle_never_proves_that_a_thing_is_part_of_itself`
+- `test_causes_transitivity_keeps_a_separate_indirect_edge`
+- `test_the_fact_cap_truncates_and_says_so`
+- `test_the_iteration_cap_truncates_a_long_chain`
+- `test_contradictions_are_reported_not_resolved`
+- `test_multi_valued_attributes_are_not_contradictions`
+- `test_a_comparison_cites_both_numbers`
+- `test_a_false_comparison_says_no`
+- `test_a_missing_attribute_is_refused`
+- `test_an_unknown_entity_is_not_guessed`
+- `test_a_two_hop_chain_is_shown_step_by_step`
+- `test_related_is_not_promoted_to_causes`
+- `test_a_count_is_labelled_as_a_sample`
+- `test_an_unrecognised_shape_returns_none`
+- `test_every_derivation_can_be_explained`
+- `test_numeric_rules_only_cover_attributes_that_exist`
+- `test_a_disabled_engine_claims_nothing`
+- `test_the_router_defers_on_an_unknown_entity`
+- `test_the_router_answers_and_cites_premises`
+
+### `tests/test_relations.py`
+_U2: relationship questions answered from curated edges._
+
+- `test_every_answer_edge_exists_in_the_curated_table`
+- `test_the_dataset_answers_its_own_expectations`
+- `test_question_shapes`
+- `test_an_unknown_endpoint_is_never_fuzzy_matched`
+- `test_no_edge_is_a_refusal_not_a_neighbour`
+- `test_two_real_topics_with_no_path_say_so`
+- `test_the_walk_is_bounded`
+- `test_a_non_relation_question_is_not_claimed`
+- `test_why_questions_are_not_hijacked`
+- `test_brain_answers_through_the_relations_route`
+- `test_the_route_flag_turns_it_off`
+- `test_a_plain_topic_question_is_untouched`
 
 ### `tests/test_richtext.py`
 _Tests for the small Markdown renderer used by chat bubbles._

@@ -28,7 +28,6 @@ import threading
 from pathlib import Path
 from typing import Any
 
-import config
 from core.answer import AssistantReply, SourceRef, TraceStep
 from core.context import ContextStore
 from core.errors import UNEXPECTED_FAILURE_TEXT, failure_reply
@@ -89,7 +88,9 @@ class Brain:
         self.intents = IntentClassifier()
         self.contexts = ContextStore()
         self._local = threading.local()
-        self.features = config.feature_flags(database)
+        # Services resolved the flags when it built the engines, so the brain and
+        # the engines can never disagree about which one is on.
+        self.features = dict(self.services.flags)
         if not self.features.get("router", True):
             logger.warning(
                 "feature 'router' is disabled in preferences, but this build has no "
@@ -97,6 +98,9 @@ class Brain:
                 "to roll dispatch back."
             )
         self.router = Router(self.services, self)
+        #: Conversations whose persisted snapshot has already been restored. A
+        #: process restart starts empty, which is exactly when continuity is wanted.
+        self._restored: set[str] = set()
         logger.info(
             "Brain ready: %d knowledge entries, %d commands, %d routes",
             self.services.knowledge.count(),
@@ -145,6 +149,11 @@ class Brain:
         timer = TurnTimer()
         self._local.conversation_id = conversation_id
         context = self.contexts.get(conversation_id)
+        if conversation_id not in self._restored:
+            # First turn in this process for this conversation: bring back the
+            # pending clarification, last topic and recent turns it had before.
+            self._restored.add(conversation_id)
+            self.services.snapshots.load(context)
 
         self._store_message(conversation_id, "user", clean)
         match = self.intents.classify(clean)
@@ -173,9 +182,27 @@ class Brain:
         # Track subjects for turns answered by the classic dispatch path so that
         # follow-ups such as "what about its economy?" have something to bind to.
         self.semantics.observe(clean, reply, context)
+        # Continuity is written after the reply so a crash mid-turn cannot persist
+        # a context that never produced an answer.
+        self.services.snapshots.save(context)
         # Diagnostic only: no behaviour reads these numbers.
         reply.meta["timings"] = timer.timings()
         return reply
+
+    def reload_knowledge(self) -> None:
+        """Rebuild the engines after a knowledge change.
+
+        Importing a pack, disabling one, applying an override or removing one all
+        change the library state the engines were built from. Rebuilding through
+        :meth:`Services.build` is the only path that keeps *every* consumer in
+        step (the retriever, the relationship engine and the semantic pipeline),
+        so no page can answer from a stale library.
+        """
+
+        plot_dir = self.services.plot_dir
+        self.services = Services.build(self.db, plot_dir=plot_dir)
+        self.router = Router(self.services, self)
+        logger.info("Knowledge reloaded: %d entries", self.knowledge.count())
 
     def _store_message(
         self,

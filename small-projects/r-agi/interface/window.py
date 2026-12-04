@@ -22,6 +22,7 @@ from design.richtext import strip_markdown
 from design.theme_manager import ThemeManager
 from features.voice import VoiceService
 from interface.chat import ChatPage
+from interface.code import CodePage
 from interface.diagnostics import DiagnosticsPage
 from interface.documents import DocumentsPage
 from interface.knowledge import KnowledgePage
@@ -79,7 +80,14 @@ class MainWindow(QMainWindow):
         self.documents_page = DocumentsPage(
             self.db, self.brain, self.runner, self.toasts, self
         )
-        self.knowledge_page = KnowledgePage(self.brain.knowledge, self)
+        self.knowledge_page = KnowledgePage(
+            self.brain.knowledge,
+            self,
+            graph=self.brain.services.graph,
+            database=self.db,
+            reload_callback=self._reload_knowledge,
+        )
+        self.code_page = CodePage(self)
         self.diagnostics_page = DiagnosticsPage(
             self.db, self.brain, self.voice, self.toasts, self
         )
@@ -97,6 +105,7 @@ class MainWindow(QMainWindow):
             "chat": self.chat_page,
             "documents": self.documents_page,
             "knowledge": self.knowledge_page,
+            "code": self.code_page,
             "diagnostics": self.diagnostics_page,
             "settings": self.settings_page,
         }
@@ -120,6 +129,18 @@ class MainWindow(QMainWindow):
         logger.info("Main window ready; %d conversation(s)", self.db.conversation_count())
 
     # -- wiring -----------------------------------------------------------
+    def _reload_knowledge(self):
+        """Rebuild the engines after a knowledge change and return the new one.
+
+        Called by the Knowledge page after a pack import, a pack toggle or an
+        override edit. Rebuilding through the brain is what keeps the chat and the
+        page on the same library.
+        """
+
+        self.brain.reload_knowledge()
+        self.knowledge_page.graph = self.brain.services.graph
+        return self.brain.knowledge
+
     def _connect_signals(self) -> None:
         self.sidebar.new_chat_requested.connect(self.new_conversation)
         self.sidebar.conversation_selected.connect(self._activate_conversation)

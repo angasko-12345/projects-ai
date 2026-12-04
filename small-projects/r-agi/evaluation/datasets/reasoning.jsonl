@@ -1,0 +1,50 @@
+{"id": "rsn.001", "query": "is Mount Everest taller than K2", "expect": {"kind": "derived", "rule": "order.height_m", "contains": ["Yes", "Mount Everest"]}, "note": "8848.86 > 8611"}
+{"id": "rsn.002", "query": "is K2 taller than Mount Everest", "expect": {"kind": "derived", "contains": ["No", "K2"]}, "note": "8611 < 8848.86"}
+{"id": "rsn.003", "query": "is Kangchenjunga taller than Lhotse", "expect": {"kind": "derived", "contains": ["Yes"]}, "note": "8586 > 8516"}
+{"id": "rsn.004", "query": "is Lhotse taller than Kangchenjunga", "expect": {"kind": "derived", "contains": ["No"]}, "note": "8516 < 8586"}
+{"id": "rsn.005", "query": "is Makalu taller than Cho Oyu", "expect": {"kind": "derived", "contains": ["Yes"]}, "note": "8485 > 8188"}
+{"id": "rsn.006", "query": "is Annapurna I taller than Manaslu", "expect": {"kind": "derived", "contains": ["No"]}, "note": "8091 < 8163"}
+{"id": "rsn.007", "query": "is Cho Oyu taller than Dhaulagiri I", "expect": {"kind": "derived", "contains": ["Yes"]}, "note": "8188 > 8167"}
+{"id": "rsn.008", "query": "is Nanga Parbat taller than Makalu", "expect": {"kind": "derived", "contains": ["No"]}, "note": "8126 < 8485"}
+{"id": "rsn.009", "query": "is Manaslu taller than Nanga Parbat", "expect": {"kind": "derived", "contains": ["Yes"]}, "note": "8163 > 8126"}
+{"id": "rsn.010", "query": "is Dhaulagiri I taller than Cho Oyu", "expect": {"kind": "derived", "contains": ["No"]}, "note": "8167 < 8188"}
+{"id": "rsn.011", "query": "is K2 taller than Kangchenjunga", "expect": {"kind": "derived", "contains": ["Yes"]}, "note": "8611 > 8586"}
+{"id": "rsn.012", "query": "is the Nile longer than the Amazon", "expect": {"kind": "derived", "rule": "order.length_km", "contains": ["Yes"]}, "note": "6650 > 6400"}
+{"id": "rsn.013", "query": "is the Amazon longer than the Yangtze", "expect": {"kind": "derived", "contains": ["Yes"]}, "note": "6400 > 6300"}
+{"id": "rsn.014", "query": "is the Danube longer than the Nile", "expect": {"kind": "derived", "contains": ["No"]}, "note": "2850 < 6650"}
+{"id": "rsn.015", "query": "is the Yangtze longer than the Mississippi–Missouri", "expect": {"kind": "derived", "contains": ["Yes"]}, "note": "6300 > 6275"}
+{"id": "rsn.016", "query": "is the Danube longer than the Yenisei", "expect": {"kind": "derived", "contains": ["No"]}, "note": "2850 < 5539"}
+{"id": "rsn.017", "query": "is the Yenisei longer than the Danube", "expect": {"kind": "derived", "contains": ["Yes"]}, "note": "5539 > 2850"}
+{"id": "rsn.018", "query": "is the Pacific Ocean deeper than the Atlantic Ocean", "expect": {"kind": "derived", "rule": "order.depth_m", "contains": ["Yes"]}, "note": "4280 > 3646"}
+{"id": "rsn.019", "query": "is the Atlantic Ocean deeper than the Southern Ocean", "expect": {"kind": "derived", "contains": ["Yes"]}, "note": "3646 > 3270"}
+{"id": "rsn.020", "query": "is the Arctic Ocean deeper than the Indian Ocean", "expect": {"kind": "derived", "contains": ["No"]}, "note": "1205 < 3741"}
+{"id": "rsn.021", "query": "is the Indian Ocean deeper than the Pacific Ocean", "expect": {"kind": "derived", "contains": ["No"]}, "note": "3741 < 4280"}
+{"id": "rsn.022", "query": "is Jupiter older than Mars", "expect": {"kind": "refused"}, "note": "No `year` attribute exists; refusing is the honest answer."}
+{"id": "rsn.023", "query": "is France taller than Japan", "expect": {"kind": "refused"}, "note": "Countries have no height."}
+{"id": "rsn.024", "query": "is Saturn taller than Jupiter", "expect": {"kind": "refused"}, "note": "Planets have no height."}
+{"id": "rsn.025", "query": "is the Sun longer than the Nile", "expect": {"kind": "refused"}, "note": "The star has a diameter, not a length."}
+{"id": "rsn.026", "query": "is Mercury taller than Venus", "expect": {"kind": "refused"}, "note": "No height for planets."}
+{"id": "rsn.027", "query": "is China taller than India", "expect": {"kind": "refused"}, "note": "No height for countries."}
+{"id": "rsn.028", "query": "is Mars taller than Earth", "expect": {"kind": "refused"}, "note": "No height for planets."}
+{"id": "rsn.029", "query": "is blorptastic taller than K2", "expect": {"kind": "unknown_entity"}, "note": "Unknown subject must not be guessed."}
+{"id": "rsn.030", "query": "is photosynthesis part of ecology", "expect": {"kind": "derived", "rule": "part_of.transitive", "premises_at_least": 2, "contains": ["Yes"]}, "note": "photosynthesis -> plant -> ecology"}
+{"id": "rsn.031", "query": "is a cell part of ecology", "expect": {"kind": "derived", "contains": ["Yes"]}, "note": "cell -> plant -> ecology"}
+{"id": "rsn.032", "query": "is dna part of a plant", "expect": {"kind": "derived", "contains": ["Yes"]}, "note": "dna -> cell -> plant"}
+{"id": "rsn.033", "query": "is a bird part of ecology", "expect": {"kind": "derived", "contains": ["Yes"]}, "note": "bird -> animal -> ecology"}
+{"id": "rsn.034", "query": "is an insect part of ecology", "expect": {"kind": "derived", "contains": ["Yes"]}, "note": "insect -> animal -> ecology"}
+{"id": "rsn.035", "query": "is mount everest part of the himalayas", "expect": {"kind": "derived", "contains": ["Yes"]}, "note": "A direct curated edge is also a derivation of one step."}
+{"id": "rsn.036", "query": "is a neuron part of a cell", "expect": {"kind": "refused"}, "note": "neuron -> human-brain, and the brain is not a part of a cell."}
+{"id": "rsn.037", "query": "is mount everest part of india", "expect": {"kind": "refused"}, "note": "himalayas related india is not a part_of edge."}
+{"id": "rsn.038", "query": "is Mount Everest part of the solar system", "expect": {"kind": "refused"}, "note": "No chain exists; must not be inferred from importance."}
+{"id": "rsn.039", "query": "does gravity cause tides", "expect": {"kind": "derived", "contains": ["Yes"]}, "note": "Direct curated cause."}
+{"id": "rsn.040", "query": "does the industrial revolution cause climate change", "expect": {"kind": "derived", "contains": ["Yes"]}, "note": "industrial-revolution -> greenhouse-effect -> climate-change"}
+{"id": "rsn.041", "query": "does world war 1 lead to the cold war", "expect": {"kind": "derived", "contains": ["Yes"]}, "note": "world-war-1 -> world-war-2 -> cold-war"}
+{"id": "rsn.042", "query": "does carbon dioxide cause climate change", "expect": {"kind": "derived", "contains": ["Yes"]}, "note": "carbon-dioxide -> greenhouse-effect -> climate-change"}
+{"id": "rsn.043", "query": "does the printing press cause the renaissance", "expect": {"kind": "derived", "contains": ["Yes"]}, "note": "Direct curated cause."}
+{"id": "rsn.044", "query": "does photosynthesis cause oxygen", "expect": {"kind": "refused"}, "note": "`related` is not `causes`; the engine must not upgrade one to the other."}
+{"id": "rsn.045", "query": "does inflation cause unemployment", "expect": {"kind": "refused"}, "note": "inflation is related to recession; only recession causes unemployment."}
+{"id": "rsn.046", "query": "how many mountains are there", "expect": {"kind": "derived", "contains": ["10"]}, "note": "Aggregation over the fact table."}
+{"id": "rsn.047", "query": "how many planets are there", "expect": {"kind": "derived", "contains": ["8"]}, "note": "Aggregation over the fact table."}
+{"id": "rsn.048", "query": "how many oceans are there", "expect": {"kind": "derived", "contains": ["5"]}, "note": "Aggregation over the fact table."}
+{"id": "rsn.049", "query": "how many rivers are there", "expect": {"kind": "derived", "contains": ["6"]}, "note": "Aggregation over the fact table."}
+{"id": "rsn.050", "query": "how many dragons are there", "expect": {"kind": "refused"}, "note": "No such kind; a count of zero would be a claim, not a measurement."}

@@ -68,6 +68,19 @@ DEFAULT_SETTINGS: Final[dict[str, Any]] = {
 #: rolling back means reverting to the pre-P1 commit.
 FEATURES: Final[dict[str, bool]] = {
     "router": True,
+    #: U1: prefer a curated specific topic over the broader host that shares its
+    #: vocabulary. Off restores the pre-upgrade ranking exactly.
+    "specificity_tiebreak": True,
+    #: U2: answer relationship questions from the curated edge table.
+    "relations": True,
+    #: U4: persist bounded conversation context so a restart keeps continuity.
+    "context_persistence": True,
+    #: U5: accept feedback rows (write-only; no answer reads them).
+    "feedback": True,
+    #: U6: bounded forward chaining over typed premises.
+    "reasoning": True,
+    #: P4: the engine registry, council and coordinator in front of the engines.
+    "cognitive": True,
 }
 
 #: Each effective flag is mirrored to this preference key at startup, so the

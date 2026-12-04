@@ -37,6 +37,30 @@ INVERSE: dict[str, str] = {
     "used_for": "uses",
 }
 
+#: Which endpoint of an edge is the **general case**, per relation type.
+#:
+#: This table is the only authority that lets the retriever prefer one topic as
+#: "more specific" than another (``engines.knowledge``), so it is written by hand
+#: and asserted by test rather than inferred from an edge's presence. Three
+#: relations are deliberately ``None``:
+#:
+#: * ``related`` is symmetric - "A related B" says nothing about coverage.
+#: * ``causes`` is causal - an effect is not a narrower topic than its cause.
+#: * ``used_for`` is instrumental - "hashing used_for password security" does not
+#:   make either one the general case of the other.
+#:
+#: ``broader``/``narrower`` are the same claim written from opposite ends, and
+#: ``part_of`` names the whole as the general case (``photosynthesis part_of
+#: plant`` means plant covers photosynthesis).
+GENERAL_ENDPOINT: dict[str, str | None] = {
+    "broader": "source",
+    "narrower": "target",
+    "part_of": "target",
+    "related": None,
+    "causes": None,
+    "used_for": None,
+}
+
 #: Deepest path the traversal will follow from a starting topic.
 MAX_DEPTH = 3
 
@@ -56,6 +80,21 @@ class Edge:
 
     def describe(self) -> str:
         return f"{self.source} {self.relation} {self.target}"
+
+    def specificity(self) -> tuple[str, str] | None:
+        """``(general, specific)`` when this edge type carries that claim.
+
+        Returns ``None`` for relation types whose direction is not a coverage
+        claim, which is what keeps the retriever from inventing hierarchies out
+        of ``related`` or ``used_for`` edges.
+        """
+
+        side = GENERAL_ENDPOINT.get(self.relation)
+        if side is None:
+            return None
+        if side == "source":
+            return (self.source, self.target)
+        return (self.target, self.source)
 
 
 def _edge(source: str, relation: str, target: str, note: str = "") -> Edge:
@@ -145,6 +184,11 @@ _EDGES: tuple[Edge, ...] = (
     _edge("encryption", "used_for", "cybersecurity"),
     _edge("encryption", "used_for", "http"),
     _edge("hashing", "used_for", "password-security"),
+    # The same relationship, stated the way the retriever needs it: hashing is a
+    # narrower subject than password security, which covers the whole field. This
+    # adds a direction to an edge that already existed, not a new claim, and it is
+    # the only `narrower` row in the table.
+    _edge("hashing", "narrower", "password-security"),
     _edge("password-security", "part_of", "cybersecurity"),
     _edge("vpn", "used_for", "cybersecurity"),
     _edge("blockchain", "used_for", "cryptocurrency"),
@@ -366,6 +410,28 @@ class KnowledgeGraph:
 
         return [link.key for link in self.links(key, "related")]
 
+    # -- specificity ------------------------------------------------------
+    def general_edge(self, general_key: str, specific_key: str) -> Edge | None:
+        """The curated edge proving ``general_key`` covers ``specific_key``.
+
+        Only relation types with a declared direction qualify (see
+        :data:`GENERAL_ENDPOINT`). The edge table order is fixed, so the first
+        match is deterministic.
+        """
+
+        if general_key == specific_key:
+            return None
+        for edge in self.edges:
+            pair = edge.specificity()
+            if pair is not None and pair == (general_key, specific_key):
+                return edge
+        return None
+
+    def is_general_of(self, general_key: str, specific_key: str) -> bool:
+        """True when the curated table states ``general_key`` covers ``specific_key``."""
+
+        return self.general_edge(general_key, specific_key) is not None
+
 
 def knowledge_graph(entries: Iterable[object] | None = None) -> KnowledgeGraph:
     """A graph, optionally validated against the given entries' keys."""
@@ -380,6 +446,7 @@ def knowledge_graph(entries: Iterable[object] | None = None) -> KnowledgeGraph:
 
 __all__ = [
     "Edge",
+    "GENERAL_ENDPOINT",
     "KnowledgeGraph",
     "Link",
     "MAX_DEPTH",

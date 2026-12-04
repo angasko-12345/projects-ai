@@ -1,5 +1,5 @@
 {
-  "dataset_version": "2.0.p3",
+  "dataset_version": "2.1.upgrade",
   "held_out": true,
   "notes": [
     "P0 datasets were lifted from the human-authored tests that already gate these behaviours, so the first baseline records current behaviour instead of a new target.",
@@ -51,6 +51,12 @@
       "cases": 135,
       "sha256": "321e1dd41c9a2dfe8c274dab86bd00e71c34ebb652e7bc1fbbf34334a933b51c"
     },
+    "upgrade_parity": {
+      "file": "evaluation/datasets/upgrade_parity.jsonl",
+      "format": "parity_v1",
+      "cases": 24,
+      "sha256": "482526cf0925e4dc3409eddd235d99abadf6a317e9ea25c59c7f84e79466ce82"
+    },
     "semantic_quality": {
       "file": "evaluation/datasets/semantic_quality.jsonl",
       "format": "semantic_quality_v1",
@@ -75,6 +81,25 @@
       "format": "knowledge_adversarial_v1",
       "cases": 32,
       "sha256": "c0dfe4ab15df7a8c4ac7b0ffadba98e2bc9b05f124018c27648a4372aa9c57f7"
+    },
+    "knowledge_relations": {
+      "file": "evaluation/datasets/knowledge_relations.jsonl",
+      "format": "knowledge_relations_v1",
+      "cases": 30,
+      "sha256": "4d8ad98e67281e731d65e15ce09d4c60aae623cea525f3c2e36eea2f3a33e7c3"
+    },
+    "knowledge_paraphrase_holdout": {
+      "file": "evaluation/datasets/knowledge_paraphrase_holdout.jsonl",
+      "format": "knowledge_paraphrase_v1",
+      "cases": 25,
+      "holdout": true,
+      "sha256": "415808d91a2440df0cd56462ad516a71aca0903818caa65defb93c3853d442b5"
+    },
+    "reasoning": {
+      "file": "evaluation/datasets/reasoning.jsonl",
+      "format": "reasoning_v1",
+      "cases": 50,
+      "sha256": "f40ae745695fc16dd56d393cb70baaaa47649b62f860da4492d3e2d1eb37f287"
     }
   },
   "gates": {
@@ -128,6 +153,11 @@
         "min": 120
       }
     },
+    "upgrade_parity": {
+      "identical": {
+        "min": 1.0
+      }
+    },
     "semantic_quality": {
       "case_accuracy": {
         "min": 1.0
@@ -172,6 +202,33 @@
         "min": 1.0
       },
       "leaks": {
+        "max": 0
+      }
+    },
+    "knowledge_relations": {
+      "answer_correctness": {
+        "min": 0.9
+      },
+      "refusal_correctness": {
+        "min": 1.0
+      },
+      "fabricated_edges": {
+        "max": 0
+      }
+    },
+    "knowledge_paraphrase_holdout": {
+      "accuracy": {
+        "min": 0.9
+      }
+    },
+    "reasoning": {
+      "derivation_accuracy": {
+        "min": 0.95
+      },
+      "refusal_correctness": {
+        "min": 0.95
+      },
+      "unsound_conclusions": {
         "max": 0
       }
     }

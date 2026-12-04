@@ -1,0 +1,24 @@
+{"id": "up.001", "turns": ["what causes tides"], "note": "relations route (U2)"}
+{"id": "up.002", "turns": ["what does gravity cause"], "note": "relations route (U2)"}
+{"id": "up.003", "turns": ["what is caused by plate tectonics"], "note": "relations route (U2)"}
+{"id": "up.004", "turns": ["what is photosynthesis part of"], "note": "relations route (U2)"}
+{"id": "up.005", "turns": ["what is part of a plant"], "note": "relations route (U2)"}
+{"id": "up.006", "turns": ["what is hashing part of"], "note": "relations route (U2)"}
+{"id": "up.007", "turns": ["what is related to gravity"], "note": "relations route (U2)"}
+{"id": "up.008", "turns": ["what is related to tides"], "note": "relations route (U2)"}
+{"id": "up.009", "turns": ["what does carbon dioxide cause"], "note": "relations route (U2)"}
+{"id": "up.010", "turns": ["what does recession cause"], "note": "relations route (U2)"}
+{"id": "up.011", "turns": ["what causes inflation"], "note": "relations route (U2)"}
+{"id": "up.012", "turns": ["what is the sun part of"], "note": "relations route (U2)"}
+{"id": "up.013", "turns": ["what is part of the solar system"], "note": "relations route (U2)"}
+{"id": "up.014", "turns": ["what does World War I cause"], "note": "relations route (U2)"}
+{"id": "up.015", "turns": ["is Mount Everest taller than K2"], "note": "reasoning route (U6)"}
+{"id": "up.016", "turns": ["is K2 taller than Mount Everest"], "note": "reasoning route (U6)"}
+{"id": "up.017", "turns": ["is Kangchenjunga taller than Lhotse"], "note": "reasoning route (U6)"}
+{"id": "up.018", "turns": ["is Lhotse taller than Kangchenjunga"], "note": "reasoning route (U6)"}
+{"id": "up.019", "turns": ["is Makalu taller than Cho Oyu"], "note": "reasoning route (U6)"}
+{"id": "up.020", "turns": ["is Annapurna I taller than Manaslu"], "note": "reasoning route (U6)"}
+{"id": "up.021", "turns": ["is Cho Oyu taller than Dhaulagiri I"], "note": "reasoning route (U6)"}
+{"id": "up.022", "turns": ["is Nanga Parbat taller than Makalu"], "note": "reasoning route (U6)"}
+{"id": "up.023", "turns": ["is Manaslu taller than Nanga Parbat"], "note": "reasoning route (U6)"}
+{"id": "up.024", "turns": ["is Dhaulagiri I taller than Cho Oyu"], "note": "reasoning route (U6)"}

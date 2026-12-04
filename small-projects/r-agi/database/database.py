@@ -60,6 +60,49 @@ class MemoryFact:
 
 
 @dataclass(frozen=True, slots=True)
+class KnowledgeOverride:
+    """A curated entry replaced by a user-supplied body, with the original kept."""
+
+    entry_key: str
+    title: str
+    body: str
+    source: str
+    verification: str
+    curated_title: str
+    curated_body: str
+    created_at: str
+    active: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class PackFile:
+    """One imported JSON knowledge pack, as recorded in the database."""
+
+    path: str
+    name: str
+    sha256: str
+    entry_count: int
+    imported_at: str
+    enabled: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class FeedbackRecord:
+    """One recorded verdict about one answer. Never read by an answer path."""
+
+    id: int
+    conversation_id: str
+    message_id: int | None
+    question: str
+    answer_kind: str
+    target_kind: str
+    target_key: str
+    verdict: str
+    note: str
+    created_at: str
+
+
+@dataclass(frozen=True, slots=True)
 class DocumentRecord:
     id: int
     name: str
@@ -484,6 +527,242 @@ class Database:
             row = self._conn.execute("SELECT COUNT(*) AS n FROM documents").fetchone()
         return int(row["n"]) if row else 0
 
+    # -- knowledge overrides (schema v2) ----------------------------------
+    def save_override(
+        self,
+        entry_key: str,
+        title: str,
+        body: str,
+        *,
+        source: str,
+        verification: str = "override",
+        curated_title: str = "",
+        curated_body: str = "",
+    ) -> KnowledgeOverride:
+        """Apply an override, keeping the curated text for exact restoration.
+
+        Re-overriding an entry preserves the *first* curated copy, so removing the
+        override at any point restores what the library shipped with rather than
+        whatever an earlier override replaced.
+        """
+
+        now = utc_now()
+        with self._lock:
+            row = self._conn.execute(
+                "INSERT INTO knowledge_overrides(entry_key, title, body, source, "
+                "verification, curated_title, curated_body, created_at, active) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1) "
+                "ON CONFLICT(entry_key) DO UPDATE SET "
+                "title = excluded.title, body = excluded.body, "
+                "source = excluded.source, verification = excluded.verification, "
+                "active = 1, created_at = excluded.created_at, "
+                "curated_title = CASE WHEN knowledge_overrides.curated_title <> '' "
+                "THEN knowledge_overrides.curated_title ELSE excluded.curated_title END, "
+                "curated_body = CASE WHEN knowledge_overrides.curated_body <> '' "
+                "THEN knowledge_overrides.curated_body ELSE excluded.curated_body END "
+                "RETURNING *",
+                (
+                    entry_key,
+                    title,
+                    body,
+                    source,
+                    verification,
+                    curated_title,
+                    curated_body,
+                    now,
+                ),
+            ).fetchone()
+            self._conn.commit()
+        if row is None:  # pragma: no cover - defensive
+            raise sqlite3.DatabaseError("Failed to store knowledge override")
+        return _override_from_row(row)
+
+    def list_overrides(self, *, active_only: bool = True) -> list[KnowledgeOverride]:
+        sql = "SELECT * FROM knowledge_overrides"
+        if active_only:
+            sql += " WHERE active = 1"
+        sql += " ORDER BY entry_key"
+        with self._lock:
+            rows = self._conn.execute(sql).fetchall()
+        return [_override_from_row(row) for row in rows]
+
+    def get_override(self, entry_key: str) -> KnowledgeOverride | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM knowledge_overrides WHERE entry_key = ?",
+                (entry_key,),
+            ).fetchone()
+        return _override_from_row(row) if row else None
+
+    def set_override_active(self, entry_key: str, active: bool) -> bool:
+        with self._lock:
+            cursor = self._conn.execute(
+                "UPDATE knowledge_overrides SET active = ? WHERE entry_key = ?",
+                (1 if active else 0, entry_key),
+            )
+            self._conn.commit()
+        return cursor.rowcount > 0
+
+    def delete_override(self, entry_key: str) -> bool:
+        with self._lock:
+            cursor = self._conn.execute(
+                "DELETE FROM knowledge_overrides WHERE entry_key = ?", (entry_key,)
+            )
+            self._conn.commit()
+        return cursor.rowcount > 0
+
+    # -- imported pack files (schema v2) ----------------------------------
+    def record_pack_file(
+        self,
+        path: str,
+        name: str,
+        sha256: str,
+        entry_count: int,
+    ) -> PackFile:
+        now = utc_now()
+        with self._lock:
+            row = self._conn.execute(
+                "INSERT INTO knowledge_pack_files(path, name, sha256, entry_count, "
+                "imported_at, enabled) VALUES (?, ?, ?, ?, ?, 1) "
+                "ON CONFLICT(path) DO UPDATE SET name = excluded.name, "
+                "sha256 = excluded.sha256, entry_count = excluded.entry_count, "
+                "imported_at = excluded.imported_at, enabled = 1 RETURNING *",
+                (path, name, sha256, int(entry_count), now),
+            ).fetchone()
+            self._conn.commit()
+        if row is None:  # pragma: no cover - defensive
+            raise sqlite3.DatabaseError("Failed to record a knowledge pack")
+        return _pack_from_row(row)
+
+    def list_pack_files(self) -> list[PackFile]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM knowledge_pack_files ORDER BY name"
+            ).fetchall()
+        return [_pack_from_row(row) for row in rows]
+
+    def set_pack_enabled(self, path: str, enabled: bool) -> bool:
+        with self._lock:
+            cursor = self._conn.execute(
+                "UPDATE knowledge_pack_files SET enabled = ? WHERE path = ?",
+                (1 if enabled else 0, path),
+            )
+            self._conn.commit()
+        return cursor.rowcount > 0
+
+    def delete_pack_file(self, path: str) -> bool:
+        with self._lock:
+            cursor = self._conn.execute(
+                "DELETE FROM knowledge_pack_files WHERE path = ?", (path,)
+            )
+            self._conn.commit()
+        return cursor.rowcount > 0
+
+    # -- persisted conversation context (schema v2) -----------------------
+    def save_context_state(
+        self, conversation_id: str, state: str, *, version: int = 1
+    ) -> None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO context_state(conversation_id, state, version, updated_at) "
+                "VALUES (?, ?, ?, ?) ON CONFLICT(conversation_id) DO UPDATE SET "
+                "state = excluded.state, version = excluded.version, "
+                "updated_at = excluded.updated_at",
+                (conversation_id, state, int(version), utc_now()),
+            )
+            self._conn.commit()
+
+    def load_context_state(self, conversation_id: str) -> tuple[str, int] | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT state, version FROM context_state WHERE conversation_id = ?",
+                (conversation_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return str(row["state"]), int(row["version"])
+
+    def delete_context_state(self, conversation_id: str) -> bool:
+        with self._lock:
+            cursor = self._conn.execute(
+                "DELETE FROM context_state WHERE conversation_id = ?",
+                (conversation_id,),
+            )
+            self._conn.commit()
+        return cursor.rowcount > 0
+
+    # -- feedback (schema v2) ---------------------------------------------
+    def add_feedback(
+        self,
+        conversation_id: str,
+        verdict: str,
+        *,
+        message_id: int | None = None,
+        question: str = "",
+        answer_kind: str = "",
+        target_kind: str = "knowledge",
+        target_key: str = "",
+        note: str = "",
+    ) -> FeedbackRecord:
+        now = utc_now()
+        with self._lock:
+            cursor = self._conn.execute(
+                "INSERT INTO feedback(conversation_id, message_id, question, "
+                "answer_kind, target_kind, target_key, verdict, note, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    conversation_id,
+                    message_id,
+                    question,
+                    answer_kind,
+                    target_kind,
+                    target_key,
+                    verdict,
+                    note,
+                    now,
+                ),
+            )
+            self._conn.commit()
+            feedback_id = int(cursor.lastrowid)
+        return FeedbackRecord(
+            id=feedback_id,
+            conversation_id=conversation_id,
+            message_id=message_id,
+            question=question,
+            answer_kind=answer_kind,
+            target_kind=target_kind,
+            target_key=target_key,
+            verdict=verdict,
+            note=note,
+            created_at=now,
+        )
+
+    def list_feedback(self, limit: int = 200) -> list[FeedbackRecord]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM feedback ORDER BY id DESC LIMIT ?",
+                (max(1, int(limit)),),
+            ).fetchall()
+        return [_feedback_from_row(row) for row in rows]
+
+    def feedback_counts(self) -> list[tuple[str, str, int]]:
+        """``(target_key, verdict, count)`` grouped for the review list."""
+
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT target_key, verdict, COUNT(*) AS n FROM feedback "
+                "GROUP BY target_key, verdict ORDER BY n DESC, target_key"
+            ).fetchall()
+        return [(str(row["target_key"]), str(row["verdict"]), int(row["n"])) for row in rows]
+
+    def delete_feedback(self, feedback_id: int) -> bool:
+        with self._lock:
+            cursor = self._conn.execute(
+                "DELETE FROM feedback WHERE id = ?", (int(feedback_id),)
+            )
+            self._conn.commit()
+        return cursor.rowcount > 0
+
     # -- aggregate --------------------------------------------------------
     def stats(self) -> dict[str, int]:
         with self._lock:
@@ -548,6 +827,47 @@ def _memory_from_row(row: sqlite3.Row) -> MemoryFact:
     )
 
 
+def _override_from_row(row: sqlite3.Row) -> KnowledgeOverride:
+    return KnowledgeOverride(
+        entry_key=str(row["entry_key"]),
+        title=str(row["title"]),
+        body=str(row["body"]),
+        source=str(row["source"]),
+        verification=str(row["verification"]),
+        curated_title=str(row["curated_title"]),
+        curated_body=str(row["curated_body"]),
+        created_at=str(row["created_at"]),
+        active=bool(row["active"]),
+    )
+
+
+def _pack_from_row(row: sqlite3.Row) -> PackFile:
+    return PackFile(
+        path=str(row["path"]),
+        name=str(row["name"]),
+        sha256=str(row["sha256"]),
+        entry_count=int(row["entry_count"]),
+        imported_at=str(row["imported_at"]),
+        enabled=bool(row["enabled"]),
+    )
+
+
+def _feedback_from_row(row: sqlite3.Row) -> FeedbackRecord:
+    message_id = row["message_id"]
+    return FeedbackRecord(
+        id=int(row["id"]),
+        conversation_id=str(row["conversation_id"]),
+        message_id=int(message_id) if message_id is not None else None,
+        question=str(row["question"]),
+        answer_kind=str(row["answer_kind"]),
+        target_kind=str(row["target_kind"]),
+        target_key=str(row["target_key"]),
+        verdict=str(row["verdict"]),
+        note=str(row["note"]),
+        created_at=str(row["created_at"]),
+    )
+
+
 def _document_from_row(row: sqlite3.Row) -> DocumentRecord:
     return DocumentRecord(
         id=int(row["id"]),
@@ -568,6 +888,9 @@ __all__ = [
     "StoredMessage",
     "MemoryFact",
     "DocumentRecord",
+    "KnowledgeOverride",
+    "PackFile",
+    "FeedbackRecord",
     "utc_now",
     "SCHEMA_VERSION",
 ]

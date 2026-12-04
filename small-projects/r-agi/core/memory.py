@@ -69,6 +69,20 @@ _SENSITIVE_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
+def is_sensitive_text(text: str) -> str | None:
+    """Describe the sensitive content in ``text``, or return ``None``.
+
+    One definition shared by memory, feedback notes and context snapshots, so
+    "looks like a credential" cannot mean three different things in three
+    modules.
+    """
+
+    for pattern, label in _SENSITIVE_RULES:
+        if pattern.search(text or ""):
+            return label
+    return None
+
+
 class MemoryError(ValueError):
     """Raised when a memory cannot be stored."""
 
@@ -89,10 +103,7 @@ class MemoryManager:
     def is_sensitive(self, text: str) -> str | None:
         """Return a description of the sensitive content, if any."""
 
-        for pattern, label in _SENSITIVE_RULES:
-            if pattern.search(text or ""):
-                return label
-        return None
+        return is_sensitive_text(text)
 
     def save(
         self,
@@ -179,6 +190,7 @@ class MemoryManager:
 __all__ = [
     "MemoryManager",
     "MemoryError",
+    "is_sensitive_text",
     "SaveResult",
     "MAX_FACT_LENGTH",
     "AMBIGUOUS_FORGET_TERMS",

@@ -1,0 +1,474 @@
+{
+  "golden_version": 1,
+  "source": "routes added in the upgrade run (U2 relations, U6 reasoning)",
+  "note": "Captured from the implementation the refactor must preserve. Regenerating this file to make a failing parity case pass defeats the gate.",
+  "turn_fields": [
+    "text",
+    "kind",
+    "action",
+    "persist",
+    "image_path",
+    "meta"
+  ],
+  "ignored_meta_keys": [
+    "timings"
+  ],
+  "cases": {
+    "up.001": [
+      {
+        "text": "**What causes Tides** (1, curated · knowledge_graph)\n\n1. **Gravity** — gravity causes tides\n\n_Curated edges only: every line above is a row in `engines/knowledge_graph.py`._",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "relations": "answers",
+          "edges": [
+            "gravity causes tides"
+          ]
+        }
+      }
+    ],
+    "up.002": [
+      {
+        "text": "**What Gravity causes** (1, curated · knowledge_graph)\n\n1. **Tides** — gravity causes tides\n\n_Curated edges only: every line above is a row in `engines/knowledge_graph.py`._",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "relations": "answers",
+          "edges": [
+            "gravity causes tides"
+          ]
+        }
+      }
+    ],
+    "up.003": [
+      {
+        "text": "**What Plate tectonics causes** (2, curated · knowledge_graph)\n\n1. **Earthquakes** — plate-tectonics causes earthquakes\n2. **Volcanoes** — plate-tectonics causes volcano\n\n_Curated edges only: every line above is a row in `engines/knowledge_graph.py`._",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "relations": "answers",
+          "edges": [
+            "plate-tectonics causes earthquakes",
+            "plate-tectonics causes volcano"
+          ]
+        }
+      }
+    ],
+    "up.004": [
+      {
+        "text": "**What Photosynthesis is part of** (1, curated · knowledge_graph)\n\n1. **Plants** — photosynthesis part_of plant\n\n_Curated edges only: every line above is a row in `engines/knowledge_graph.py`._",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "relations": "answers",
+          "edges": [
+            "photosynthesis part_of plant"
+          ]
+        }
+      }
+    ],
+    "up.005": [
+      {
+        "text": "**What is part of Plants** (2, curated · knowledge_graph)\n\n1. **Cells** — cell part_of plant\n2. **Photosynthesis** — photosynthesis part_of plant\n\n_Curated edges only: every line above is a row in `engines/knowledge_graph.py`._",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "relations": "answers",
+          "edges": [
+            "cell part_of plant",
+            "photosynthesis part_of plant"
+          ]
+        }
+      }
+    ],
+    "up.006": [
+      {
+        "text": "**What Hashing is part of** (1, curated · knowledge_graph)\n\n1. **Password security** — hashing narrower password-security\n\n_Curated edges only: every line above is a row in `engines/knowledge_graph.py`._",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "relations": "answers",
+          "edges": [
+            "hashing narrower password-security"
+          ]
+        }
+      }
+    ],
+    "up.007": [
+      {
+        "text": "**What is related to Gravity** (1, curated · knowledge_graph)\n\n1. **Black holes** — black-hole related gravity\n\n_Curated edges only: every line above is a row in `engines/knowledge_graph.py`._",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "relations": "answers",
+          "edges": [
+            "black-hole related gravity"
+          ]
+        }
+      }
+    ],
+    "up.008": [
+      {
+        "text": "**What is related to Tides** (1, curated · knowledge_graph)\n\n1. **Moon phases** — moon-phases related tides\n\n_Curated edges only: every line above is a row in `engines/knowledge_graph.py`._",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "relations": "answers",
+          "edges": [
+            "moon-phases related tides"
+          ]
+        }
+      }
+    ],
+    "up.009": [
+      {
+        "text": "**What Carbon dioxide causes** (1, curated · knowledge_graph)\n\n1. **The greenhouse effect** — carbon-dioxide causes greenhouse-effect\n\n_Curated edges only: every line above is a row in `engines/knowledge_graph.py`._",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "relations": "answers",
+          "edges": [
+            "carbon-dioxide causes greenhouse-effect"
+          ]
+        }
+      }
+    ],
+    "up.010": [
+      {
+        "text": "**What Recessions causes** (1, curated · knowledge_graph)\n\n1. **Unemployment** — recession causes unemployment\n\n_Curated edges only: every line above is a row in `engines/knowledge_graph.py`._",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "relations": "answers",
+          "edges": [
+            "recession causes unemployment"
+          ]
+        }
+      }
+    ],
+    "up.011": [
+      {
+        "text": "**What causes Inflation** (2, curated · knowledge_graph)\n\n1. **Central banks** — central-bank causes inflation\n2. **Supply and demand** — supply-and-demand causes inflation\n\n_Curated edges only: every line above is a row in `engines/knowledge_graph.py`._",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "relations": "answers",
+          "edges": [
+            "central-bank causes inflation",
+            "supply-and-demand causes inflation"
+          ]
+        }
+      }
+    ],
+    "up.012": [
+      {
+        "text": "**What The Sun is part of** (1, curated · knowledge_graph)\n\n1. **The solar system** — sun part_of solar-system\n\n_Curated edges only: every line above is a row in `engines/knowledge_graph.py`._",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "relations": "answers",
+          "edges": [
+            "sun part_of solar-system"
+          ]
+        }
+      }
+    ],
+    "up.013": [
+      {
+        "text": "**What is part of The solar system** (4, curated · knowledge_graph)\n\n1. **Jupiter** — jupiter part_of solar-system\n2. **Mars** — mars part_of solar-system\n3. **Saturn** — saturn part_of solar-system\n4. **The Sun** — sun part_of solar-system\n\n_Curated edges only: every line above is a row in `engines/knowledge_graph.py`._",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "relations": "answers",
+          "edges": [
+            "jupiter part_of solar-system",
+            "mars part_of solar-system",
+            "saturn part_of solar-system",
+            "sun part_of solar-system"
+          ]
+        }
+      }
+    ],
+    "up.014": [
+      {
+        "text": "**What World War I causes** (1, curated · knowledge_graph)\n\n1. **World War II** — world-war-1 causes world-war-2\n\n_Curated edges only: every line above is a row in `engines/knowledge_graph.py`._",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "relations": "answers",
+          "edges": [
+            "world-war-1 causes world-war-2"
+          ]
+        }
+      }
+    ],
+    "up.015": [
+      {
+        "text": "**Yes.** Mount Everest is taller than K2.\n\n- Mount Everest: 8848.86 (height_m)\n- K2: 8611 (height_m)\n- rule `order.height_m` · 2 premises",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "reasoning": "derived",
+          "composition": "single",
+          "engines": [
+            "facts",
+            "reasoning",
+            "relations"
+          ],
+          "rule": "order.height_m",
+          "premises": [
+            "Mount Everest height_m 8848.86",
+            "K2 height_m 8611"
+          ],
+          "truncated": false
+        }
+      }
+    ],
+    "up.016": [
+      {
+        "text": "**No.** K2 is not taller than Mount Everest.\n\n- K2: 8611 (height_m)\n- Mount Everest: 8848.86 (height_m)\n- rule `order.height_m` · 2 premises\n\n_Derived from the stored numbers, not from a preference._",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "reasoning": "derived",
+          "composition": "single",
+          "engines": [
+            "facts",
+            "reasoning",
+            "relations"
+          ],
+          "rule": "order.height_m",
+          "premises": [
+            "K2 height_m 8611",
+            "Mount Everest height_m 8848.86"
+          ],
+          "truncated": false
+        }
+      }
+    ],
+    "up.017": [
+      {
+        "text": "**Yes.** Kangchenjunga is taller than Lhotse.\n\n- Kangchenjunga: 8586 (height_m)\n- Lhotse: 8516 (height_m)\n- rule `order.height_m` · 2 premises",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "reasoning": "derived",
+          "composition": "single",
+          "engines": [
+            "facts",
+            "reasoning",
+            "relations"
+          ],
+          "rule": "order.height_m",
+          "premises": [
+            "Kangchenjunga height_m 8586",
+            "Lhotse height_m 8516"
+          ],
+          "truncated": false
+        }
+      }
+    ],
+    "up.018": [
+      {
+        "text": "**No.** Lhotse is not taller than Kangchenjunga.\n\n- Lhotse: 8516 (height_m)\n- Kangchenjunga: 8586 (height_m)\n- rule `order.height_m` · 2 premises\n\n_Derived from the stored numbers, not from a preference._",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "reasoning": "derived",
+          "composition": "single",
+          "engines": [
+            "facts",
+            "reasoning",
+            "relations"
+          ],
+          "rule": "order.height_m",
+          "premises": [
+            "Lhotse height_m 8516",
+            "Kangchenjunga height_m 8586"
+          ],
+          "truncated": false
+        }
+      }
+    ],
+    "up.019": [
+      {
+        "text": "**Yes.** Makalu is taller than Cho Oyu.\n\n- Makalu: 8485 (height_m)\n- Cho Oyu: 8188 (height_m)\n- rule `order.height_m` · 2 premises",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "reasoning": "derived",
+          "composition": "single",
+          "engines": [
+            "facts",
+            "reasoning",
+            "relations"
+          ],
+          "rule": "order.height_m",
+          "premises": [
+            "Makalu height_m 8485",
+            "Cho Oyu height_m 8188"
+          ],
+          "truncated": false
+        }
+      }
+    ],
+    "up.020": [
+      {
+        "text": "**No.** Annapurna I is not taller than Manaslu.\n\n- Annapurna I: 8091 (height_m)\n- Manaslu: 8163 (height_m)\n- rule `order.height_m` · 2 premises\n\n_Derived from the stored numbers, not from a preference._",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "reasoning": "derived",
+          "composition": "single",
+          "engines": [
+            "facts",
+            "reasoning",
+            "relations"
+          ],
+          "rule": "order.height_m",
+          "premises": [
+            "Annapurna I height_m 8091",
+            "Manaslu height_m 8163"
+          ],
+          "truncated": false
+        }
+      }
+    ],
+    "up.021": [
+      {
+        "text": "**Yes.** Cho Oyu is taller than Dhaulagiri I.\n\n- Cho Oyu: 8188 (height_m)\n- Dhaulagiri I: 8167 (height_m)\n- rule `order.height_m` · 2 premises",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "reasoning": "derived",
+          "composition": "single",
+          "engines": [
+            "facts",
+            "reasoning",
+            "relations"
+          ],
+          "rule": "order.height_m",
+          "premises": [
+            "Cho Oyu height_m 8188",
+            "Dhaulagiri I height_m 8167"
+          ],
+          "truncated": false
+        }
+      }
+    ],
+    "up.022": [
+      {
+        "text": "**No.** Nanga Parbat is not taller than Makalu.\n\n- Nanga Parbat: 8126 (height_m)\n- Makalu: 8485 (height_m)\n- rule `order.height_m` · 2 premises\n\n_Derived from the stored numbers, not from a preference._",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "reasoning": "derived",
+          "composition": "single",
+          "engines": [
+            "facts",
+            "reasoning",
+            "relations"
+          ],
+          "rule": "order.height_m",
+          "premises": [
+            "Nanga Parbat height_m 8126",
+            "Makalu height_m 8485"
+          ],
+          "truncated": false
+        }
+      }
+    ],
+    "up.023": [
+      {
+        "text": "**Yes.** Manaslu is taller than Nanga Parbat.\n\n- Manaslu: 8163 (height_m)\n- Nanga Parbat: 8126 (height_m)\n- rule `order.height_m` · 2 premises",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "reasoning": "derived",
+          "composition": "single",
+          "engines": [
+            "facts",
+            "reasoning",
+            "relations"
+          ],
+          "rule": "order.height_m",
+          "premises": [
+            "Manaslu height_m 8163",
+            "Nanga Parbat height_m 8126"
+          ],
+          "truncated": false
+        }
+      }
+    ],
+    "up.024": [
+      {
+        "text": "**No.** Dhaulagiri I is not taller than Cho Oyu.\n\n- Dhaulagiri I: 8167 (height_m)\n- Cho Oyu: 8188 (height_m)\n- rule `order.height_m` · 2 premises\n\n_Derived from the stored numbers, not from a preference._",
+        "kind": "knowledge",
+        "action": null,
+        "persist": true,
+        "image_path": false,
+        "meta": {
+          "reasoning": "derived",
+          "composition": "single",
+          "engines": [
+            "facts",
+            "reasoning",
+            "relations"
+          ],
+          "rule": "order.height_m",
+          "premises": [
+            "Dhaulagiri I height_m 8167",
+            "Cho Oyu height_m 8188"
+          ],
+          "truncated": false
+        }
+      }
+    ]
+  }
+}

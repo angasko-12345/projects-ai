@@ -18,10 +18,17 @@ from engines.knowledge import KnowledgeEngine, KnowledgeEntry
 
 #: The pre-P1 branch order, one route per branch group. A change here is a
 #: behaviour change, not a refactor, so it must be deliberate.
+#:
+#: Deliberate change (U2): `relations` was inserted between `facts` and
+#: `semantic`. A question such as "what causes tides" must consult the curated
+#: edge table before the semantic layer treats it as a list or a comparison, but
+#: after a structured fact lookup, which owns plain attribute questions.
 PRECEDENCE = (
     "pending_clarification",
     "riddle",
     "facts",
+    "relations",
+    "reasoning",
     "semantic",
     "command",
     "social",
@@ -135,8 +142,14 @@ def test_a_command_clears_a_pending_clarification(
 def test_the_router_flag_is_mirrored_to_preferences(
     brain: Brain, database: Database
 ) -> None:
-    assert brain.features == {"router": True}
-    assert database.get_bool("feature.router", False) is True
+    # Every declared flag is resolved and mirrored, so the settings page and the
+    # evaluation report can show what actually ran.
+    assert brain.features
+    assert brain.features["router"] is True
+    for name in brain.features:
+        assert database.get_bool(f"feature.{name}", False) is bool(
+            brain.features[name]
+        )
 
 
 def test_timings_name_the_stage_and_the_route(
