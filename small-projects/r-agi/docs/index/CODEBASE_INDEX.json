@@ -8,15 +8,15 @@
     "python_files_evaluation": 5,
     "python_files_scripts": 1,
     "python_files_root": 2,
-    "source_lines": 41640,
-    "source_lines_production": 30608,
-    "source_lines_tests": 5986,
+    "source_lines": 41728,
+    "source_lines_production": 30675,
+    "source_lines_tests": 6007,
     "source_lines_evaluation": 2074,
     "classes": 209,
-    "methods": 919,
-    "functions": 299,
+    "methods": 921,
+    "functions": 300,
     "test_files": 41,
-    "test_functions": 427,
+    "test_functions": 430,
     "knowledge_entries": 200,
     "knowledge_notes": 200,
     "knowledge_tags": 39,
@@ -8255,11 +8255,11 @@
     {
       "path": "features/codeintel/service.py",
       "group": "production",
-      "lines": 146,
+      "lines": 167,
       "docstring": "The Codebase Archaeologist as a service: analyse a repository, write nothing else.",
       "classes": 2,
       "methods": 9,
-      "functions": 0,
+      "functions": 1,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [
@@ -8275,6 +8275,7 @@
       "external_imports": [],
       "stdlib_imports": [
         "__future__",
+        "collections.abc",
         "dataclasses",
         "pathlib"
       ],
@@ -8282,63 +8283,69 @@
         "classes": [
           {
             "name": "Analysis",
-            "line": 32,
+            "line": 53,
             "methods": [
               {
                 "name": "modules",
-                "line": 40,
+                "line": 61,
                 "decorators": []
               },
               {
                 "name": "findings_for",
-                "line": 43,
+                "line": 64,
                 "decorators": []
               }
             ]
           },
           {
             "name": "CodeintelService",
-            "line": 51,
+            "line": 72,
             "methods": [
               {
                 "name": "__init__",
-                "line": 54,
+                "line": 75,
                 "decorators": []
               },
               {
                 "name": "analyze",
-                "line": 64,
+                "line": 85,
                 "decorators": []
               },
               {
                 "name": "ensure",
-                "line": 89,
+                "line": 110,
                 "decorators": []
               },
               {
                 "name": "_require_analysis",
-                "line": 104,
+                "line": 125,
                 "decorators": []
               },
               {
                 "name": "impact",
-                "line": 109,
+                "line": 130,
                 "decorators": []
               },
               {
                 "name": "proposals",
-                "line": 116,
+                "line": 137,
                 "decorators": []
               },
               {
                 "name": "save",
-                "line": 133,
+                "line": 154,
                 "decorators": []
               }
             ]
           }
         ],
-        "functions": []
+        "functions": [
+          {
+            "name": "matching_modules",
+            "line": 37,
+            "decorators": []
+          }
+        ]
       }
     },
     {
@@ -9145,10 +9152,10 @@
     {
       "path": "interface/code.py",
       "group": "production",
-      "lines": 254,
+      "lines": 300,
       "docstring": "Code page: read-only analysis of this project's Python source.",
       "classes": 1,
-      "methods": 9,
+      "methods": 11,
       "functions": 1,
       "test_functions": 0,
       "fixtures": 0,
@@ -9158,6 +9165,7 @@
         "design.tokens",
         "features.codeintel",
         "features.codeintel.report",
+        "features.codeintel.service",
         "interface.workers"
       ],
       "external_imports": [
@@ -9171,51 +9179,61 @@
         "classes": [
           {
             "name": "CodePage",
-            "line": 35,
+            "line": 36,
             "methods": [
               {
                 "name": "__init__",
-                "line": 38,
+                "line": 39,
                 "decorators": []
               },
               {
                 "name": "_label_for_root",
-                "line": 143,
+                "line": 154,
                 "decorators": []
               },
               {
                 "name": "analyse",
-                "line": 149,
-                "decorators": []
-              },
-              {
-                "name": "_analyse_and_save",
                 "line": 160,
                 "decorators": []
               },
               {
+                "name": "_analyse_and_save",
+                "line": 171,
+                "decorators": []
+              },
+              {
                 "name": "_analysis_ready",
-                "line": 175,
+                "line": 186,
                 "decorators": []
               },
               {
                 "name": "_analysis_failed",
-                "line": 193,
+                "line": 205,
                 "decorators": []
               },
               {
                 "name": "_populate_modules",
-                "line": 197,
+                "line": 209,
+                "decorators": []
+              },
+              {
+                "name": "_fill_module_choice",
+                "line": 226,
+                "decorators": []
+              },
+              {
+                "name": "_filter_modules",
+                "line": 236,
                 "decorators": []
               },
               {
                 "name": "_inspect_module",
-                "line": 218,
+                "line": 264,
                 "decorators": []
               },
               {
                 "name": "_output_label",
-                "line": 246,
+                "line": 292,
                 "decorators": []
               }
             ]
@@ -9224,7 +9242,7 @@
         "functions": [
           {
             "name": "_project_root",
-            "line": 31,
+            "line": 32,
             "decorators": []
           }
         ]
@@ -10840,18 +10858,19 @@
     {
       "path": "tests/test_codeintel.py",
       "group": "tests",
-      "lines": 496,
+      "lines": 517,
       "docstring": "Tests for the Codebase Archaeologist: read-only, deterministic, honest labels.",
       "classes": 0,
       "methods": 0,
-      "functions": 43,
-      "test_functions": 39,
+      "functions": 46,
+      "test_functions": 42,
       "fixtures": 0,
       "project_imports": [
         "features.codeintel",
         "features.codeintel.discover",
         "features.codeintel.heuristics",
-        "features.codeintel.query"
+        "features.codeintel.query",
+        "features.codeintel.service"
       ],
       "external_imports": [
         "pytest"
@@ -10866,221 +10885,236 @@
         "functions": [
           {
             "name": "_write",
-            "line": 34,
+            "line": 35,
             "decorators": []
           },
           {
             "name": "_fixture_repository",
-            "line": 41,
+            "line": 42,
             "decorators": []
           },
           {
             "name": "_indexes",
-            "line": 94,
+            "line": 95,
             "decorators": []
           },
           {
             "name": "test_discovery_stops_at_the_allow_list",
-            "line": 99,
+            "line": 100,
             "decorators": []
           },
           {
             "name": "test_discovery_is_sorted_and_flags_tests",
-            "line": 108,
+            "line": 109,
             "decorators": []
           },
           {
             "name": "test_a_missing_root_is_an_error_not_an_empty_repository",
-            "line": 121,
+            "line": 122,
             "decorators": []
           },
           {
             "name": "test_the_allow_list_does_not_include_the_data_directory",
-            "line": 126,
+            "line": 127,
             "decorators": []
           },
           {
             "name": "test_symbols_carry_line_ranges",
-            "line": 131,
+            "line": 132,
             "decorators": []
           },
           {
             "name": "test_a_file_that_does_not_parse_is_kept_with_its_error",
-            "line": 141,
+            "line": 142,
             "decorators": []
           },
           {
             "name": "test_relative_imports_are_not_resolved_into_false_edges",
-            "line": 147,
+            "line": 148,
             "decorators": []
           },
           {
             "name": "test_the_import_graph_resolves_in_repository_names",
-            "line": 155,
+            "line": 156,
             "decorators": []
           },
           {
             "name": "test_a_reported_cycle_is_a_real_walk",
-            "line": 163,
+            "line": 164,
             "decorators": []
           },
           {
             "name": "test_a_straight_line_has_no_cycles",
-            "line": 171,
+            "line": 172,
             "decorators": []
           },
           {
             "name": "test_a_cycle_that_is_not_an_edge_is_rejected",
-            "line": 177,
+            "line": 178,
             "decorators": []
           },
           {
             "name": "test_duplicate_bodies_are_reported_as_definite",
-            "line": 182,
+            "line": 183,
             "decorators": []
           },
           {
             "name": "test_tiny_bodies_are_not_called_duplicates",
-            "line": 191,
+            "line": 192,
             "decorators": []
           },
           {
             "name": "test_dead_code_and_missing_test_are_labelled_heuristic",
-            "line": 199,
+            "line": 200,
             "decorators": []
           },
           {
             "name": "test_a_module_with_a_real_test_is_not_reported_untested",
-            "line": 210,
+            "line": 211,
             "decorators": []
           },
           {
             "name": "test_impact_lists_importers_and_transitive_importers",
-            "line": 219,
+            "line": 220,
             "decorators": []
           },
           {
             "name": "test_a_proposal_is_patch_text_and_is_never_applied",
-            "line": 229,
+            "line": 230,
             "decorators": []
           },
           {
             "name": "test_a_duplicate_finding_gets_no_automatic_patch",
-            "line": 248,
+            "line": 249,
             "decorators": []
           },
           {
             "name": "test_self_analysis_is_deterministic_byte_for_byte",
-            "line": 256,
+            "line": 257,
             "decorators": []
           },
           {
             "name": "test_self_analysis_reports_real_cycles",
-            "line": 265,
+            "line": 266,
             "decorators": []
           },
           {
             "name": "test_the_report_has_no_timestamps_or_absolute_paths",
-            "line": 273,
+            "line": 274,
             "decorators": []
           },
           {
             "name": "test_saving_writes_only_the_two_report_files",
-            "line": 284,
+            "line": 285,
             "decorators": []
           },
           {
             "name": "test_saving_outside_the_data_directory_is_refused",
-            "line": 294,
+            "line": 295,
             "decorators": []
           },
           {
             "name": "_service",
-            "line": 301,
+            "line": 302,
             "decorators": []
           },
           {
             "name": "test_the_service_exposes_impact_by_module",
-            "line": 305,
+            "line": 306,
             "decorators": []
           },
           {
             "name": "test_impact_needs_an_analysis_first",
-            "line": 317,
+            "line": 318,
             "decorators": []
           },
           {
             "name": "test_the_service_proposes_a_patch_for_a_dead_code_candidate",
-            "line": 325,
+            "line": 326,
             "decorators": []
           },
           {
             "name": "test_the_service_proposes_nothing_for_findings_that_need_a_decision",
-            "line": 335,
+            "line": 336,
             "decorators": []
           },
           {
             "name": "test_the_service_never_imports_the_code_it_analyses",
-            "line": 355,
+            "line": 356,
             "decorators": []
           },
           {
             "name": "test_structures_expose_classes_and_functions",
-            "line": 361,
+            "line": 362,
+            "decorators": []
+          },
+          {
+            "name": "test_the_module_filter_matches_a_fragment_of_the_path",
+            "line": 382,
+            "decorators": []
+          },
+          {
+            "name": "test_the_module_filter_keeps_the_original_order",
+            "line": 389,
+            "decorators": []
+          },
+          {
+            "name": "test_a_blank_module_filter_matches_everything_and_a_miss_matches_nothing",
+            "line": 394,
             "decorators": []
           },
           {
             "name": "test_patch_requests_are_recognised",
-            "line": 391,
+            "line": 412,
             "decorators": [
               "pytest.mark.parametrize(('text', 'module'), (('show the proposed patch for core/feedback.py', 'core/feedback.py'), ('patch for core/feedback.py', 'core/feedback.py'), ('what patch would you suggest for core.feedback', 'core.feedback'), ('dead code in engines/knowledge.py', 'engines/knowledge.py'), ('show me the patch to utils.py', 'utils.py')))"
             ]
           },
           {
             "name": "test_other_questions_are_not_patch_requests",
-            "line": 407,
+            "line": 428,
             "decorators": [
               "pytest.mark.parametrize('text', ('what is a patch of land', 'how do I patch a tyre', 'show me the code for core/feedback.py', 'what is a dead code base', ''))"
             ]
           },
           {
             "name": "test_a_module_resolves_from_path_package_or_unique_basename",
-            "line": 411,
-            "decorators": []
-          },
-          {
-            "name": "test_an_ambiguous_basename_lists_the_candidates",
-            "line": 420,
-            "decorators": []
-          },
-          {
-            "name": "test_a_module_without_a_candidate_gets_a_plain_no",
             "line": 432,
             "decorators": []
           },
           {
+            "name": "test_an_ambiguous_basename_lists_the_candidates",
+            "line": 441,
+            "decorators": []
+          },
+          {
+            "name": "test_a_module_without_a_candidate_gets_a_plain_no",
+            "line": 453,
+            "decorators": []
+          },
+          {
             "name": "test_a_module_outside_the_allow_list_is_refused",
-            "line": 440,
-            "decorators": []
-          },
-          {
-            "name": "test_a_dead_code_candidate_gets_the_same_diff_as_the_page",
-            "line": 448,
-            "decorators": []
-          },
-          {
-            "name": "test_the_chat_answers_a_patch_request_without_touching_the_file",
             "line": 461,
             "decorators": []
           },
           {
+            "name": "test_a_dead_code_candidate_gets_the_same_diff_as_the_page",
+            "line": 469,
+            "decorators": []
+          },
+          {
+            "name": "test_the_chat_answers_a_patch_request_without_touching_the_file",
+            "line": 482,
+            "decorators": []
+          },
+          {
             "name": "test_the_chat_says_no_when_a_module_has_nothing_to_patch",
-            "line": 481,
+            "line": 502,
             "decorators": []
           },
           {
             "name": "test_an_index_keeps_definitions_sorted_by_line",
-            "line": 489,
+            "line": 510,
             "decorators": []
           }
         ]

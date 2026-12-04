@@ -110,7 +110,7 @@ required for the application to start.
 | `features/diagnostics.py` | `config` |
 | `interface/__init__.py` | `interface.window` |
 | `interface/chat.py` | `config`, `core.brain`, `database.database`, `design.components`, `design.components.base`, `design.richtext`, `design.theme_manager`, `design.tokens`, `features.voice`, `interface.workers` |
-| `interface/code.py` | `config`, `design.components`, `design.tokens`, `features.codeintel`, `features.codeintel.report`, `interface.workers` |
+| `interface/code.py` | `config`, `design.components`, `design.tokens`, `features.codeintel`, `features.codeintel.report`, `features.codeintel.service`, `interface.workers` |
 | `interface/diagnostics.py` | `config`, `core.brain`, `database.database`, `design.components`, `design.components.base`, `design.tokens`, `features.diagnostics`, `features.voice` |
 | `interface/documents.py` | `config`, `core.brain`, `database.database`, `design.components`, `design.components.base`, `design.theme_manager`, `design.tokens`, `features.documents`, `interface.workers` |
 | `interface/knowledge.py` | `config`, `database.database`, `design.components`, `design.tokens`, `engines.knowledge`, `engines.knowledge_graph`, `engines.knowledge_packs` |
@@ -123,7 +123,7 @@ required for the application to start.
 | `tests/conftest.py` | `core.brain`, `database.database` |
 | `tests/test_answer_contract.py` | `core.answer`, `core.brain` |
 | `tests/test_brain.py` | `core.brain`, `database.database`, `engines.conversation`, `engines.knowledge` |
-| `tests/test_codeintel.py` | `features.codeintel`, `features.codeintel.discover`, `features.codeintel.heuristics`, `features.codeintel.query` |
+| `tests/test_codeintel.py` | `features.codeintel`, `features.codeintel.discover`, `features.codeintel.heuristics`, `features.codeintel.query`, `features.codeintel.service` |
 | `tests/test_context_persist.py` | `core.brain`, `core.context`, `core.context_state`, `database.database` |
 | `tests/test_conversation.py` | `core.personality`, `engines.conversation`, `engines.knowledge` |
 | `tests/test_docqa.py` | `config`, `core.brain`, `core.intent`, `database.database`, `features.documents` |

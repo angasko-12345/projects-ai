@@ -11,6 +11,7 @@ only during the run and thrown away.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,9 +24,29 @@ from features.codeintel.relations import CallEdge, ambiguous_names, call_edges, 
 from features.codeintel.report import CodeReport, build_report, report_json
 from features.codeintel.symbols import ModuleIndex, index_files
 
-__all__ = ["Analysis", "CodeintelService", "OUTPUT_DIRECTORY"]
+__all__ = [
+    "Analysis",
+    "CodeintelService",
+    "OUTPUT_DIRECTORY",
+    "matching_modules",
+]
 
 OUTPUT_DIRECTORY = Path("data") / "codeintel"
+
+
+def matching_modules(modules: Iterable[str], query: str) -> tuple[str, ...]:
+    """The modules whose path contains ``query``, case-insensitively.
+
+    An empty or blank query matches every module, so clearing the field restores
+    the list the picker started with. Matching on the path keeps a search for
+    ``core/`` from also listing a module merely named after it.
+    """
+
+    ordered = tuple(modules)
+    needle = query.strip().lower()
+    if not needle:
+        return ordered
+    return tuple(module for module in ordered if needle in module.lower())
 
 
 @dataclass(frozen=True, slots=True)

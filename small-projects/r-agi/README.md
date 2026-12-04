@@ -48,7 +48,7 @@ Built with Python, PySide6, SQLite, SymPy, Matplotlib, psutil, pypdf and pyttsx3
 | Diagnostics | CPU, RAM, disk, Python/OS details, uptime, message counts, capability checks |
 | Interface | Modern sidebar, conversation history, search, chat bubbles, timestamps, copy, multiline composer, dark/light themes, font scaling, toasts, empty states |
 | Privacy | No network calls, no telemetry, no accounts, no API keys. Everything lives under `data/` in this folder |
-| Quality | Type hints, docstrings, logging, parameterized SQL, background workers, 628 automated tests |
+| Quality | Type hints, docstrings, logging, parameterized SQL, background workers, 631 automated tests |
 
 ---
 
@@ -189,6 +189,11 @@ dead code in engines/knowledge.py
 It returns the same diff the Code page shows, labelled read-only. Nothing is ever
 applied: `patch_applied` is always `False` and the file on disk is untouched. The
 first question parses the repository once; later questions reuse that analysis.
+
+On the Code page the module picker has a filter field above it, so a module does not
+have to be hunted down in a list of every analysed file. Type part of a path (`core/`,
+`router`, `.py`) and the picker narrows to the matches, staying on a module the
+inspector can show; clearing the field or its clear action restores the full list.
 
 ### Knowledge library
 
@@ -660,7 +665,7 @@ Run the suite from the project root:
 .venv\Scripts\python.exe -m pytest -q
 ```
 
-Current suite (628 tests):
+Current suite (631 tests):
 
 | File | Covers |
 | --- | --- |
@@ -702,7 +707,7 @@ Current suite (628 tests):
 | `tests/test_feedback.py` | Three verdicts write rows, answers stay byte-identical, no answer path reads feedback |
 | `tests/test_knowledge_overrides.py` | Override applies, removal restores the curated body byte-identically, pack disable |
 | `tests/test_reasoning.py` | Unification, transitive chaining, cycle safety, fact and iteration caps, contradictions, citations, route |
-| `tests/test_codeintel.py` | Allow-listed discovery, AST index, real import cycles, definite vs heuristic labels, per-module impact and proposed patch text (Code page and chat), deterministic byte-identical reports, writes confined |
+| `tests/test_codeintel.py` | Allow-listed discovery, AST index, real import cycles, definite vs heuristic labels, per-module impact and proposed patch text (Code page and chat), the module picker's path filter, deterministic byte-identical reports, writes confined |
 | `tests/conftest.py` | Temporary databases and isolated plot directories |
 
 Useful invocations:

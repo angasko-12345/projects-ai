@@ -9,7 +9,7 @@ case count is higher than the function count.
 | Metric | Value |
 | --- | --- |
 | Test files | 41 |
-| Test functions | 427 |
+| Test functions | 430 |
 | Parametrized functions | 21 |
 | Production modules | 98 |
 
@@ -20,7 +20,7 @@ case count is higher than the function count.
 | `tests/conftest.py` | 0 | 2 |
 | `tests/test_answer_contract.py` | 6 | 0 |
 | `tests/test_brain.py` | 22 | 0 |
-| `tests/test_codeintel.py` | 39 | 0 |
+| `tests/test_codeintel.py` | 42 | 0 |
 | `tests/test_context_persist.py` | 6 | 0 |
 | `tests/test_conversation.py` | 6 | 1 |
 | `tests/test_docqa.py` | 15 | 1 |
@@ -134,6 +134,9 @@ _Tests for the Codebase Archaeologist: read-only, deterministic, honest labels._
 - `test_the_service_proposes_nothing_for_findings_that_need_a_decision`
 - `test_the_service_never_imports_the_code_it_analyses`
 - `test_structures_expose_classes_and_functions`
+- `test_the_module_filter_matches_a_fragment_of_the_path`
+- `test_the_module_filter_keeps_the_original_order`
+- `test_a_blank_module_filter_matches_everything_and_a_miss_matches_nothing`
 - `test_patch_requests_are_recognised`
 - `test_other_questions_are_not_patch_requests`
 - `test_a_module_resolves_from_path_package_or_unique_basename`

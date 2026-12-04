@@ -20,9 +20,10 @@ from PySide6.QtWidgets import (
 
 import config
 from design import tokens
-from design.components import Badge, Card, PageHeader, PrimaryButton
+from design.components import Badge, Card, PageHeader, PrimaryButton, SearchField
 from features.codeintel import CodeintelService
 from features.codeintel.report import CodeReport
+from features.codeintel.service import matching_modules
 from interface.workers import TaskRunner
 
 __all__ = ["CodePage"]
@@ -50,6 +51,9 @@ class CodePage(QWidget):
         #: comes back through a queued connection.
         self.runner = runner or TaskRunner(self)
         self.report: CodeReport | None = None
+        #: Every analysed module, kept whole so the filter narrows from the full
+        #: list instead of from whatever the last query left behind.
+        self._modules: tuple[str, ...] = ()
 
         root_layout = QVBoxLayout(self)
         root_layout.setContentsMargins(
@@ -98,6 +102,13 @@ class CodePage(QWidget):
         inspect_title = QLabel("Inspect a module", inspect_card)
         inspect_title.setObjectName("CardTitle")
         inspect_card.add(inspect_title)
+
+        self.module_search = SearchField("Filter modules by path…", inspect_card)
+        # Nothing to filter until a report exists, so the field says so by being
+        # disabled rather than by doing nothing.
+        self.module_search.setEnabled(False)
+        self.module_search.text_changed.connect(self._filter_modules)
+        inspect_card.add(self.module_search)
 
         self.module_choice = QComboBox(inspect_card)
         self.module_choice.setObjectName("KnowledgeList")
@@ -178,6 +189,7 @@ class CodePage(QWidget):
         counts = report.counts()
         self.module_badge.setText(f"{counts['modules']} modules")
         self.output.setPlainText(report.render())
+        self.module_search.setEnabled(True)
         self._populate_modules()
         summary = (
             f"{counts['modules']} modules, {counts['import_edges']} import edges, "
@@ -200,20 +212,54 @@ class CodePage(QWidget):
         analysis = self.service.last
         if analysis is None:  # pragma: no cover - analyse sets it before this
             return
-        modules = list(analysis.modules())
-        self.module_choice.blockSignals(True)
-        self.module_choice.clear()
-        self.module_choice.addItems(modules)
+        modules = tuple(analysis.modules())
+        self._modules = modules
         patched = [
             module
             for module in modules
             if analysis.findings_for(module, kind="dead_code_candidate")
         ]
         chosen = patched[0] if patched else (modules[0] if modules else "")
+        self._fill_module_choice(modules, chosen)
+        self._inspect_module(chosen)
+
+    def _fill_module_choice(self, modules: tuple[str, ...], chosen: str) -> None:
+        """Replace the picker's items, then select `chosen` if it is offered."""
+
+        self.module_choice.blockSignals(True)
+        self.module_choice.clear()
+        self.module_choice.addItems(list(modules))
         if chosen:
             self.module_choice.setCurrentText(chosen)
         self.module_choice.blockSignals(False)
-        self._inspect_module(chosen)
+
+    def _filter_modules(self, query: str) -> None:
+        """Offer only the modules whose path contains what was typed.
+
+        The picker is the only list on the page, so filtering it also changes what
+        the inspector below describes: keeping a still-visible selection preserves
+        what the reader was looking at, and otherwise the first match is shown so
+        the answer is never blank while matches exist.
+        """
+
+        if not self._modules:
+            return
+        matches = matching_modules(self._modules, query)
+        current = self.module_choice.currentText()
+        if not matches:
+            self.module_choice.blockSignals(True)
+            self.module_choice.clear()
+            self.module_choice.blockSignals(False)
+            self.impact_label.setText(
+                f"No analysed module path contains \u201c{query.strip()}\u201d. "
+                f"Clear the field to see all {len(self._modules)}."
+            )
+            self.patch_view.setPlainText("")
+            return
+        chosen = current if current in matches else matches[0]
+        self._fill_module_choice(matches, chosen)
+        if chosen != current:
+            self._inspect_module(chosen)
 
     def _inspect_module(self, module: str) -> None:
         """Show what changing this module reaches, and any patch the analyser proposes."""

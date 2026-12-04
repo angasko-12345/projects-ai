@@ -8,7 +8,7 @@ pass; none is copied from a plan, a README or a previous session.
 | Command | Result |
 | --- | --- |
 | `python -m pytest -q` at the start | 499 passed |
-| `python -m pytest -q` at the end | 628 passed |
+| `python -m pytest -q` at the end | 631 passed |
 | `python -m ruff check .` | clean (0 findings) |
 | `python -m compileall` | clean |
 | `python -m evaluation.runner --suite all --check` | pass |
@@ -56,14 +56,14 @@ keep it out; only a final run measures it.
 | Measurement | Value |
 | --- | --- |
 | modules analysed | 123 (42 under `tests/`) |
-| top-level definitions | 899 |
-| in-repository import edges | 389 |
+| top-level definitions | 903 |
+| in-repository import edges | 391 |
 | import cycles | 10, every one verified as a real walk |
 | definite findings | 2 |
-| heuristic findings | 61 |
+| heuristic findings | 60 |
 | unresolved in-repository imports | 1 |
 | files that did not parse | 0 |
-| two consecutive runs | byte-identical (fingerprint `d6eba0ac38691a21`) |
+| two consecutive runs | byte-identical (fingerprint `d7676a3c56a13ddb`) |
 
 The first run reported 9 "duplicate bodies"; requiring at least three statements
 before a body counts dropped the trivial ones (docstring-only protocols and
@@ -73,7 +73,10 @@ labelled heuristic.
 The Code page surfaces the per-module output rather than leaving it to tests: pick
 a module and it shows what a change there reaches (direct importers, further
 importers, resolved callers) and the proposed patch text for a dead-code
-candidate, always labelled as not applied. Duplicate bodies and missing tests
+candidate, always labelled as not applied. A filter field above the picker narrows
+it by path fragment (`matching_modules` does the matching, so the behaviour is
+tested without a window); the selection follows a still-visible module, and a query
+that matches nothing says so instead of leaving an empty list unexplained. Duplicate bodies and missing tests
 deliberately produce no patch — those need a decision, not a deletion. The
 analysis itself runs on the shared `TaskRunner`, so the window does not freeze
 while ~120 files are parsed and the report is written.

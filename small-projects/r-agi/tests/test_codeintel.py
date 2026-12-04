@@ -27,6 +27,7 @@ from features.codeintel import (
 from features.codeintel.discover import ALLOWED_ROOTS
 from features.codeintel.heuristics import Finding
 from features.codeintel.query import PatchRequest, patch_answer, patch_request, resolve_module
+from features.codeintel.service import matching_modules
 
 REPOSITORY = Path(__file__).resolve().parent.parent
 
@@ -375,6 +376,26 @@ def test_structures_expose_classes_and_functions(tmp_path: Path) -> None:
     rows = structure(_indexes(tmp_path))
     assert rows[0].classes == ("Thing",)
     assert rows[0].functions == ("helper",)
+
+
+# -- filtering the module picker ----------------------------------------
+def test_the_module_filter_matches_a_fragment_of_the_path() -> None:
+    modules = ("core/answer.py", "core/router.py", "engines/knowledge.py")
+    assert matching_modules(modules, "core/") == ("core/answer.py", "core/router.py")
+    assert matching_modules(modules, "answer") == ("core/answer.py",)
+    assert matching_modules(modules, "KNOW") == ("engines/knowledge.py",)
+
+
+def test_the_module_filter_keeps_the_original_order() -> None:
+    modules = ("interface/code.py", "core/brain.py", "design/components/inputs.py")
+    assert matching_modules(modules, ".py") == modules
+
+
+def test_a_blank_module_filter_matches_everything_and_a_miss_matches_nothing() -> None:
+    modules = ("core/answer.py", "core/brain.py")
+    assert matching_modules(modules, "") == modules
+    assert matching_modules(modules, "   ") == modules
+    assert matching_modules(modules, "ztml") == ()
 
 
 # -- the chat-side patch request ----------------------------------------
