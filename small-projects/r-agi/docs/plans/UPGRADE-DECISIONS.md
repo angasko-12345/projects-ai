@@ -118,6 +118,25 @@ a corpus with a real conflict). `upgrade_parity.json` was recaptured deliberatel
 because the reasoning replies' metadata changed; the immutable 177-turn corpus was
 not touched.
 
+## D15 — The coverage guard judges the question, and has its own switch
+
+The guard used to ask one question: does the *top-ranked* entry explain the
+question? For an unseen phrasing that is the wrong unit of judgement. Two held-out
+style paraphrases had the right topic at rank 2 with coverage 1.0 while rank 1
+covered 0.00–0.25, because a broader host repeated one title word. The guard then
+refused a question whose answer covered every token.
+
+The guard now checks the three strongest candidates and answers a close one
+(at least half the top score) that covers at least 0.6 of the content tokens. The
+score floor, the unknown-subject rejection and the refusal path are untouched.
+
+It carries its own switch rather than riding on `specificity_tiebreak`. The
+tie-break is a preference between two plausible topics; the rescue is recall. A
+single flag would have made rolling back one policy silently roll back the other,
+and the existing rollback test caught exactly that. The holdout was not consulted:
+the fix came from the two *development* failures, whose refusal reason was visible
+in the diagnostics without reading any frozen case.
+
 ## D13 — U13 gets a verdict, not an assumption
 
 Exploration mode is **not built**. There is nothing to randomise until the

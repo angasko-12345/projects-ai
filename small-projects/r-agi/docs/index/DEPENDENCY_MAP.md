@@ -141,6 +141,7 @@ required for the application to start.
 | `tests/test_knowledge_graph.py` | `engines.knowledge`, `engines.knowledge_graph` |
 | `tests/test_knowledge_overrides.py` | `core.brain`, `database.database`, `engines.knowledge`, `engines.knowledge_overrides`, `engines.knowledge_packs` |
 | `tests/test_knowledge_packs.py` | `engines.knowledge`, `engines.knowledge_packs` |
+| `tests/test_knowledge_recall.py` | `engines.knowledge` |
 | `tests/test_knowledge_specificity.py` | `engines.knowledge`, `engines.knowledge_graph` |
 | `tests/test_math.py` | `engines.mathematics` |
 | `tests/test_memory.py` | `core.memory`, `database.database` |
@@ -164,8 +165,8 @@ required for the application to start.
 | Module | Imported by |
 | --- | --- |
 | `database.database` | 34 |
+| `engines.knowledge` | 31 |
 | `design.tokens` | 30 |
-| `engines.knowledge` | 30 |
 | `core.brain` | 22 |
 | `design.theme_manager` | 19 |
 | `config` | 16 |

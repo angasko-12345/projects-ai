@@ -8,8 +8,8 @@ case count is higher than the function count.
 
 | Metric | Value |
 | --- | --- |
-| Test files | 40 |
-| Test functions | 411 |
+| Test files | 41 |
+| Test functions | 418 |
 | Parametrized functions | 19 |
 | Production modules | 97 |
 
@@ -39,7 +39,8 @@ case count is higher than the function count.
 | `tests/test_knowledge_graph.py` | 11 | 2 |
 | `tests/test_knowledge_overrides.py` | 8 | 0 |
 | `tests/test_knowledge_packs.py` | 8 | 0 |
-| `tests/test_knowledge_specificity.py` | 9 | 0 |
+| `tests/test_knowledge_recall.py` | 6 | 0 |
+| `tests/test_knowledge_specificity.py` | 10 | 0 |
 | `tests/test_math.py` | 12 | 1 |
 | `tests/test_memory.py` | 9 | 0 |
 | `tests/test_migrations.py` | 11 | 0 |
@@ -374,6 +375,16 @@ _Tests for validated user knowledge packs (P3)._
 - `test_a_pack_cannot_replace_curated_knowledge`
 - `test_pack_entries_stay_part_of_the_library_index`
 
+### `tests/test_knowledge_recall.py`
+_Retrieval recall: the coverage guard judges the question, not the top row._
+
+- `test_a_question_is_answered_by_the_candidate_that_explains_it`
+- `test_the_top_row_still_ranks_first_before_the_rescue`
+- `test_the_rescue_has_its_own_rollback_switch`
+- `test_unknown_subjects_are_still_refused_with_the_rescue_on`
+- `test_the_thresholds_are_documented_ranges`
+- `test_a_bare_topic_word_does_not_need_the_rescue`
+
 ### `tests/test_knowledge_specificity.py`
 _U1: the curated specificity tie-break._
 
@@ -383,6 +394,7 @@ _U1: the curated specificity tie-break._
 - `test_general_edge_only_matches_the_declared_direction`
 - `test_the_tie_break_prefers_the_curated_specific_topic`
 - `test_disabling_the_flag_restores_the_previous_behaviour`
+- `test_the_two_resolution_policies_roll_back_independently`
 - `test_the_margin_is_a_fraction_not_a_magic_number`
 - `test_no_graph_means_no_preference`
 - `test_specificity_never_invents_an_edge`

@@ -8,7 +8,7 @@ pass; none is copied from a plan, a README or a previous session.
 | Command | Result |
 | --- | --- |
 | `python -m pytest -q` at the start | 499 passed |
-| `python -m pytest -q` at the end | 604 passed |
+| `python -m pytest -q` at the end | 611 passed |
 | `python -m ruff check .` | clean (0 findings) |
 | `python -m compileall` | clean |
 | `python -m evaluation.runner --suite all --check` | pass |
@@ -28,7 +28,7 @@ pass; none is copied from a plan, a README or a previous session.
 | parity | 135 cases / 177 turns | identical 1.0 | 1.0 |
 | upgrade_parity | 24 cases / 24 turns | identical 1.0 (recaptured, see below) | 1.0 |
 | semantic_quality | 80 | every metric 1.0 | 1.0 |
-| knowledge_paraphrase | 50 | 0.96 (48 answered) | 0.90 |
+| knowledge_paraphrase | 50 | 1.0 (50 answered) | 0.90 |
 | knowledge_adversarial | 32 | refusal 1.0, leaks 0 | pass |
 | knowledge_relations | 30 | answer 1.0, refusal 1.0, fabricated edges 0 | pass |
 | reasoning | 50 | derivation 1.0, refusal 1.0, unsound 0 | pass |
@@ -37,9 +37,10 @@ pass; none is copied from a plan, a README or a previous session.
 
 The 177-turn parity corpus is byte-identical after the router gained two routes.
 The new `upgrade_parity` corpus (24 turns over the added relations and reasoning
-routes) was captured deliberately and now pins at 1.0. Two paraphrase cases are
-still refused (`kp.020` tides, `kp.038` neural networks); the paraphrase suite
-rose from 0.94 to 0.96, not to 1.0.
+routes) was captured deliberately and now pins at 1.0. During the run two
+paraphrase cases were still refused (`kp.020` tides, `kp.038` neural networks) and
+the suite read 0.96; both now answer and the suite reads 1.0 after the post-run
+retrieval pass recorded below.
 
 ### The new holdout
 
@@ -54,15 +55,15 @@ keep it out; only a final run measures it.
 
 | Measurement | Value |
 | --- | --- |
-| modules analysed | 121 (41 under `tests/`) |
-| top-level definitions | 876 |
-| in-repository import edges | 383 |
+| modules analysed | 122 (42 under `tests/`) |
+| top-level definitions | 883 |
+| in-repository import edges | 384 |
 | import cycles | 10, every one verified as a real walk |
 | definite findings | 2 |
 | heuristic findings | 60 |
 | unresolved in-repository imports | 1 |
 | files that did not parse | 0 |
-| two consecutive runs | byte-identical (fingerprint `76043325f627894d`) |
+| two consecutive runs | byte-identical (fingerprint `1fc4aeb87dcf16cd`) |
 
 The first run reported 9 "duplicate bodies"; requiring at least three statements
 before a body counts dropped the trivial ones (docstring-only protocols and
@@ -90,10 +91,32 @@ replies' metadata changed; the immutable 177-turn corpus stayed at 1.0. Full
 reasoning and measurement in `UPGRADE-DECISIONS.md` D14 and
 `docs/architecture/COGNITIVE.md`.
 
+### Post-run: retrieval recall
+
+A separate pass after the run fixed the two refused development paraphrases without
+touching the holdout. The diagnosis was not a synonym gap: in both cases the
+correct topic ranked **second with full token coverage** while the top-scoring
+entry explained 0.00–0.25 of the question, and the coverage guard judged only the
+top row, so the whole turn was refused.
+
+The guard now judges the question: if the winner covers less than 0.6 of the
+content tokens, the three strongest candidates are checked and a close candidate
+(≥ half the top score) that covers at least 0.6 answers instead. Unknown-subject
+rejection, the score floor and the adversarial refusals are unchanged. The rescue
+has its own switch (`coverage_rescue`) because it is recall rather than a
+preference between two plausible topics, so U1's `specificity_tiebreak` rollback
+still restores the old ranking on its own.
+
+Measured on the development suites: paraphrase 0.96 → **1.0 (50/50)**, knowledge
+94 at top-1 1.0, adversarial refusal 1.0 with 0 leaks, parity 177 turns still
+byte-identical, `upgrade_parity` 24/24, relations and reasoning unchanged at 1.0.
+The frozen paraphrase holdout was **not** run, and remains at its single 0.60
+measurement until a deliberate final run (`--include-holdout`).
+
 ## What did not work
 
 * `knowledge_paraphrase_holdout` at 0.60 against a 0.90 gate. Measured, recorded,
-  not tuned.
+  not tuned, and not re-run after the retrieval change (see above).
 * Two in-repo imports remain unresolved (a generated or conditional import); they
   are listed in the report rather than fixed by the analyst.
 * `/feedback` does not appear in `/help`, a deliberate trade to keep an immutable

@@ -48,7 +48,7 @@ Built with Python, PySide6, SQLite, SymPy, Matplotlib, psutil, pypdf and pyttsx3
 | Diagnostics | CPU, RAM, disk, Python/OS details, uptime, message counts, capability checks |
 | Interface | Modern sidebar, conversation history, search, chat bubbles, timestamps, copy, multiline composer, dark/light themes, font scaling, toasts, empty states |
 | Privacy | No network calls, no telemetry, no accounts, no API keys. Everything lives under `data/` in this folder |
-| Quality | Type hints, docstrings, logging, parameterized SQL, background workers, 604 automated tests |
+| Quality | Type hints, docstrings, logging, parameterized SQL, background workers, 611 automated tests |
 
 ---
 
@@ -648,7 +648,7 @@ Run the suite from the project root:
 .venv\Scripts\python.exe -m pytest -q
 ```
 
-Current suite (604 tests):
+Current suite (611 tests):
 
 | File | Covers |
 | --- | --- |
@@ -682,6 +682,7 @@ Current suite (604 tests):
 | `tests/test_holdout.py` | Holdout is declared, hash-pinned, not measured on a development run, executed by a final run, ignored by the verdict; semantic datasets are well-formed and use real operations/statuses |
 | `tests/test_docs_truth.py` | `docs/index` is generated, current and consistent with live measurements |
 | `tests/test_richtext.py` | Bold/code rendering, safe italics, no corruption of multiplication in math answers |
+| `tests/test_knowledge_recall.py` | The coverage guard judges the question rather than the top row: a close candidate that explains every token answers it, unknown subjects stay refused, and the rescue has its own rollback switch |
 | `tests/test_knowledge_specificity.py` | Per-type edge direction, the margin, the tie-break flag and its provenance, rollback |
 | `tests/test_relations.py` | Exact endpoints only, bounded traversal, typed edges, refusals, no fabricated edges |
 | `tests/test_migrations_v2.py` | One additive v2 group, v1 fixture upgrade, failed migration rolls back, stores survive reopen |

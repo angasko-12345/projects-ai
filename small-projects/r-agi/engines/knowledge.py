@@ -70,6 +70,21 @@ CURATED_ON = "2026-11-05"
 #: knowledge question; the guard is what keeps unknown questions refused.
 DEFAULT_MIN_SCORE = 2.0
 
+#: How much of a question's content tokens an entry must explain before it counts
+#: as an answer. The guard used to be applied to the top-ranked entry only, which
+#: refused questions whose top scorer was a broader host that merely repeated one
+#: word while a close candidate explained every word ("the sea rise and fall twice
+#: a day" ranked Pacific Ocean first, Tides second at full coverage).
+COVERAGE_FLOOR = 0.6
+
+#: How strong a rescue candidate has to be, as a fraction of the top score, before
+#: its coverage is allowed to speak. A weak entry that happens to contain every
+#: word is not evidence.
+EXPLAINED_SCORE_SHARE = 0.5
+
+#: How many of the strongest candidates are checked for coverage.
+COVERAGE_CANDIDATES = 3
+
 #: How close the top two candidates must score before a curated specificity edge
 #: is allowed to reorder them. Expressed as a fraction of the winner's score so it
 #: scales with query length instead of being an absolute magic number.
@@ -78,6 +93,12 @@ SPECIFICITY_MARGIN = 0.10
 #: Compiled default for the tie-break. ``core.services`` overrides it from the
 #: ``specificity_tiebreak`` feature flag, which is the rollback switch.
 SPECIFICITY_TIEBREAK = True
+
+#: Compiled default for the coverage rescue. It is a separate switch from the
+#: tie-break on purpose: the tie-break is a *preference* between two plausible
+#: topics, while the rescue is *recall* — refusing a question whose answer covers
+#: every word of it. Rolling one back must not roll the other back silently.
+COVERAGE_RESCUE = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -1823,6 +1844,9 @@ class KnowledgeEngine:
     graph: KnowledgeGraph | None = field(default=None, compare=False, repr=False)
     #: Rollback switch for :data:`SPECIFICITY_MARGIN`; set from the feature flag.
     specificity_tiebreak: bool = field(default=SPECIFICITY_TIEBREAK, compare=False)
+    #: When the top-ranked topic does not explain the question, answer a close
+    #: candidate that does. Off restores the strict single-candidate guard.
+    coverage_rescue: bool = field(default=COVERAGE_RESCUE, compare=False)
 
     def __post_init__(self) -> None:
         if not self.entries:
@@ -1908,10 +1932,22 @@ class KnowledgeEngine:
 
         # A ranking match still has to explain the question. This is the guard that
         # keeps a body word from turning an unknown question into an answer.
+        # It judges the *question*, not the top row: when the winner is a broader
+        # topic that repeats one word, a close candidate that explains the whole
+        # question is the answer. Without this, an unseen phrasing is refused even
+        # though the right entry covers every token it contains.
         coverage = self.index.coverage(best, normalised)
         fuzzy = _best_ratio(best, normalised)
-        if coverage < 0.6 and fuzzy < 0.9:
-            return empty
+        if coverage < COVERAGE_FLOOR and fuzzy < 0.9:
+            explained = (
+                self._best_explained(ranked, normalised, limit, best_score)
+                if self.coverage_rescue
+                else None
+            )
+            if explained is None:
+                return empty
+            best, best_score, coverage = explained
+            second_score = 0.0
 
         close = tuple(
             entry
@@ -1934,6 +1970,35 @@ class KnowledgeEngine:
             close if ambiguous else (),
             normalised,
         )
+
+    def _best_explained(
+        self,
+        ranked: list[tuple[float, KnowledgeEntry]],
+        normalised: str,
+        limit: float,
+        best_score: float,
+    ) -> tuple[KnowledgeEntry, float, float] | None:
+        """The strongest candidate that actually explains the question, if any.
+
+        A candidate must clear the match floor, carry at least
+        ``EXPLAINED_SCORE_SHARE`` of the top score, and cover at least
+        ``COVERAGE_FLOOR`` of the question's content tokens. Ties are settled by
+        score and then by key so the choice stays deterministic.
+        """
+
+        candidates: list[tuple[float, float, str, KnowledgeEntry]] = []
+        for score, entry in ranked[:COVERAGE_CANDIDATES]:
+            if score < limit or score < best_score * EXPLAINED_SCORE_SHARE:
+                continue
+            coverage = self.index.coverage(entry, normalised)
+            if coverage < COVERAGE_FLOOR:
+                continue
+            candidates.append((coverage, score, entry.key, entry))
+        if not candidates:
+            return None
+        candidates.sort(key=lambda item: (-item[0], -item[1], item[2]))
+        coverage, score, _key, entry = candidates[0]
+        return entry, score, coverage
 
     def _specific_edge(self, top: KnowledgeEntry, runner_up: KnowledgeEntry) -> Edge | None:
         """The curated edge that makes ``runner_up`` the narrower topic of ``top``.

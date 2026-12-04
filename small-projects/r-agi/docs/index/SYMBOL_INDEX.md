@@ -7,11 +7,11 @@ in the working tree; regenerate after moving code.
 
 | Kind | Count |
 | --- | --- |
-| Python files | 147 |
+| Python files | 148 |
 | Classes | 207 |
-| Methods | 916 |
+| Methods | 917 |
 | Top-level functions (non-test) | 294 |
-| Test functions | 411 |
+| Test functions | 418 |
 
 ## How to read an entry
 
@@ -19,17 +19,17 @@ in the working tree; regenerate after moving code.
 
 ## root
 
-### `config.py` (206 lines)
+### `config.py` (211 lines)
 _Application metadata, filesystem layout and persisted defaults for R-AGI._
 
-- `AppPaths` (line 104)
-- `feature_flags()` (line 89)
-- `paths()` (line 115)
-- `ensure_directories()` (line 128)
-- `uptime_seconds()` (line 144)
-- `format_duration()` (line 150)
-- `boolish()` (line 166)
-- `configure_logging()` (line 176)
+- `AppPaths` (line 109)
+- `feature_flags()` (line 94)
+- `paths()` (line 120)
+- `ensure_directories()` (line 133)
+- `uptime_seconds()` (line 149)
+- `format_duration()` (line 155)
+- `boolish()` (line 171)
+- `configure_logging()` (line 181)
 
 ### `main.py` (128 lines)
 _R-AGI (Real AGI) entry point._
@@ -476,7 +476,7 @@ _Typed intermediate representation for R-AGI's deterministic semantic layer._
   - `statuses` (line 216)
   - `all_ok` (line 220)
 
-### `core/services.py` (255 lines)
+### `core/services.py` (256 lines)
 _Engine construction, in one place, behind one object._
 
 - `_SummaryHook` (line 62)
@@ -484,10 +484,10 @@ _Engine construction, in one place, behind one object._
   - `__call__` (line 76)
 - `Services` (line 83)
   - `build` (line 110)
-  - `active_document` (line 217)
-  - `saved_name` (line 233)
-  - `note_name` (line 247)
-  - `stats` (line 254)
+  - `active_document` (line 218)
+  - `saved_name` (line 234)
+  - `note_name` (line 248)
+  - `stats` (line 255)
 
 ### `database/__init__.py` (35 lines)
 _Database package for R-AGI._
@@ -1030,31 +1030,32 @@ _Structured facts and comparisons over a small curated entity set._
 - `known_units()` (line 1364)
 - `convert_units()` (line 1368)
 
-### `engines/knowledge.py` (2053 lines)
+### `engines/knowledge.py` (2118 lines)
 _Curated, offline knowledge base._
 
-- `KnowledgeEntry` (line 84)
-  - `all_terms` (line 111)
-  - `provenance` (line 126)
-- `LookupResult` (line 133)
-  - `ambiguous` (line 145)
-- `KnowledgeEngine` (line 1797)
-  - `__post_init__` (line 1827)
-  - `lookup` (line 1841)
-  - `is_exact` (line 1844)
-  - `resolve` (line 1854)
-  - `_specific_edge` (line 1938)
-  - `search` (line 1953)
-  - `related` (line 1965)
-  - `negated` (line 1971)
-  - `suggestions` (line 1982)
-  - `random_fact` (line 2004)
-  - `count` (line 2007)
-  - `topics` (line 2010)
-  - `normalise` (line 2015)
-- `_entry()` (line 149)
-- `_entry_more()` (line 1777)
-- `_best_ratio()` (line 2036)
+- `KnowledgeEntry` (line 105)
+  - `all_terms` (line 132)
+  - `provenance` (line 147)
+- `LookupResult` (line 154)
+  - `ambiguous` (line 166)
+- `KnowledgeEngine` (line 1818)
+  - `__post_init__` (line 1851)
+  - `lookup` (line 1865)
+  - `is_exact` (line 1868)
+  - `resolve` (line 1878)
+  - `_best_explained` (line 1974)
+  - `_specific_edge` (line 2003)
+  - `search` (line 2018)
+  - `related` (line 2030)
+  - `negated` (line 2036)
+  - `suggestions` (line 2047)
+  - `random_fact` (line 2069)
+  - `count` (line 2072)
+  - `topics` (line 2075)
+  - `normalise` (line 2080)
+- `_entry()` (line 170)
+- `_entry_more()` (line 1798)
+- `_best_ratio()` (line 2101)
 
 ### `engines/knowledge_graph.py` (455 lines)
 _Curated typed relationships between knowledge topics._
@@ -1870,7 +1871,8 @@ _Generate `docs/index` from the repository (P0)._
 | `tests/test_knowledge_graph.py` | 11 | 2 |
 | `tests/test_knowledge_overrides.py` | 8 | 0 |
 | `tests/test_knowledge_packs.py` | 8 | 0 |
-| `tests/test_knowledge_specificity.py` | 9 | 0 |
+| `tests/test_knowledge_recall.py` | 6 | 0 |
+| `tests/test_knowledge_specificity.py` | 10 | 0 |
 | `tests/test_math.py` | 12 | 1 |
 | `tests/test_memory.py` | 9 | 0 |
 | `tests/test_migrations.py` | 11 | 0 |

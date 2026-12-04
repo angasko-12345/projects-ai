@@ -2,21 +2,21 @@
   "generator": "scripts/docs_index.py",
   "note": "Generated from the working tree by scripts/docs_index.py. Do not hand-edit; run the generator instead.",
   "counts": {
-    "python_files": 147,
+    "python_files": 148,
     "python_files_production": 97,
-    "python_files_tests": 41,
+    "python_files_tests": 42,
     "python_files_evaluation": 5,
     "python_files_scripts": 1,
     "python_files_root": 2,
-    "source_lines": 41148,
-    "source_lines_production": 30310,
-    "source_lines_tests": 5792,
+    "source_lines": 41302,
+    "source_lines_production": 30381,
+    "source_lines_tests": 5875,
     "source_lines_evaluation": 2074,
     "classes": 207,
-    "methods": 916,
+    "methods": 917,
     "functions": 294,
-    "test_files": 40,
-    "test_functions": 411,
+    "test_files": 41,
+    "test_functions": 418,
     "knowledge_entries": 200,
     "knowledge_notes": 200,
     "knowledge_tags": 39,
@@ -108,7 +108,7 @@
     {
       "path": "config.py",
       "group": "root",
-      "lines": 206,
+      "lines": 211,
       "docstring": "Application metadata, filesystem layout and persisted defaults for R-AGI.",
       "classes": 1,
       "methods": 0,
@@ -132,44 +132,44 @@
         "classes": [
           {
             "name": "AppPaths",
-            "line": 104,
+            "line": 109,
             "methods": []
           }
         ],
         "functions": [
           {
             "name": "feature_flags",
-            "line": 89,
+            "line": 94,
             "decorators": []
           },
           {
             "name": "paths",
-            "line": 115,
+            "line": 120,
             "decorators": []
           },
           {
             "name": "ensure_directories",
-            "line": 128,
+            "line": 133,
             "decorators": []
           },
           {
             "name": "uptime_seconds",
-            "line": 144,
+            "line": 149,
             "decorators": []
           },
           {
             "name": "format_duration",
-            "line": 150,
+            "line": 155,
             "decorators": []
           },
           {
             "name": "boolish",
-            "line": 166,
+            "line": 171,
             "decorators": []
           },
           {
             "name": "configure_logging",
-            "line": 176,
+            "line": 181,
             "decorators": []
           }
         ]
@@ -2647,7 +2647,7 @@
     {
       "path": "core/services.py",
       "group": "production",
-      "lines": 255,
+      "lines": 256,
       "docstring": "Engine construction, in one place, behind one object.",
       "classes": 2,
       "methods": 7,
@@ -2717,26 +2717,26 @@
               },
               {
                 "name": "active_document",
-                "line": 217,
+                "line": 218,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "saved_name",
-                "line": 233,
+                "line": 234,
                 "decorators": []
               },
               {
                 "name": "note_name",
-                "line": 247,
+                "line": 248,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "stats",
-                "line": 254,
+                "line": 255,
                 "decorators": []
               }
             ]
@@ -5873,10 +5873,10 @@
     {
       "path": "engines/knowledge.py",
       "group": "production",
-      "lines": 2053,
+      "lines": 2118,
       "docstring": "Curated, offline knowledge base.",
       "classes": 3,
-      "methods": 16,
+      "methods": 17,
       "functions": 3,
       "test_functions": 0,
       "fixtures": 0,
@@ -5898,27 +5898,27 @@
         "classes": [
           {
             "name": "KnowledgeEntry",
-            "line": 84,
+            "line": 105,
             "methods": [
               {
                 "name": "all_terms",
-                "line": 111,
+                "line": 132,
                 "decorators": []
               },
               {
                 "name": "provenance",
-                "line": 126,
+                "line": 147,
                 "decorators": []
               }
             ]
           },
           {
             "name": "LookupResult",
-            "line": 133,
+            "line": 154,
             "methods": [
               {
                 "name": "ambiguous",
-                "line": 145,
+                "line": 166,
                 "decorators": [
                   "property"
                 ]
@@ -5927,73 +5927,78 @@
           },
           {
             "name": "KnowledgeEngine",
-            "line": 1797,
+            "line": 1818,
             "methods": [
               {
                 "name": "__post_init__",
-                "line": 1827,
+                "line": 1851,
                 "decorators": []
               },
               {
                 "name": "lookup",
-                "line": 1841,
+                "line": 1865,
                 "decorators": []
               },
               {
                 "name": "is_exact",
-                "line": 1844,
+                "line": 1868,
                 "decorators": []
               },
               {
                 "name": "resolve",
-                "line": 1854,
+                "line": 1878,
+                "decorators": []
+              },
+              {
+                "name": "_best_explained",
+                "line": 1974,
                 "decorators": []
               },
               {
                 "name": "_specific_edge",
-                "line": 1938,
+                "line": 2003,
                 "decorators": []
               },
               {
                 "name": "search",
-                "line": 1953,
+                "line": 2018,
                 "decorators": []
               },
               {
                 "name": "related",
-                "line": 1965,
+                "line": 2030,
                 "decorators": []
               },
               {
                 "name": "negated",
-                "line": 1971,
+                "line": 2036,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "suggestions",
-                "line": 1982,
+                "line": 2047,
                 "decorators": []
               },
               {
                 "name": "random_fact",
-                "line": 2004,
+                "line": 2069,
                 "decorators": []
               },
               {
                 "name": "count",
-                "line": 2007,
+                "line": 2072,
                 "decorators": []
               },
               {
                 "name": "topics",
-                "line": 2010,
+                "line": 2075,
                 "decorators": []
               },
               {
                 "name": "normalise",
-                "line": 2015,
+                "line": 2080,
                 "decorators": [
                   "staticmethod"
                 ]
@@ -6004,17 +6009,17 @@
         "functions": [
           {
             "name": "_entry",
-            "line": 149,
+            "line": 170,
             "decorators": []
           },
           {
             "name": "_entry_more",
-            "line": 1777,
+            "line": 1798,
             "decorators": []
           },
           {
             "name": "_best_ratio",
-            "line": 2036,
+            "line": 2101,
             "decorators": []
           }
         ]
@@ -12443,14 +12448,67 @@
       }
     },
     {
+      "path": "tests/test_knowledge_recall.py",
+      "group": "tests",
+      "lines": 67,
+      "docstring": "Retrieval recall: the coverage guard judges the question, not the top row.",
+      "classes": 0,
+      "methods": 0,
+      "functions": 6,
+      "test_functions": 6,
+      "fixtures": 0,
+      "project_imports": [
+        "engines.knowledge"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "test_a_question_is_answered_by_the_candidate_that_explains_it",
+            "line": 23,
+            "decorators": []
+          },
+          {
+            "name": "test_the_top_row_still_ranks_first_before_the_rescue",
+            "line": 30,
+            "decorators": []
+          },
+          {
+            "name": "test_the_rescue_has_its_own_rollback_switch",
+            "line": 43,
+            "decorators": []
+          },
+          {
+            "name": "test_unknown_subjects_are_still_refused_with_the_rescue_on",
+            "line": 48,
+            "decorators": []
+          },
+          {
+            "name": "test_the_thresholds_are_documented_ranges",
+            "line": 58,
+            "decorators": []
+          },
+          {
+            "name": "test_a_bare_topic_word_does_not_need_the_rescue",
+            "line": 64,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
       "path": "tests/test_knowledge_specificity.py",
       "group": "tests",
-      "lines": 106,
+      "lines": 122,
       "docstring": "U1: the curated specificity tie-break.",
       "classes": 0,
       "methods": 0,
-      "functions": 9,
-      "test_functions": 9,
+      "functions": 10,
+      "test_functions": 10,
       "fixtures": 0,
       "project_imports": [
         "engines.knowledge",
@@ -12494,18 +12552,23 @@
             "decorators": []
           },
           {
+            "name": "test_the_two_resolution_policies_roll_back_independently",
+            "line": 88,
+            "decorators": []
+          },
+          {
             "name": "test_the_margin_is_a_fraction_not_a_magic_number",
-            "line": 85,
+            "line": 101,
             "decorators": []
           },
           {
             "name": "test_no_graph_means_no_preference",
-            "line": 89,
+            "line": 105,
             "decorators": []
           },
           {
             "name": "test_specificity_never_invents_an_edge",
-            "line": 97,
+            "line": 113,
             "decorators": []
           }
         ]

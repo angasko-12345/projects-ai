@@ -71,6 +71,11 @@ FEATURES: Final[dict[str, bool]] = {
     #: U1: prefer a curated specific topic over the broader host that shares its
     #: vocabulary. Off restores the pre-upgrade ranking exactly.
     "specificity_tiebreak": True,
+    #: Retrieval: when the top-ranked topic does not explain the question, answer a
+    #: close candidate that covers it instead of refusing. Off restores the strict
+    #: single-candidate guard. Separate from ``specificity_tiebreak`` because this
+    #: is recall, not a preference between two plausible topics.
+    "coverage_rescue": True,
     #: U2: answer relationship questions from the curated edge table.
     "relations": True,
     #: U4: persist bounded conversation context so a restart keeps continuity.

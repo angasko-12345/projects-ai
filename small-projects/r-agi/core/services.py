@@ -145,6 +145,7 @@ class Services:
             pack_problems=pack_problems,
             graph=graph,
             specificity_tiebreak=flags.get("specificity_tiebreak", True),
+            coverage_rescue=flags.get("coverage_rescue", True),
         )
         relations = RelationshipEngine(
             graph, knowledge, enabled=flags.get("relations", True)

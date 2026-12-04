@@ -75,11 +75,27 @@ def test_the_tie_break_prefers_the_curated_specific_topic() -> None:
 
 
 def test_disabling_the_flag_restores_the_previous_behaviour() -> None:
-    engine = KnowledgeEngine(specificity_tiebreak=False)
+    # The coverage rescue is a separate switch (see `test_knowledge_recall.py`);
+    # it is turned off here so this test measures the tie-break's own rollback and
+    # nothing else.
+    engine = KnowledgeEngine(specificity_tiebreak=False, coverage_rescue=False)
     resolution = engine.resolve(NEAR_TIE)
     # Without the flag the near-tie is not resolved: the previous build refused it.
     assert resolution.entry is None or resolution.entry.title != "Hashing"
     assert resolution.specificity == ""
+
+
+def test_the_two_resolution_policies_roll_back_independently() -> None:
+    """Turning off the tie-break must not turn off the coverage rescue."""
+
+    rescue_only = KnowledgeEngine(specificity_tiebreak=False)
+    neither = KnowledgeEngine(specificity_tiebreak=False, coverage_rescue=False)
+    resolution = rescue_only.resolve(NEAR_TIE)
+    assert resolution.entry is not None
+    assert resolution.entry.title == "Hashing"
+    # No curated-edge provenance, because no edge decided it.
+    assert resolution.specificity == ""
+    assert neither.resolve(NEAR_TIE).entry is None
 
 
 def test_the_margin_is_a_fraction_not_a_magic_number() -> None:
