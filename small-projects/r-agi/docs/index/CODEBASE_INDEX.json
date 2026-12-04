@@ -8,12 +8,12 @@
     "python_files_evaluation": 5,
     "python_files_scripts": 1,
     "python_files_root": 2,
-    "source_lines": 41124,
-    "source_lines_production": 30286,
+    "source_lines": 41148,
+    "source_lines_production": 30310,
     "source_lines_tests": 5792,
     "source_lines_evaluation": 2074,
     "classes": 207,
-    "methods": 913,
+    "methods": 916,
     "functions": 294,
     "test_files": 40,
     "test_functions": 411,
@@ -9066,10 +9066,10 @@
     {
       "path": "interface/code.py",
       "group": "production",
-      "lines": 230,
+      "lines": 254,
       "docstring": "Code page: read-only analysis of this project's Python source.",
       "classes": 1,
-      "methods": 6,
+      "methods": 9,
       "functions": 1,
       "test_functions": 0,
       "fixtures": 0,
@@ -9078,7 +9078,8 @@
         "design.components",
         "design.tokens",
         "features.codeintel",
-        "features.codeintel.report"
+        "features.codeintel.report",
+        "interface.workers"
       ],
       "external_imports": [
         "PySide6"
@@ -9091,36 +9092,51 @@
         "classes": [
           {
             "name": "CodePage",
-            "line": 34,
+            "line": 35,
             "methods": [
               {
                 "name": "__init__",
-                "line": 37,
+                "line": 38,
                 "decorators": []
               },
               {
                 "name": "_label_for_root",
-                "line": 137,
-                "decorators": []
-              },
-              {
-                "name": "analyse",
                 "line": 143,
                 "decorators": []
               },
               {
+                "name": "analyse",
+                "line": 149,
+                "decorators": []
+              },
+              {
+                "name": "_analyse_and_save",
+                "line": 160,
+                "decorators": []
+              },
+              {
+                "name": "_analysis_ready",
+                "line": 175,
+                "decorators": []
+              },
+              {
+                "name": "_analysis_failed",
+                "line": 193,
+                "decorators": []
+              },
+              {
                 "name": "_populate_modules",
-                "line": 173,
+                "line": 197,
                 "decorators": []
               },
               {
                 "name": "_inspect_module",
-                "line": 194,
+                "line": 218,
                 "decorators": []
               },
               {
                 "name": "_output_label",
-                "line": 222,
+                "line": 246,
                 "decorators": []
               }
             ]
@@ -9129,7 +9145,7 @@
         "functions": [
           {
             "name": "_project_root",
-            "line": 30,
+            "line": 31,
             "decorators": []
           }
         ]

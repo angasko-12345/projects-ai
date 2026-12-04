@@ -109,7 +109,7 @@ required for the application to start.
 | `features/diagnostics.py` | `config` |
 | `interface/__init__.py` | `interface.window` |
 | `interface/chat.py` | `config`, `core.brain`, `database.database`, `design.components`, `design.components.base`, `design.richtext`, `design.theme_manager`, `design.tokens`, `features.voice`, `interface.workers` |
-| `interface/code.py` | `config`, `design.components`, `design.tokens`, `features.codeintel`, `features.codeintel.report` |
+| `interface/code.py` | `config`, `design.components`, `design.tokens`, `features.codeintel`, `features.codeintel.report`, `interface.workers` |
 | `interface/diagnostics.py` | `config`, `core.brain`, `database.database`, `design.components`, `design.components.base`, `design.tokens`, `features.diagnostics`, `features.voice` |
 | `interface/documents.py` | `config`, `core.brain`, `database.database`, `design.components`, `design.components.base`, `design.theme_manager`, `design.tokens`, `features.documents`, `interface.workers` |
 | `interface/knowledge.py` | `config`, `database.database`, `design.components`, `design.tokens`, `engines.knowledge`, `engines.knowledge_graph`, `engines.knowledge_packs` |

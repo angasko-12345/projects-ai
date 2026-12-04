@@ -56,13 +56,13 @@ keep it out; only a final run measures it.
 | --- | --- |
 | modules analysed | 121 (41 under `tests/`) |
 | top-level definitions | 876 |
-| in-repository import edges | 382 |
+| in-repository import edges | 383 |
 | import cycles | 10, every one verified as a real walk |
 | definite findings | 2 |
 | heuristic findings | 60 |
 | unresolved in-repository imports | 1 |
 | files that did not parse | 0 |
-| two consecutive runs | byte-identical (fingerprint `06ef6b0772a7aeef`) |
+| two consecutive runs | byte-identical (fingerprint `76043325f627894d`) |
 
 The first run reported 9 "duplicate bodies"; requiring at least three statements
 before a body counts dropped the trivial ones (docstring-only protocols and
@@ -73,7 +73,9 @@ The Code page surfaces the per-module output rather than leaving it to tests: pi
 a module and it shows what a change there reaches (direct importers, further
 importers, resolved callers) and the proposed patch text for a dead-code
 candidate, always labelled as not applied. Duplicate bodies and missing tests
-deliberately produce no patch — those need a decision, not a deletion.
+deliberately produce no patch — those need a decision, not a deletion. The
+analysis itself runs on the shared `TaskRunner`, so the window does not freeze
+while ~120 files are parsed and the report is written.
 
 ### Removed after review
 
@@ -96,9 +98,10 @@ reasoning and measurement in `UPGRADE-DECISIONS.md` D14 and
   are listed in the report rather than fixed by the analyst.
 * `/feedback` does not appear in `/help`, a deliberate trade to keep an immutable
   parity golden byte-identical (see `UPGRADE-DECISIONS.md`, D5).
-* The Code page runs the analysis in the click handler; on this repository that
-  takes about 2 s (measured during the smoke run), which blocks the UI for that
-  long. Threading it is deferred, not done.
+* The Code page runs the analysis on the window's `TaskRunner` pool. A click
+  returns in about 1 ms (measured offscreen) while the parse and the report write
+  happen on a worker thread; the widgets are only touched by the queued result
+  callback, and the button stays disabled until it arrives.
 * The analyst's "dead code" and "missing test" findings are heuristic: they cannot
   see dynamic references or indirect test coverage.
 * The cognitive scaffold was over-built for its use: it added no observable

@@ -23,6 +23,7 @@ from design import tokens
 from design.components import Badge, Card, PageHeader, PrimaryButton
 from features.codeintel import CodeintelService
 from features.codeintel.report import CodeReport
+from interface.workers import TaskRunner
 
 __all__ = ["CodePage"]
 
@@ -40,9 +41,14 @@ class CodePage(QWidget):
         *,
         root: Path | None = None,
         service: CodeintelService | None = None,
+        runner: TaskRunner | None = None,
     ) -> None:
         super().__init__(parent)
         self.service = service or CodeintelService(root or _project_root())
+        #: The analysis parses ~120 files, so it runs on the window's pool rather
+        #: than in the click handler; the widgets are only touched when the result
+        #: comes back through a queued connection.
+        self.runner = runner or TaskRunner(self)
         self.report: CodeReport | None = None
 
         root_layout = QVBoxLayout(self)
@@ -141,33 +147,51 @@ class CodePage(QWidget):
             return "(another repository)"
 
     def analyse(self) -> None:
-        """Run the analysis, show its report and write it under data/codeintel."""
+        """Start the analysis on the thread pool so the window stays responsive."""
 
         self.analyse_button.setEnabled(False)
-        self.status.setText("Analysing\u2026")
+        self.status.setText("Analysing\u2026 reads files only, never runs them.")
+        self.runner.run(
+            self._analyse_and_save,
+            on_result=self._analysis_ready,
+            on_error=self._analysis_failed,
+        )
+
+    def _analyse_and_save(self) -> tuple[CodeReport, str | None, str]:
+        """The background job: analyse, then write the report pair.
+
+        Both the parse and the write happen off the GUI thread. The service keeps
+        the last analysis in memory, which is safe here because the button is
+        disabled until this job reports back.
+        """
+
+        report = self.service.analyze()
         try:
-            report = self.service.analyze()
+            markdown, _structured = self.service.save(report)
         except (OSError, ValueError) as error:
-            self.status.setText(f"Analysis failed: {error}")
-            self.analyse_button.setEnabled(True)
-            return
+            return report, None, str(error)
+        return report, self._output_label(markdown), ""
+
+    def _analysis_ready(self, payload: tuple[CodeReport, str | None, str]) -> None:
+        report, saved_label, save_error = payload
         self.report = report
         counts = report.counts()
         self.module_badge.setText(f"{counts['modules']} modules")
         self.output.setPlainText(report.render())
         self._populate_modules()
-        try:
-            markdown, _structured = self.service.save(report)
-        except (OSError, ValueError) as error:
-            self.status.setText(f"Report shown, but not saved: {error}")
-            self.analyse_button.setEnabled(True)
-            return
-        self.status.setText(
+        summary = (
             f"{counts['modules']} modules, {counts['import_edges']} import edges, "
             f"{counts['cycles']} cycles, {counts['definite_findings']} definite and "
-            f"{counts['heuristic_findings']} heuristic findings. Report saved to "
-            f"{self._output_label(markdown)}."
+            f"{counts['heuristic_findings']} heuristic findings."
         )
+        if saved_label is None:
+            self.status.setText(f"{summary} Report shown, but not saved: {save_error}")
+        else:
+            self.status.setText(f"{summary} Report saved to {saved_label}.")
+        self.analyse_button.setEnabled(True)
+
+    def _analysis_failed(self, message: str) -> None:
+        self.status.setText(f"Analysis failed: {message}")
         self.analyse_button.setEnabled(True)
 
     def _populate_modules(self) -> None:

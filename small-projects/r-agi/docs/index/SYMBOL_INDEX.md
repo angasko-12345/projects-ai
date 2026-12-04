@@ -9,7 +9,7 @@ in the working tree; regenerate after moving code.
 | --- | --- |
 | Python files | 147 |
 | Classes | 207 |
-| Methods | 913 |
+| Methods | 916 |
 | Top-level functions (non-test) | 294 |
 | Test functions | 411 |
 
@@ -1493,17 +1493,20 @@ _Chat page: conversation transcript, composer, attachments and voice._
   - `_on_dictation_error` (line 684)
   - `_apply_theme` (line 695)
 
-### `interface/code.py` (230 lines)
+### `interface/code.py` (254 lines)
 _Code page: read-only analysis of this project's Python source._
 
-- `CodePage` (line 34)
-  - `__init__` (line 37)
-  - `_label_for_root` (line 137)
-  - `analyse` (line 143)
-  - `_populate_modules` (line 173)
-  - `_inspect_module` (line 194)
-  - `_output_label` (line 222)
-- `_project_root()` (line 30)
+- `CodePage` (line 35)
+  - `__init__` (line 38)
+  - `_label_for_root` (line 143)
+  - `analyse` (line 149)
+  - `_analyse_and_save` (line 160)
+  - `_analysis_ready` (line 175)
+  - `_analysis_failed` (line 193)
+  - `_populate_modules` (line 197)
+  - `_inspect_module` (line 218)
+  - `_output_label` (line 246)
+- `_project_root()` (line 31)
 
 ### `interface/diagnostics.py` (275 lines)
 _Diagnostics page: live vitals, runtime statistics and local capabilities._

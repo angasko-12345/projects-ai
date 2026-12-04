@@ -87,7 +87,7 @@ class MainWindow(QMainWindow):
             database=self.db,
             reload_callback=self._reload_knowledge,
         )
-        self.code_page = CodePage(self)
+        self.code_page = CodePage(self, runner=self.runner)
         self.diagnostics_page = DiagnosticsPage(
             self.db, self.brain, self.voice, self.toasts, self
         )
