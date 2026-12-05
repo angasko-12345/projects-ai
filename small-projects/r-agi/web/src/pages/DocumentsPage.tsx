@@ -242,7 +242,7 @@ export function DocumentsPage({
                   </span>
                   <span className="mt-0.5 block truncate text-[11px] text-[var(--text-muted)]">
                     {plural(document.words, "word")}
-                    {document.pages > 1 ? ` · ${document.pages} pages` : ""}
+                    {document.kind === "pdf" ? ` · ${plural(document.pages, "page")}` : ""}
                   </span>
                 </button>
               ))
@@ -257,9 +257,12 @@ export function DocumentsPage({
                 <div className="min-w-0">
                   <h2 className="truncate text-lg font-medium">{selected.name}</h2>
                   <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                    {selected.kind.toUpperCase()} · {plural(selected.words, "word")} ·{" "}
-                    {plural(selected.characters, "character")} ·{" "}
-                    {selected.pages > 1 ? `${selected.pages} pages` : "no pages"}
+                    {[
+                      selected.kind.toUpperCase(),
+                      plural(selected.words, "word"),
+                      plural(selected.characters, "character"),
+                      ...(selected.kind === "pdf" ? [plural(selected.pages, "page")] : []),
+                    ].join(" · ")}
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-1.5">
