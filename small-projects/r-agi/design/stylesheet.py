@@ -250,7 +250,7 @@ QPushButton:focus {{
 #PrimaryButton {{
     background-color: {p.accent};
     color: {p.accent_text};
-    border: 1px solid {p.accent};
+    border: 2px solid {p.accent};
     font-weight: 600;
 }}
 #PrimaryButton:hover {{
@@ -267,7 +267,7 @@ QPushButton:focus {{
     color: {p.text_muted};
 }}
 #PrimaryButton:focus {{
-    border-color: {p.accent_text};
+    border-color: {p.secondary_accent};
 }}
 
 #SecondaryButton {{
@@ -354,7 +354,7 @@ QPushButton:focus {{
 
 #SendButton {{
     background-color: {p.accent};
-    border: 1px solid {p.accent};
+    border: 2px solid {p.accent};
     border-radius: {radius('md')};
     padding: 0;
 }}
@@ -1119,6 +1119,36 @@ QSplitter::handle:hover {{
 
 QFrame[frameShape="4"], QFrame[frameShape="5"] {{
     color: {p.divider};
+}}
+
+/* ---------------------------------------------------------------------
+   Keyboard focus
+
+   Controls with a transparent border or an accent-filled background get no
+   visible change from the generic QPushButton:focus rule, so each one names
+   its own ring here. This block sits last so it wins over the checked and
+   hover states above.
+   --------------------------------------------------------------------- */
+#GhostButton:focus, #IconButton:focus, #NavItem:focus, #ChipButton:focus,
+#SuggestionButton:focus, #ConversationItem:focus, #DocumentRow:focus {{
+    border-color: {p.accent};
+}}
+#GhostButton:focus, #IconButton:focus, #NavItem:focus {{
+    color: {p.text_primary};
+}}
+#MessageAction:focus {{
+    border: 1px solid {p.accent};
+    padding: 1px 5px;
+    border-radius: {radius('xs')};
+    background-color: {p.surface_hover};
+    color: {p.text_primary};
+}}
+#SendButton:focus {{
+    border-color: {p.secondary_accent};
+}}
+#LinkButton:focus {{
+    color: {p.text_primary};
+    text-decoration: underline;
 }}
 """.strip()
 

@@ -58,7 +58,14 @@ def test_palettes_share_role_set() -> None:
 
 @pytest.mark.parametrize("palette", [tokens.DARK, tokens.LIGHT], ids=["dark", "light"])
 def test_body_text_meets_aa_on_every_surface(palette: tokens.Palette) -> None:
-    surfaces = (palette.bg, palette.bg_elevated, palette.surface, palette.surface_sunken)
+    surfaces = (
+        palette.bg,
+        palette.bg_elevated,
+        palette.surface,
+        palette.surface_sunken,
+        palette.surface_hover,
+        palette.surface_active,
+    )
     for surface in surfaces:
         assert _contrast(palette.text_primary, surface) >= 7.0, (palette.id, surface)
         assert _contrast(palette.text_secondary, surface) >= 4.5, (palette.id, surface)

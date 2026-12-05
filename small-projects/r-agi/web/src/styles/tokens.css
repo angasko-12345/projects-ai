@@ -106,7 +106,7 @@
   --divider: #1E1E1C;
   --text-primary: #ECEAE6;
   --text-secondary: #A9A6A0;
-  --text-muted: #85827B;
+  --text-muted: #8E8B83;
   --text-inverse: #131311;
   --accent: #E8E6E1;
   --accent-hover: #F5F3EE;
@@ -125,8 +125,8 @@
   --info-soft: rgba(143, 166, 184, 13%);
   --selection: rgba(232, 230, 225, 24%);
   --shadow: rgba(0, 0, 0, 70%);
-  --scrollbar: #2C2C29;
-  --scrollbar-hover: #3D3D38;
+  --scrollbar: #66665F;
+  --scrollbar-hover: #78786D;
 }
 
 [data-theme="light"] {
@@ -144,7 +144,7 @@
   --divider: #E6E3DA;
   --text-primary: #1B1A17;
   --text-secondary: #56534D;
-  --text-muted: #6F6A61;
+  --text-muted: #69645C;
   --text-inverse: #FBFAF7;
   --accent: #1A1A18;
   --accent-hover: #2E2D29;
@@ -163,8 +163,8 @@
   --info-soft: rgba(62, 96, 121, 9%);
   --selection: rgba(26, 26, 24, 16%);
   --shadow: rgba(32, 30, 26, 20%);
-  --scrollbar: #CFCBC1;
-  --scrollbar-hover: #B4AFA4;
+  --scrollbar: #8A877F;
+  --scrollbar-hover: #7D7A72;
 }
 
 /* Status colours are muted on purpose: they carry state, not emphasis. */

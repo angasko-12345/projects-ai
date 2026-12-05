@@ -94,7 +94,7 @@ DARK: Palette = Palette(
     divider="#1E1E1C",
     text_primary="#ECEAE6",
     text_secondary="#A9A6A0",
-    text_muted="#85827B",
+    text_muted="#8E8B83",
     text_inverse="#131311",
     accent="#E8E6E1",
     accent_hover="#F5F3EE",
@@ -113,8 +113,8 @@ DARK: Palette = Palette(
     info_soft="rgba(143, 166, 184, 13%)",
     selection="rgba(232, 230, 225, 24%)",
     shadow="rgba(0, 0, 0, 70%)",
-    scrollbar="#2C2C29",
-    scrollbar_hover="#3D3D38",
+    scrollbar="#66665F",
+    scrollbar_hover="#78786D",
 )
 
 LIGHT: Palette = Palette(
@@ -134,7 +134,7 @@ LIGHT: Palette = Palette(
     divider="#E6E3DA",
     text_primary="#1B1A17",
     text_secondary="#56534D",
-    text_muted="#6F6A61",
+    text_muted="#69645C",
     text_inverse="#FBFAF7",
     accent="#1A1A18",
     accent_hover="#2E2D29",
@@ -153,8 +153,8 @@ LIGHT: Palette = Palette(
     info_soft="rgba(62, 96, 121, 9%)",
     selection="rgba(26, 26, 24, 16%)",
     shadow="rgba(32, 30, 26, 20%)",
-    scrollbar="#CFCBC1",
-    scrollbar_hover="#B4AFA4",
+    scrollbar="#8A877F",
+    scrollbar_hover="#7D7A72",
 )
 
 PALETTES: dict[str, Palette] = {DARK.id: DARK, LIGHT.id: LIGHT}

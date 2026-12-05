@@ -95,7 +95,7 @@ role (`accent`, `surface`, `error`), never a literal.
 | `divider` | `#1E1E1C` | `#E6E3DA` | Horizontal rules |
 | `text_primary` | `#ECEAE6` | `#1B1A17` | Headings, body |
 | `text_secondary` | `#A9A6A0` | `#56534D` | Supporting copy |
-| `text_muted` | `#85827B` | `#6F6A61` | Metadata, placeholders |
+| `text_muted` | `#8E8B83` | `#69645C` | Metadata, placeholders |
 | `text_inverse` | `#131311` | `#FBFAF7` | Text on accent fills |
 
 **Accent**

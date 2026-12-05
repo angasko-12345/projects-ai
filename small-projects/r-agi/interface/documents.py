@@ -239,7 +239,7 @@ class DocumentsPage(QWidget):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
         self.empty_state = EmptyState(
-            "book",
+            "file",
             "No document selected",
             "Import a file, then search it, summarise it, or hand it to the chat engine.",
             page,

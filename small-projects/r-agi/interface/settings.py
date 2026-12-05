@@ -506,8 +506,9 @@ class SettingsPage(QWidget):
             stt = "optional add-ons not installed"
         self.voice_status.setText(
             f"Text-to-speech: {tts} · Microphone: {stt}\n"
-            "Install extras with `python -m pip install pyttsx3` and "
-            "`python -m pip install vosk sounddevice`. Nothing is sent online."
+            "Install extras with <span style='font-family: Consolas'>"
+            "python -m pip install pyttsx3</span>, or vosk and sounddevice. "
+            "Nothing is sent online."
         )
         self.test_voice_button.setEnabled(capabilities.tts)
 
@@ -538,7 +539,8 @@ class SettingsPage(QWidget):
     def _update_sarcasm_help(self) -> None:
         level = self.brain.personality.level
         self.sarcasm_help.setText(
-            f"Currently **{LEVEL_NAMES.get(level, 'Balanced')}** — {LEVEL_DESCRIPTIONS.get(level, '')}"
+            f"Currently <b>{LEVEL_NAMES.get(level, 'Balanced')}</b> — "
+            f"{LEVEL_DESCRIPTIONS.get(level, '')}"
         )
 
     def _on_citations_toggled(self, checked: bool) -> None:
@@ -553,13 +555,13 @@ class SettingsPage(QWidget):
         if self.brain.document_citations:
             documents = self.db.list_documents(limit=30)
             self.citations_help.setText(
-                f"Currently **on** — {len(documents)} "
+                f"Currently <b>on</b> — {len(documents)} "
                 f"{'file' if len(documents) == 1 else 'files'} available. "
-                "Ask `what do my documents say about …` in chat."
+                "Ask “what do my documents say about …” in chat."
             )
         else:
             self.citations_help.setText(
-                "Currently **off** — questions about your documents get a pointer back here "
+                "Currently <b>off</b> — questions about your documents get a pointer back here "
                 "instead of an answer."
             )
 
@@ -567,7 +569,7 @@ class SettingsPage(QWidget):
         self.db.set_preference("tts_enabled", bool(checked))
         self.tts_changed.emit(bool(checked))
         if checked and not self.voice.tts.available():
-            self.toasts.warning("Text-to-speech needs `pyttsx3`. Install it, then restart R-AGI.")
+            self.toasts.warning("Text-to-speech needs pyttsx3. Install it, then restart R-AGI.")
 
     def _on_rate_selected(self, _index: int = 0) -> None:
         rate = int(self.tts_rate_select.value() or 175)
@@ -592,7 +594,7 @@ class SettingsPage(QWidget):
 
     def _test_voice(self) -> None:
         if not self.voice.tts.available():
-            self.toasts.warning("Text-to-speech is not installed (`pyttsx3`).")
+            self.toasts.warning("Text-to-speech is not installed (pyttsx3).")
             return
         self.test_voice_button.setEnabled(False)
         rate = self.db.get_int("tts_rate", 175)
@@ -629,7 +631,7 @@ class SettingsPage(QWidget):
             self.toasts.success("Offline speech model found.")
         else:
             self.toasts.warning(
-                "That folder doesn't look like a Vosk model (missing a `conf` folder)."
+                "That folder doesn't look like a Vosk model (missing a conf folder)."
             )
         self._refresh_voice_status()
 

@@ -8,12 +8,12 @@
     "python_files_evaluation": 5,
     "python_files_scripts": 2,
     "python_files_root": 2,
-    "source_lines": 43525,
-    "source_lines_production": 30728,
-    "source_lines_tests": 6403,
+    "source_lines": 43645,
+    "source_lines_production": 30841,
+    "source_lines_tests": 6410,
     "source_lines_evaluation": 2074,
     "classes": 213,
-    "methods": 981,
+    "methods": 986,
     "functions": 317,
     "test_files": 43,
     "test_functions": 450,
@@ -4795,10 +4795,10 @@
     {
       "path": "design/components/inputs.py",
       "group": "production",
-      "lines": 291,
+      "lines": 332,
       "docstring": "Input components: text fields, search shell and multiline input.",
       "classes": 4,
-      "methods": 20,
+      "methods": 24,
       "functions": 0,
       "test_functions": 0,
       "fixtures": 0,
@@ -4891,52 +4891,72 @@
               },
               {
                 "name": "text",
-                "line": 232,
+                "line": 233,
                 "decorators": []
               },
               {
                 "name": "set_text",
-                "line": 235,
+                "line": 236,
                 "decorators": []
               },
               {
                 "name": "clear",
-                "line": 240,
+                "line": 241,
                 "decorators": []
               },
               {
                 "name": "focus",
-                "line": 243,
+                "line": 244,
                 "decorators": []
               },
               {
                 "name": "set_busy",
-                "line": 246,
+                "line": 247,
                 "decorators": []
               },
               {
                 "name": "_submit",
-                "line": 251,
+                "line": 252,
                 "decorators": []
               },
               {
                 "name": "_on_text_changed",
-                "line": 257,
+                "line": 258,
+                "decorators": []
+              },
+              {
+                "name": "_content_height",
+                "line": 262,
                 "decorators": []
               },
               {
                 "name": "_autosize",
-                "line": 261,
+                "line": 282,
                 "decorators": []
               },
               {
                 "name": "resizeEvent",
-                "line": 269,
+                "line": 289,
+                "decorators": []
+              },
+              {
+                "name": "showEvent",
+                "line": 293,
+                "decorators": []
+              },
+              {
+                "name": "_schedule_autosize",
+                "line": 297,
+                "decorators": []
+              },
+              {
+                "name": "_autosize_after_layout",
+                "line": 310,
                 "decorators": []
               },
               {
                 "name": "eventFilter",
-                "line": 273,
+                "line": 314,
                 "decorators": []
               }
             ]
@@ -5520,7 +5540,7 @@
     {
       "path": "design/icons.py",
       "group": "production",
-      "lines": 233,
+      "lines": 237,
       "docstring": "Icon set for R-AGI.",
       "classes": 0,
       "methods": 0,
@@ -5611,7 +5631,7 @@
     {
       "path": "design/stylesheet.py",
       "group": "production",
-      "lines": 1126,
+      "lines": 1156,
       "docstring": "Stylesheet generation for R-AGI.",
       "classes": 0,
       "methods": 0,
@@ -5646,10 +5666,10 @@
     {
       "path": "design/theme_manager.py",
       "group": "production",
-      "lines": 151,
+      "lines": 187,
       "docstring": "Centralised theme management for R-AGI.",
       "classes": 1,
-      "methods": 14,
+      "methods": 15,
       "functions": 1,
       "test_functions": 0,
       "fixtures": 0,
@@ -5730,28 +5750,35 @@
                 "decorators": []
               },
               {
+                "name": "_qpalette",
+                "line": 93,
+                "decorators": [
+                  "staticmethod"
+                ]
+              },
+              {
                 "name": "set_mode",
-                "line": 91,
+                "line": 127,
                 "decorators": []
               },
               {
                 "name": "toggle_mode",
-                "line": 101,
+                "line": 137,
                 "decorators": []
               },
               {
                 "name": "set_scale",
-                "line": 104,
+                "line": 140,
                 "decorators": []
               },
               {
                 "name": "icon_color",
-                "line": 114,
+                "line": 150,
                 "decorators": []
               },
               {
                 "name": "icon",
-                "line": 131,
+                "line": 167,
                 "decorators": []
               }
             ]
@@ -5760,7 +5787,7 @@
         "functions": [
           {
             "name": "get_theme_manager",
-            "line": 142,
+            "line": 178,
             "decorators": []
           }
         ]
@@ -10163,7 +10190,7 @@
     {
       "path": "interface/settings.py",
       "group": "production",
-      "lines": 720,
+      "lines": 722,
       "docstring": "Settings page: appearance, personality, voice, memory and data.",
       "classes": 3,
       "methods": 33,
@@ -10276,102 +10303,102 @@
               },
               {
                 "name": "_on_theme_selected",
-                "line": 515,
+                "line": 516,
                 "decorators": []
               },
               {
                 "name": "_on_scale_selected",
-                "line": 520,
+                "line": 521,
                 "decorators": []
               },
               {
                 "name": "_on_timestamps_toggled",
-                "line": 526,
+                "line": 527,
                 "decorators": []
               },
               {
                 "name": "_on_sarcasm_selected",
-                "line": 530,
+                "line": 531,
                 "decorators": []
               },
               {
                 "name": "_update_sarcasm_help",
-                "line": 538,
+                "line": 539,
                 "decorators": []
               },
               {
                 "name": "_on_citations_toggled",
-                "line": 544,
+                "line": 546,
                 "decorators": []
               },
               {
                 "name": "_update_citations_help",
-                "line": 552,
+                "line": 554,
                 "decorators": []
               },
               {
                 "name": "_on_tts_toggled",
-                "line": 566,
+                "line": 568,
                 "decorators": []
               },
               {
                 "name": "_on_rate_selected",
-                "line": 572,
+                "line": 574,
                 "decorators": []
               },
               {
                 "name": "_on_voice_input_toggled",
-                "line": 576,
+                "line": 578,
                 "decorators": []
               },
               {
                 "name": "_test_voice",
-                "line": 593,
+                "line": 595,
                 "decorators": []
               },
               {
                 "name": "_on_voice_test_error",
-                "line": 608,
+                "line": 610,
                 "decorators": []
               },
               {
                 "name": "_browse_model",
-                "line": 612,
+                "line": 614,
                 "decorators": []
               },
               {
                 "name": "_on_model_path_committed",
-                "line": 621,
+                "line": 623,
                 "decorators": []
               },
               {
                 "name": "_delete_memory",
-                "line": 636,
+                "line": 638,
                 "decorators": []
               },
               {
                 "name": "_clear_memory",
-                "line": 642,
+                "line": 644,
                 "decorators": []
               },
               {
                 "name": "_open_data_folder",
-                "line": 660,
+                "line": 662,
                 "decorators": []
               },
               {
                 "name": "_reset_preferences",
-                "line": 663,
+                "line": 665,
                 "decorators": []
               },
               {
                 "name": "sync_theme",
-                "line": 709,
+                "line": 711,
                 "decorators": []
               },
               {
                 "name": "sync_tts",
-                "line": 714,
+                "line": 716,
                 "decorators": []
               }
             ]
@@ -11901,7 +11928,7 @@
     {
       "path": "tests/test_design_tokens.py",
       "group": "tests",
-      "lines": 78,
+      "lines": 85,
       "docstring": "The design tokens must stay honest in three ways.",
       "classes": 0,
       "methods": 0,
@@ -11956,14 +11983,14 @@
           },
           {
             "name": "test_ink_accent_is_readable_both_ways",
-            "line": 69,
+            "line": 76,
             "decorators": [
               "pytest.mark.parametrize('palette', [tokens.DARK, tokens.LIGHT], ids=['dark', 'light'])"
             ]
           },
           {
             "name": "test_generated_web_tokens_are_current",
-            "line": 74,
+            "line": 81,
             "decorators": []
           }
         ]

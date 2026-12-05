@@ -9,7 +9,7 @@ in the working tree; regenerate after moving code.
 | --- | --- |
 | Python files | 155 |
 | Classes | 213 |
-| Methods | 981 |
+| Methods | 986 |
 | Top-level functions (non-test) | 317 |
 | Test functions | 450 |
 
@@ -751,7 +751,7 @@ _Empty-state surface used by chat, documents and diagnostics._
   - `_build_content` (line 54)
   - `_apply_theme` (line 110)
 
-### `design/components/inputs.py` (291 lines)
+### `design/components/inputs.py` (332 lines)
 _Input components: text fields, search shell and multiline input._
 
 - `TextInput` (line 22)
@@ -768,16 +768,20 @@ _Input components: text fields, search shell and multiline input._
   - `_apply_theme` (line 136)
 - `Composer` (line 147)
   - `__init__` (line 152)
-  - `text` (line 232)
-  - `set_text` (line 235)
-  - `clear` (line 240)
-  - `focus` (line 243)
-  - `set_busy` (line 246)
-  - `_submit` (line 251)
-  - `_on_text_changed` (line 257)
-  - `_autosize` (line 261)
-  - `resizeEvent` (line 269)
-  - `eventFilter` (line 273)
+  - `text` (line 233)
+  - `set_text` (line 236)
+  - `clear` (line 241)
+  - `focus` (line 244)
+  - `set_busy` (line 247)
+  - `_submit` (line 252)
+  - `_on_text_changed` (line 258)
+  - `_content_height` (line 262)
+  - `_autosize` (line 282)
+  - `resizeEvent` (line 289)
+  - `showEvent` (line 293)
+  - `_schedule_autosize` (line 297)
+  - `_autosize_after_layout` (line 310)
+  - `eventFilter` (line 314)
 
 ### `design/components/layout.py` (148 lines)
 _Layout primitives shared by every page._
@@ -882,7 +886,7 @@ _Animated on/off switch painted from design tokens._
   - `mousePressEvent` (line 125)
   - `mouseReleaseEvent` (line 130)
 
-### `design/icons.py` (233 lines)
+### `design/icons.py` (237 lines)
 _Icon set for R-AGI._
 
 - `svg_bytes()` (line 145)
@@ -898,13 +902,13 @@ _A deliberately small Markdown subset renderer for chat bubbles._
 - `plain_preview()` (line 105)
 - `strip_markdown()` (line 121)
 
-### `design/stylesheet.py` (1126 lines)
+### `design/stylesheet.py` (1156 lines)
 _Stylesheet generation for R-AGI._
 
 - `_asset()` (line 20)
 - `build_stylesheet()` (line 33)
 
-### `design/theme_manager.py` (151 lines)
+### `design/theme_manager.py` (187 lines)
 _Centralised theme management for R-AGI._
 
 - `ThemeManager` (line 33)
@@ -917,12 +921,13 @@ _Centralised theme management for R-AGI._
   - `is_dark` (line 72)
   - `attach` (line 76)
   - `apply` (line 82)
-  - `set_mode` (line 91)
-  - `toggle_mode` (line 101)
-  - `set_scale` (line 104)
-  - `icon_color` (line 114)
-  - `icon` (line 131)
-- `get_theme_manager()` (line 142)
+  - `_qpalette` (line 93)
+  - `set_mode` (line 127)
+  - `toggle_mode` (line 137)
+  - `set_scale` (line 140)
+  - `icon_color` (line 150)
+  - `icon` (line 167)
+- `get_theme_manager()` (line 178)
 
 ### `design/tokens.py` (383 lines)
 _Design tokens for R-AGI._
@@ -1604,7 +1609,7 @@ _Universal command palette: actions, pages, commands, chats and knowledge._
   - `_focus_results` (line 101)
   - `_activate_current` (line 108)
 
-### `interface/settings.py` (720 lines)
+### `interface/settings.py` (722 lines)
 _Settings page: appearance, personality, voice, memory and data._
 
 - `SettingRow` (line 54)
@@ -1623,26 +1628,26 @@ _Settings page: appearance, personality, voice, memory and data._
   - `_refresh_data_rows` (line 469)
   - `_refresh_memory` (line 476)
   - `_refresh_voice_status` (line 499)
-  - `_on_theme_selected` (line 515)
-  - `_on_scale_selected` (line 520)
-  - `_on_timestamps_toggled` (line 526)
-  - `_on_sarcasm_selected` (line 530)
-  - `_update_sarcasm_help` (line 538)
-  - `_on_citations_toggled` (line 544)
-  - `_update_citations_help` (line 552)
-  - `_on_tts_toggled` (line 566)
-  - `_on_rate_selected` (line 572)
-  - `_on_voice_input_toggled` (line 576)
-  - `_test_voice` (line 593)
-  - `_on_voice_test_error` (line 608)
-  - `_browse_model` (line 612)
-  - `_on_model_path_committed` (line 621)
-  - `_delete_memory` (line 636)
-  - `_clear_memory` (line 642)
-  - `_open_data_folder` (line 660)
-  - `_reset_preferences` (line 663)
-  - `sync_theme` (line 709)
-  - `sync_tts` (line 714)
+  - `_on_theme_selected` (line 516)
+  - `_on_scale_selected` (line 521)
+  - `_on_timestamps_toggled` (line 527)
+  - `_on_sarcasm_selected` (line 531)
+  - `_update_sarcasm_help` (line 539)
+  - `_on_citations_toggled` (line 546)
+  - `_update_citations_help` (line 554)
+  - `_on_tts_toggled` (line 568)
+  - `_on_rate_selected` (line 574)
+  - `_on_voice_input_toggled` (line 578)
+  - `_test_voice` (line 595)
+  - `_on_voice_test_error` (line 610)
+  - `_browse_model` (line 614)
+  - `_on_model_path_committed` (line 623)
+  - `_delete_memory` (line 638)
+  - `_clear_memory` (line 644)
+  - `_open_data_folder` (line 662)
+  - `_reset_preferences` (line 665)
+  - `sync_theme` (line 711)
+  - `sync_tts` (line 716)
 - `_format_saved()` (line 48)
 
 ### `interface/sidebar.py` (454 lines)
