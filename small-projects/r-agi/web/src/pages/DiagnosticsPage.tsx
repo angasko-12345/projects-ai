@@ -1,6 +1,7 @@
 import { RefreshCw } from "lucide-react"
 import { useEffect, useState } from "react"
 
+import { ErrorBanner } from "@/components/ErrorBanner"
 import { PageHeader } from "@/components/PageHeader"
 import { Button } from "@/components/ui/button"
 import { api, errorMessage } from "@/lib/api"
@@ -94,11 +95,7 @@ export function DiagnosticsPage() {
         }
       />
 
-      {error ? (
-        <p className="border-b border-[var(--border)] bg-[var(--error-soft)] px-[var(--layout-content-margin)] py-2 text-xs text-[var(--error)]">
-          {error}
-        </p>
-      ) : null}
+      <ErrorBanner message={error} />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[var(--layout-page-max-width)] space-y-5 px-[var(--layout-content-margin)] py-5">

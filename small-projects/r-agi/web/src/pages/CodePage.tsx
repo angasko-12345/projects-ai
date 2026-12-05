@@ -1,6 +1,7 @@
 import { Play, Save } from "lucide-react"
 import { useMemo, useState } from "react"
 
+import { ErrorBanner } from "@/components/ErrorBanner"
 import { PageHeader } from "@/components/PageHeader"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -132,11 +133,7 @@ export function CodePage() {
         }
       />
 
-      {error ? (
-        <p className="border-b border-[var(--border)] bg-[var(--error-soft)] px-[var(--layout-content-margin)] py-2 text-xs text-[var(--error)]">
-          {error}
-        </p>
-      ) : null}
+      <ErrorBanner message={error} />
 
       {!analysis ? (
         <div className="flex min-h-0 flex-1 items-center justify-center p-8">

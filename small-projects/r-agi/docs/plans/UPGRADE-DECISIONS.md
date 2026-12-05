@@ -180,7 +180,7 @@ Consequences worth recording:
   Documented in `DESIGN.md`.
 - **Honesty over animation.** The chat shows one "Working" line while a turn is in
   flight and the real stage timings afterwards. There is no fabricated thinking
-  feed. The bridge's SSE route emits exactly two true events: started, reply.
+  feed: one POST returns the finished turn.
 - **Security is transport, not trust.** Loopback bind, per-run token from a
   same-origin-only `/api/session`, HttpOnly SameSite session cookie for images,
   foreign-Origin refusal on mutations, strict static root, 20 MB upload cap and

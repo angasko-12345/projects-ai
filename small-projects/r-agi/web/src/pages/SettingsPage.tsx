@@ -2,6 +2,7 @@ import { Trash2 } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react"
 
 import { ConfirmDialog } from "@/components/ConfirmDialog"
+import { ErrorBanner } from "@/components/ErrorBanner"
 import { PageHeader } from "@/components/PageHeader"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -82,6 +83,10 @@ export function SettingsPage({
   }, [])
 
   useEffect(() => {
+    setScale(settings.font_scale)
+  }, [settings.font_scale])
+
+  useEffect(() => {
     document.documentElement.style.setProperty("--font-scale", String(scale))
   }, [scale])
 
@@ -118,11 +123,7 @@ export function SettingsPage({
         description="Stored in the same SQLite preferences the desktop client reads."
       />
 
-      {error ? (
-        <p className="border-b border-[var(--border)] bg-[var(--error-soft)] px-[var(--layout-content-margin)] py-2 text-xs text-[var(--error)]">
-          {error}
-        </p>
-      ) : null}
+      <ErrorBanner message={error} />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[720px] space-y-5 px-[var(--layout-content-margin)] py-5">

@@ -144,9 +144,8 @@ def test_bootstrap_describes_the_running_app(bridge: BridgeHTTPServer) -> None:
     status, body, _ = call(bridge, "GET", "/api/bootstrap")
     assert status == 200
     assert body["app"]["name"] == "R-AGI"
-    assert body["knowledge"]["entries"] > 100
+    assert body["conversations"] == []
     assert body["capabilities"]["tts"] is False  # voice disabled in this fixture
-    assert {theme["id"] for theme in body["themes"]} == {"dark", "light"}
 
 
 def test_conversation_lifecycle_and_a_real_turn(bridge: BridgeHTTPServer) -> None:

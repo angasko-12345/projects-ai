@@ -8,12 +8,12 @@
     "python_files_evaluation": 5,
     "python_files_scripts": 2,
     "python_files_root": 2,
-    "source_lines": 43645,
+    "source_lines": 43545,
     "source_lines_production": 30841,
-    "source_lines_tests": 6410,
+    "source_lines_tests": 6409,
     "source_lines_evaluation": 2074,
     "classes": 213,
-    "methods": 986,
+    "methods": 982,
     "functions": 317,
     "test_files": 43,
     "test_functions": 450,
@@ -130,10 +130,10 @@
     {
       "path": "bridge/core_api.py",
       "group": "other",
-      "lines": 699,
+      "lines": 651,
       "docstring": "Routes' other half: plain Python methods over the existing core.",
       "classes": 2,
-      "methods": 41,
+      "methods": 39,
       "functions": 7,
       "test_functions": 0,
       "fixtures": 0,
@@ -145,7 +145,6 @@
         "design.tokens",
         "engines.knowledge_packs",
         "features.codeintel",
-        "features.codeintel.service",
         "features.documents",
         "features.voice"
       ],
@@ -164,217 +163,207 @@
         "classes": [
           {
             "name": "ApiError",
-            "line": 48,
+            "line": 47,
             "methods": [
               {
                 "name": "__init__",
-                "line": 51,
+                "line": 50,
                 "decorators": []
               }
             ]
           },
           {
             "name": "Core",
-            "line": 136,
+            "line": 135,
             "methods": [
               {
                 "name": "__init__",
-                "line": 139,
+                "line": 138,
                 "decorators": []
               },
               {
                 "name": "close",
-                "line": 161,
+                "line": 160,
                 "decorators": []
               },
               {
                 "name": "bootstrap",
-                "line": 165,
+                "line": 164,
                 "decorators": []
               },
               {
                 "name": "conversations",
-                "line": 207,
+                "line": 193,
                 "decorators": []
               },
               {
                 "name": "create_conversation",
-                "line": 210,
+                "line": 196,
                 "decorators": []
               },
               {
                 "name": "conversation_detail",
-                "line": 214,
+                "line": 200,
                 "decorators": []
               },
               {
                 "name": "rename_conversation",
-                "line": 223,
+                "line": 209,
                 "decorators": []
               },
               {
                 "name": "delete_conversation",
-                "line": 232,
+                "line": 218,
                 "decorators": []
               },
               {
                 "name": "chat",
-                "line": 237,
+                "line": 223,
                 "decorators": []
               },
               {
                 "name": "speak",
-                "line": 253,
+                "line": 239,
                 "decorators": []
               },
               {
                 "name": "stop_speaking",
-                "line": 271,
+                "line": 257,
                 "decorators": []
               },
               {
                 "name": "documents",
-                "line": 277,
+                "line": 263,
                 "decorators": []
               },
               {
                 "name": "import_document",
-                "line": 280,
+                "line": 266,
                 "decorators": []
               },
               {
                 "name": "delete_document",
-                "line": 312,
+                "line": 298,
                 "decorators": []
               },
               {
                 "name": "activate_document",
-                "line": 324,
+                "line": 310,
                 "decorators": []
               },
               {
                 "name": "_document_record",
-                "line": 333,
+                "line": 319,
                 "decorators": []
               },
               {
                 "name": "search_document",
-                "line": 339,
+                "line": 325,
                 "decorators": []
               },
               {
                 "name": "summarize_document",
-                "line": 353,
+                "line": 339,
                 "decorators": []
               },
               {
                 "name": "document_text",
-                "line": 358,
+                "line": 344,
                 "decorators": []
               },
               {
                 "name": "knowledge_summary",
-                "line": 363,
+                "line": 349,
                 "decorators": []
               },
               {
                 "name": "knowledge_topic",
-                "line": 387,
-                "decorators": []
-              },
-              {
-                "name": "knowledge_traverse",
-                "line": 421,
+                "line": 372,
                 "decorators": []
               },
               {
                 "name": "knowledge_packs",
-                "line": 429,
+                "line": 406,
                 "decorators": []
               },
               {
                 "name": "import_pack_bytes",
-                "line": 445,
+                "line": 422,
                 "decorators": []
               },
               {
                 "name": "set_pack_enabled",
-                "line": 465,
+                "line": 442,
                 "decorators": []
               },
               {
                 "name": "delete_pack",
-                "line": 471,
-                "decorators": []
-              },
-              {
-                "name": "knowledge_overrides",
-                "line": 480,
+                "line": 448,
                 "decorators": []
               },
               {
                 "name": "save_override",
-                "line": 498,
+                "line": 457,
                 "decorators": []
               },
               {
                 "name": "delete_override",
-                "line": 517,
+                "line": 476,
                 "decorators": []
               },
               {
                 "name": "analyze_code",
-                "line": 523,
+                "line": 482,
                 "decorators": []
               },
               {
                 "name": "code_impact",
-                "line": 560,
+                "line": 512,
                 "decorators": []
               },
               {
                 "name": "code_proposals",
-                "line": 572,
+                "line": 524,
                 "decorators": []
               },
               {
                 "name": "save_code_report",
-                "line": 579,
+                "line": 531,
                 "decorators": []
               },
               {
                 "name": "diagnostics",
-                "line": 586,
+                "line": 538,
                 "decorators": []
               },
               {
                 "name": "settings",
-                "line": 594,
+                "line": 546,
                 "decorators": []
               },
               {
                 "name": "update_settings",
-                "line": 607,
+                "line": 559,
                 "decorators": []
               },
               {
                 "name": "data_action",
-                "line": 642,
+                "line": 594,
                 "decorators": []
               },
               {
                 "name": "memories",
-                "line": 657,
+                "line": 609,
                 "decorators": []
               },
               {
                 "name": "delete_memory",
-                "line": 670,
+                "line": 622,
                 "decorators": []
               },
               {
                 "name": "plot_path",
-                "line": 676,
+                "line": 628,
                 "decorators": []
               }
             ]
@@ -383,37 +372,37 @@
         "functions": [
           {
             "name": "_now",
-            "line": 57,
+            "line": 56,
             "decorators": []
           },
           {
             "name": "_jsonable",
-            "line": 61,
+            "line": 60,
             "decorators": []
           },
           {
             "name": "_conversation",
-            "line": 73,
+            "line": 72,
             "decorators": []
           },
           {
             "name": "_message",
-            "line": 84,
+            "line": 83,
             "decorators": []
           },
           {
             "name": "_document",
-            "line": 96,
+            "line": 95,
             "decorators": []
           },
           {
             "name": "reply_payload",
-            "line": 113,
+            "line": 112,
             "decorators": []
           },
           {
             "name": "decode_upload",
-            "line": 688,
+            "line": 640,
             "decorators": []
           }
         ]
@@ -422,10 +411,10 @@
     {
       "path": "bridge/server.py",
       "group": "other",
-      "lines": 460,
+      "lines": 409,
       "docstring": "The local HTTP bridge.",
       "classes": 2,
-      "methods": 19,
+      "methods": 17,
       "functions": 3,
       "test_functions": 0,
       "fixtures": 0,
@@ -502,57 +491,47 @@
               },
               {
                 "name": "_authorised",
-                "line": 147,
+                "line": 143,
                 "decorators": []
               },
               {
                 "name": "_same_origin",
-                "line": 151,
+                "line": 147,
                 "decorators": []
               },
               {
                 "name": "_api",
-                "line": 159,
-                "decorators": []
-              },
-              {
-                "name": "_stream_chat",
-                "line": 272,
+                "line": 155,
                 "decorators": []
               },
               {
                 "name": "_read_json",
-                "line": 305,
-                "decorators": []
-              },
-              {
-                "name": "_event",
-                "line": 323,
+                "line": 259,
                 "decorators": []
               },
               {
                 "name": "_json",
-                "line": 329,
+                "line": 278,
                 "decorators": []
               },
               {
                 "name": "_send",
-                "line": 333,
+                "line": 282,
                 "decorators": []
               },
               {
                 "name": "_static",
-                "line": 350,
+                "line": 299,
                 "decorators": []
               },
               {
                 "name": "_index",
-                "line": 391,
+                "line": 340,
                 "decorators": []
               },
               {
                 "name": "_plot",
-                "line": 398,
+                "line": 347,
                 "decorators": []
               }
             ]
@@ -561,17 +540,17 @@
         "functions": [
           {
             "name": "_cookie",
-            "line": 413,
+            "line": 362,
             "decorators": []
           },
           {
             "name": "_int",
-            "line": 421,
+            "line": 370,
             "decorators": []
           },
           {
             "name": "run",
-            "line": 428,
+            "line": 377,
             "decorators": []
           }
         ]
@@ -11420,7 +11399,7 @@
     {
       "path": "tests/test_bridge_api.py",
       "group": "tests",
-      "lines": 318,
+      "lines": 317,
       "docstring": "The bridge is tested against a real server on port 0, not a mock.",
       "classes": 0,
       "methods": 0,
@@ -11493,47 +11472,47 @@
           },
           {
             "name": "test_conversation_lifecycle_and_a_real_turn",
-            "line": 152,
+            "line": 151,
             "decorators": []
           },
           {
             "name": "test_chat_refuses_an_unknown_conversation",
-            "line": 187,
+            "line": 186,
             "decorators": []
           },
           {
             "name": "test_document_import_search_summary_and_delete",
-            "line": 195,
+            "line": 194,
             "decorators": []
           },
           {
             "name": "test_unsupported_upload_is_refused",
-            "line": 225,
+            "line": 224,
             "decorators": []
           },
           {
             "name": "test_knowledge_summary_and_topic",
-            "line": 235,
+            "line": 234,
             "decorators": []
           },
           {
             "name": "test_override_round_trip_restores_the_curated_body",
-            "line": 249,
+            "line": 248,
             "decorators": []
           },
           {
             "name": "test_code_analysis_runs_on_the_project_tree",
-            "line": 278,
+            "line": 277,
             "decorators": []
           },
           {
             "name": "test_settings_round_trip_and_validation",
-            "line": 297,
+            "line": 296,
             "decorators": []
           },
           {
             "name": "test_diagnostics_snapshot_is_json_ready",
-            "line": 313,
+            "line": 312,
             "decorators": []
           }
         ]

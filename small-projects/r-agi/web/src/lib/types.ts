@@ -25,26 +25,12 @@ export interface StoredMessage {
 }
 
 export interface SourceRef {
-  kind: string
   name: string
   locator: string
-  score: number
-}
-
-export interface TraceStep {
-  label: string
-  detail: string
-  data: Record<string, unknown>
 }
 
 export interface Reply {
-  text: string
-  kind: string
-  action: string | null
-  image_url: string | null
   sources: SourceRef[]
-  trace: TraceStep[]
-  confidence: number
   timings: Record<string, number>
 }
 
@@ -86,31 +72,15 @@ export interface Settings {
   [key: string]: string | number | boolean
 }
 
-export interface ThemeOption {
-  id: string
-  label: string
-  is_dark: boolean
-}
-
 export interface Bootstrap {
   app: AppInfo
   settings: Settings
-  features: Record<string, boolean>
   conversations: Conversation[]
-  knowledge: {
-    entries: number
-    edges: number
-    pack_problems: string[]
-    packs: number
-  }
   capabilities: {
     tts: boolean
     stt: boolean
     voice_detail: string
-    documents: number
   }
-  stats: Record<string, number>
-  themes: ThemeOption[]
 }
 
 export interface DocumentRecord {
@@ -145,7 +115,6 @@ export interface KnowledgeSummary {
   edges: number
   edge_relations: Record<string, number>
   by_verification: Record<string, number>
-  pack_problems: string[]
   topics: KnowledgeTopicSummary[]
 }
 
@@ -213,13 +182,8 @@ export interface CodeFinding {
 export interface CodeAnalysis {
   counts: Record<string, number>
   modules: CodeModule[]
-  module_list: string[]
-  filtered: string[]
   findings: CodeFinding[]
   cycles: string[][]
-  unresolved: string[]
-  errors: { module: string; error: string }[]
-  ambiguous: string[]
   analyzed_at: string
 }
 

@@ -36,7 +36,7 @@ required for the application to start.
 
 | Module | Imports |
 | --- | --- |
-| `bridge/core_api.py` | `config`, `core.answer`, `core.brain`, `database.database`, `design.tokens`, `engines.knowledge_packs`, `features.codeintel`, `features.codeintel.service`, `features.documents`, `features.voice` |
+| `bridge/core_api.py` | `config`, `core.answer`, `core.brain`, `database.database`, `design.tokens`, `engines.knowledge_packs`, `features.codeintel`, `features.documents`, `features.voice` |
 | `bridge/server.py` | `config` |
 | `core/__init__.py` | `core.brain`, `core.memory`, `core.personality` |
 | `core/brain.py` | `core.answer`, `core.context`, `core.errors`, `core.intent`, `core.pipeline`, `core.router`, `core.services`, `database.database` |

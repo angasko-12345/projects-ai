@@ -2,6 +2,7 @@ import { FileUp, Search, Trash2 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
 import { ConfirmDialog } from "@/components/ConfirmDialog"
+import { ErrorBanner } from "@/components/ErrorBanner"
 import { PageHeader } from "@/components/PageHeader"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -204,11 +205,7 @@ export function DocumentsPage({
         }
       />
 
-      {error ? (
-        <p className="border-b border-[var(--border)] bg-[var(--error-soft)] px-[var(--layout-content-margin)] py-2 text-xs text-[var(--error)]">
-          {error}
-        </p>
-      ) : null}
+      <ErrorBanner message={error} />
 
       <div className="flex min-h-0 flex-1">
         <div className="flex w-[300px] shrink-0 flex-col border-r border-[var(--border)]">

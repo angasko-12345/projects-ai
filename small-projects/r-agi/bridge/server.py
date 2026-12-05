@@ -20,7 +20,7 @@ import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import unquote, urlsplit
 
 import config
 from bridge.core_api import MAX_UPLOAD_BYTES, ApiError, Core, decode_upload
@@ -121,13 +121,9 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/api/files/plots/") and method == "GET":
                 self._plot(path.rsplit("/", 1)[-1])
                 return
-            if path == "/api/chat/stream" and method == "POST":
-                self._stream_chat()
-                return
             try:
                 payload = self._read_json() if method in {"POST", "PATCH"} else {}
-                query = {key: values[-1] for key, values in parse_qs(parsed.query).items()}
-                status, body = self._api(method, path, payload, query)
+                status, body = self._api(method, path, payload)
             except ApiError as exc:
                 self._json(exc.status, {"error": exc.message})
                 return
@@ -161,7 +157,6 @@ class Handler(BaseHTTPRequestHandler):
         method: str,
         path: str,
         payload: dict[str, object],
-        query: dict[str, str],
     ) -> tuple[int, object]:
         core = self.server.core
         parts = [part for part in path.strip("/").split("/") if part]
@@ -170,8 +165,6 @@ class Handler(BaseHTTPRequestHandler):
 
         if head == ["session"] and method == "GET":
             return HTTPStatus.OK, {"token": self.server.token}
-        if head == ["health"] and method == "GET":
-            return HTTPStatus.OK, {"ok": True, "app": config.APP_NAME, "version": config.APP_VERSION}
         if head == ["bootstrap"] and method == "GET":
             return HTTPStatus.OK, core.bootstrap()
 
@@ -187,9 +180,6 @@ class Handler(BaseHTTPRequestHandler):
                 return HTTPStatus.OK, core.rename_conversation(conversation_id, str(payload.get("title") or ""))
             if method == "DELETE":
                 return HTTPStatus.OK, core.delete_conversation(conversation_id)
-        if len(head) == 3 and head[0] == "conversations" and head[2] == "messages" and method == "GET":
-            return HTTPStatus.OK, core.conversation_detail(head[1])
-
         if head == ["chat"] and method == "POST":
             return HTTPStatus.OK, core.chat(str(payload.get("conversation_id") or ""), str(payload.get("message") or ""))
         if head == ["chat", "speak"] and method == "POST":
@@ -226,8 +216,6 @@ class Handler(BaseHTTPRequestHandler):
             return HTTPStatus.OK, core.set_pack_enabled(str(payload.get("path") or ""), bool(payload.get("enabled")))
         if head == ["knowledge", "packs"] and method == "DELETE":
             return HTTPStatus.OK, core.delete_pack(str(payload.get("path") or ""))
-        if head == ["knowledge", "overrides"] and method == "GET":
-            return HTTPStatus.OK, core.knowledge_overrides()
         if head == ["knowledge", "overrides"] and method == "POST":
             return HTTPStatus.OK, core.save_override(
                 str(payload.get("entry_key") or ""),
@@ -235,15 +223,13 @@ class Handler(BaseHTTPRequestHandler):
                 str(payload.get("body") or ""),
                 str(payload.get("source") or "user"),
             )
-        if head == ["knowledge", "traverse"] and method == "GET":
-            return HTTPStatus.OK, core.knowledge_traverse(query.get("key", ""), _int(query.get("depth", 2)))
         if len(head) == 3 and head[0] == "knowledge" and head[1] == "topic" and method == "GET":
             return HTTPStatus.OK, core.knowledge_topic(head[2])
         if len(head) == 3 and head[0] == "knowledge" and head[1] == "overrides" and method == "DELETE":
             return HTTPStatus.OK, core.delete_override(head[2])
 
         if head == ["code", "analyze"] and method == "POST":
-            return HTTPStatus.OK, core.analyze_code(str(payload.get("module") or ""))
+            return HTTPStatus.OK, core.analyze_code()
         if head == ["code", "impact"] and method == "POST":
             return HTTPStatus.OK, core.code_impact(str(payload.get("module") or ""))
         if head == ["code", "proposals"] and method == "POST":
@@ -269,38 +255,6 @@ class Handler(BaseHTTPRequestHandler):
 
         raise ApiError(HTTPStatus.NOT_FOUND, "No such endpoint.")
 
-    def _stream_chat(self) -> None:
-        """Server-sent events for one turn.
-
-        Two events, because two things are true: the turn started, and the turn
-        finished with this reply. There is no fabricated stage feed in between.
-        """
-
-        try:
-            payload = self._read_json()
-        except ApiError as exc:
-            self._json(exc.status, {"error": exc.message})
-            return
-        self.send_response(HTTPStatus.OK)
-        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Connection", "close")
-        self.end_headers()
-        try:
-            self._event({"stage": "started"})
-            result = self.server.core.chat(
-                str(payload.get("conversation_id") or ""),
-                str(payload.get("message") or ""),
-            )
-            self._event({"stage": "reply", "result": result})
-        except ApiError as exc:
-            self._event({"stage": "error", "error": exc.message, "status": exc.status})
-        except Exception:  # noqa: BLE001
-            logger.exception("chat stream failed")
-            self._event({"stage": "error", "error": "The bridge failed to answer that turn."})
-        finally:
-            self.close_connection = True
-
     # -- bodies ------------------------------------------------------------
     def _read_json(self) -> dict[str, object]:
         try:
@@ -319,11 +273,6 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(parsed, dict):
             raise ApiError(400, "The request body must be a JSON object.")
         return parsed
-
-    def _event(self, payload: dict[str, object]) -> None:
-        line = json.dumps(payload, ensure_ascii=False, default=str)
-        self.wfile.write(f"data: {line}\n\n".encode())
-        self.wfile.flush()
 
     # -- responses ---------------------------------------------------------
     def _json(self, status: int, payload: object) -> None:

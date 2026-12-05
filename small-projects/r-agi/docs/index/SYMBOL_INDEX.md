@@ -9,7 +9,7 @@ in the working tree; regenerate after moving code.
 | --- | --- |
 | Python files | 155 |
 | Classes | 213 |
-| Methods | 986 |
+| Methods | 982 |
 | Top-level functions (non-test) | 317 |
 | Test functions | 450 |
 

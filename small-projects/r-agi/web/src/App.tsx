@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import { CommandPalette } from "@/components/CommandPalette"
 import { Sidebar } from "@/components/Sidebar"
@@ -123,10 +123,6 @@ export default function App() {
     }
   }
 
-  const refreshAll = async () => {
-    await load()
-  }
-
   const toggleTheme = async () => {
     if (!settings) return
     const nextTheme = settings.theme === "light" ? "dark" : "light"
@@ -167,6 +163,30 @@ export default function App() {
     )
   }
 
+  const views: Record<PageId, ReactNode> = {
+    chat: (
+      <ChatPage
+        conversationId={conversationId}
+        showTimestamps={settings.show_timestamps}
+        ttsEnabled={bootstrap.capabilities.tts}
+        onConversationsChanged={() => void refreshConversations()}
+      />
+    ),
+    documents: <DocumentsPage conversationId={conversationId} onDocumentsChanged={load} />,
+    knowledge: <KnowledgePage onKnowledgeChanged={load} />,
+    code: <CodePage />,
+    diagnostics: <DiagnosticsPage />,
+    settings: (
+      <SettingsPage
+        app={bootstrap.app}
+        settings={settings}
+        capabilities={bootstrap.capabilities}
+        onSettings={applySettings}
+        onDataChanged={load}
+      />
+    ),
+  }
+
   return (
     <div className="flex h-full overflow-hidden">
       <Sidebar
@@ -194,40 +214,13 @@ export default function App() {
           </p>
         ) : null}
 
-        {PAGES.filter((item) => visited.includes(item.id)).map((item) => (
+        {visited.map((id) => (
           <div
-            key={item.id}
-            className={item.id === page ? "h-full min-h-0" : "hidden"}
-            aria-hidden={item.id !== page}
+            key={id}
+            className={id === page ? "h-full min-h-0" : "hidden"}
+            aria-hidden={id !== page}
           >
-            {item.id === "chat" ? (
-              <ChatPage
-                conversationId={conversationId}
-                showTimestamps={settings.show_timestamps}
-                ttsEnabled={bootstrap.capabilities.tts}
-                onConversationsChanged={() => void refreshConversations()}
-              />
-            ) : null}
-            {item.id === "documents" ? (
-              <DocumentsPage
-                conversationId={conversationId}
-                onDocumentsChanged={() => void refreshAll()}
-              />
-            ) : null}
-            {item.id === "knowledge" ? (
-              <KnowledgePage onKnowledgeChanged={() => void refreshAll()} />
-            ) : null}
-            {item.id === "code" ? <CodePage /> : null}
-            {item.id === "diagnostics" ? <DiagnosticsPage /> : null}
-            {item.id === "settings" ? (
-              <SettingsPage
-                app={bootstrap.app}
-                settings={settings}
-                capabilities={bootstrap.capabilities}
-                onSettings={applySettings}
-                onDataChanged={refreshAll}
-              />
-            ) : null}
+            {views[id]}
           </div>
         ))}
       </main>

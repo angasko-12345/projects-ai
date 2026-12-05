@@ -22,7 +22,6 @@ from database.database import Database
 from design import tokens
 from engines.knowledge_packs import import_pack, pack_digest
 from features.codeintel import CodeintelService
-from features.codeintel.service import matching_modules
 from features.documents import DocumentError, DocumentReader
 from features.voice import VoiceService
 
@@ -182,25 +181,12 @@ class Core:
                 "started_at": config.STARTED_AT_UTC.isoformat(timespec="seconds"),
             },
             "settings": self.settings(),
-            "features": dict(self.brain.features),
             "conversations": [_conversation(item) for item in self.db.list_conversations()],
-            "knowledge": {
-                "entries": self.brain.knowledge.count(),
-                "edges": self.brain.services.graph.count(),
-                "pack_problems": list(self.brain.knowledge.pack_problems),
-                "packs": len(self.db.list_pack_files()),
-            },
             "capabilities": {
                 "tts": bool(capabilities and capabilities.tts),
                 "stt": bool(capabilities and capabilities.stt),
                 "voice_detail": capabilities.detail if capabilities else "Voice is disabled in this process",
-                "documents": self.db.document_count(),
             },
-            "stats": self.db.stats(),
-            "themes": [
-                {"id": palette.id, "label": palette.label, "is_dark": palette.is_dark}
-                for palette in tokens.PALETTES.values()
-            ],
         }
 
     # -- conversations -----------------------------------------------------
@@ -371,7 +357,6 @@ class Core:
             "edges": graph.count(),
             "edge_relations": graph.count_by_relation(),
             "by_verification": by_verification,
-            "pack_problems": list(self.brain.knowledge.pack_problems),
             "topics": [
                 {
                     "key": entry.key,
@@ -416,14 +401,6 @@ class Core:
             }
             if override is not None
             else None,
-        }
-
-    def knowledge_traverse(self, key: str, depth: int = 2) -> dict[str, Any]:
-        graph = self.brain.services.graph
-        hops = graph.traverse(key, depth=max(1, min(3, int(depth or 2))), limit=40)
-        return {
-            "key": key,
-            "hops": [{"depth": depth_value, "relation": relation, "key": target} for depth_value, relation, target in hops],
         }
 
     def knowledge_packs(self) -> dict[str, Any]:
@@ -477,24 +454,6 @@ class Core:
         self.brain.reload_knowledge()
         return self.knowledge_packs()
 
-    def knowledge_overrides(self) -> dict[str, Any]:
-        return {
-            "overrides": [
-                {
-                    "entry_key": record.entry_key,
-                    "title": record.title,
-                    "body": record.body,
-                    "source": record.source,
-                    "verification": record.verification,
-                    "curated_title": record.curated_title,
-                    "curated_body": record.curated_body,
-                    "created_at": record.created_at,
-                    "active": record.active,
-                }
-                for record in self.db.list_overrides(active_only=False)
-            ]
-        }
-
     def save_override(self, entry_key: str, title: str, body: str, source: str = "user") -> dict[str, Any]:
         entry = next((item for item in self.brain.knowledge.entries if item.key == entry_key), None)
         if entry is None:
@@ -517,14 +476,12 @@ class Core:
     def delete_override(self, entry_key: str) -> dict[str, Any]:
         self.db.delete_override(entry_key)
         self.brain.reload_knowledge()
-        return {"overrides": self.knowledge_overrides()["overrides"]}
+        return {"deleted": entry_key}
 
     # -- code intelligence -------------------------------------------------
-    def analyze_code(self, module_query: str = "") -> dict[str, Any]:
+    def analyze_code(self) -> dict[str, Any]:
         report = self.brain.services.analyst.analyze(self.project_root)
         self._report = report
-        analysis = self.brain.services.analyst.last
-        modules = tuple(index.relative for index in analysis.indexes) if analysis else ()
         return {
             "counts": report.counts(),
             "modules": [
@@ -538,8 +495,6 @@ class Core:
                 }
                 for module in report.modules
             ],
-            "module_list": list(modules),
-            "filtered": list(matching_modules(modules, module_query)),
             "findings": [
                 {
                     "kind": finding.kind,
@@ -551,9 +506,6 @@ class Core:
                 for finding in report.findings
             ],
             "cycles": [list(cycle) for cycle in report.cycles],
-            "unresolved": list(report.unresolved),
-            "errors": [{"module": module, "error": error} for module, error in report.errors],
-            "ambiguous": list(report.ambiguous),
             "analyzed_at": _now(),
         }
 

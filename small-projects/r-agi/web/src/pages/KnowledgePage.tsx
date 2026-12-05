@@ -2,6 +2,7 @@ import { BookOpen, PackageOpen, Pencil, Search, Trash2 } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 
 import { ConfirmDialog } from "@/components/ConfirmDialog"
+import { ErrorBanner } from "@/components/ErrorBanner"
 import { PageHeader } from "@/components/PageHeader"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -43,7 +44,6 @@ export function KnowledgePage({ onKnowledgeChanged }: { onKnowledgeChanged: () =
     try {
       const payload = await api<KnowledgeSummary>("/api/knowledge")
       setSummary(payload)
-      setPackProblems(payload.pack_problems)
       return payload
     } catch (failure) {
       setError(errorMessage(failure))
@@ -232,11 +232,7 @@ export function KnowledgePage({ onKnowledgeChanged }: { onKnowledgeChanged: () =
         }
       />
 
-      {error ? (
-        <p className="border-b border-[var(--border)] bg-[var(--error-soft)] px-[var(--layout-content-margin)] py-2 text-xs text-[var(--error)]">
-          {error}
-        </p>
-      ) : null}
+      <ErrorBanner message={error} />
 
       {view === "topics" ? (
         <div className="flex min-h-0 flex-1">

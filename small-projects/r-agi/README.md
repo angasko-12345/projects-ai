@@ -559,7 +559,7 @@ r-agi/
 ├── main.py                  Entry point: web client by default, --desktop for Qt
 ├── bridge/                  Local HTTP bridge for the web client (stdlib only)
 │   ├── core_api.py          JSON methods over Brain, Database and features
-│   └── server.py            Token/origin guard, routes, SSE chat, static files
+│   └── server.py            Token/origin guard, routes, chat, static files
 ├── web/                     Web client (React + TypeScript + Tailwind)
 │   ├── src/components/ui/   Vendored shadcn components, re-skinned to the tokens
 │   ├── src/styles/          global.css + generated tokens.css
