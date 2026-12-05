@@ -8,8 +8,8 @@ case count is higher than the function count.
 
 | Metric | Value |
 | --- | --- |
-| Test files | 42 |
-| Test functions | 434 |
+| Test files | 43 |
+| Test functions | 450 |
 | Parametrized functions | 23 |
 | Production modules | 98 |
 
@@ -20,6 +20,7 @@ case count is higher than the function count.
 | `tests/conftest.py` | 0 | 2 |
 | `tests/test_answer_contract.py` | 6 | 0 |
 | `tests/test_brain.py` | 22 | 0 |
+| `tests/test_bridge_api.py` | 16 | 1 |
 | `tests/test_codeintel.py` | 42 | 0 |
 | `tests/test_context_persist.py` | 6 | 0 |
 | `tests/test_conversation.py` | 6 | 1 |
@@ -102,6 +103,26 @@ _Integration tests for the brain: routing, persistence and guardrails._
 - `test_inverted_knowledge_question_answers`
 - `test_riddle_keeps_a_topic_word_out_of_the_guess_path`
 - `test_refusing_to_give_up_does_not_reveal_the_answer`
+
+### `tests/test_bridge_api.py`
+_The bridge is tested against a real server on port 0, not a mock._
+
+- `test_api_requires_the_run_token`
+- `test_index_sets_the_session_cookie`
+- `test_foreign_origin_is_refused`
+- `test_same_origin_mutation_is_accepted`
+- `test_path_traversal_is_refused`
+- `test_unknown_api_route_is_404`
+- `test_bootstrap_describes_the_running_app`
+- `test_conversation_lifecycle_and_a_real_turn`
+- `test_chat_refuses_an_unknown_conversation`
+- `test_document_import_search_summary_and_delete`
+- `test_unsupported_upload_is_refused`
+- `test_knowledge_summary_and_topic`
+- `test_override_round_trip_restores_the_curated_body`
+- `test_code_analysis_runs_on_the_project_tree`
+- `test_settings_round_trip_and_validation`
+- `test_diagnostics_snapshot_is_json_ready`
 
 ### `tests/test_codeintel.py`
 _Tests for the Codebase Archaeologist: read-only, deterministic, honest labels._

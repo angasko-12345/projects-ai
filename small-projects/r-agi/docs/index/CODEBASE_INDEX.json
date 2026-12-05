@@ -2,21 +2,21 @@
   "generator": "scripts/docs_index.py",
   "note": "Generated from the working tree by scripts/docs_index.py. Do not hand-edit; run the generator instead.",
   "counts": {
-    "python_files": 151,
+    "python_files": 155,
     "python_files_production": 98,
-    "python_files_tests": 43,
+    "python_files_tests": 44,
     "python_files_evaluation": 5,
     "python_files_scripts": 2,
     "python_files_root": 2,
-    "source_lines": 41977,
-    "source_lines_production": 30684,
-    "source_lines_tests": 6085,
+    "source_lines": 43525,
+    "source_lines_production": 30728,
+    "source_lines_tests": 6403,
     "source_lines_evaluation": 2074,
-    "classes": 209,
-    "methods": 921,
-    "functions": 305,
-    "test_files": 42,
-    "test_functions": 434,
+    "classes": 213,
+    "methods": 981,
+    "functions": 317,
+    "test_files": 43,
+    "test_functions": 450,
     "knowledge_entries": 200,
     "knowledge_notes": 200,
     "knowledge_tags": 39,
@@ -105,6 +105,478 @@
     "technology": 11
   },
   "modules": [
+    {
+      "path": "bridge/__init__.py",
+      "group": "other",
+      "lines": 13,
+      "docstring": "Local HTTP bridge between the web client and the R-AGI core.",
+      "classes": 0,
+      "methods": 0,
+      "functions": 0,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [],
+      "external_imports": [
+        "bridge"
+      ],
+      "stdlib_imports": [
+        "__future__"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": []
+      }
+    },
+    {
+      "path": "bridge/core_api.py",
+      "group": "other",
+      "lines": 699,
+      "docstring": "Routes' other half: plain Python methods over the existing core.",
+      "classes": 2,
+      "methods": 41,
+      "functions": 7,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "config",
+        "core.answer",
+        "core.brain",
+        "database.database",
+        "design.tokens",
+        "engines.knowledge_packs",
+        "features.codeintel",
+        "features.codeintel.service",
+        "features.documents",
+        "features.voice"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "base64",
+        "dataclasses",
+        "datetime",
+        "logging",
+        "pathlib",
+        "threading",
+        "typing"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "ApiError",
+            "line": 48,
+            "methods": [
+              {
+                "name": "__init__",
+                "line": 51,
+                "decorators": []
+              }
+            ]
+          },
+          {
+            "name": "Core",
+            "line": 136,
+            "methods": [
+              {
+                "name": "__init__",
+                "line": 139,
+                "decorators": []
+              },
+              {
+                "name": "close",
+                "line": 161,
+                "decorators": []
+              },
+              {
+                "name": "bootstrap",
+                "line": 165,
+                "decorators": []
+              },
+              {
+                "name": "conversations",
+                "line": 207,
+                "decorators": []
+              },
+              {
+                "name": "create_conversation",
+                "line": 210,
+                "decorators": []
+              },
+              {
+                "name": "conversation_detail",
+                "line": 214,
+                "decorators": []
+              },
+              {
+                "name": "rename_conversation",
+                "line": 223,
+                "decorators": []
+              },
+              {
+                "name": "delete_conversation",
+                "line": 232,
+                "decorators": []
+              },
+              {
+                "name": "chat",
+                "line": 237,
+                "decorators": []
+              },
+              {
+                "name": "speak",
+                "line": 253,
+                "decorators": []
+              },
+              {
+                "name": "stop_speaking",
+                "line": 271,
+                "decorators": []
+              },
+              {
+                "name": "documents",
+                "line": 277,
+                "decorators": []
+              },
+              {
+                "name": "import_document",
+                "line": 280,
+                "decorators": []
+              },
+              {
+                "name": "delete_document",
+                "line": 312,
+                "decorators": []
+              },
+              {
+                "name": "activate_document",
+                "line": 324,
+                "decorators": []
+              },
+              {
+                "name": "_document_record",
+                "line": 333,
+                "decorators": []
+              },
+              {
+                "name": "search_document",
+                "line": 339,
+                "decorators": []
+              },
+              {
+                "name": "summarize_document",
+                "line": 353,
+                "decorators": []
+              },
+              {
+                "name": "document_text",
+                "line": 358,
+                "decorators": []
+              },
+              {
+                "name": "knowledge_summary",
+                "line": 363,
+                "decorators": []
+              },
+              {
+                "name": "knowledge_topic",
+                "line": 387,
+                "decorators": []
+              },
+              {
+                "name": "knowledge_traverse",
+                "line": 421,
+                "decorators": []
+              },
+              {
+                "name": "knowledge_packs",
+                "line": 429,
+                "decorators": []
+              },
+              {
+                "name": "import_pack_bytes",
+                "line": 445,
+                "decorators": []
+              },
+              {
+                "name": "set_pack_enabled",
+                "line": 465,
+                "decorators": []
+              },
+              {
+                "name": "delete_pack",
+                "line": 471,
+                "decorators": []
+              },
+              {
+                "name": "knowledge_overrides",
+                "line": 480,
+                "decorators": []
+              },
+              {
+                "name": "save_override",
+                "line": 498,
+                "decorators": []
+              },
+              {
+                "name": "delete_override",
+                "line": 517,
+                "decorators": []
+              },
+              {
+                "name": "analyze_code",
+                "line": 523,
+                "decorators": []
+              },
+              {
+                "name": "code_impact",
+                "line": 560,
+                "decorators": []
+              },
+              {
+                "name": "code_proposals",
+                "line": 572,
+                "decorators": []
+              },
+              {
+                "name": "save_code_report",
+                "line": 579,
+                "decorators": []
+              },
+              {
+                "name": "diagnostics",
+                "line": 586,
+                "decorators": []
+              },
+              {
+                "name": "settings",
+                "line": 594,
+                "decorators": []
+              },
+              {
+                "name": "update_settings",
+                "line": 607,
+                "decorators": []
+              },
+              {
+                "name": "data_action",
+                "line": 642,
+                "decorators": []
+              },
+              {
+                "name": "memories",
+                "line": 657,
+                "decorators": []
+              },
+              {
+                "name": "delete_memory",
+                "line": 670,
+                "decorators": []
+              },
+              {
+                "name": "plot_path",
+                "line": 676,
+                "decorators": []
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "_now",
+            "line": 57,
+            "decorators": []
+          },
+          {
+            "name": "_jsonable",
+            "line": 61,
+            "decorators": []
+          },
+          {
+            "name": "_conversation",
+            "line": 73,
+            "decorators": []
+          },
+          {
+            "name": "_message",
+            "line": 84,
+            "decorators": []
+          },
+          {
+            "name": "_document",
+            "line": 96,
+            "decorators": []
+          },
+          {
+            "name": "reply_payload",
+            "line": 113,
+            "decorators": []
+          },
+          {
+            "name": "decode_upload",
+            "line": 688,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "bridge/server.py",
+      "group": "other",
+      "lines": 460,
+      "docstring": "The local HTTP bridge.",
+      "classes": 2,
+      "methods": 19,
+      "functions": 3,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "config"
+      ],
+      "external_imports": [
+        "bridge"
+      ],
+      "stdlib_imports": [
+        "__future__",
+        "hmac",
+        "http",
+        "http.server",
+        "json",
+        "logging",
+        "mimetypes",
+        "pathlib",
+        "secrets",
+        "urllib.parse",
+        "webbrowser"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "BridgeHTTPServer",
+            "line": 65,
+            "methods": [
+              {
+                "name": "__init__",
+                "line": 71,
+                "decorators": []
+              }
+            ]
+          },
+          {
+            "name": "Handler",
+            "line": 86,
+            "methods": [
+              {
+                "name": "do_GET",
+                "line": 91,
+                "decorators": []
+              },
+              {
+                "name": "do_POST",
+                "line": 94,
+                "decorators": []
+              },
+              {
+                "name": "do_PATCH",
+                "line": 97,
+                "decorators": []
+              },
+              {
+                "name": "do_DELETE",
+                "line": 100,
+                "decorators": []
+              },
+              {
+                "name": "do_OPTIONS",
+                "line": 103,
+                "decorators": []
+              },
+              {
+                "name": "log_message",
+                "line": 106,
+                "decorators": []
+              },
+              {
+                "name": "_route",
+                "line": 110,
+                "decorators": []
+              },
+              {
+                "name": "_authorised",
+                "line": 147,
+                "decorators": []
+              },
+              {
+                "name": "_same_origin",
+                "line": 151,
+                "decorators": []
+              },
+              {
+                "name": "_api",
+                "line": 159,
+                "decorators": []
+              },
+              {
+                "name": "_stream_chat",
+                "line": 272,
+                "decorators": []
+              },
+              {
+                "name": "_read_json",
+                "line": 305,
+                "decorators": []
+              },
+              {
+                "name": "_event",
+                "line": 323,
+                "decorators": []
+              },
+              {
+                "name": "_json",
+                "line": 329,
+                "decorators": []
+              },
+              {
+                "name": "_send",
+                "line": 333,
+                "decorators": []
+              },
+              {
+                "name": "_static",
+                "line": 350,
+                "decorators": []
+              },
+              {
+                "name": "_index",
+                "line": 391,
+                "decorators": []
+              },
+              {
+                "name": "_plot",
+                "line": 398,
+                "decorators": []
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "_cookie",
+            "line": 413,
+            "decorators": []
+          },
+          {
+            "name": "_int",
+            "line": 421,
+            "decorators": []
+          },
+          {
+            "name": "run",
+            "line": 428,
+            "decorators": []
+          }
+        ]
+      }
+    },
     {
       "path": "config.py",
       "group": "root",
@@ -10394,11 +10866,11 @@
     {
       "path": "main.py",
       "group": "root",
-      "lines": 128,
+      "lines": 172,
       "docstring": "R-AGI (Real AGI) entry point.",
       "classes": 0,
       "methods": 0,
-      "functions": 3,
+      "functions": 5,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [
@@ -10410,10 +10882,12 @@
         "interface.window"
       ],
       "external_imports": [
-        "PySide6"
+        "PySide6",
+        "bridge"
       ],
       "stdlib_imports": [
         "__future__",
+        "argparse",
         "ctypes",
         "logging",
         "sys",
@@ -10424,17 +10898,27 @@
         "functions": [
           {
             "name": "_set_windows_app_id",
-            "line": 23,
+            "line": 26,
             "decorators": []
           },
           {
             "name": "_install_excepthook",
-            "line": 36,
+            "line": 39,
+            "decorators": []
+          },
+          {
+            "name": "desktop_main",
+            "line": 50,
+            "decorators": []
+          },
+          {
+            "name": "web_main",
+            "line": 131,
             "decorators": []
           },
           {
             "name": "main",
-            "line": 47,
+            "line": 140,
             "decorators": []
           }
         ]
@@ -10623,7 +11107,7 @@
     {
       "path": "scripts/export_web_tokens.py",
       "group": "scripts",
-      "lines": 162,
+      "lines": 176,
       "docstring": "Export design tokens to CSS for the web client.",
       "classes": 0,
       "methods": 0,
@@ -10655,17 +11139,17 @@
           },
           {
             "name": "render",
-            "line": 77,
+            "line": 87,
             "decorators": []
           },
           {
             "name": "_css_font",
-            "line": 122,
+            "line": 136,
             "decorators": []
           },
           {
             "name": "main",
-            "line": 130,
+            "line": 144,
             "decorators": []
           }
         ]
@@ -10901,6 +11385,128 @@
           {
             "name": "test_refusing_to_give_up_does_not_reveal_the_answer",
             "line": 330,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "tests/test_bridge_api.py",
+      "group": "tests",
+      "lines": 318,
+      "docstring": "The bridge is tested against a real server on port 0, not a mock.",
+      "classes": 0,
+      "methods": 0,
+      "functions": 18,
+      "test_functions": 16,
+      "fixtures": 1,
+      "project_imports": [],
+      "external_imports": [
+        "bridge",
+        "pytest"
+      ],
+      "stdlib_imports": [
+        "__future__",
+        "base64",
+        "http.client",
+        "json",
+        "pathlib",
+        "threading",
+        "urllib.parse"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "bridge",
+            "line": 26,
+            "decorators": [
+              "pytest.fixture()"
+            ]
+          },
+          {
+            "name": "call",
+            "line": 56,
+            "decorators": []
+          },
+          {
+            "name": "test_api_requires_the_run_token",
+            "line": 92,
+            "decorators": []
+          },
+          {
+            "name": "test_index_sets_the_session_cookie",
+            "line": 98,
+            "decorators": []
+          },
+          {
+            "name": "test_foreign_origin_is_refused",
+            "line": 110,
+            "decorators": []
+          },
+          {
+            "name": "test_same_origin_mutation_is_accepted",
+            "line": 118,
+            "decorators": []
+          },
+          {
+            "name": "test_path_traversal_is_refused",
+            "line": 130,
+            "decorators": []
+          },
+          {
+            "name": "test_unknown_api_route_is_404",
+            "line": 135,
+            "decorators": []
+          },
+          {
+            "name": "test_bootstrap_describes_the_running_app",
+            "line": 143,
+            "decorators": []
+          },
+          {
+            "name": "test_conversation_lifecycle_and_a_real_turn",
+            "line": 152,
+            "decorators": []
+          },
+          {
+            "name": "test_chat_refuses_an_unknown_conversation",
+            "line": 187,
+            "decorators": []
+          },
+          {
+            "name": "test_document_import_search_summary_and_delete",
+            "line": 195,
+            "decorators": []
+          },
+          {
+            "name": "test_unsupported_upload_is_refused",
+            "line": 225,
+            "decorators": []
+          },
+          {
+            "name": "test_knowledge_summary_and_topic",
+            "line": 235,
+            "decorators": []
+          },
+          {
+            "name": "test_override_round_trip_restores_the_curated_body",
+            "line": 249,
+            "decorators": []
+          },
+          {
+            "name": "test_code_analysis_runs_on_the_project_tree",
+            "line": 278,
+            "decorators": []
+          },
+          {
+            "name": "test_settings_round_trip_and_validation",
+            "line": 297,
+            "decorators": []
+          },
+          {
+            "name": "test_diagnostics_snapshot_is_json_ready",
+            "line": 313,
             "decorators": []
           }
         ]

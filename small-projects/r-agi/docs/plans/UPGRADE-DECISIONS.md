@@ -142,3 +142,55 @@ in the diagnostics without reading any frozen case.
 Exploration mode is **not built**. There is nothing to randomise until the
 discovery lab exists, and shipping a "random" mode over a fixed library would be
 theatre. This is recorded in the matrix as `Not started`, not as "planned".
+
+## D16 — The second client is a web app over a loopback bridge
+
+The desktop client shipped with a periwinkle-on-near-black palette: the default
+costume of an AI product. The brief was to stop looking AI-generated, allow
+layout changes, and keep both themes. Two claims were tested before building:
+
+1. *shadcn/ui cannot be installed into PySide6.* True. Porting its design
+   language into QSS would have meant rewriting 1,126 lines of generated style
+   and 47 widgets for a look React gets for free, and the desktop layout was
+   already dense and well structured.
+2. *The look is the part that reads as generated.* True. Saturated accent,
+   gradient-friendly surfaces, blue-purple focus rings and uniform rounded cards
+   were the signal, not the toolkit.
+
+Decision: keep the PySide6 client and give it the new palette immediately
+(tokens → QSS, no per-widget work), and build the long-term client as a React app
+served by a **local stdlib bridge** over the same core. `main.py` now launches the
+web client; `--desktop` keeps Qt. The bridge adds no Python dependency and owns no
+answer logic: `Brain.respond`, `Database`, `DocumentReader`, `CodeintelService`
+and `Diagnostics` remain the only implementation.
+
+Consequences worth recording:
+
+- **One token source.** `design/tokens.py` is authoritative for both clients;
+  `scripts/export_web_tokens.py` generates `web/src/styles/tokens.css` and a test
+  fails while it is stale. Type is exported in rem so the interface-scale setting
+  multiplies one root size instead of rewriting every size at runtime.
+- **shadcn is vendored, not themed.** The CLI wrote real component files into
+  `web/src/components/ui/`; its Geist webfont, default palette, `cn` package and
+  `shadcn/tailwind.css` were removed and replaced with local utilities and this
+  token set. `components.json` records the style so a future `add` stays
+  consistent.
+- **The look is ink, not hue.** Warm neutral base, near-white/near-black accent,
+  one tight radius family, hairline borders, shadows only on floating layers.
+  Documented in `DESIGN.md`.
+- **Honesty over animation.** The chat shows one "Working" line while a turn is in
+  flight and the real stage timings afterwards. There is no fabricated thinking
+  feed. The bridge's SSE route emits exactly two true events: started, reply.
+- **Security is transport, not trust.** Loopback bind, per-run token from a
+  same-origin-only `/api/session`, HttpOnly SameSite session cookie for images,
+  foreign-Origin refusal on mutations, strict static root, 20 MB upload cap and
+  an extension allow-list.
+- **Measured latency.** A chat round trip through the bridge measured ~5 ms cold
+  and ~12 ms warm in the browser (small talk, local machine), not the 15 s first
+  reading, which was CPU contention while the client was being built.
+- **The bundle is committed.** `web/dist` is in the repository so a clone runs the
+  web client with no Node toolchain. Rebuilding is `cd web && bun install &&
+  bun run build`.
+- **Voice input stays a desktop feature.** The web client can speak a reply
+  through the bridge, but it does not record audio; Settings says so instead of
+  offering a dead control.

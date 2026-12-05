@@ -7,11 +7,11 @@ in the working tree; regenerate after moving code.
 
 | Kind | Count |
 | --- | --- |
-| Python files | 151 |
-| Classes | 209 |
-| Methods | 921 |
-| Top-level functions (non-test) | 305 |
-| Test functions | 434 |
+| Python files | 155 |
+| Classes | 213 |
+| Methods | 981 |
+| Top-level functions (non-test) | 317 |
+| Test functions | 450 |
 
 ## How to read an entry
 
@@ -31,12 +31,14 @@ _Application metadata, filesystem layout and persisted defaults for R-AGI._
 - `boolish()` (line 171)
 - `configure_logging()` (line 181)
 
-### `main.py` (128 lines)
+### `main.py` (172 lines)
 _R-AGI (Real AGI) entry point._
 
-- `_set_windows_app_id()` (line 23)
-- `_install_excepthook()` (line 36)
-- `main()` (line 47)
+- `_set_windows_app_id()` (line 26)
+- `_install_excepthook()` (line 39)
+- `desktop_main()` (line 50)
+- `web_main()` (line 131)
+- `main()` (line 140)
 
 ## production
 
@@ -1861,14 +1863,14 @@ _Generate `docs/index` from the repository (P0)._
 - `check()` (line 1056)
 - `main()` (line 1066)
 
-### `scripts/export_web_tokens.py` (162 lines)
+### `scripts/export_web_tokens.py` (176 lines)
 _Export design tokens to CSS for the web client._
 
 - `_name()` (line 69)
 - `_scale()` (line 73)
-- `render()` (line 77)
-- `_css_font()` (line 122)
-- `main()` (line 130)
+- `render()` (line 87)
+- `_css_font()` (line 136)
+- `main()` (line 144)
 
 ## Test modules
 
@@ -1877,6 +1879,7 @@ _Export design tokens to CSS for the web client._
 | `tests/conftest.py` | 0 | 2 |
 | `tests/test_answer_contract.py` | 6 | 0 |
 | `tests/test_brain.py` | 22 | 0 |
+| `tests/test_bridge_api.py` | 16 | 1 |
 | `tests/test_codeintel.py` | 42 | 0 |
 | `tests/test_context_persist.py` | 6 | 0 |
 | `tests/test_conversation.py` | 6 | 1 |

@@ -1,9 +1,13 @@
 # R-AGI (Real AGI)
 
-A local, rule-based desktop assistant. R-AGI classifies intent with patterns,
-keywords and fuzzy matching, answers from a hand-curated knowledge base, solves
-mathematics with SymPy, and remembers facts in SQLite. It runs entirely on your
-machine.
+A local-first intelligence system: it classifies intent with patterns, keywords
+and fuzzy matching, answers from a hand-curated knowledge base, solves
+mathematics with SymPy, reads your documents, analyses this repository and
+remembers facts in SQLite. It runs entirely on your machine, without an LLM.
+
+There are two clients over one core: a **web client** served by a local Python
+bridge (the default), and a **PySide6 desktop client**. Both read the same
+database, engines and design tokens.
 
 > **The name is a joke, not a claim.** R-AGI is not artificial general
 > intelligence. It contains no language model, no neural network, no model
@@ -46,9 +50,9 @@ Built with Python, PySide6, SQLite, SymPy, Matplotlib, psutil, pypdf and pyttsx3
 | Documents | TXT, Markdown and PDF import, text extraction, keyword search, extractive summaries, page-wise preview, use-in-chat, cross-document Q&A with sentence and page citations |
 | Voice | Offline text-to-speech with pyttsx3; optional fully offline speech recognition with Vosk + sounddevice |
 | Diagnostics | CPU, RAM, disk, Python/OS details, uptime, message counts, capability checks |
-| Interface | Modern sidebar, conversation history, search, chat bubbles, timestamps, copy, multiline composer, dark/light themes, font scaling, toasts, empty states |
+| Interface | Web client (React, vendored shadcn components, monochrome tokens) served from a loopback bridge, plus the PySide6 desktop client: sidebar, conversation history, search, transcript, composer, both themes, interface scaling, empty states |
 | Privacy | No network calls, no telemetry, no accounts, no API keys. Everything lives under `data/` in this folder |
-| Quality | Type hints, docstrings, logging, parameterized SQL, background workers, 631 automated tests |
+| Quality | Type hints, docstrings, logging, parameterized SQL, background workers, 651 automated tests |
 
 ---
 
@@ -71,6 +75,9 @@ Runtime packages:
 | `pytest` | Automated test suite |
 
 Optional, only for microphone input (see [Voice](#voice)): `vosk`, `sounddevice`.
+
+Bun or Node is needed only to rebuild the web client. The built client is
+committed under `web/dist`, so running R-AGI does not require either.
 
 ---
 
@@ -104,13 +111,14 @@ interpreter directly avoids PowerShell execution-policy issues.
 ### 3. Start the application
 
 ```bat
-.venv\Scripts\python.exe main.py
+python main.py
 ```
 
-or, with an active environment:
+This starts the local bridge on `127.0.0.1` and opens the web client in your
+browser. The desktop client is still there:
 
 ```bat
-python main.py
+python main.py --desktop
 ```
 
 On first launch R-AGI creates `data/`, initializes the SQLite database, applies
@@ -121,7 +129,18 @@ access are involved.
 
 ## Running R-AGI
 
-The window is organised around a collapsible sidebar:
+The web client and the desktop client share one layout: a compact sidebar, a
+page header, and a content column that never stretches chat lines across a wide
+screen.
+
+**Web client** — `python main.py`. The bridge binds to `127.0.0.1`, serves the
+built client from `web/dist`, and opens the default browser. `--port 8765` pins
+the port; `--no-browser` leaves the browser alone. Every API call needs a
+per-run token, foreign origins are refused, and uploads are size- and
+type-checked. To work on the client itself, run `python main.py --port 8765
+--no-browser` and `cd web && bun run dev`.
+
+The desktop window is organised around a collapsible sidebar:
 
 - **New chat** (`Ctrl+N`) starts a conversation.
 - **Command palette** (`Ctrl+K`) searches pages, commands, recent conversations
@@ -537,10 +556,19 @@ data/
 
 ```text
 r-agi/
-├── main.py                  Entry point: high-DPI, theme, window, shutdown
+├── main.py                  Entry point: web client by default, --desktop for Qt
+├── bridge/                  Local HTTP bridge for the web client (stdlib only)
+│   ├── core_api.py          JSON methods over Brain, Database and features
+│   └── server.py            Token/origin guard, routes, SSE chat, static files
+├── web/                     Web client (React + TypeScript + Tailwind)
+│   ├── src/components/ui/   Vendored shadcn components, re-skinned to the tokens
+│   ├── src/styles/          global.css + generated tokens.css
+│   ├── src/pages/           Chat, Documents, Knowledge, Code, Diagnostics, Settings
+│   └── dist/                Built client, served by the bridge
 ├── config.py                Metadata, paths, defaults, logging, uptime
 ├── requirements.txt
 ├── README.md
+├── DESIGN.md               Identity, voice and the monochrome rationale
 ├── DESIGN_SYSTEM.md
 ├── LICENSE
 ├── pytest.ini
@@ -611,6 +639,7 @@ r-agi/
 │   └── baselines/           Per-phase baselines (p0–p2) + parity goldens
 │
 ├── scripts/docs_index.py    Generates docs/index from the measured code
+├── scripts/export_web_tokens.py  Generates web/src/styles/tokens.css
 ├── assets/icons, assets/fonts
 ├── tests/                   pytest suite
 └── data/                    Created at runtime
@@ -647,10 +676,21 @@ against the code by the test suite, so its counts cannot drift from the source.
 
 ## Design system
 
-The interface is driven by `design/tokens.py` and generated QSS in
-`design/stylesheet.py`. Components never hard-code hex colours, padding, radii or
-font sizes. Both themes switch live through `ThemeManager`, including custom
-SVG icons generated for the new palette.
+The palette is monochrome: a warm-tinted neutral base with an ink accent
+(near-white on dark, near-black on light). There is no brand hue and no gradient;
+semantic colour appears only for state. [DESIGN.md](DESIGN.md) explains why.
+
+`design/tokens.py` is the only source of colour, type, spacing, radius, elevation
+and motion. The desktop client reads it through generated QSS in
+`design/stylesheet.py`; the web client reads a generated stylesheet,
+`web/src/styles/tokens.css`, and a test fails while that file is stale:
+
+```bat
+python scripts/export_web_tokens.py --write
+```
+
+Components never hard-code hex colours, padding, radii or font sizes. Both themes
+switch live through `ThemeManager` in Qt and a `data-theme` attribute on the web.
 
 See [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) for tokens, component inventory,
 theming lifecycle, accessibility rules and extension guidance.
@@ -665,7 +705,7 @@ Run the suite from the project root:
 .venv\Scripts\python.exe -m pytest -q
 ```
 
-Current suite (631 tests):
+Current suite (651 tests):
 
 | File | Covers |
 | --- | --- |
@@ -698,6 +738,8 @@ Current suite (631 tests):
 | `tests/test_parity_corpus.py` | Corpus size and ids, golden coverage, provenance, gate threshold |
 | `tests/test_holdout.py` | Holdout is declared, hash-pinned, not measured on a development run, executed by a final run, ignored by the verdict; semantic datasets are well-formed and use real operations/statuses |
 | `tests/test_docs_truth.py` | `docs/index` is generated, current and consistent with live measurements |
+| `tests/test_bridge_api.py` | Token auth, foreign-origin refusal, path traversal, conversations, chat, documents, knowledge, code and settings against a live loopback server |
+| `tests/test_design_tokens.py` | Palette role parity, WCAG AA contrast in both themes, generated web CSS is current |
 | `tests/test_richtext.py` | Bold/code rendering, safe italics, no corruption of multiplication in math answers |
 | `tests/test_knowledge_recall.py` | The coverage guard judges the question rather than the top row: a close candidate that explains every token answers it, unknown subjects stay refused, and the rescue has its own rollback switch |
 | `tests/test_knowledge_specificity.py` | Per-type edge direction, the margin, the tie-break flag and its provenance, rollback |
