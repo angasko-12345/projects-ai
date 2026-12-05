@@ -9,6 +9,9 @@ __pycache__/
 venv/
 env/
 
+# Web client dependencies (web/dist is committed deliberately)
+web/node_modules/
+
 # Test / tool caches
 .pytest_cache/
 .coverage

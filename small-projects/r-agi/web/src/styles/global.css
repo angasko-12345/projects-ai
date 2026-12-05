@@ -1,0 +1,184 @@
+@import "tailwindcss";
+@import "./tokens.css";
+@import "tw-animate-css";
+
+/* The app switches themes with data-theme on <html>, not with a .dark class. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+ * shadcn's components speak in semantic names (background, primary, muted...).
+ * Every one of them points at a generated R-AGI token. No colour is introduced
+ * here; change design/tokens.py and re-export instead.
+ */
+@theme inline {
+  --font-sans: var(--font-ui);
+  --font-heading: var(--font-display);
+  --font-mono: var(--font-code);
+
+  --text-xs: var(--fs-xs);
+  --text-sm: var(--fs-sm);
+  --text-base: var(--fs-base);
+  --text-md: var(--fs-md);
+  --text-lg: var(--fs-lg);
+  --text-xl: var(--fs-xl);
+  --text-2xl: var(--fs-2xl);
+  --text-3xl: var(--fs-3xl);
+
+  --color-background: var(--bg);
+  --color-foreground: var(--text-primary);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--text-primary);
+  --color-popover: var(--bg-elevated);
+  --color-popover-foreground: var(--text-primary);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--accent-text);
+  --color-secondary: var(--surface-hover);
+  --color-secondary-foreground: var(--text-primary);
+  --color-muted: var(--surface-sunken);
+  --color-muted-foreground: var(--text-muted);
+  --color-accent: var(--surface-active);
+  --color-accent-foreground: var(--text-primary);
+  --color-destructive: var(--error);
+  --color-destructive-foreground: var(--accent-text);
+  --color-border: var(--border);
+  --color-input: var(--border);
+  --color-ring: var(--border-accent);
+
+  --color-sidebar: var(--bg-elevated);
+  --color-sidebar-foreground: var(--text-secondary);
+  --color-sidebar-primary: var(--accent);
+  --color-sidebar-primary-foreground: var(--accent-text);
+  --color-sidebar-accent: var(--surface-hover);
+  --color-sidebar-accent-foreground: var(--text-primary);
+  --color-sidebar-border: var(--border);
+  --color-sidebar-ring: var(--border-accent);
+
+  --color-chart-1: var(--accent);
+  --color-chart-2: var(--secondary-accent);
+  --color-chart-3: var(--success);
+  --color-chart-4: var(--warning);
+  --color-chart-5: var(--info);
+}
+
+@layer base {
+  :root {
+    --font-scale: 1;
+    --radius: var(--radius-lg);
+  }
+
+  * {
+    border-color: var(--border);
+    outline-color: color-mix(in srgb, var(--border-accent) 70%, transparent);
+  }
+
+  html {
+    font-size: calc(16px * var(--font-scale));
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+    font-size: var(--fs-base);
+    line-height: var(--leading-normal);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: var(--selection);
+  }
+
+  body,
+  button,
+  input,
+  textarea,
+  select {
+    font-family: var(--font-ui);
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: var(--weight-medium);
+    letter-spacing: var(--tracking-tight);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar);
+    border: 3px solid transparent;
+    background-clip: content-box;
+    border-radius: var(--radius-pill);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-hover);
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+/* A code block is a sunken surface with a hairline, never a gradient panel. */
+.code-block {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  padding: var(--space-lg);
+  overflow-x: auto;
+  font-family: var(--font-code);
+  font-size: var(--fs-sm);
+  line-height: var(--leading-relaxed);
+}
+
+.prose-r-agi p {
+  margin: 0 0 var(--space-lg);
+}
+
+.prose-r-agi p:last-child {
+  margin-bottom: 0;
+}
+
+.prose-r-agi ul {
+  margin: 0 0 var(--space-lg);
+  padding-left: var(--space-2xl);
+  list-style: disc;
+}
+
+.prose-r-agi li {
+  margin-bottom: var(--space-xs);
+}
+
+.prose-r-agi strong {
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
+.prose-r-agi code {
+  font-family: var(--font-code);
+  font-size: var(--fs-sm);
+  padding: 0.1em 0.35em;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+}

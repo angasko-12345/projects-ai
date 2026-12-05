@@ -70,8 +70,18 @@ def _name(field: str) -> str:
     return "--" + field.replace("_", "-")
 
 
-def _scale(prefix: str, values: dict[str, int], unit: str = "px") -> list[str]:
-    return [f"  --{prefix}-{key.replace('_', '-')}: {value}{unit};" for key, value in values.items()]
+def _scale(
+    prefix: str,
+    values: dict[str, int],
+    unit: str = "px",
+    *,
+    divisor: int | None = None,
+) -> list[str]:
+    lines: list[str] = []
+    for key, value in values.items():
+        rendered = f"{value / divisor:g}" if divisor else str(value)
+        lines.append(f"  --{prefix}-{key.replace('_', '-')}: {rendered}{unit};")
+    return lines
 
 
 def render() -> str:
@@ -83,11 +93,15 @@ def render() -> str:
         "",
         ":root {",
     ]
-    lines.append(f'  --font-sans: {", ".join(_css_font(name) for name in tokens.FONT_FAMILIES)};')
+    # Named --font-ui/--font-code here so Tailwind's own --font-sans and
+    # --font-mono can point at them without a self-reference.
+    lines.append(f'  --font-ui: {", ".join(_css_font(name) for name in tokens.FONT_FAMILIES)};')
     lines.append(f'  --font-display: {", ".join(_css_font(name) for name in tokens.FONT_FAMILIES_DISPLAY)};')
-    lines.append(f"  --font-mono: {tokens.FONT_FAMILY_MONO};")
+    lines.append(f"  --font-code: {tokens.FONT_FAMILY_MONO};")
     lines.append("")
-    lines.extend(_scale("text", tokens.FONT_SIZES))
+    # Type is exported in rem so the interface-scale setting can multiply a single
+    # root font size instead of rewriting every size at runtime.
+    lines.extend(_scale("fs", tokens.FONT_SIZES, unit="rem", divisor=16))
     lines.extend(f"  --leading-{key}: {value};" for key, value in tokens.LINE_HEIGHT.items())
     lines.extend(f"  --tracking-{key}: {value}px;" for key, value in tokens.TRACKING.items())
     lines.extend(f"  --weight-{key}: {value};" for key, value in tokens.FONT_WEIGHTS.items())

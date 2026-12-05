@@ -1,0 +1,7 @@
+# Dependencies are installed, not committed.
+node_modules/
+
+# The built client is committed on purpose: a clone must run `python main.py`
+# without a Node toolchain. The monorepo root ignores every `dist/`, so this
+# negation has to live here, beside the directory it re-includes.
+!dist/

@@ -2,18 +2,18 @@
    Do not edit by hand: change the tokens and re-run the exporter. */
 
 :root {
-  --font-sans: "Segoe UI Variable Text", "Segoe UI", "Inter", "SF Pro Text", "Helvetica Neue", "Arial";
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", "Inter", "SF Pro Text", "Helvetica Neue", "Arial";
   --font-display: "Segoe UI Variable Display", "Segoe UI Semibold", "Segoe UI", "Inter", "Arial";
-  --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, "SF Mono", monospace;
+  --font-code: "Cascadia Code", "JetBrains Mono", Consolas, "SF Mono", monospace;
 
-  --text-xs: 11px;
-  --text-sm: 12px;
-  --text-base: 13px;
-  --text-md: 14px;
-  --text-lg: 16px;
-  --text-xl: 19px;
-  --text-2xl: 24px;
-  --text-3xl: 30px;
+  --fs-xs: 0.6875rem;
+  --fs-sm: 0.75rem;
+  --fs-base: 0.8125rem;
+  --fs-md: 0.875rem;
+  --fs-lg: 1rem;
+  --fs-xl: 1.1875rem;
+  --fs-2xl: 1.5rem;
+  --fs-3xl: 1.875rem;
   --leading-tight: 1.2;
   --leading-normal: 1.5;
   --leading-relaxed: 1.65;
