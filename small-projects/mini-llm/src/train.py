@@ -894,16 +894,10 @@ def train(
     print(f"parameters: {n_params / 1e6:.2f}M ({n_params})")
 
     # drop_last=False for val so a one-sample val set still yields a batch.
-    # Validation windows are non-overlapping (stride = context_length) so each
-    # val token is scored exactly once, matching src/evaluate.py's default and
-    # giving a clean per-token held-out estimate instead of a redundant
-    # overlapping-window average.
     train_loader = build_dataloader(
         cfg.train_bin, cfg.context_length, cfg.batch_size, shuffle=True, stride=stride
     )
-    val_loader = build_dataloader(
-        cfg.val_bin, cfg.context_length, cfg.batch_size, shuffle=False, stride=cfg.context_length
-    )
+    val_loader = build_dataloader(cfg.val_bin, cfg.context_length, cfg.batch_size, shuffle=False)
     # An epoch is one pass over the corpus: tokens consumed divided by the tokens
     # the training file holds. Counting it in tokens rather than in batches keeps
     # it independent of --stride and --batch-size, so it means the same thing in a
@@ -1017,34 +1011,36 @@ def train(
                 f"val_loss {val_loss:.4f} lr {lr:.6f} val_bpb {val_bpb:.4f}",
                 flush=True,
             )
-            # Track the best val_bpb and save best.pt when it improves.
-            if val_bpb < best_val_bpb:
-                best_val_bpb = val_bpb
-                steps_since_improvement = 0
-                best_path = os.path.join(cfg.checkpoint_dir, "best.pt")
-                save_checkpoint(
-                    best_path,
-                    model,
-                    optimizer,
-                    step,
-                    cfg,
-                    lr=lr,
-                    progress=progress_snapshot(),
-                    extra={"train_loss": group_loss, "val_loss": val_loss, "val_bpb": val_bpb},
-                    scaler=scaler,
-                )
-                print(f"step {step} new best val_bpb {val_bpb:.4f}, saved best.pt")
-            else:
-                steps_since_improvement += 1
-                if (
-                    cfg.early_stop_patience is not None
-                    and steps_since_improvement >= cfg.early_stop_patience
-                ):
-                    print(
-                        f"step {step} early stopping: no val_bpb improvement "
-                        f"for {steps_since_improvement} evaluations"
+            # Track the best val_bpb and save best.pt when early stopping is enabled.
+            if cfg.early_stop_patience is not None:
+                if val_bpb < best_val_bpb:
+                    best_val_bpb = val_bpb
+                    steps_since_improvement = 0
+                    best_path = os.path.join(cfg.checkpoint_dir, "best.pt")
+                    save_checkpoint(
+                        best_path,
+                        model,
+                        optimizer,
+                        step,
+                        cfg,
+                        lr=lr,
+                        progress=progress_snapshot(),
+                        extra={
+                            "train_loss": group_loss,
+                            "val_loss": val_loss,
+                            "val_bpb": val_bpb,
+                        },
+                        scaler=scaler,
                     )
-                    break
+                    print(f"step {step} new best val_bpb {val_bpb:.4f}, saved best.pt")
+                else:
+                    steps_since_improvement += 1
+                    if steps_since_improvement >= cfg.early_stop_patience:
+                        print(
+                            f"step {step} early stopping: no val_bpb improvement "
+                            f"for {steps_since_improvement} evaluations"
+                        )
+                        break
             checkpoint_path = os.path.join(cfg.checkpoint_dir, f"step_{step}.pt")
             save_checkpoint(
                 checkpoint_path,

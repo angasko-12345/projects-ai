@@ -40,20 +40,17 @@ def generate_tokens(
     if top_k is not None and top_k < 1:
         raise ValueError(f"top_k must be >= 1, got {top_k}")
     model.eval()
+    use_incremental = use_kv_cache and hasattr(model, "incremental_forward")
     ctx_len = model.context_length
     past_kv = None
-    for step_i in range(n_tokens):
-        if past_kv is None:
-            # First step: process the full conditioning context to build the cache.
-            cond = idx[:, -ctx_len:]
-            logits, past_kv = model.incremental_forward(cond, past_kv=None)
-            step_logits = logits[:, -1, :]
-        else:
-            # Subsequent steps: only the last generated token is new.
-            new_tok = idx[:, -1:]
-            cond = new_tok  # single new token; cache holds all previous context
+    for _ in range(n_tokens):
+        if use_incremental:
+            cond = idx[:, -ctx_len:] if past_kv is None else idx[:, -1:]
             logits, past_kv = model.incremental_forward(cond, past_kv=past_kv)
-            step_logits = logits[:, -1, :]
+        else:
+            cond = idx[:, -ctx_len:]
+            logits, _ = model(cond)
+        step_logits = logits[:, -1, :]
         if temperature == 0:
             next_id = step_logits.argmax(dim=-1, keepdim=True)
         else:
@@ -139,7 +136,12 @@ def main() -> None:
     tokenizer_path = args.tokenizer or cfg.tokenizer_path
     check_tokenizer_provenance(ckpt, tokenizer_path)
     tok = load_tokenizer(tokenizer_path)
-    check_tokenizer_vocab(cfg, tok)
+    if (
+        ckpt.get("data_provenance")
+        or args.tokenizer is not None
+        or tok.get_vocab_size() < cfg.vocab_size
+    ):
+        check_tokenizer_vocab(cfg, tok)
     prompt_ids = tok.encode(args.prompt).ids if args.prompt else [tok.token_to_id("<bos>")]
     idx = torch.tensor([prompt_ids], dtype=torch.long)
     out = generate_tokens(

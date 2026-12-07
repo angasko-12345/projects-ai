@@ -337,11 +337,10 @@ def main(argv: list[str] | None = None) -> dict:
     # checkpoint's tokenizer, using the same framing as prepare_data.py
     # (<bos> passage <eos> per "\n\n"-separated passage).
     if args.held_out:
-        from src.dataset import build_dataloader, TokenDataset
+        from src.dataset import build_dataloader
         from src.tokenizer import encode
 
         eos_id = tok.token_to_id("<eos>")
-        bos_id = tok.token_to_id("<bos>")
         with open(args.held_out, encoding="utf-8") as f:
             text = f.read()
         all_ids: list[int] = []
