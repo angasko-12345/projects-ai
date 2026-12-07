@@ -341,14 +341,38 @@ class Router:
             return None
         # Remember the subject so `any more?` can follow up on it later.
         fact_topic = self.services.facts.topic(turn.text)
+        sources: tuple[SourceRef, ...] = ()
         if fact_topic:
             turn.context.last_topic = fact_topic
             turn.context.last_topic_source = "fact"
+            sources = (SourceRef("fact", fact_topic),)
+        else:
+            # Comparisons name both entities, but topic() only resolves
+            # attribute and ranking questions; recover the named entities
+            # from the table they were actually answered from.
+            sources = self._named_fact_sources(turn.text)
         return AssistantReply(
             fact_reply,
             kind="knowledge",
             meta={"fact_query": turn.text},
+            sources=sources,
         )
+
+    def _named_fact_sources(self, text: str) -> tuple[SourceRef, ...]:
+        """Fact sources for table entities named in ``text``, in mention order."""
+
+        lowered = text.lower()
+        found: list[tuple[int, str]] = []
+        for entity in self.services.facts.entities:
+            positions = [
+                match.start()
+                for term in entity.terms
+                if (match := re.search(rf"\b{re.escape(term.lower())}\b", lowered))
+            ]
+            if positions:
+                found.append((min(positions), entity.name))
+        found.sort()
+        return tuple(SourceRef("fact", name) for _, name in found)
 
     def _route_relations(self, turn: Turn) -> AssistantReply | None:
         """Answer from the curated relationship table, or pass the turn on.
@@ -459,6 +483,7 @@ class Router:
             semantic.text,
             kind=semantic.kind,
             meta=semantic.meta,
+            sources=semantic.sources,
         )
 
     def _route_fallback(self, turn: Turn) -> AssistantReply:
@@ -468,9 +493,14 @@ class Router:
         bare_topic = self._bare_topic_reply(text, turn.context)
         if bare_topic is not None:
             return bare_topic
-        card = self.services.facts.card(text)
-        if card is not None:
-            return AssistantReply(card, kind="knowledge", meta={"fact_card": True})
+        card_entity = self.services.facts.card_entity(text)
+        if card_entity is not None:
+            return AssistantReply(
+                self.services.facts.describe(card_entity),
+                kind="knowledge",
+                meta={"fact_card": True},
+                sources=(SourceRef("fact", card_entity.name),),
+            )
         # Nothing answered: keep the miss and the closest topics it offered, so
         # the library's gaps can be curated instead of forgotten.
         return self._refusal_reply(text, suggestions, turn.match.intent, sentiment)
@@ -499,9 +529,14 @@ class Router:
         # A bare name the fact table owns is answered from the fact table: the
         # knowledge entry beside it only mentions the name.
         if not self.services.knowledge.is_exact(text):
-            card = self.services.facts.card(text)
-            if card is not None:
-                return AssistantReply(card, kind="knowledge", meta={"fact_card": True})
+            card_entity = self.services.facts.card_entity(text)
+            if card_entity is not None:
+                return AssistantReply(
+                    self.services.facts.describe(card_entity),
+                    kind="knowledge",
+                    meta={"fact_card": True},
+                    sources=(SourceRef("fact", card_entity.name),),
+                )
         return self._knowledge_answer(resolution.entry, context)
 
     # -- intent routes -----------------------------------------------------
@@ -649,6 +684,9 @@ class Router:
             kind="plot",
             image_path=result.plot_path,
             meta={"expression": result.expression},
+            sources=(
+                SourceRef("math", result.expression or text, result.kind),
+            ),
         )
 
     # -- memory ------------------------------------------------------------
@@ -818,6 +856,22 @@ class Router:
                 "documents_searched": len(records),
                 "documents_total": total_documents,
             },
+            # One source per cited passage; the locator mirrors the citation
+            # rule (PDFs cite their page, text files their line) and the score
+            # is the ranking score that passage was cited with.
+            sources=tuple(
+                SourceRef(
+                    "document",
+                    passage.document_name,
+                    locator=(
+                        f"page {passage.page}"
+                        if passage.document_kind == "pdf"
+                        else f"line {passage.line}"
+                    ),
+                    score=passage.score,
+                )
+                for passage in passages
+            ),
         )
 
     # -- knowledge ---------------------------------------------------------
@@ -928,17 +982,27 @@ class Router:
         # to be answered with The Berlin Wall because its body says Germany); an
         # exact topic name such as "Mars" is still the topic's own answer.
         if resolution.entry is not None and not services.knowledge.is_exact(subject):
-            card = services.facts.card(subject or match.subject)
-            if card is not None:
-                return AssistantReply(card, kind="knowledge", meta={"fact_card": True})
+            card_entity = services.facts.card_entity(subject or match.subject)
+            if card_entity is not None:
+                return AssistantReply(
+                    services.facts.describe(card_entity),
+                    kind="knowledge",
+                    meta={"fact_card": True},
+                    sources=(SourceRef("fact", card_entity.name),),
+                )
         if resolution.entry is not None:
             if resolution.ambiguous:
                 return self._clarify_knowledge(subject, resolution, context)
             return self._knowledge_answer(resolution.entry, context)
 
-        card = services.facts.card(subject or match.subject)
-        if card is not None:
-            return AssistantReply(card, kind="knowledge", meta={"fact_card": True})
+        card_entity = services.facts.card_entity(subject or match.subject)
+        if card_entity is not None:
+            return AssistantReply(
+                services.facts.describe(card_entity),
+                kind="knowledge",
+                meta={"fact_card": True},
+                sources=(SourceRef("fact", card_entity.name),),
+            )
 
         facts = services.memory.recall(subject) if subject else []
         if facts:
@@ -1023,7 +1087,9 @@ class Router:
             entity = services.facts.card_entity(context.last_topic)
             if entity is not None:
                 return AssistantReply(
-                    services.facts.describe(entity), kind="knowledge"
+                    services.facts.describe(entity),
+                    kind="knowledge",
+                    sources=(SourceRef("fact", entity.name),),
                 )
 
         if context.last_topic:
@@ -1048,7 +1114,9 @@ class Router:
             entity = services.facts.card_entity(context.last_topic)
             if entity is not None:
                 return AssistantReply(
-                    services.facts.describe(entity), kind="knowledge"
+                    services.facts.describe(entity),
+                    kind="knowledge",
+                    sources=(SourceRef("fact", entity.name),),
                 )
 
         if context.last_math_expression:

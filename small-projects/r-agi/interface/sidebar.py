@@ -43,6 +43,7 @@ PAGES: tuple[tuple[str, str, str], ...] = (
     ("gaps", "Gaps", "alert"),
     ("code", "Code", "code"),
     ("diagnostics", "Diagnostics", "activity"),
+    ("trash", "Trash", "trash"),
     ("settings", "Settings", "settings"),
 )
 
@@ -135,7 +136,7 @@ class ConversationRow(QFrame):
         self.delete_button = IconButton(
             "trash",
             self,
-            tooltip="Delete conversation",
+            tooltip="Move to Trash",
             size=24,
             icon_size=tokens.ICON_SIZES["xs"],
             role="muted",
@@ -183,7 +184,7 @@ class ConversationRow(QFrame):
         menu = QMenu(self)
         rename = QAction(icons.icon("edit", get_theme_manager().palette.text_secondary, 16), "Rename", menu)
         delete = QAction(
-            icons.icon("trash", get_theme_manager().palette.error, 16), "Delete", menu
+            icons.icon("trash", get_theme_manager().palette.error, 16), "Move to Trash", menu
         )
         rename.triggered.connect(lambda: self.rename_requested.emit(self.conversation.id))
         delete.triggered.connect(lambda: self.delete_requested.emit(self.conversation.id))

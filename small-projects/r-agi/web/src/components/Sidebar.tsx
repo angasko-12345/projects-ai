@@ -10,6 +10,7 @@ import {
   Settings2,
   Sun,
   Target,
+  Trash2,
 } from "lucide-react"
 import { useMemo, useState } from "react"
 
@@ -26,6 +27,7 @@ const PAGES: { id: PageId; label: string; icon: typeof MessageSquare }[] = [
   { id: "code", label: "Code", icon: Code2 },
   { id: "diagnostics", label: "Diagnostics", icon: Activity },
   { id: "gaps", label: "Gaps", icon: Target },
+  { id: "trash", label: "Trash", icon: Trash2 },
   { id: "settings", label: "Settings", icon: Settings2 },
 ]
 
@@ -38,6 +40,7 @@ export function Sidebar({
   onSelectPage,
   onSelectConversation,
   onNewConversation,
+  onDeleteConversation,
   onToggleTheme,
 }: {
   page: PageId
@@ -48,6 +51,7 @@ export function Sidebar({
   onSelectPage: (page: PageId) => void
   onSelectConversation: (id: string) => void
   onNewConversation: () => void
+  onDeleteConversation: (id: string) => void
   onToggleTheme: () => void
 }) {
   const [query, setQuery] = useState("")
@@ -139,25 +143,39 @@ export function Sidebar({
             </p>
           ) : (
             filtered.map((conversation) => (
-              <button
+              <div
                 key={conversation.id}
-                type="button"
-                onClick={() => onSelectConversation(conversation.id)}
                 className={cn(
-                  "mb-0.5 block w-full rounded-[var(--radius-md)] px-2 py-1.5 text-left transition-colors",
+                  "group relative mb-0.5 rounded-[var(--radius-md)] transition-colors",
                   conversation.id === activeConversationId
                     ? "bg-[var(--surface-active)]"
                     : "hover:bg-[var(--surface-hover)]"
                 )}
               >
-                <span className="block truncate text-[13px] text-[var(--text-primary)]">
-                  {conversation.title}
-                </span>
-                <span className="mt-0.5 block truncate text-[11px] text-[var(--text-muted)]">
-                  {dayLabel(conversation.updated_at)} ·{" "}
-                  {conversation.message_count} messages
-                </span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectConversation(conversation.id)}
+                  className="block w-full py-1.5 pr-8 pl-2 text-left"
+                >
+                  <span className="block truncate text-[13px] text-[var(--text-primary)]">
+                    {conversation.title}
+                  </span>
+                  <span className="mt-0.5 block truncate text-[11px] text-[var(--text-muted)]">
+                    {dayLabel(conversation.updated_at)} ·{" "}
+                    {conversation.message_count} messages
+                  </span>
+                </button>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={`Move ${conversation.title} to Trash`}
+                  title="Move to Trash"
+                  onClick={() => onDeleteConversation(conversation.id)}
+                  className="absolute top-1/2 right-1 -translate-y-1/2 text-[var(--text-muted)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:text-[var(--error)] focus-visible:opacity-100"
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </div>
             ))
           )}
         </div>

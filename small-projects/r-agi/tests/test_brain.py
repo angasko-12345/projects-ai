@@ -8,6 +8,7 @@ from core.brain import Brain
 from database.database import Database
 from engines.knowledge import KnowledgeEngine, KnowledgeEntry
 from engines.conversation import RIDDLES
+from features.documents import PAGE_BREAK
 
 
 def test_full_conversation_flow(brain: Brain, database: Database) -> None:
@@ -341,3 +342,127 @@ def test_refusing_to_give_up_does_not_reveal_the_answer(
     assert reply.kind == "riddle"
     assert context.riddle_id is not None
     assert brain.conversation.riddle_reveal(riddle) not in reply.text
+
+
+# -- provenance badges: fact and document sources -----------------------------
+
+
+def _persisted_sources(database: Database, conversation_id: str) -> list[dict]:
+    messages = database.messages_for(conversation_id)
+    assistant = [message for message in messages if message.role == "assistant"]
+    assert assistant, "the turn produced no assistant message"
+    return assistant[-1].meta["sources"]
+
+
+def test_structured_fact_answer_records_and_persists_its_source(
+    brain: Brain, database: Database
+) -> None:
+    conversation_id = database.create_conversation().id
+    reply = brain.respond("what is the population of France", conversation_id)
+
+    assert [(source.kind, source.name) for source in reply.sources] == [
+        ("fact", "France")
+    ]
+    persisted = _persisted_sources(database, conversation_id)
+    assert any(
+        source["kind"] == "fact" and source["name"] == "France"
+        for source in persisted
+    )
+
+
+def test_classic_comparison_records_both_fact_sources(
+    brain: Brain, database: Database
+) -> None:
+    conversation_id = database.create_conversation().id
+    reply = brain.respond("which is taller, Everest or K2", conversation_id)
+
+    assert {source.name for source in reply.sources} == {"Mount Everest", "K2"}
+    assert all(source.kind == "fact" for source in reply.sources)
+    persisted = _persisted_sources(database, conversation_id)
+    assert {source["name"] for source in persisted if source["kind"] == "fact"} == {
+        "Mount Everest",
+        "K2",
+    }
+
+
+def test_fact_card_records_its_source(brain: Brain, database: Database) -> None:
+    conversation_id = database.create_conversation().id
+    reply = brain.respond("Tell me about Norway", conversation_id)
+
+    assert reply.meta.get("fact_card") is True
+    assert [(source.kind, source.name) for source in reply.sources] == [
+        ("fact", "Norway")
+    ]
+    persisted = _persisted_sources(database, conversation_id)
+    assert any(
+        source["kind"] == "fact" and source["name"] == "Norway"
+        for source in persisted
+    )
+
+
+def test_document_question_records_cited_passage_sources(
+    brain: Brain, database: Database
+) -> None:
+    handbook = (
+        "The travel policy covers economy flights only. "
+        "Receipts must be submitted within thirty days of the trip."
+    )
+    report = PAGE_BREAK.join(
+        [
+            "Quarterly maintenance spending rose by four percent.",
+            "Auditors flagged the leasing contract in November.",
+        ]
+    )
+    database.save_document(
+        "handbook.txt",
+        "/library/handbook.txt",
+        "text",
+        handbook,
+        words=len(handbook.split()),
+    )
+    database.save_document(
+        "report.pdf",
+        "/library/report.pdf",
+        "pdf",
+        report,
+        pages=2,
+        words=len(report.split()),
+    )
+    conversation_id = database.create_conversation().id
+
+    reply = brain.respond(
+        "what do my documents say about auditors", conversation_id
+    )
+    assert reply.kind == "document"
+    assert any(
+        source.kind == "document"
+        and source.name == "report.pdf"
+        and source.locator == "page 2"
+        and source.score > 0
+        for source in reply.sources
+    )
+    persisted = _persisted_sources(database, conversation_id)
+    assert any(
+        source["kind"] == "document"
+        and source["name"] == "report.pdf"
+        and source["locator"] == "page 2"
+        for source in persisted
+    )
+
+    reply = brain.respond(
+        "according to my documents, when must receipts be submitted",
+        conversation_id,
+    )
+    assert any(
+        source.kind == "document"
+        and source.name == "handbook.txt"
+        and source.locator == "line 1"
+        for source in reply.sources
+    )
+    persisted = _persisted_sources(database, conversation_id)
+    assert any(
+        source["kind"] == "document"
+        and source["name"] == "handbook.txt"
+        and source["locator"] == "line 1"
+        for source in persisted
+    )

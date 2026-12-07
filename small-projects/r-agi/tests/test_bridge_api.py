@@ -798,3 +798,37 @@ def test_diagnostics_snapshot_is_json_ready(bridge: BridgeHTTPServer) -> None:
     assert "cpu" in snapshot
     assert "runtime_rows" in snapshot
     assert snapshot["uptime_seconds"] >= 0
+
+
+def test_semantic_fact_answer_keeps_its_sources_at_the_bridge(
+    bridge: BridgeHTTPServer,
+) -> None:
+    status, created, _ = call(bridge, "POST", "/api/conversations", {"title": "Semantic"})
+    assert status == 201
+    conversation_id = created["conversation"]["id"]
+
+    status, result, _ = call(
+        bridge,
+        "POST",
+        "/api/chat",
+        {
+            "conversation_id": conversation_id,
+            "message": (
+                "Compare Germany and France economically, "
+                "and tell me which has a larger population."
+            ),
+        },
+    )
+    assert status == 200
+    fact_sources = [
+        source for source in result["reply"]["sources"] if source["kind"] == "fact"
+    ]
+    assert fact_sources, "the semantic route must not drop outcome sources"
+    assert {source["name"] for source in fact_sources} >= {"Germany", "France"}
+
+    assistant = [
+        message for message in result["messages"] if message["role"] == "assistant"
+    ][-1]
+    assert any(
+        source["kind"] == "fact" for source in assistant["meta"]["sources"]
+    )

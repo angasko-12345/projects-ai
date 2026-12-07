@@ -9,9 +9,9 @@ case count is higher than the function count.
 | Metric | Value |
 | --- | --- |
 | Test files | 53 |
-| Test functions | 547 |
+| Test functions | 552 |
 | Parametrized functions | 34 |
-| Production modules | 105 |
+| Production modules | 106 |
 
 ## 2. Collection by file
 
@@ -20,8 +20,8 @@ case count is higher than the function count.
 | `tests/conftest.py` | 0 | 2 |
 | `tests/test_answer_contract.py` | 6 | 0 |
 | `tests/test_archive.py` | 2 | 0 |
-| `tests/test_brain.py` | 22 | 0 |
-| `tests/test_bridge_api.py` | 36 | 1 |
+| `tests/test_brain.py` | 26 | 0 |
+| `tests/test_bridge_api.py` | 37 | 1 |
 | `tests/test_codeintel.py` | 42 | 0 |
 | `tests/test_context_persist.py` | 6 | 0 |
 | `tests/test_conversation.py` | 6 | 1 |
@@ -119,6 +119,10 @@ _Integration tests for the brain: routing, persistence and guardrails._
 - `test_inverted_knowledge_question_answers`
 - `test_riddle_keeps_a_topic_word_out_of_the_guess_path`
 - `test_refusing_to_give_up_does_not_reveal_the_answer`
+- `test_structured_fact_answer_records_and_persists_its_source`
+- `test_classic_comparison_records_both_fact_sources`
+- `test_fact_card_records_its_source`
+- `test_document_question_records_cited_passage_sources`
 
 ### `tests/test_bridge_api.py`
 _The bridge is tested against a real server on port 0, not a mock._
@@ -159,6 +163,7 @@ _The bridge is tested against a real server on port 0, not a mock._
 - `test_emptying_the_trash_only_touches_trashed_rows`
 - `test_a_backup_can_be_exported_and_imported`
 - `test_diagnostics_snapshot_is_json_ready`
+- `test_semantic_fact_answer_keeps_its_sources_at_the_bridge`
 
 ### `tests/test_codeintel.py`
 _Tests for the Codebase Archaeologist: read-only, deterministic, honest labels._

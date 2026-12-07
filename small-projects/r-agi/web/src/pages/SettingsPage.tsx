@@ -1,5 +1,5 @@
-import { Trash2 } from "lucide-react"
-import { useEffect, useState, type ReactNode } from "react"
+import { FileUp, Trash2 } from "lucide-react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import { ConfirmDialog } from "@/components/ConfirmDialog"
 import { ErrorBanner } from "@/components/ErrorBanner"
@@ -9,7 +9,14 @@ import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { api, errorMessage } from "@/lib/api"
 import { plural } from "@/lib/format"
-import type { AppInfo, MemoryFact, SettingSchemaEntry, Settings } from "@/lib/types"
+import type {
+  AppInfo,
+  ArchiveExport,
+  ArchiveImportResult,
+  MemoryFact,
+  SettingSchemaEntry,
+  Settings,
+} from "@/lib/types"
 
 function Row({
   label,
@@ -70,6 +77,11 @@ export function SettingsPage({
   const [confirm, setConfirm] = useState<null | "conversations" | "memory" | "reset">(
     null
   )
+  const [exportBusy, setExportBusy] = useState(false)
+  const [importBusy, setImportBusy] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  const [pendingArchive, setPendingArchive] = useState<unknown>(null)
+  const archiveFileRef = useRef<HTMLInputElement | null>(null)
 
   const loadMemories = async () => {
     try {
@@ -132,6 +144,77 @@ export function SettingsPage({
       setNotice(message)
     } catch (failure) {
       setError(errorMessage(failure))
+    }
+  }
+
+  const exportArchive = async () => {
+    setExportBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      const payload = await api<ArchiveExport>("/api/archive")
+      const date =
+        payload.exported_at?.slice(0, 10) || new Date().toISOString().slice(0, 10)
+      const filename = `r-agi-archive-${date}.json`
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(payload, null, 2)], {
+          type: "application/json;charset=utf-8",
+        })
+      )
+      const anchor = document.createElement("a")
+      anchor.href = url
+      anchor.download = filename
+      anchor.click()
+      URL.revokeObjectURL(url)
+      setNotice(`Exported ${filename}.`)
+    } catch (failure) {
+      setError(errorMessage(failure))
+    } finally {
+      setExportBusy(false)
+    }
+  }
+
+  const stageImport = async (file: File | undefined) => {
+    if (!file) return
+    setError(null)
+    setNotice(null)
+    try {
+      const parsed: unknown = JSON.parse(await file.text())
+      setPendingArchive(parsed)
+      setImportOpen(true)
+    } catch (failure) {
+      // A malformed file never reaches the bridge; say what the parser said.
+      setError(errorMessage(failure))
+    } finally {
+      if (archiveFileRef.current) archiveFileRef.current.value = ""
+    }
+  }
+
+  const runImport = async () => {
+    setImportBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      const payload = await api<ArchiveImportResult>("/api/archive", {
+        method: "POST",
+        body: { archive: pendingArchive },
+      })
+      await onDataChanged()
+      await loadMemories()
+      const imported = payload.imported
+      setNotice(
+        `Imported ${plural(imported.conversations, "conversation")}, ` +
+          `${plural(imported.messages, "message")}, ` +
+          `${plural(imported.documents, "document")}, ` +
+          `${plural(imported.memories, "memory", "memories")}, and ` +
+          `${plural(imported.settings, "setting")}.`
+      )
+    } catch (failure) {
+      // Bridge validation wording (for example "That file is not an R-AGI
+      // backup.") is shown as sent. No success is claimed on failure.
+      setError(errorMessage(failure))
+    } finally {
+      setImportBusy(false)
     }
   }
 
@@ -373,6 +456,42 @@ export function SettingsPage({
           </Section>
 
           <Section title="Data">
+            <input
+              ref={archiveFileRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              aria-label="Import archive file"
+              onChange={(event) => void stageImport(event.target.files?.[0])}
+            />
+            <Row
+              label="Export archive"
+              description="Download conversations, documents, memories and settings as one JSON file."
+            >
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={exportBusy}
+                onClick={() => void exportArchive()}
+              >
+                {exportBusy ? "Exporting…" : "Export archive"}
+              </Button>
+            </Row>
+            <Row
+              label="Import archive"
+              description="Merge a backup exported by R-AGI. Imported items get new ids, so importing the same file again duplicates them."
+            >
+              <Button
+                size="sm"
+                variant="secondary"
+                className="gap-1.5"
+                disabled={importBusy}
+                onClick={() => archiveFileRef.current?.click()}
+              >
+                <FileUp className="size-3.5" />
+                Import archive
+              </Button>
+            </Row>
             <Row
               label="Clear conversations"
               description="Deletes every conversation and its messages. Documents and memory stay."
@@ -440,6 +559,18 @@ export function SettingsPage({
           if (confirm === "memory") await act("clear-memory", "Remembered facts cleared.")
           if (confirm === "reset") await act("reset-settings", "Settings reset to defaults.")
         }}
+      />
+
+      <ConfirmDialog
+        open={importOpen}
+        onOpenChange={(open) => {
+          setImportOpen(open)
+          if (!open) setPendingArchive(null)
+        }}
+        title="Import this archive?"
+        description="Import merges this archive into the current data. Conversations, documents, memories and settings are added with new ids, so importing the same file again creates duplicates."
+        confirmLabel="Import archive"
+        onConfirm={runImport}
       />
     </div>
   )

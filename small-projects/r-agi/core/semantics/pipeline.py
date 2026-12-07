@@ -24,6 +24,7 @@ from core.semantics.types import (
     OutputFormat,
     QuestionType,
     SemanticFrame,
+    SourceRef,
     Status,
 )
 from engines.facts import FactEngine
@@ -78,6 +79,7 @@ class SemanticReply:
     text: str
     kind: str = "knowledge"
     meta: dict[str, Any] = field(default_factory=dict)
+    sources: tuple[SourceRef, ...] = ()
 
 
 class SemanticPipeline:
@@ -125,6 +127,13 @@ class SemanticPipeline:
                 "statuses": [outcome.status.value for outcome in outcomes],
                 "requests": len(outcomes),
             },
+            # Provenance travels with the reply, not only into the composed
+            # text: the brain persists these sources with the message.
+            sources=tuple(
+                dict.fromkeys(
+                    source for outcome in outcomes for source in outcome.sources
+                )
+            ),
         )
 
     def observe(self, text: str, reply, context) -> None:
