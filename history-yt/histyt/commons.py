@@ -7,6 +7,7 @@ render review stays with a human.
 This module is a thin CLI-friendly wrapper. The provider interface and
 per-scene resolution live in ``archive_providers.py``.
 """
+
 import json
 import os
 
@@ -31,11 +32,11 @@ def normalize_license(raw):
     return ap.normalize_license(raw)
 
 
-def rank_candidates(candidates, subject="",
-                    min_width=ap.MIN_WIDTH, min_height=ap.MIN_HEIGHT):
+def rank_candidates(candidates, subject="", min_width=ap.MIN_WIDTH, min_height=ap.MIN_HEIGHT):
     """Drop unusable images, then order the rest deterministically."""
     return ap.rank_candidates(
-        candidates, subject=subject, min_width=min_width, min_height=min_height)
+        candidates, subject=subject, min_width=min_width, min_height=min_height
+    )
 
 
 def fetch_images(runs_dir, video_id, query, limit=4, timeout=60):
@@ -44,7 +45,8 @@ def fetch_images(runs_dir, video_id, query, limit=4, timeout=60):
     candidates = provider.search(query, limit=limit, timeout=timeout)
     if not candidates:
         raise PipelineError(
-            f"no allowed-license images for {query!r}; try a broader query or add assets manually")
+            f"no allowed-license images for {query!r}; try a broader query or add assets manually"
+        )
     vdir = os.path.join(runs_dir, video_id)
     img_dir = os.path.join(vdir, "images")
     assets_path = os.path.join(vdir, "assets.json")
@@ -61,7 +63,9 @@ def fetch_images(runs_dir, video_id, query, limit=4, timeout=60):
             "license": candidate["license"],
             "source_url": candidate["page_url"],
             "attribution": candidate["attribution"] or candidate["title"],
-            "tier": "primary" if candidate["license"] in ("public domain", "us federal work") else "secondary",
+            "tier": "primary"
+            if candidate["license"] in ("public domain", "us federal work")
+            else "secondary",
         }
         assets.append(asset)
         added.append(asset)

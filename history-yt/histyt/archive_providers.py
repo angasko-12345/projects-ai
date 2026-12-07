@@ -50,6 +50,7 @@ HISTORY_WINDOW = 10
 
 # ── shared helpers ──────────────────────────────────────────────────────
 
+
 def _clean_html(value: str) -> str:
     text = re.sub(r"<[^>]+>", " ", value or "")
     return re.sub(r"\s+", " ", html.unescape(text)).strip()
@@ -70,8 +71,7 @@ def _extension(url: str, content_type: str) -> str:
     return f".{match.group(1)}" if match else ".jpg"
 
 
-def _download_url(url: str, dest_prefix: str, *,
-                  timeout: int = 60, retries: int = 2) -> str:
+def _download_url(url: str, dest_prefix: str, *, timeout: int = 60, retries: int = 2) -> str:
     """Download one image with https, content-type and size checks.
 
     Wikimedia rate-limits burst fetches (HTTP 429), so a short backoff per
@@ -83,8 +83,9 @@ def _download_url(url: str, dest_prefix: str, *,
     last_error: BaseException | None = None
     for attempt in range(retries + 1):
         try:
-            resp = requests.get(url, headers={"User-Agent": USER_AGENT},
-                                timeout=timeout, stream=True)
+            resp = requests.get(
+                url, headers={"User-Agent": USER_AGENT}, timeout=timeout, stream=True
+            )
             resp.raise_for_status()
             break
         except requests.RequestException as exc:
@@ -95,8 +96,7 @@ def _download_url(url: str, dest_prefix: str, *,
         raise PipelineError(f"image download failed for {url}: {last_error}")
     content_type = (resp.headers or {}).get("content-type") or ""
     if not content_type.lower().startswith("image/"):
-        raise PipelineError(
-            f"not an image content-type for {url}: {content_type or '(missing)'}")
+        raise PipelineError(f"not an image content-type for {url}: {content_type or '(missing)'}")
     data = b""
     for chunk in resp.iter_content(65536):
         data += chunk
@@ -128,20 +128,19 @@ def _download_url(url: str, dest_prefix: str, *,
 
 # ── abstract base ───────────────────────────────────────────────────────
 
+
 class ArchiveProvider(ABC):
     """Interface for a single archival image source."""
 
     name: str = ""
 
     @abstractmethod
-    def search(self, query: str, *, limit: int = 6,
-               timeout: int = 30) -> list[dict]:
+    def search(self, query: str, *, limit: int = 6, timeout: int = 30) -> list[dict]:
         """Return candidates matching *query*."""
         ...
 
     @abstractmethod
-    def download(self, candidate: dict, dest_prefix: str, *,
-                 timeout: int = 60) -> str:
+    def download(self, candidate: dict, dest_prefix: str, *, timeout: int = 60) -> str:
         """Download the candidate image and return the local file path."""
         ...
 
@@ -167,8 +166,9 @@ class CommonsProvider(ArchiveProvider):
             "iiurlwidth": 1920,
         }
         try:
-            resp = requests.get(COMMONS_API, params=params,
-                                headers={"User-Agent": USER_AGENT}, timeout=timeout)
+            resp = requests.get(
+                COMMONS_API, params=params, headers={"User-Agent": USER_AGENT}, timeout=timeout
+            )
             resp.raise_for_status()
             data = resp.json()
         except (requests.RequestException, ValueError) as exc:
@@ -185,20 +185,23 @@ class CommonsProvider(ArchiveProvider):
             url = info.get("thumburl") or info.get("url") or ""
             if not url.startswith("https://"):
                 continue
-            candidates.append({
-                "title": page.get("title", ""),
-                "url": url,
-                "page_url": info.get("descriptionurl")
-                            or f"https://commons.wikimedia.org/wiki/{page.get('title', '')}",
-                "license": license_id,
-                "license_name": _clean_html(license_name),
-                "attribution": _clean_html(
-                    (metadata.get("Artist") or {}).get("value", ""))[:200],
-                "width": int(info.get("width") or 0),
-                "height": int(info.get("height") or 0),
-                "file_sha1": info.get("sha1") or "",
-                "provider": self.name,
-            })
+            candidates.append(
+                {
+                    "title": page.get("title", ""),
+                    "url": url,
+                    "page_url": info.get("descriptionurl")
+                    or f"https://commons.wikimedia.org/wiki/{page.get('title', '')}",
+                    "license": license_id,
+                    "license_name": _clean_html(license_name),
+                    "attribution": _clean_html((metadata.get("Artist") or {}).get("value", ""))[
+                        :200
+                    ],
+                    "width": int(info.get("width") or 0),
+                    "height": int(info.get("height") or 0),
+                    "file_sha1": info.get("sha1") or "",
+                    "provider": self.name,
+                }
+            )
         return candidates
 
     def download(self, candidate, dest_prefix, *, timeout=60):
@@ -227,8 +230,9 @@ class MetProvider(ArchiveProvider):
             "hasImages": True,
         }
         try:
-            resp = requests.get(search_url, params=params,
-                                headers={"User-Agent": USER_AGENT}, timeout=timeout)
+            resp = requests.get(
+                search_url, params=params, headers={"User-Agent": USER_AGENT}, timeout=timeout
+            )
             resp.raise_for_status()
             data = resp.json()
         except (requests.RequestException, ValueError) as exc:
@@ -245,7 +249,8 @@ class MetProvider(ArchiveProvider):
             try:
                 detail = requests.get(
                     f"{MET_API}/objects/{oid}",
-                    headers={"User-Agent": USER_AGENT}, timeout=timeout,
+                    headers={"User-Agent": USER_AGENT},
+                    timeout=timeout,
                 ).json()
             except (requests.RequestException, ValueError):
                 continue
@@ -258,20 +263,29 @@ class MetProvider(ArchiveProvider):
             title = detail.get("title") or ""
             detail.get("objectDate") or ""
             detail.get("medium") or ""
-            candidates.append({
-                "title": title,
-                "url": image_url,
-                "page_url": detail.get("objectURL")
-                            or f"https://www.metmuseum.org/art/collection/search/{oid}",
-                "license": "cc0",
-                "license_name": "CC0",
-                "attribution": f"{artist}"[:200] if artist else "The Metropolitan Museum of Art",
-                "width": int(detail.get("measurements", [{}])[0].get("elementMeasurements", {}).get("Height", 0)
-                             if detail.get("measurements") else detail.get("dimensions", "").split(" ")[0] or 0),
-                "height": 0,  # will be filled after download or from dimensions string
-                "file_sha1": "",
-                "provider": self.name,
-            })
+            candidates.append(
+                {
+                    "title": title,
+                    "url": image_url,
+                    "page_url": detail.get("objectURL")
+                    or f"https://www.metmuseum.org/art/collection/search/{oid}",
+                    "license": "cc0",
+                    "license_name": "CC0",
+                    "attribution": f"{artist}"[:200]
+                    if artist
+                    else "The Metropolitan Museum of Art",
+                    "width": int(
+                        detail.get("measurements", [{}])[0]
+                        .get("elementMeasurements", {})
+                        .get("Height", 0)
+                        if detail.get("measurements")
+                        else detail.get("dimensions", "").split(" ")[0] or 0
+                    ),
+                    "height": 0,  # will be filled after download or from dimensions string
+                    "file_sha1": "",
+                    "provider": self.name,
+                }
+            )
         return candidates
 
     def download(self, candidate, dest_prefix, *, timeout=60):
@@ -298,18 +312,22 @@ class AICProvider(ArchiveProvider):
             "q": query,
             "limit": max(1, min(int(limit) * 2, 100)),
             "fields": "id,title,artist_display,date_display,image_id,"
-                      "is_public_domain,medium_display,dimensions",
+            "is_public_domain,medium_display,dimensions",
         }
         try:
-            resp = requests.get(f"{AIC_API}/artworks/search", params=params,
-                                headers={"User-Agent": USER_AGENT}, timeout=timeout)
+            resp = requests.get(
+                f"{AIC_API}/artworks/search",
+                params=params,
+                headers={"User-Agent": USER_AGENT},
+                timeout=timeout,
+            )
             resp.raise_for_status()
             data = resp.json()
         except (requests.RequestException, ValueError) as exc:
             raise PipelineError(f"AIC search failed for {query!r}: {exc}") from exc
 
         candidates: list[dict] = []
-        for record in (data.get("data") or []):
+        for record in data.get("data") or []:
             if not record.get("is_public_domain"):
                 continue
             image_id = record.get("image_id")
@@ -318,18 +336,20 @@ class AICProvider(ArchiveProvider):
             image_url = f"https://www.artic.edu/iiif/2/{image_id}/full/843,/0/default.jpg"
             title = record.get("title") or ""
             artist = record.get("artist_display") or ""
-            candidates.append({
-                "title": title,
-                "url": image_url,
-                "page_url": f"https://www.artic.edu/artworks/{record.get('id', '')}",
-                "license": "cc0",
-                "license_name": "CC0",
-                "attribution": f"{artist[:190]}" if artist else "Art Institute of Chicago",
-                "width": 0,
-                "height": 0,
-                "file_sha1": "",
-                "provider": self.name,
-            })
+            candidates.append(
+                {
+                    "title": title,
+                    "url": image_url,
+                    "page_url": f"https://www.artic.edu/artworks/{record.get('id', '')}",
+                    "license": "cc0",
+                    "license_name": "CC0",
+                    "attribution": f"{artist[:190]}" if artist else "Art Institute of Chicago",
+                    "width": 0,
+                    "height": 0,
+                    "file_sha1": "",
+                    "provider": self.name,
+                }
+            )
             if len(candidates) >= limit:
                 break
         return candidates
@@ -351,7 +371,8 @@ def get_provider(name: str) -> ArchiveProvider:
     cls = _PROVIDERS.get(name)
     if cls is None:
         raise PipelineError(
-            f"unknown archive provider {name!r}; known: {', '.join(sorted(_PROVIDERS))}")
+            f"unknown archive provider {name!r}; known: {', '.join(sorted(_PROVIDERS))}"
+        )
     return cls()
 
 
@@ -360,12 +381,12 @@ def configured_providers(cfg: dict | None) -> list[ArchiveProvider]:
     visuals_cfg = (cfg or {}).get("visuals") or {}
     names = visuals_cfg.get("archive_providers")
     if names:
-        return [get_provider(name.strip()) for name in names
-                if name.strip()]
+        return [get_provider(name.strip()) for name in names if name.strip()]
     return [CommonsProvider()]
 
 
 # ── scene-deduped fetch (shared by all providers) ───────────────────────
+
 
 def _load_assets(vdir: str) -> list[dict]:
     path = os.path.join(vdir, "assets.json")
@@ -375,16 +396,19 @@ def _load_assets(vdir: str) -> list[dict]:
         return json.load(f)
 
 
-def rank_candidates(candidates: list[dict], subject: str = "",
-                    min_width: int = MIN_WIDTH, min_height: int = MIN_HEIGHT) -> list[dict]:
+def rank_candidates(
+    candidates: list[dict],
+    subject: str = "",
+    min_width: int = MIN_WIDTH,
+    min_height: int = MIN_HEIGHT,
+) -> list[dict]:
     """Drop unusable images, then order the rest deterministically.
 
     Rejects anything under the minimum size and anything portrait, because a
     16:9 crop of a tall image cuts the subject. Ordering is keyword overlap then
     file identity, so the same search always resolves to the same image.
     """
-    terms = [word for word in re.findall(r"[a-z0-9]+", (subject or "").lower())
-             if len(word) > 2]
+    terms = [word for word in re.findall(r"[a-z0-9]+", (subject or "").lower()) if len(word) > 2]
     scored: list[tuple[int, str, dict]] = []
     for candidate in candidates:
         width = int(candidate.get("width") or 0)
@@ -395,15 +419,15 @@ def rank_candidates(candidates: list[dict], subject: str = "",
             continue
         haystack = f"{candidate.get('title', '')} {candidate.get('attribution', '')}".lower()
         overlap = sum(1 for term in terms if term in haystack)
-        identity = (candidate.get("file_sha1") or candidate.get("page_url")
-                    or candidate.get("url", ""))
+        identity = (
+            candidate.get("file_sha1") or candidate.get("page_url") or candidate.get("url", "")
+        )
         scored.append((-overlap, identity, candidate))
     scored.sort(key=lambda row: (row[0], row[1]))
     return [row[2] for row in scored]
 
 
-def _history_signatures(runs_dir: str, video_id: str,
-                        window: int = HISTORY_WINDOW) -> list[str]:
+def _history_signatures(runs_dir: str, video_id: str, window: int = HISTORY_WINDOW) -> list[str]:
     """Signatures from the most recently written runs, so images are not reused."""
     if int(window) <= 0 or not os.path.isdir(runs_dir):
         return []
@@ -416,7 +440,7 @@ def _history_signatures(runs_dir: str, video_id: str,
             entries.append((os.path.getmtime(path), path))
     entries.sort(reverse=True)
     signatures: list[str] = []
-    for _, path in entries[:int(window)]:
+    for _, path in entries[: int(window)]:
         try:
             with open(path, encoding="utf-8") as f:
                 for asset in json.load(f):
@@ -427,8 +451,7 @@ def _history_signatures(runs_dir: str, video_id: str,
     return signatures
 
 
-def _asset_for_scene(scene: dict, candidate: dict, query: str,
-                     path: str, signature: str) -> dict:
+def _asset_for_scene(scene: dict, candidate: dict, query: str, path: str, signature: str) -> dict:
     attribution = candidate.get("attribution") or candidate.get("title", "")
     license_name = candidate.get("license_name") or candidate.get("license", "")
     with open(path, "rb") as f:
@@ -448,13 +471,17 @@ def _asset_for_scene(scene: dict, candidate: dict, query: str,
         "height": int(candidate.get("height") or 0),
         "phash": signature,
         "sha256": file_hash,
-        "tier": ("primary" if candidate["license"] in ("public domain", "cc0", "us federal work")
-                 else "secondary"),
+        "tier": (
+            "primary"
+            if candidate["license"] in ("public domain", "cc0", "us federal work")
+            else "secondary"
+        ),
     }
 
 
-def fetch_scene_images(runs_dir: str, video_id: str, cfg: dict | None = None,
-                       limit: int = 10, timeout: int = 60) -> dict:
+def fetch_scene_images(
+    runs_dir: str, video_id: str, cfg: dict | None = None, limit: int = 10, timeout: int = 60
+) -> dict:
     """Resolve one licensed image per scene, mapped by scene_id.
 
     Tries each configured provider in turn. Scenes that already have an asset
@@ -499,14 +526,16 @@ def fetch_scene_images(runs_dir: str, video_id: str, cfg: dict | None = None,
                     candidates = provider.search(query, limit=limit)
                 except PipelineError:
                     continue
-                ranked = rank_candidates(candidates, scene.get("subject", ""),
-                                         min_width, min_height)
+                ranked = rank_candidates(
+                    candidates, scene.get("subject", ""), min_width, min_height
+                )
                 for candidate in ranked[:attempts_cap]:
                     file_key = candidate.get("file_sha1") or candidate.get("url", "")
                     if file_key in seen_files:
                         continue
-                    prefix = os.path.join(vdir, "images",
-                                          f"{scene.get('scene_id', 'SC')}_{provider.name}")
+                    prefix = os.path.join(
+                        vdir, "images", f"{scene.get('scene_id', 'SC')}_{provider.name}"
+                    )
                     try:
                         path = provider.download(candidate, prefix, timeout=timeout)
                     except PipelineError as exc:
@@ -536,5 +565,8 @@ def fetch_scene_images(runs_dir: str, video_id: str, cfg: dict | None = None,
 
     write_assets(runs_dir, video_id, assets)
     scenes_mod.save_manifest(runs_dir, video_id, manifest)
-    return {"selected": selected, "missing": missing,
-            "scene_count": len(manifest.get("scenes") or [])}
+    return {
+        "selected": selected,
+        "missing": missing,
+        "scene_count": len(manifest.get("scenes") or []),
+    }

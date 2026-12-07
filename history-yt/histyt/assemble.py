@@ -1,4 +1,5 @@
 """Assemble per-chunk segments, concat, captions, subtitle burn, loudness."""
+
 import json
 import math
 import os
@@ -75,15 +76,15 @@ def _scene_assets(runs_dir, video_id, vdir):
         if path:
             resolved = path if os.path.isabs(path) else os.path.join(vdir, path)
             if not os.path.isfile(resolved):
-                raise PipelineError(
-                    f"scene {sid} asset missing: {resolved}; re-run visuals")
+                raise PipelineError(f"scene {sid} asset missing: {resolved}; re-run visuals")
             mapping[sid] = resolved
         camera_map[sid] = scene.get("camera", "slow_push")
     return mapping, camera_map
 
 
-def _segment_with_image(image, wav, duration, fps, out_path, width=1920, height=1080,
-                        camera="slow_push"):
+def _segment_with_image(
+    image, wav, duration, fps, out_path, width=1920, height=1080, camera="slow_push"
+):
     """Loop image, pair with wav, zoompan + scale/crop to the configured size.
 
     The camera field from the scene manifest drives the motion:
@@ -142,11 +143,28 @@ def _segment_with_image(image, wav, duration, fps, out_path, width=1920, height=
         args += ["-loop", "1", "-framerate", str(fps), "-t", f"{dur}", "-i", image]
     else:
         # Black frame via color source avoids a missing-image failure.
-        args += ["-f", "lavfi", "-t", f"{dur}",
-                 "-i", f"color=c=black:s={width}x{height}:r={fps}"]
-    args += ["-i", wav, "-vf", filt, "-frames:v", str(frames),
-             "-af", "apad", "-c:v", "libx264", "-pix_fmt", "yuv420p",
-             "-r", str(fps), "-c:a", "aac", "-t", f"{seg_dur:.6f}", out_path]
+        args += ["-f", "lavfi", "-t", f"{dur}", "-i", f"color=c=black:s={width}x{height}:r={fps}"]
+    args += [
+        "-i",
+        wav,
+        "-vf",
+        filt,
+        "-frames:v",
+        str(frames),
+        "-af",
+        "apad",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-r",
+        str(fps),
+        "-c:a",
+        "aac",
+        "-t",
+        f"{seg_dur:.6f}",
+        out_path,
+    ]
     run_ffmpeg(args)
 
 
@@ -185,7 +203,9 @@ def build_description(script_meta, sources, title, manifest=None, cfg=None):
     if claims:
         lines += ["", "Claims & citations:"]
         for c in claims:
-            lines.append(f"- {c.get('id')}: {c.get('text', '')} ({', '.join(c.get('sources', []))})")
+            lines.append(
+                f"- {c.get('id')}: {c.get('text', '')} ({', '.join(c.get('sources', []))})"
+            )
     needs = (script_meta or {}).get("needs_check") or []
     if needs:
         lines += ["", "Needs human check:"]
@@ -211,13 +231,26 @@ def _measure_loudnorm(path, target, ceiling, lra):
     """
     if shutil.which("ffmpeg") is None:
         return None
-    args = ["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-af",
-            f"loudnorm=I={target}:TP={ceiling}:LRA={lra}:print_format=json",
-            "-f", "null", "-"]
+    args = [
+        "ffmpeg",
+        "-hide_banner",
+        "-nostats",
+        "-i",
+        path,
+        "-af",
+        f"loudnorm=I={target}:TP={ceiling}:LRA={lra}:print_format=json",
+        "-f",
+        "null",
+        "-",
+    ]
     try:
-        proc = subprocess.run(args, check=False, capture_output=True, timeout=300,
-                              **({"creationflags": subprocess.CREATE_NO_WINDOW}
-                                 if sys.platform == "win32" else {}))
+        proc = subprocess.run(
+            args,
+            check=False,
+            capture_output=True,
+            timeout=300,
+            **({"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}),
+        )
     except (OSError, subprocess.SubprocessError):
         return None
     text = (proc.stderr or b"").decode("utf-8", "replace")
@@ -225,7 +258,7 @@ def _measure_loudnorm(path, target, ceiling, lra):
     if start < 0 or end <= start:
         return None
     try:
-        return json.loads(text[start:end + 1])
+        return json.loads(text[start : end + 1])
     except ValueError:
         return None
 
@@ -259,13 +292,14 @@ def _normalize_loudness(final, cfg):
     tmp = final + ".norm.mp4"
     af = f"loudnorm=I={target}:TP={ceiling}:LRA={lra}"
     if measured:
-        af += (f":measured_I={measured['input_i']:.2f}"
-               f":measured_TP={measured['input_tp']:.2f}"
-               f":measured_LRA={measured['input_lra']:.2f}"
-               f":measured_thresh={measured['input_thresh']:.2f}"
-               f":offset={measured['target_offset']:.2f}:linear=true")
-    run_ffmpeg(["-i", final, "-c:v", "copy", "-af", af,
-                "-c:a", "aac", "-b:a", "192k", tmp])
+        af += (
+            f":measured_I={measured['input_i']:.2f}"
+            f":measured_TP={measured['input_tp']:.2f}"
+            f":measured_LRA={measured['input_lra']:.2f}"
+            f":measured_thresh={measured['input_thresh']:.2f}"
+            f":offset={measured['target_offset']:.2f}:linear=true"
+        )
+    run_ffmpeg(["-i", final, "-c:v", "copy", "-af", af, "-c:a", "aac", "-b:a", "192k", tmp])
     os.replace(tmp, final)
     _trim_to_target(final, target, peak_max)
     return True
@@ -311,10 +345,8 @@ def _trim_to_target(final, target, peak_max, tolerance=0.2, passes=2, max_gain=3
         tmp = final + ".gain.mp4"
         # level=disabled matters: alimiter auto-levels its output by default,
         # which added its own makeup gain on top of the correction (+2 dB).
-        af = (f"volume={gain:.2f}dB,"
-              f"alimiter=limit={limit:.4f}:level=disabled:attack=1:release=50")
-        run_ffmpeg(["-i", final, "-c:v", "copy", "-af", af,
-                    "-c:a", "aac", "-b:a", "192k", tmp])
+        af = f"volume={gain:.2f}dB,alimiter=limit={limit:.4f}:level=disabled:attack=1:release=50"
+        run_ffmpeg(["-i", final, "-c:v", "copy", "-af", af, "-c:a", "aac", "-b:a", "192k", tmp])
         os.replace(tmp, final)
     return True
 
@@ -348,28 +380,57 @@ def assemble_stage(runs_dir, video_id, cfg):
             image = images[(i - 1) % len(images)]
         camera = scene_cameras.get(scene_id, "slow_push")
         out = os.path.join(seg_dir, f"seg_{i:03d}.mp4")
-        _segment_with_image(image, wav, entry.get("duration") or 0.5, fps, out,
-                            width=width, height=height, camera=camera)
+        _segment_with_image(
+            image,
+            wav,
+            entry.get("duration") or 0.5,
+            fps,
+            out,
+            width=width,
+            height=height,
+            camera=camera,
+        )
         segments.append(out)
     concat_path = os.path.join(vdir, "video.mp4")
     list_path = os.path.join(vdir, "concat.txt")
     with open(list_path, "w", encoding="utf-8") as f:
         f.writelines(f"file '{seg}'\n" for seg in segments)
-    run_ffmpeg(["-f", "concat", "-safe", "0", "-i", list_path,
-                "-c", "copy", concat_path])
+    run_ffmpeg(["-f", "concat", "-safe", "0", "-i", list_path, "-c", "copy", concat_path])
     write_captions(vdir, durations)
     final = os.path.join(vdir, "final.mp4")
     subtitle_ok = True
     try:
         # Run with cwd=captions dir so ffmpeg subtitles filter resolves the sidecar.
         subprocess.run(
-            ["ffmpeg", "-y", "-v", "error", "-i", concat_path,
-             "-vf", "subtitles=captions.srt",
-             "-r", str(fps), "-fps_mode", "cfr", "-c:a", "copy", final],
-            capture_output=True, timeout=600, check=True, cwd=vdir,
+            [
+                "ffmpeg",
+                "-y",
+                "-v",
+                "error",
+                "-i",
+                concat_path,
+                "-vf",
+                "subtitles=captions.srt",
+                "-r",
+                str(fps),
+                "-fps_mode",
+                "cfr",
+                "-c:a",
+                "copy",
+                final,
+            ],
+            capture_output=True,
+            timeout=600,
+            check=True,
+            cwd=vdir,
             **({"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}),
         )
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError, OSError) as exc:
+    except (
+        subprocess.CalledProcessError,
+        subprocess.TimeoutExpired,
+        FileNotFoundError,
+        OSError,
+    ) as exc:
         subtitle_ok = False
         print(f"warning: subtitle burn failed, keeping sidecar only: {exc}")
         # Fallback: copy video.mp4 as final (sidecar captions stay in captions.srt).
@@ -383,11 +444,17 @@ def assemble_stage(runs_dir, video_id, cfg):
     if not has_stream(final, "video") or not has_stream(final, "audio"):
         raise PipelineError("final.mp4 must have both video and audio streams")
     for stream in get_streams(final):
-        if stream.get("codec_type") == "video" \
-                and (int(stream.get("width") or 0) != width
-                     or int(stream.get("height") or 0) != height):
-                raise PipelineError(
-                    f"final.mp4 is {stream.get('width')}x{stream.get('height')}, expected {width}x{height}")
+        if stream.get("codec_type") == "video" and (
+            int(stream.get("width") or 0) != width or int(stream.get("height") or 0) != height
+        ):
+            raise PipelineError(
+                f"final.mp4 is {stream.get('width')}x{stream.get('height')}, expected {width}x{height}"
+            )
     state_mod.set_stage(runs_dir, video_id, "assemble")
-    return {"video": concat_path, "final": final, "subtitle_burned": subtitle_ok,
-            "loudness_normalized": normalized, "duration": duration}
+    return {
+        "video": concat_path,
+        "final": final,
+        "subtitle_burned": subtitle_ok,
+        "loudness_normalized": normalized,
+        "duration": duration,
+    }
