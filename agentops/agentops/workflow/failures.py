@@ -99,23 +99,26 @@ class FailureRecordingMixin:
 
         Runs the state-level recovery passes (agent runs, verification runs,
         tasks) and records a Failure row per recovered task with the matching
-        interruption context. Never marks anything successful: recovered tasks
-        stay FAILED and recovered runs stay TERMINATED/FAILED. Worktrees are
-        preserved by the caller (CLI/GUI never deletes on failure/conflict).
+        interruption context. Never marks anything successful: recovered
+        RUNNING tasks stay FAILED, recovered PENDING tasks stay BLOCKED, and
+        recovered runs stay TERMINATED/FAILED. Worktrees are preserved by
+        the caller (CLI/GUI never deletes on failure/conflict).
         """
-        summary = (
-            self.state.recover_all()
-            if workflow_id is None
-            else {
+        if workflow_id is None:
+            summary = self.state.recover_all()
+        else:
+            recovered_tasks = self.state.recover_tasks(workflow_id)
+            summary = {
                 "agent_runs": len(self.state.recover_agent_runs(workflow_id)),
                 "verification_runs": len(self.state.recover_verification_runs(workflow_id)),
-                "tasks": len(self.state.recover_tasks(workflow_id)),
+                "tasks": len(recovered_tasks),
+                "workflows": len({task.workflow_id for task in recovered_tasks}),
             }
-        )
         states: list[str] = []
-        tasks = self.state.list_tasks(workflow_id) if workflow_id else []
+        failures_created = 0
+        tasks = self.state.list_tasks(workflow_id)
         for task in tasks:
-            if task.status is not TaskStatus.FAILED:
+            if task.status not in (TaskStatus.FAILED, TaskStatus.BLOCKED):
                 continue
             if task.result is None or "interrupted" not in task.result.lower():
                 continue
@@ -161,6 +164,7 @@ class FailureRecordingMixin:
             )
             try:
                 self.state.create_failure(failure)
+                failures_created += 1
             except Exception as error:
                 # A8: this path bypasses record_failure(), so it needs its own
                 # degradation record or a lost recovery row stays invisible.
@@ -171,6 +175,7 @@ class FailureRecordingMixin:
                     task_id=failure.task_id,
                 )
         summary["recovery_states"] = states
+        summary["failures_created"] = failures_created
         return summary
 
     def _record_agent_failure(self, task: Task, result) -> None:

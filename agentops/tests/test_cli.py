@@ -889,15 +889,25 @@ class FailuresCommandTests(CliTestCase):
         state.list_failures.assert_called_once_with("wf-1", "task-1", "TIMEOUT", 5, 2)
 
 
+def _real_engine_factory(*args, **kwargs):
+    """Real WorkflowEngine over the fake collaborators, for recover tests."""
+    return WorkflowEngine(args[0], args[1], args[2], args[3], args[4])
+
+
 class RecoverCommandTests(CliTestCase):
     def test_recover_with_nothing_interrupted(self):
         store = _in_memory_store()
-        services = self._services(state_store=lambda path: store)
+        services = self._services(
+            state_store=lambda path: store, workflow_engine=_real_engine_factory
+        )
         code, stdout, _ = self._invoke(["recover"], services)
         self.assertEqual(code, 0)
-        self.assertIn("Recovered agent_runs=0 verification_runs=0 tasks=0.", stdout)
         self.assertIn(
-            "Interrupted work is marked failed "
+            "Recovered agent_runs=0 verification_runs=0 workflows=0 tasks=0 failures_created=0.",
+            stdout,
+        )
+        self.assertIn(
+            "Interrupted work is marked failed or blocked "
             "(never success without evidence); worktrees preserved.",
             stdout,
         )
@@ -919,15 +929,21 @@ class RecoverCommandTests(CliTestCase):
         )
         verification = store.create_verification_run(workflow_id, task.id, profile)
         store.start_verification_run(verification.id)
-        services = self._services(state_store=lambda path: store)
+        services = self._services(
+            state_store=lambda path: store, workflow_engine=_real_engine_factory
+        )
         code, stdout, _ = self._invoke(["recover"], services)
         self.assertEqual(code, 0)
-        self.assertIn("Recovered agent_runs=1 verification_runs=1 tasks=1.", stdout)
         self.assertIn(
-            "Interrupted work is marked failed "
+            "Recovered agent_runs=1 verification_runs=1 workflows=1 tasks=1 failures_created=1.",
+            stdout,
+        )
+        self.assertIn(
+            "Interrupted work is marked failed or blocked "
             "(never success without evidence); worktrees preserved.",
             stdout,
         )
+        self.assertEqual(len(store.list_failures(workflow_id, task.id)), 1)
         # Recovery must never mint success: everything stranded is now
         # terminal and failed/terminated.
         self.assertEqual(store.get_task(task.id).status, TaskStatus.FAILED)
@@ -937,6 +953,43 @@ class RecoverCommandTests(CliTestCase):
         verifications = store.list_verification_runs(workflow_id)
         self.assertTrue(verifications)
         self.assertTrue(all(run.status is VerificationRunStatus.FAILED for run in verifications))
+        # A second CLI recovery creates no new Failure rows.
+        code, stdout, _ = self._invoke(["recover"], services)
+        self.assertEqual(code, 0)
+        self.assertIn("failures_created=0.", stdout)
+        self.assertEqual(len(store.list_failures(workflow_id, task.id)), 1)
+
+    def test_recover_between_waves_wedge_creates_failure_once(self):
+        store = _seeded_store()
+        workflow_id = store.latest_workflow().id
+        arch = store.list_tasks(workflow_id)[0]
+        impl = store.add_task(
+            Task("implement", "implementation", workflow_id, dependencies=(arch.id,))
+        )
+        services = self._services(
+            state_store=lambda path: store, workflow_engine=_real_engine_factory
+        )
+        code, stdout, _ = self._invoke(["recover"], services)
+        self.assertEqual(code, 0)
+        self.assertIn("tasks=1 failures_created=1.", stdout)
+        self.assertEqual(store.get_task(impl.id).status, TaskStatus.BLOCKED)
+        self.assertEqual(store.get_task(arch.id).status, TaskStatus.PASSED)
+        self.assertEqual(len(store.list_failures(workflow_id, impl.id)), 1)
+        code, stdout, _ = self._invoke(["recover"], services)
+        self.assertEqual(code, 0)
+        self.assertIn("tasks=0 failures_created=0.", stdout)
+        self.assertEqual(len(store.list_failures(workflow_id, impl.id)), 1)
+
+    def test_status_warns_when_interrupted_work_exists(self):
+        store = _seeded_store()
+        workflow_id = store.latest_workflow().id
+        arch = store.list_tasks(workflow_id)[0]
+        store.add_task(Task("implement", "implementation", workflow_id, dependencies=(arch.id,)))
+        services = self._services(state_store=lambda path: store)
+        code, stdout, _ = self._invoke(["status"], services)
+        self.assertEqual(code, 0)
+        self.assertIn("WARNING: interrupted work detected", stdout)
+        self.assertIn("agentops recover", stdout)
 
 
 class LogsCommandTests(CliTestCase):

@@ -784,7 +784,7 @@ class MainWindow(QMainWindow, AsyncMixin):
             self,
             "Recover interrupted work",
             f"{self._recovery_summary(counts)}.\n\n"
-            "Mark interrupted runs, verification runs, and tasks as terminated "
+            "Mark interrupted runs, verification runs, and tasks as failed or blocked "
             "so the queue can proceed? Interrupted work never counts as success "
             "and worktrees are preserved.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,

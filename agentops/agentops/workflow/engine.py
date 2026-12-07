@@ -136,6 +136,10 @@ class WorkflowEngine(
         working_directory: str | Path,
         cancel_event: threading.Event | None = None,
     ) -> None:
+        # Mark this workflow active on the store for the whole execution so
+        # this process's detector/recovery cannot reap it between waves
+        # (when no task is RUNNING). Unregistered in the finally below.
+        self.state.register_active_workflow(workflow_id)
         semaphore = asyncio.Semaphore(self.config.concurrency)
 
         async def run_limited(task: Task) -> None:
@@ -176,6 +180,7 @@ class WorkflowEngine(
             # the cancelled flag covers cancellation before the first claim,
             # where every task is still pending and nothing derives failure.
             self.state.refresh_workflow_status(workflow_id, cancelled=cancelled)
+            self.state.unregister_active_workflow(workflow_id)
 
     def _note_architecture_enforcement_skipped(self, task: Task, reason: str) -> None:
         """Record that the architecture no-modify gate could not run.
@@ -617,6 +622,25 @@ class WorkflowEngine(
         cancel_event: threading.Event | None = None,
     ) -> WorkflowResult:
         workflow_id, tasks = self.create_standard_workflow(description)
+        # Hold the active mark across the gaps between execute() waves
+        # (repair-task creation, readiness checks) as well as inside them;
+        # the registry is refcounted, so execute()'s own marks nest safely.
+        self.state.register_active_workflow(workflow_id)
+        try:
+            return await self._run_high_level_body(
+                workflow_id, tasks, description, working_directory, cancel_event
+            )
+        finally:
+            self.state.unregister_active_workflow(workflow_id)
+
+    async def _run_high_level_body(
+        self,
+        workflow_id: str,
+        tasks: list[Task],
+        description: str,
+        working_directory: str | Path,
+        cancel_event: threading.Event | None = None,
+    ) -> WorkflowResult:
         await self.execute(workflow_id, working_directory, cancel_event)
         verification = self.state.get_task(tasks[2].id)
         if verification.status is TaskStatus.PASSED and verification.verified:

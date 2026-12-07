@@ -555,44 +555,45 @@ class ScopedRecoveryTests(unittest.TestCase):
     """Workflow-scoped recovery must not reach into other workflows."""
 
     def test_controller_scopes_every_recovery_pass(self):
-        import agentops.gui_controller as controller_module
+        # Controller recovery now delegates to WorkflowEngine.recover_incomplete,
+        # so scoping is proven against a real store: workflow A's stranded
+        # rows are recovered (with a Failure row) and workflow B's are not.
+        from agentops.agent_run import AgentRunContext, AgentRunStatus
 
-        calls = {}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            controller = AgentOpsController(
+                config=AppConfig({}, {}, (), max_attempts=1, concurrency=1)
+            )
+            state = StateStore(controller._state_path(root))
+            try:
+                workflow_a = state.create_workflow("a")
+                task_a = state.add_task(Task("work a", "implementation", workflow_a))
+                state.claim_task(task_a.id)
+                state.create_agent_run(AgentRunContext(workflow_id=workflow_a, task_id=task_a.id))
+                workflow_b = state.create_workflow("b")
+                task_b = state.add_task(Task("work b", "implementation", workflow_b))
+                state.claim_task(task_b.id)
+                run_b = state.create_agent_run(
+                    AgentRunContext(workflow_id=workflow_b, task_id=task_b.id)
+                )
+            finally:
+                state.close()
 
-        class FakeState:
-            def recover_all(self):
-                calls["all"] = True
-                return {}
+            summary = controller.recover_interrupted(root, workflow_a)
+            self.assertEqual(summary["agent_runs"], 1)
+            self.assertEqual(summary["tasks"], 1)
+            self.assertEqual(summary["failures_created"], 1)
 
-            def recover_agent_runs(self, workflow_id=None):
-                calls["runs"] = workflow_id
-                return []
-
-            def recover_verification_runs(self, workflow_id=None):
-                calls["verification"] = workflow_id
-                return []
-
-            def recover_tasks(self, workflow_id=None):
-                calls["tasks"] = workflow_id
-                return []
-
-            def close(self):
-                pass
-
-        controller = controller_module.AgentOpsController.__new__(
-            controller_module.AgentOpsController
-        )
-        controller._operation_root = lambda directory: directory
-        controller._state_path = lambda root: root / "state.sqlite"
-        stored = controller_module.StateStore
-        controller_module.StateStore = lambda path: FakeState()
-        try:
-            controller.recover_interrupted(Path(tempfile.gettempdir()), "wf-scoped")
-        finally:
-            controller_module.StateStore = stored
-        self.assertEqual(calls.get("runs"), "wf-scoped")
-        self.assertEqual(calls.get("verification"), "wf-scoped")
-        self.assertEqual(calls.get("tasks"), "wf-scoped")
+            state = StateStore(controller._state_path(root))
+            try:
+                self.assertEqual(state.get_task(task_a.id).status, TaskStatus.FAILED)
+                self.assertEqual(state.get_task(task_b.id).status, TaskStatus.RUNNING)
+                self.assertEqual(state.get_agent_run(run_b.id).status, AgentRunStatus.PENDING)
+                self.assertEqual(len(state.list_failures(workflow_a, task_a.id)), 1)
+                self.assertEqual(state.list_failures(workflow_b, task_b.id), [])
+            finally:
+                state.close()
 
     def test_engine_recovery_scopes_its_delegated_passes(self):
         source = inspect.getsource(WorkflowEngine.recover_incomplete)

@@ -435,8 +435,12 @@ class VerificationMixin:
 
         When a workflow id is given, only that workflow's runs and their
         checks are touched so workflow-scoped recovery cannot mutate another
-        workflow's live rows.
+        workflow's live rows. Runs (and checks under them) belonging to a
+        workflow marked active on this store instance are skipped.
         """
+        active = self.active_workflow_ids()
+        if workflow_id is not None and workflow_id in active:
+            return []
 
         with self._lock:
             if workflow_id is not None:
@@ -463,10 +467,15 @@ class VerificationMixin:
                     "SELECT id, workflow_id, task_id FROM verification_runs WHERE status IN (?, ?)",
                     (VerificationRunStatus.PENDING, VerificationRunStatus.RUNNING),
                 ).fetchall()
+                runs = [run for run in runs if run["workflow_id"] not in active]
                 checks = self.connection.execute(
-                    "SELECT id FROM verification_checks WHERE status IN (?, ?)",
+                    "SELECT c.id AS id, r.workflow_id AS workflow_id "
+                    "FROM verification_checks c "
+                    "LEFT JOIN verification_runs r ON r.id = c.run_id "
+                    "WHERE c.status IN (?, ?)",
                     (VerificationCheckStatus.PENDING, VerificationCheckStatus.RUNNING),
                 ).fetchall()
+                checks = [check for check in checks if check["workflow_id"] not in active]
             for check in checks:
                 self.connection.execute(
                     "UPDATE verification_checks SET status=?, ended_at=?, failure_reason=?, updated_at=? WHERE id=?",

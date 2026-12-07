@@ -630,8 +630,10 @@ STATE_STORE_ATTRIBUTES = {
     "_ensure_task_verification_columns",
     "_event",
     "_failure_from_row",
+    "_count_excluding_active",
     "_initialize",
     "_initialize_once",
+    "_interrupted_task_plan",
     "_loads_structured_evidence",
     "_migrate_agent_cooldowns",
     "_migrate_agent_runs",
@@ -654,6 +656,7 @@ STATE_STORE_ATTRIBUTES = {
     "_workflow_from_row",
     "_worktree_ref_from_row",
     "active_agent_cooldowns",
+    "active_workflow_ids",
     "add_task",
     "agent_run_observer",
     "cancel_agent_run",
@@ -715,6 +718,7 @@ STATE_STORE_ATTRIBUTES = {
     "recover_tasks",
     "recover_verification_runs",
     "refresh_workflow_status",
+    "register_active_workflow",
     "rename_workflow",
     "set_agent_cooldown",
     "start_agent_run",
@@ -724,6 +728,7 @@ STATE_STORE_ATTRIBUTES = {
     "timeout_agent_run",
     "update_agent_run",
     "update_task",
+    "unregister_active_workflow",
 }
 
 # Every name importable from ``agentops.state`` before the split. Code and

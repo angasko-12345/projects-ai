@@ -354,52 +354,90 @@ class WorkflowTaskMixin:
             self.connection.commit()
         return status
 
-    def recover_tasks(self, workflow_id: str | None = None) -> list[Task]:
-        """Crash recovery for tasks stranded RUNNING by a restart.
+    def _interrupted_task_plan(self, workflow_id: str | None = None) -> dict[str, list[Task]]:
+        """Map each interrupted workflow to the tasks recovery would end.
 
-        Every stranded task becomes FAILED with preserved evidence — never
-        PASSED — so an unknown/interrupted state cannot become success
-        without verification evidence. Worktree preservation is handled by
-        the caller (CLI/GUI never deletes on failure/conflict per AgentOps
+        A workflow is interrupted when it has begun but is not executing on
+        this store instance, and non-terminal tasks remain. "Begun" is
+        evidence in the task rows themselves (the workflows table has no
+        started_at column): at least one task is non-PENDING, or carries a
+        ``started_at``, or has ``attempts > 0``. A freshly created workflow
+        (every task PENDING, never claimed) therefore never appears here.
+        Interrupted means RUNNING tasks exist, or no task is RUNNING but
+        PENDING tasks remain after the workflow began (killed between
+        waves, or a stale RUNNING header with nothing running). Workflows
+        marked active on this store instance are always skipped.
+        """
+        active = self.active_workflow_ids()
+        if workflow_id is not None and workflow_id in active:
+            return {}
+        tasks = self.list_tasks(workflow_id)
+        grouped: dict[str, list[Task]] = {}
+        for task in tasks:
+            grouped.setdefault(task.workflow_id, []).append(task)
+        plan: dict[str, list[Task]] = {}
+        for candidate_id, workflow_tasks in grouped.items():
+            if candidate_id in active:
+                continue
+            running = [task for task in workflow_tasks if task.status is TaskStatus.RUNNING]
+            pending = [task for task in workflow_tasks if task.status is TaskStatus.PENDING]
+            if not running and not pending:
+                continue
+            begun = any(
+                task.status is not TaskStatus.PENDING
+                or task.started_at is not None
+                or task.attempts > 0
+                for task in workflow_tasks
+            )
+            if running or begun:
+                plan[candidate_id] = running + pending
+        return plan
+
+    def recover_tasks(self, workflow_id: str | None = None) -> list[Task]:
+        """Crash recovery for interrupted workflows and stranded tasks.
+
+        RUNNING tasks become FAILED with preserved evidence — never PASSED
+        — so an unknown/interrupted state cannot become success without
+        verification evidence. PENDING tasks left behind in an interrupted
+        workflow (dependents of a recovered task, or everything remaining
+        when the process died between waves) become BLOCKED with
+        interrupted evidence. Every touched workflow header is refreshed,
+        so a header that outlived its last running task cannot stay
+        pending/running forever. Worktree preservation is handled by the
+        caller (CLI/GUI never deletes on failure/conflict per AgentOps
         behavior).
         """
 
+        plan = self._interrupted_task_plan(workflow_id)
+        recovered_ids: list[str] = []
         with self._lock:
-            if workflow_id is not None:
-                rows = self.connection.execute(
-                    "SELECT id FROM tasks WHERE status = ? AND workflow_id = ?",
-                    (TaskStatus.RUNNING, workflow_id),
-                ).fetchall()
-            else:
-                rows = self.connection.execute(
-                    "SELECT id FROM tasks WHERE status = ?", (TaskStatus.RUNNING,)
-                ).fetchall()
-            recovered: list[Task] = []
-            for row in rows:
-                task_id = row["id"]
-                now = utc_now()
-                self.connection.execute(
-                    "UPDATE tasks SET status=?, result=?, finished_at=?, updated_at=? WHERE id=?",
-                    (
-                        TaskStatus.FAILED,
-                        "Task was interrupted before a terminal outcome was recorded; "
-                        "recovered as failed (never success without evidence).",
-                        now,
-                        now,
-                        task_id,
-                    ),
-                )
-                task_row = self.connection.execute(
-                    "SELECT workflow_id FROM tasks WHERE id = ?", (task_id,)
-                ).fetchone()
-                if task_row is not None:
-                    self._event(task_row["workflow_id"], task_id, "task-recovered", "interrupted")
-            if rows:
+            for candidate_id, tasks in plan.items():
+                for task in tasks:
+                    now = utc_now()
+                    if task.status is TaskStatus.RUNNING:
+                        status = TaskStatus.FAILED
+                        result = (
+                            "Task was interrupted before a terminal outcome was recorded; "
+                            "recovered as failed (never success without evidence)."
+                        )
+                    else:
+                        status = TaskStatus.BLOCKED
+                        result = (
+                            "Task remained pending when the workflow was interrupted; "
+                            "recovered as blocked (never success without evidence)."
+                        )
+                    self.connection.execute(
+                        "UPDATE tasks SET status=?, result=?, finished_at=?, updated_at=? WHERE id=?",
+                        (status, result, now, now, task.id),
+                    )
+                    self._event(candidate_id, task.id, "task-recovered", "interrupted")
+                    recovered_ids.append(task.id)
+            if recovered_ids:
                 self.connection.commit()
-            recovered = [self.get_task(row["id"]) for row in rows]
+        recovered = [self.get_task(task_id) for task_id in recovered_ids]
         # A1 honesty post-condition: recovery must never mint success.
         for task in recovered:
             assert_no_fabricated_success(task.status.value, False, f"recover_tasks({task.id})")
-        for task in recovered:
-            self.refresh_workflow_status(task.workflow_id)
+        for candidate_id in plan:
+            self.refresh_workflow_status(candidate_id)
         return recovered
