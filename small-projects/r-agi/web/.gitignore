@@ -1,7 +1,6 @@
 # Dependencies are installed, not committed.
 node_modules/
 
-# The built client is committed on purpose: a clone must run `python main.py`
-# without a Node toolchain. The monorepo root ignores every `dist/`, so this
-# negation has to live here, beside the directory it re-includes.
-!dist/
+# Build output is not committed: run `npm run build` (or bun) in web/ before
+# serving the client. The bridge detects a missing dist/ and says so.
+dist/

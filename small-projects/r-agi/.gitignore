@@ -14,8 +14,10 @@ __pycache__/
 venv/
 env/
 
-# Web client dependencies (web/dist is committed deliberately)
+# Web client dependencies and build output (web/dist is built, not committed;
+# the bridge serves an explanatory page until `npm run build` has run)
 web/node_modules/
+web/dist/
 
 # Test / tool caches
 .pytest_cache/
