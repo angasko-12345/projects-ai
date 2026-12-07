@@ -326,6 +326,267 @@ class PromptContractTests(unittest.TestCase):
         self.assertIn("MUST", prompt)
         self.assertNotIn("plain-text summaries remain valid", prompt)
 
+    def test_architecture_prompt_requires_bounded_specification(self):
+        """Planner-as-specification-agent: the architecture prompt demands
+        the engineering contract as text BEFORE the final AgentResult line
+        (whose contract stays), the smallest-complete-solution rule, and
+        the explicit do-not-modify instruction the engine now enforces.
+        Role-scope file injection (roles/architecture.md) still applies."""
+        engine = self._engine()
+        state = engine.state
+        workflow_id = state.create_workflow("prompt contract")
+        task = state.add_task(Task("Plan the thing", "architecture", workflow_id, max_attempts=1))
+        repo = _scratch_repo(self)
+        (repo / "roles").mkdir(exist_ok=True)
+        (repo / "roles" / "architecture.md").write_text(
+            "Prefer the existing calc module.", encoding="utf-8"
+        )
+        try:
+            prompt = engine._prompt(task, repo)
+        finally:
+            state.close()
+        for field in (
+            "Goal",
+            "Required behavior",
+            "Acceptance criteria",
+            "Constraints",
+            "Explicit non-goals",
+            "Definition of done",
+        ):
+            self.assertIn(field, prompt, field)
+        self.assertIn("smallest complete solution", prompt)
+        self.assertIn("Do not modify, create, or delete any files in the worktree", prompt)
+        self.assertIn("return the specification only", prompt)
+        self.assertIn('"schema_version": 1', prompt)
+        self.assertIn("MUST", prompt)
+        # The specification contract precedes the final-line JSON schema.
+        self.assertLess(prompt.index("Goal"), prompt.index('"schema_version": 1'))
+        # Role-scope injection still applies to the architecture role.
+        self.assertIn("Prefer the existing calc module.", prompt)
+
+    def test_implementation_prompt_labels_architecture_handoff_as_specification(self):
+        engine = self._engine()
+        state = engine.state
+        workflow_id = state.create_workflow("Add dark mode")
+        arch = state.add_task(
+            Task("Plan a safe implementation for: Add dark mode", "architecture", workflow_id)
+        )
+        arch.status = TaskStatus.PASSED
+        arch.result = "ARCH_SPEC_TEXT: add a toggle in settings.py"
+        state.update_task(arch)
+        impl = state.add_task(
+            Task("Implement: Add dark mode", "implementation", workflow_id, dependencies=(arch.id,))
+        )
+        try:
+            prompt = engine._prompt(impl, _scratch_repo(self))
+        finally:
+            state.close()
+        self.assertIn("ENGINEERING SPECIFICATION:", prompt)
+        self.assertIn("ARCH_SPEC_TEXT: add a toggle in settings.py", prompt)
+        self.assertIn("Role: architecture", prompt)
+        self.assertIn('"schema_version": 1', prompt)
+
+    def test_review_prompt_has_labeled_request_implementation_verification(self):
+        engine = self._engine()
+        state = engine.state
+        workflow_id = state.create_workflow("Add dark mode")
+        impl = state.add_task(Task("Implement: Add dark mode", "implementation", workflow_id))
+        impl.status = TaskStatus.PASSED
+        impl.result = "IMPL_RESULT_TEXT: settings toggle added"
+        state.update_task(impl)
+        verif = state.add_task(
+            Task("Run verification", "verification", workflow_id, dependencies=(impl.id,))
+        )
+        verif.status = TaskStatus.PASSED
+        verif.result = "VERIF_RESULT_TEXT: 12 tests passed"
+        state.update_task(verif)
+        review = state.add_task(
+            Task(
+                "Review the completed change for: Add dark mode",
+                "review",
+                workflow_id,
+                dependencies=(verif.id, impl.id),
+            )
+        )
+        try:
+            prompt = engine._prompt(review, _scratch_repo(self))
+        finally:
+            state.close()
+        self.assertIn("USER REQUEST:\nAdd dark mode", prompt)
+        self.assertIn("IMPLEMENTATION:\nPrevious task:", prompt)
+        self.assertIn("IMPL_RESULT_TEXT: settings toggle added", prompt)
+        self.assertIn("VERIFICATION:\nPrevious task:", prompt)
+        self.assertIn("VERIF_RESULT_TEXT: 12 tests passed", prompt)
+        self.assertIn('"schema_version": 1', prompt)
+        self.assertIn('"verdict"', prompt)
+
+
+class ArchitectureNoModifyTests(unittest.TestCase):
+    """Planner-as-specification-agent enforcement: an architecture agent
+    that modifies the worktree FAILS with a policy-violation reason naming
+    the changed paths; a clean (or bookkeeping-only) planner passes and
+    downstream work proceeds. Hermetic: scratch git repos in temp dirs."""
+
+    def _engine_with_arch_effect(self, effect=None, max_attempts=1):
+        config, state, registry, runner, verifier = _engine(max_attempts=max_attempts)
+        calls: list[str] = []
+
+        async def _run(agent, prompt, directory, task_id, cancel_event=None, **kwargs):
+            role = state.get_task(task_id).role
+            calls.append(role)
+            if role == "architecture" and effect is not None:
+                effect(Path(directory))
+            stdout = APPROVE if role == "review" else f"{role} result"
+            return RunResult(
+                agent.config.name,
+                ("fake",),
+                0,
+                stdout,
+                "",
+                0.01,
+                False,
+                Path(f"{task_id}.log"),
+            )
+
+        runner.run_agent = _run
+        engine = WorkflowEngine(
+            config,
+            state,
+            registry,
+            runner,
+            _ok_verifier(),
+            metadata_collector=_evidence_collector(),
+        )
+        return engine, state, calls
+
+    def _run_single_architecture(self, effect, max_attempts=1):
+        engine, state, calls = self._engine_with_arch_effect(effect, max_attempts=max_attempts)
+        try:
+            workflow_id = state.create_workflow("planner gate")
+            task = state.add_task(
+                Task(
+                    "Plan the thing",
+                    "architecture",
+                    workflow_id,
+                    max_attempts=max_attempts,
+                )
+            )
+            asyncio.run(engine.execute(workflow_id, _scratch_repo(self)))
+            return state.get_task(task.id), state, calls, workflow_id
+        except BaseException:
+            state.close()
+            raise
+
+    def test_creating_a_file_fails_with_policy_violation(self):
+        def effect(directory: Path) -> None:
+            (directory / "planner_notes.txt").write_text("do not ship", encoding="utf-8")
+
+        task, state, calls, workflow_id = self._run_single_architecture(effect, max_attempts=2)
+        try:
+            self.assertEqual(task.status, TaskStatus.FAILED)
+            self.assertIn("must not modify", task.result or "")
+            self.assertIn("planner_notes.txt", task.result or "")
+            failures = state.list_failures(workflow_id, task.id)
+            self.assertTrue(
+                any(
+                    "must not modify" in ((f.primary_error or "") + (f.evidence or ""))
+                    for f in failures
+                ),
+                "the policy violation must persist on the failure rows, not only the result",
+            )
+            # A demonstrated violation is not re-rolled: the changed files
+            # stay in the worktree, so a clean second roll must not launder.
+            self.assertEqual(task.attempts, 1)
+            self.assertEqual(calls.count("architecture"), 1)
+        finally:
+            state.close()
+
+    def test_modifying_a_tracked_file_fails(self):
+        def effect(directory: Path) -> None:
+            with (directory / "base.txt").open("a", encoding="utf-8") as handle:
+                handle.write("planner edit\n")
+
+        task, state, _calls, _workflow_id = self._run_single_architecture(effect)
+        try:
+            self.assertEqual(task.status, TaskStatus.FAILED)
+            self.assertIn("must not modify", task.result or "")
+            self.assertIn("base.txt", task.result or "")
+        finally:
+            state.close()
+
+    def test_deleting_a_tracked_file_fails(self):
+        def effect(directory: Path) -> None:
+            (directory / "base.txt").unlink()
+
+        task, state, _calls, _workflow_id = self._run_single_architecture(effect)
+        try:
+            self.assertEqual(task.status, TaskStatus.FAILED)
+            self.assertIn("must not modify", task.result or "")
+            self.assertIn("base.txt", task.result or "")
+        finally:
+            state.close()
+
+    def test_bookkeeping_only_writes_do_not_fail(self):
+        def effect(directory: Path) -> None:
+            logs = directory / ".agentops" / "logs"
+            logs.mkdir(parents=True, exist_ok=True)
+            (logs / "run.log").write_text("bookkeeping", encoding="utf-8")
+            cache = directory / "pkg" / "__pycache__"
+            cache.mkdir(parents=True, exist_ok=True)
+            (cache / "mod.cpython-311.pyc").write_bytes(b"bytecode")
+
+        task, state, _calls, _workflow_id = self._run_single_architecture(effect)
+        try:
+            self.assertEqual(task.status, TaskStatus.PASSED, task.result)
+        finally:
+            state.close()
+
+    def test_clean_architecture_passes_and_implementation_runs(self):
+        engine, state, calls = self._engine_with_arch_effect(None)
+        try:
+            result = asyncio.run(engine.run_high_level("Add the feature", _scratch_repo(self)))
+            self.assertTrue(result.ready, result.summary)
+            tasks = {task.role: task for task in state.list_tasks(result.workflow_id)}
+            self.assertEqual(tasks["architecture"].status, TaskStatus.PASSED)
+            self.assertEqual(tasks["implementation"].status, TaskStatus.PASSED)
+            self.assertIn("implementation", calls)
+        finally:
+            state.close()
+
+    def test_downstream_blocks_when_architecture_violates_policy(self):
+        def effect(directory: Path) -> None:
+            (directory / "planner_notes.txt").write_text("do not ship", encoding="utf-8")
+
+        engine, state, calls = self._engine_with_arch_effect(effect)
+        try:
+            result = asyncio.run(engine.run_high_level("Add the feature", _scratch_repo(self)))
+            self.assertFalse(result.ready, result.summary)
+            tasks = {task.role: task for task in state.list_tasks(result.workflow_id)}
+            self.assertEqual(tasks["architecture"].status, TaskStatus.FAILED)
+            self.assertIn("must not modify", tasks["architecture"].result or "")
+            self.assertEqual(tasks["implementation"].status, TaskStatus.BLOCKED)
+            self.assertNotIn("implementation", calls)
+        finally:
+            state.close()
+
+    def test_skipped_enforcement_is_recorded_not_silent(self):
+        engine, state, _calls = self._engine_with_arch_effect(None)
+        try:
+            workflow_id = state.create_workflow("planner gate without git")
+            task = state.add_task(
+                Task("Plan the thing", "architecture", workflow_id, max_attempts=1)
+            )
+            with tempfile.TemporaryDirectory() as plain:
+                asyncio.run(engine.execute(workflow_id, plain))
+            self.assertEqual(state.get_task(task.id).status, TaskStatus.PASSED)
+            events = state.query_events(event_type=EventType.NOTE)
+            self.assertTrue(
+                any("enforcement was skipped" in (event.message or "") for event in events),
+                "a skipped no-modify check must be recorded, not silently assumed",
+            )
+        finally:
+            state.close()
+
 
 class RepairRoundTests(unittest.TestCase):
     def test_rejection_then_approval_within_rounds_is_ready(self):

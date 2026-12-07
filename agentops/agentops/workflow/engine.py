@@ -24,6 +24,7 @@ from ..failure import (
     FailureSource,
     RetryPolicy,
 )
+from ..events import Event, EventSeverity, EventType
 from ..logging import redact_text
 from ..persistence import DegradationRecorder, event_emitter
 from ..verdict import parse_verdict
@@ -39,7 +40,13 @@ from ..tasks import Task, TaskStatus, utc_now
 from ..verification import Verifier
 from ..verification_kernel import VerificationKernel
 from ..verification_model import VerificationReportStatus
-from .support import WorkflowResult
+from .support import (
+    WorkflowResult,
+    _architecture_changed_paths,
+    _architecture_worktree_snapshot,
+    _is_architecture_role,
+    _scrub_structured,
+)
 from .verdicts import (
     _requires_review_verdict,
     _structured_agent_status,
@@ -170,6 +177,39 @@ class WorkflowEngine(
             # where every task is still pending and nothing derives failure.
             self.state.refresh_workflow_status(workflow_id, cancelled=cancelled)
 
+    def _note_architecture_enforcement_skipped(self, task: Task, reason: str) -> None:
+        """Record that the architecture no-modify gate could not run.
+
+        Mirrors the security prescan's unavailable path: enforcement fails
+        open (the task is judged on its other evidence, as architecture
+        tasks were before this gate existed), but the skip is a WARNING
+        timeline event -- never silent -- so "no violation found" cannot be
+        mistaken for "nothing was checked" when the check never ran.
+        Never raises.
+        """
+        try:
+            self.state.record_typed_event(
+                Event(
+                    workflow_id=task.workflow_id,
+                    task_id=task.id,
+                    type=EventType.NOTE,
+                    severity=EventSeverity.WARNING,
+                    message=(
+                        "architecture no-modify enforcement was skipped: "
+                        f"{reason}; the architecture agent ran without a "
+                        "worktree-change check"
+                    ),
+                    payload=_scrub_structured({"role": task.role, "reason": "enforcement_skipped"}),
+                )
+            )
+        except Exception as error:
+            self.degradation.record(
+                "event.architecture_enforcement_skipped",
+                error,
+                workflow_id=task.workflow_id,
+                task_id=task.id,
+            )
+
     async def _execute_task(
         self,
         task: Task,
@@ -190,6 +230,11 @@ class WorkflowEngine(
         # unchanged code would let a second roll overturn it and reach READY
         # with no repair; the rejection must go to _repair_failed_review.
         verdict_rejected = False
+        # An architecture (planner) agent that modified the worktree is a
+        # demonstrated policy violation, treated like verdict_rejected for
+        # retry purposes: its changed files stay in the worktree, so a
+        # clean re-roll must not launder them into a PASS.
+        arch_policy_violation = False
         try:
             if task.role == "verification":
                 if self.verification_kernel is not None:
@@ -339,9 +384,37 @@ class WorkflowEngine(
                     )
                 else:
                     task.assigned_agent = agent.config.name
+                    # Architecture (planner) no-modify enforcement: snapshot
+                    # the worktree immediately before the planner runs and
+                    # again immediately after. Only the diff counts, so a
+                    # worktree that was already dirty before the run does
+                    # not false-positive. A snapshot that cannot be taken
+                    # fails open (the pre-gate behaviour) but is recorded.
+                    arch_before = None
+                    arch_changed_paths: list[str] = []
+                    if _is_architecture_role(task.role):
+                        arch_before = _architecture_worktree_snapshot(working_directory)
+                        if arch_before is None:
+                            self._note_architecture_enforcement_skipped(
+                                task,
+                                "no worktree snapshot could be taken before the run "
+                                "(missing worktree or git unavailable)",
+                            )
                     result = await self._run_task_agent(
                         agent, task, working_directory, cancel_event=cancel_event
                     )
+                    if arch_before is not None:
+                        arch_after = _architecture_worktree_snapshot(working_directory)
+                        if arch_after is None:
+                            self._note_architecture_enforcement_skipped(
+                                task,
+                                "no worktree snapshot could be taken after the run "
+                                "(missing worktree or git unavailable)",
+                            )
+                        else:
+                            arch_changed_paths = _architecture_changed_paths(
+                                arch_before, arch_after
+                            )
                     # Redact before persisting: the tasks table is a durable
                     # boundary and agent output can carry credential-like
                     # material. The log path still points at the full
@@ -395,6 +468,7 @@ class WorkflowEngine(
                             )
                     self._record_review_verdict(task, verdict)
                     verdict_rejected = verdict is not None and not verdict.is_approved
+                    arch_policy_violation = bool(arch_changed_paths)
                     task.status = (
                         TaskStatus.PASSED
                         if (
@@ -403,6 +477,7 @@ class WorkflowEngine(
                             and structured_ok
                             and not success_denied
                             and verdict_ok
+                            and not arch_policy_violation
                         )
                         else TaskStatus.FAILED
                     )
@@ -421,6 +496,18 @@ class WorkflowEngine(
                         ).strip()
                     if verdict_reason:
                         task.result = f"{task.result}\n\n{verdict_reason}".strip()
+                    if arch_policy_violation:
+                        shown = redact_text(", ".join(arch_changed_paths[:10]))
+                        omitted = (
+                            f" (+{len(arch_changed_paths) - 10} more omitted)"
+                            if len(arch_changed_paths) > 10
+                            else ""
+                        )
+                        task.result = (
+                            f"{task.result}\n\npolicy violation: planner/architecture "
+                            "agents must not modify files in the worktree — return the "
+                            f"specification only; changed paths during this run: {shown}{omitted}"
+                        ).strip()
                     if task.status is TaskStatus.FAILED:
                         self._record_agent_failure(task, result)
         except StateTransitionError:
@@ -496,6 +583,7 @@ class WorkflowEngine(
             task.status is TaskStatus.FAILED
             and task.attempts < task.max_attempts
             and not verdict_rejected
+            and not arch_policy_violation
         ):
             # Bounded retry: consult the deterministic policy (attempt budget
             # enforced by max_attempts) and back off, respecting cancellation.
