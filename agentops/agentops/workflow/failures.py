@@ -52,7 +52,14 @@ class FailureRecordingMixin:
         primary_error: str | None = None,
         recovery_state=None,
         structured_evidence: FailureEvidence | dict[str, object] | None = None,
+        repair_cycle: int = 0,
     ) -> Failure:
+        # ``repair_cycle`` is the loop index that was executing when this
+        # failure occurred: the verify-repair cycle index from
+        # ``run_high_level`` or the review round index from
+        # ``_repair_failed_review``. Callers outside a repair loop pass the
+        # default 0. It is persisted verbatim so the GUI detail view shows
+        # the cycle the failure actually belonged to.
         failure = Failure(
             id=new_failure_id(),
             workflow_id=task.workflow_id,
@@ -71,7 +78,7 @@ class FailureRecordingMixin:
             verification_run_id=verification_run_id,
             recommended_action=classification.recommended_action,
             attempt=max(1, task.attempts),
-            repair_cycle=0,
+            repair_cycle=max(0, int(repair_cycle)),
             recovery_state=recovery_state,
             structured_evidence=_scrub_structured(
                 structured_evidence.to_dict()
@@ -178,7 +185,7 @@ class FailureRecordingMixin:
         summary["failures_created"] = failures_created
         return summary
 
-    def _record_agent_failure(self, task: Task, result) -> None:
+    def _record_agent_failure(self, task: Task, result, *, repair_cycle: int = 0) -> None:
         try:
             run = self.state.latest_agent_run(task.workflow_id, task.id)
             run_id = run.id if run is not None else None
@@ -219,6 +226,7 @@ class FailureRecordingMixin:
                 evidence=task.result,
                 primary_error=task.result,
                 structured_evidence=evidence,
+                repair_cycle=repair_cycle,
             )
         except Exception as persist_error:
             self.degradation.record(
@@ -239,7 +247,9 @@ class FailureRecordingMixin:
             return {}
         return {"usage_limit_patterns": limits.patterns_for(task.assigned_agent)}
 
-    def _record_legacy_verification_failure(self, task: Task, results) -> None:
+    def _record_legacy_verification_failure(
+        self, task: Task, results, *, repair_cycle: int = 0
+    ) -> None:
         """Record a failed legacy verification run with structured evidence.
 
         Legacy commands have no check class, so the evidence is persisted for
@@ -266,6 +276,7 @@ class FailureRecordingMixin:
                 evidence=task.result,
                 primary_error="Legacy verification commands failed.",
                 structured_evidence=evidence,
+                repair_cycle=repair_cycle,
             )
         except Exception as persist_error:
             self.degradation.record(
@@ -282,7 +293,7 @@ class FailureRecordingMixin:
         except Exception:
             return None
 
-    def _record_verification_failure(self, task: Task, report) -> None:
+    def _record_verification_failure(self, task: Task, report, *, repair_cycle: int = 0) -> None:
         failing = [
             check
             for check in getattr(report, "checks", ()) or ()
@@ -333,6 +344,7 @@ class FailureRecordingMixin:
                 evidence=task.result,
                 primary_error="Verification report did not pass.",
                 structured_evidence=evidence,
+                repair_cycle=repair_cycle,
             )
         except Exception as persist_error:
             self.degradation.record(

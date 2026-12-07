@@ -146,7 +146,10 @@ class WorkflowsMixin:
         try:
             if not directory.is_dir():
                 raise NotADirectoryError(f"Repository directory does not exist: {directory}")
-            config = self._load_config()
+            # Resolved per run for this operation's directory, so a target
+            # repository change (or a repo config edit) since the previous
+            # run takes effect here rather than at controller startup.
+            config = self._load_config(directory)
             if agent is not None:
                 pinned_roles = set(config.role_preferences) | set(_ns.STANDARD_TASK_ROLES)
                 config = replace(config, role_preferences={role: (agent,) for role in pinned_roles})
@@ -448,7 +451,7 @@ class WorkflowsMixin:
             # Every pass honours workflow_id inside recover_incomplete:
             # scoping only the task pass would terminate another workflow's
             # live rows.
-            config = self._load_config()
+            config = self._load_config(directory)
             logs = _ns.LogManager(root / ".agentops" / "logs")
             engine = _ns.WorkflowEngine(
                 config,

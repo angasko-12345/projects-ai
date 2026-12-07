@@ -33,7 +33,7 @@ from collections.abc import Callable
 
 from ..agent_run import AgentRun, AgentRunStatus, GitRunMetadataCollector
 from ..artifacts import ArtifactError, ArtifactStore
-from ..config import AppConfig, load_config
+from ..config import AppConfig, ConfigSource, load_config, resolve_config_source
 from ..finalize import (
     finalize_for_outcome,
     implementation_passed,

@@ -127,6 +127,7 @@ class MainWindow(QMainWindow, AsyncMixin):
         self._settings = settings if settings is not None else load_settings()
         self._settings_file = settings_file
         self._repository = (self._settings.repository or "").strip()
+        self._seed_controller_config()
         self._bridge = ControllerBridge(controller, self)
         self._init_async(self._bridge)
         self._bridge.operation_event.connect(self._on_operation_event)
@@ -493,6 +494,40 @@ class MainWindow(QMainWindow, AsyncMixin):
         if isinstance(path, str) and path.strip():
             self.set_repository(path)
 
+    def _seed_controller_config(self) -> None:
+        """Hand the persisted repository and explicit config to the controller.
+
+        A launch-time explicit config wins over the persisted settings
+        value. Both calls are guarded so a controller without config
+        resolution (test doubles) keeps working unchanged.
+        """
+        stored = str(getattr(self._settings, "config_path", "") or "").strip()
+        set_explicit = getattr(self._controller, "set_explicit_config", None)
+        if stored and callable(set_explicit) and not getattr(self._controller, "config_path", None):
+            try:
+                set_explicit(stored)
+            except Exception:
+                pass
+        self._sync_config_target(self._repository)
+
+    def _sync_config_target(self, path: str) -> dict | None:
+        """Re-resolve the controller config for ``path``; return its info.
+
+        The controller records the target repository and re-resolves the
+        configuration through the CLI precedence (explicit, repo, user,
+        bundled), so every read and run started afterwards uses the new
+        repository's config. A malformed file comes back as info carrying
+        an ``error`` instead of raising here.
+        """
+        method = getattr(self._controller, "set_target_directory", None)
+        if not callable(method):
+            return None
+        try:
+            info = method(path)
+        except Exception:
+            return None
+        return info if isinstance(info, dict) else None
+
     def set_repository(self, path: str) -> None:
         cleaned = str(path).strip()
         if not cleaned or cleaned == self._repository:
@@ -505,7 +540,15 @@ class MainWindow(QMainWindow, AsyncMixin):
         self._recovery_notified_detail = ""
         self._recovery_dismissed_detail = ""
         self._hide_recovery_banner()
-        self.toast("Repository switched", cleaned, "info")
+        # Re-resolve configuration for the new target repository now: the
+        # repo config (or the malformed-config error) is current before
+        # any view refreshes or a task starts.
+        config_info = self._sync_config_target(cleaned)
+        config_error = str((config_info or {}).get("error") or "")
+        if config_error:
+            self.toast("Configuration error", config_error, "error")
+        else:
+            self.toast("Repository switched", cleaned, "info")
         active = self._stack.currentWidget()
         refresh = getattr(active, "refresh", None)
         if callable(refresh):
@@ -545,6 +588,19 @@ class MainWindow(QMainWindow, AsyncMixin):
             self._apply_sidebar()
         if changed:
             self._save_settings()
+        if "config_path" in updates:
+            # A settings-chosen explicit config wins over the repo config,
+            # reconciled on the controller immediately, with a malformed
+            # file reported instead of silently dropped.
+            method = getattr(self._controller, "set_explicit_config", None)
+            if callable(method):
+                try:
+                    info = method(updates.get("config_path"))
+                except Exception as error:  # noqa: BLE001 - surface it, keep the window alive
+                    self.toast("Configuration error", str(error), "error")
+                else:
+                    if isinstance(info, dict) and info.get("error"):
+                        self.toast("Configuration error", str(info["error"]), "error")
 
     def _apply_sidebar(self) -> None:
         """Show the contextual sidebar on its views unless collapsed.

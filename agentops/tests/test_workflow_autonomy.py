@@ -556,5 +556,78 @@ class MixedFailureLoopSeamTests(_Harness):
         self.assertLessEqual(len(debugging), 4)
 
 
+class RepairCycleRecordingTests(_Harness):
+    """Failure rows carry the repair cycle they occurred in, not always 0.
+
+    The index is the Phase 1 loop counter: the verify-repair loop index in
+    ``run_high_level`` and the review round index in
+    ``_repair_failed_review``. Failures outside any repair loop are cycle 0.
+    """
+
+    def _use_budgets(self, max_repair_cycles, max_review_rounds):
+        self.config = AppConfig(
+            self.config.agents,
+            self.config.role_preferences,
+            (("test",),),
+            max_attempts=2,
+            concurrency=1,
+            max_repair_cycles=max_repair_cycles,
+            max_review_rounds=max_review_rounds,
+        )
+
+    def _script_verifier(self, outcomes):
+        calls = {"verification": 0}
+
+        async def _verifier(*args, **kwargs):
+            index = min(calls["verification"], len(outcomes) - 1)
+            calls["verification"] += 1
+            ok, output = outcomes[index]
+            return [
+                MagicMock(
+                    succeeded=ok,
+                    output=output,
+                    timed_out=False,
+                    exit_code=0 if ok else 1,
+                    command=("test",),
+                )
+            ]
+
+        self.verifier.run = MagicMock(side_effect=_verifier)
+        return calls
+
+    def _failure_cycles(self, workflow_id, role):
+        task_ids = {task.id for task in self.tasks_of(workflow_id, role)}
+        rows = [
+            failure
+            for failure in self.state.list_failures(workflow_id)
+            if failure.task_id in task_ids
+        ]
+        rows.sort(key=lambda failure: failure.created_at)
+        return [failure.repair_cycle for failure in rows]
+
+    def test_verification_failures_carry_their_repair_cycle_index(self):
+        self._use_budgets(max_repair_cycles=3, max_review_rounds=0)
+        # Initial verification plus every repair re-verification fails:
+        # persisted rows are cycle 0 (initial), 0 (first repair loop pass),
+        # 1 (second pass), 2 (third pass).
+        self._script_verifier([(False, "still red")] * 4)
+        result = asyncio.run(self.engine().run_high_level("Add dark mode", Path.cwd()))
+        self.assertFalse(result.ready, result.summary)
+        self.assertEqual(self._failure_cycles(result.workflow_id, "verification"), [0, 0, 1, 2])
+
+    def test_review_failures_carry_their_review_round_index(self):
+        self._use_budgets(max_repair_cycles=1, max_review_rounds=2)
+        self.review_fails_while = lambda: True
+        result = asyncio.run(self.engine().run_high_level("Add dark mode", Path.cwd()))
+        self.assertFalse(result.ready, result.summary)
+        cycles = self._failure_cycles(result.workflow_id, "review")
+        # The initial review and the first repair round are round 0; the
+        # last round's rejection is round 1. The persisted rows must not
+        # all read 0.
+        self.assertIn(0, cycles)
+        self.assertEqual(max(cycles), 1)
+        self.assertTrue(all(cycle in (0, 1) for cycle in cycles))
+
+
 if __name__ == "__main__":
     unittest.main()

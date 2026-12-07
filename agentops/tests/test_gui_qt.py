@@ -262,6 +262,17 @@ class FakeController:
         self.result_ready = True
         self.verification_ok = True
         self.readiness_reasons = ["no passed review task"]
+        # Config-resolution knobs (Phase 4): the canned active source the
+        # Settings surface displays, and the last target the shell set.
+        self.config_path = None
+        self.target_directory = None
+        self.config_source_info = {
+            "source": "bundled",
+            "kind": "Bundled",
+            "path": None,
+            "error": None,
+            "repository": None,
+        }
 
     def _rec(self, name: str, *args: object, **kwargs: object) -> None:
         self.calls.append((name, args, kwargs))
@@ -426,6 +437,20 @@ class FakeController:
             "verification_profiles": ["default", "strict"],
             "default_verification_profile": "default",
         }
+
+    def config_info(self, directory=None):
+        self._rec("config_info", directory)
+        return dict(self.config_source_info)
+
+    def set_target_directory(self, directory):
+        self._rec("set_target_directory", directory)
+        self.target_directory = directory
+        return self.config_info(directory)
+
+    def set_explicit_config(self, config_path):
+        self._rec("set_explicit_config", config_path)
+        self.config_path = config_path
+        return self.config_info()
 
     # -- operations ----------------------------------------------------
     def cancel(self):
@@ -622,6 +647,43 @@ class MainWindowShellTests(unittest.TestCase):
     def test_start_task_without_repository_is_refused(self):
         self.window._repository = ""
         self.assertFalse(self.window.start_task("nowhere to run"))
+
+    def test_settings_shows_the_active_config_source(self):
+        self.controller.config_source_info = {
+            "source": "repo",
+            "kind": "Repo",
+            "path": "C:/repos/demo/.agentops/config.yaml",
+            "error": None,
+            "repository": REPOSITORY,
+        }
+        self.window.navigate("settings")
+        view = self.window._views["settings"]
+        from PySide6.QtWidgets import QLabel
+
+        def rendered():
+            return " | ".join(label.text() for label in view.findChildren(QLabel))
+
+        self.assertTrue(wait_until(lambda: "C:/repos/demo/.agentops/config.yaml" in rendered()))
+        self.assertIn("Repo", [token.strip() for token in rendered().split("|")])
+        self.assertFalse(view._config_error.isVisible())
+
+    def test_settings_shows_config_error_when_present(self):
+        self.controller.config_source_info = {
+            "source": "repo",
+            "kind": "Repo",
+            "path": "C:/repos/demo/.agentops/config.yaml",
+            "error": "Invalid configuration (repository config: x): boom",
+            "repository": REPOSITORY,
+        }
+        self.window.navigate("settings")
+        view = self.window._views["settings"]
+        self.assertTrue(wait_until(lambda: view._config_error.isVisible()))
+        self.assertIn("Configuration error:", view._config_error.text())
+        self.assertIn("boom", view._config_error.text())
+
+    def test_repository_switch_re_resolves_controller_config(self):
+        self.window.set_repository("C:/repos/other-project")
+        self.assertEqual(self.controller.target_directory, "C:/repos/other-project")
 
     def test_settings_updates_persist_to_the_given_file(self):
         with tempfile.TemporaryDirectory() as directory:

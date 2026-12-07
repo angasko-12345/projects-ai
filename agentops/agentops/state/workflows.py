@@ -7,6 +7,7 @@ import sqlite3
 from uuid import uuid4
 
 from ..execution_model import (
+    assess_workflow_readiness,
     assert_no_fabricated_success,
 )
 from ..tasks import Task, TaskStatus, Workflow, utc_now
@@ -322,6 +323,25 @@ class WorkflowTaskMixin:
     def refresh_workflow_status(self, workflow_id: str, *, cancelled: bool = False) -> TaskStatus:
         """Derive and persist a workflow's header status from its task rows.
 
+        Header PASSED rule: a workflow reads PASSED when every task passed,
+        or when it is READY under the authoritative readiness rule
+        (:func:`assess_workflow_readiness`) scoped to the latest
+        verification and review tasks, with the latest implementation (and
+        security, when present) also passed, no task still pending or
+        running, and every earlier FAILED or BLOCKED task superseded by a
+        later PASSED task of the same role. That last condition is what
+        lets a repaired workflow read PASSED even though its first
+        verification attempt (and the review blocked behind it) failed,
+        while an exhausted failure, a latest-role failure, or a
+        rejected-exhausted review can never be masked as PASSED: none of
+        those is superseded, and none is READY. Scoping readiness to the
+        latest verification/review pair (rather than any pair in history)
+        is what stops an earlier success from masking a later failure.
+
+        Otherwise the long-standing derivation applies: FAILED when any
+        task failed, BLOCKED when a task is blocked and none is pending,
+        RUNNING while work runs, else PENDING.
+
         ``cancelled`` records that execution ended by cancellation: when the
         task pool derives only PENDING or RUNNING (no task ever started, or
         one was cut off mid-run), the workflow is terminal FAILED anyway,
@@ -331,9 +351,41 @@ class WorkflowTaskMixin:
         """
         tasks = self.list_tasks(workflow_id)
         statuses = {task.status for task in tasks}
+
+        def _ready_header() -> bool:
+            if not tasks:
+                return False
+            if statuses & {TaskStatus.PENDING, TaskStatus.RUNNING}:
+                return False
+            # Every FAILED/BLOCKED row must have been superseded by a later
+            # PASSED task of the same role (list_tasks is creation order).
+            for index, task in enumerate(tasks):
+                if task.status in (TaskStatus.FAILED, TaskStatus.BLOCKED) and not any(
+                    later.role == task.role and later.status is TaskStatus.PASSED
+                    for later in tasks[index + 1 :]
+                ):
+                    return False
+            latest: dict[str, Task] = {}
+            for task in tasks:
+                latest[task.role] = task
+            verification = latest.get("verification")
+            review = latest.get("review")
+            if verification is None or review is None:
+                return False
+            for role in ("implementation", "security"):
+                required = latest.get(role)
+                if required is not None and required.status is not TaskStatus.PASSED:
+                    return False
+            return assess_workflow_readiness(
+                tasks,
+                workflow_id,
+                verification_task_id=verification.id,
+                review_task_id=review.id,
+            ).ready
+
         status = (
             TaskStatus.PASSED
-            if tasks and statuses == {TaskStatus.PASSED}
+            if tasks and (statuses == {TaskStatus.PASSED} or _ready_header())
             else (
                 TaskStatus.FAILED
                 if TaskStatus.FAILED in statuses
