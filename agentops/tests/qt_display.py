@@ -1,23 +1,31 @@
-"""Qt test support: offscreen QApplication for desktop-client tests.
+"""Qt test support: QApplication for desktop-client tests.
 
 Widget-level tests (``@requires_qt``) run only when the optional PySide6
-dependency (the ``desktop`` extra) is installed, and always on the offscreen
-platform so headless CI and local runs behave identically. Controller-level
+dependency (the ``desktop`` extra) is installed. The platform defaults to the
+native ``windows`` QPA on win32 (the Qt offscreen platform on Windows has an
+empty font database, so Segoe UI metrics fall back to placeholders) and to
+``offscreen`` on other platforms (headless Linux CI). Either default is only a
+``setdefault``: an explicitly preset ``QT_QPA_PLATFORM`` wins. If a forced
+offscreen run on win32 still leaves the font database empty, real Segoe UI
+fonts are registered from ``%WINDIR%\\Fonts`` (see ``qt_app``). Controller-level
 logic stays display-free and never imports Qt.
 """
 
 from __future__ import annotations
 
 import os
+import sys
 import unittest
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("QT_QPA_PLATFORM", "windows" if sys.platform == "win32" else "offscreen")
 
 try:
     from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QTimer
+    from PySide6.QtGui import QFontDatabase
     from PySide6.QtWidgets import QApplication
 except ImportError:  # optional desktop dependency not installed
     QCoreApplication = None  # type: ignore[assignment]
+    QFontDatabase = None  # type: ignore[assignment]
     QApplication = None  # type: ignore[assignment]
 
 requires_qt = unittest.skipIf(QApplication is None, "PySide6 desktop dependency not installed")
@@ -25,13 +33,43 @@ requires_qt = unittest.skipIf(QApplication is None, "PySide6 desktop dependency 
 _app: object | None = None
 
 
+def _register_windows_fonts_if_needed() -> None:
+    """Register Segoe UI from ``%WINDIR%\\Fonts`` when win32 has no fonts.
+
+    The native ``windows`` QPA ships a full font database, but a forced
+    offscreen run on win32 starts with zero families, so every requested
+    family falls back to placeholder metrics. Registering the system Segoe
+    UI files restores real metrics for that case. Missing files are a no-op.
+    """
+    if sys.platform != "win32" or QFontDatabase is None:
+        return
+    try:
+        if len(QFontDatabase.families()) >= 10:
+            return
+        fonts_dir = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+        for name in (
+            "segoeui.ttf",
+            "segoeuib.ttf",
+            "segoeuii.ttf",
+            "segoeuil.ttf",
+            "segoeuisl.ttf",
+            "segoeuiz.ttf",
+        ):
+            path = os.path.join(fonts_dir, name)
+            if os.path.isfile(path):
+                QFontDatabase.addApplicationFont(path)
+    except Exception:  # noqa: BLE001 - font fallback must never crash tests
+        pass
+
+
 def qt_app():
-    """Process-wide QApplication, created once on the offscreen platform."""
+    """Process-wide QApplication, created once for the widget tests."""
     global _app
     if QApplication is None:
         raise unittest.SkipTest("PySide6 desktop dependency not installed")
     if _app is None:
         _app = QApplication.instance() or QApplication([])
+        _register_windows_fonts_if_needed()
     return _app
 
 

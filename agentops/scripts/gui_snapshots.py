@@ -1011,6 +1011,28 @@ def configure_app():
     from agentops.gui.tokens import DARK, apply_theme
 
     app = QApplication.instance() or QApplication([])
+    if sys.platform == "win32":
+        # A forced offscreen run on win32 starts with an empty font database;
+        # register the system Segoe UI files so metrics match the native QPA.
+        # Missing files are a no-op and must never crash a capture.
+        try:
+            from PySide6.QtGui import QFontDatabase
+
+            if len(QFontDatabase.families()) < 10:
+                fonts_dir = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+                for name in (
+                    "segoeui.ttf",
+                    "segoeuib.ttf",
+                    "segoeuii.ttf",
+                    "segoeuil.ttf",
+                    "segoeuisl.ttf",
+                    "segoeuiz.ttf",
+                ):
+                    path = os.path.join(fonts_dir, name)
+                    if os.path.isfile(path):
+                        QFontDatabase.addApplicationFont(path)
+        except Exception:  # noqa: BLE001 - font fallback must never crash a capture
+            pass
     if sys.platform != "win32":
         # Linux/macOS have no Segoe UI; substitute so metrics stay close to Windows.
         QFont.insertSubstitution(DARK.font_family, os.environ.get("AO_FONT_SUB", "DejaVu Sans"))
@@ -1020,9 +1042,20 @@ def configure_app():
 
 
 def pump(milliseconds: int = 300) -> None:
-    from PySide6.QtTest import QTest
+    """Run the event loop for ``milliseconds`` with the GIL released.
 
-    QTest.qWait(milliseconds)
+    ``QTest.qWait`` holds the GIL while it spins (PySide6 6.12), starving the
+    ControllerBridge worker threads this script waits on. ``QEventLoop.exec``
+    releases the GIL like ``app.exec()`` does; the DeferredDelete flush keeps
+    qWait's ``deleteLater`` behaviour. Mirrors ``tests/qt_display._spin``
+    without importing test code.
+    """
+    from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QTimer
+
+    loop = QEventLoop()
+    QTimer.singleShot(max(0, int(milliseconds)), loop.quit)
+    loop.exec()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 @contextmanager
@@ -1340,7 +1373,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    os.environ.setdefault("QT_QPA_PLATFORM", "windows" if sys.platform == "win32" else "offscreen")
     if args.scale != 1.0:
         os.environ["QT_SCALE_FACTOR"] = str(args.scale)
     configure_app()
