@@ -86,7 +86,7 @@ def run_specialist_suite(gen, cases, cases_meta, system_prompt, tools, tools_kwa
             expect = step["expect"]
             try:
                 raw, rec = gen.chat(messages, max_new_tokens=max_new_tokens, tools=tools if tools_kwarg else None)
-            except Exception:  # generation failure must not abort the suite
+            except Exception as exc:  # generation failure must not abort the suite
                 raw, rec = "", {"latency_s": None, "completion_tokens": 0, "tokens_per_s": None, "peak_vram_gb": None}
                 traceback.print_exc()
 
@@ -104,12 +104,16 @@ def run_specialist_suite(gen, cases, cases_meta, system_prompt, tools, tools_kwa
 
             args_schema_ok, arg_errors = True, []
             if calls:
-                first = calls[0]
-                if first["name"] in tool_by_name:
-                    args_schema_ok, arg_errors = sb.validate_arguments(tool_by_name[first["name"]], first["arguments"])
-                else:
-                    args_schema_ok = False
-                    arg_errors = [f"unknown tool {first['name']}"]
+                # validate every call, not just the first: a multi-call answer with
+                # one bad argument must not be reported as fully schema-valid.
+                for call in calls:
+                    if call["name"] not in tool_by_name:
+                        args_schema_ok = False
+                        arg_errors.append(f"unknown tool {call['name']}")
+                        continue
+                    ok, errors = sb.validate_arguments(tool_by_name[call["name"]], call["arguments"])
+                    args_schema_ok = args_schema_ok and ok
+                    arg_errors.extend(f"{call['name']}: {e}" for e in errors)
             elif "no_tool_call" not in expect:
                 args_schema_ok = False
                 arg_errors = ["no tool call emitted"]

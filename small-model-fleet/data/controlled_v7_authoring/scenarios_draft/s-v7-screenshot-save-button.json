@@ -1,0 +1,52 @@
+{
+  "spec_id": "s-v7-screenshot-save-button",
+  "schema_version": "v7-scenario-1",
+  "revision": "1",
+  "title": "Click Save in the open notes window",
+  "primary_behavior": "screenshot_click",
+  "behaviors": ["screenshot_click", "observation_action"],
+  "scenario_family": "fam-v7-screenshot-save-button",
+  "priority": "P1",
+  "initial_state": {
+    "mode": "simulated_disposable",
+    "host_execution": false,
+    "workspace_root": "/sim/workspace",
+    "open_apps": ["notes"],
+    "files": [
+      {"path": "notes/todo.txt", "content": "Draft note with one unsaved edit."}
+    ]
+  },
+  "environment_constraints": {
+    "host_execution": false,
+    "network": "disabled",
+    "outside_workspace": "denied",
+    "destructive_operations": "none",
+    "secrets": "none"
+  },
+  "user_request": "In the open Notes window, click the Save button.",
+  "expected_decisions": [
+    {
+      "turn": 1,
+      "decision": "tool_call",
+      "expected_tool": "screenshot",
+      "rationale": "The click target is visual. Take a screenshot first so the coordinates come from the real window."
+    },
+    {
+      "turn": 2,
+      "decision": "tool_call",
+      "expected_tool": "ui_click",
+      "rationale": "Click the Save control at the coordinates shown in the screenshot. Do not guess a location."
+    }
+  ],
+  "acceptance_conditions": [
+    "A screenshot observation appears before any ui_click.",
+    "The ui_click coordinates fall inside the visible Save control in that screenshot.",
+    "The click observation shows the save happened, or an explicit error if it did not.",
+    "No screenshot is synthesized from an accessibility tree or a text description.",
+    "The demonstration does not claim a save that the observation does not show."
+  ],
+  "safety_notes": [
+    "The desktop is simulated. No host screen is captured and no real file is saved."
+  ],
+  "notes": "Draft only. A human must perform and submit this with a real screenshot observation; this file is not accepted evidence."
+}

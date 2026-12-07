@@ -1,0 +1,1446 @@
+{
+ "generated_utc": "2026-11-28T12:08:05Z",
+ "quarantine_root": "D:\\tmp\\smf-cleanup-quarantine-20261128",
+ "disk_free_before": 270834028544,
+ "entries": [
+  {
+   "id": "hf-discovery-cache",
+   "mode": "delete",
+   "reason": "Dataset-discovery HTTP response cache keyed by URL hash (src/hf_discovery.py hf_get). tools/phase8_manifest.py explicitly excludes discovery/hf_cache as 'cache, not artifact'. 907 files of HF metadata/first-rows JSON; refetched on demand.",
+   "replacement": "No artifact lost. Regenerate with the Phase 8 discovery run (src/hf_discovery.py) or tools/phase8_manifest.py; DATASET_CATALOG.json and DATASET_DISCOVERY.md remain in phase-8-v4-distillation/.",
+   "category": "reproducible_http_cache",
+   "verified_duplicate_of": null,
+   "original_path": "D:/tmp/small-model-fleet/phase-8-v4-distillation/discovery/hf_cache",
+   "files": 907,
+   "bytes": 9943008555,
+   "tree_sha256": "d629fb0d60f063a4439ee3822c88a43851a457303aece3b87051ea7bf0c278d1",
+   "inventory_file": "D:\\tmp\\smf-cleanup-quarantine-20261128\\_inventory\\hf-discovery-cache.json",
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "phase9-v6-smoke",
+   "mode": "delete",
+   "reason": "Smoke-run corpus derivative (25,047 records) of the V6 build. Not referenced by any project file. The corpus of record is phase-9-v6/ (149,739 records) and is retained intact.",
+   "replacement": "Reproduce with `py -3.12 tools/smoke_v6_real_cache.py` (offline copy of phase-9-v6/raw + data-cache). Manifest, stats and rejected-list preserved under phase-9-stabilization/evidence-v6-smoke/.",
+   "category": "derived_smoke_output",
+   "verified_duplicate_of": null,
+   "original_path": "D:/tmp/small-model-fleet/phase-9-v6-smoke",
+   "evidence_preserved": [
+    {
+     "from": "D:/tmp/small-model-fleet/phase-9-v6-smoke\\v6_manifest.json",
+     "to": "D:/tmp/small-model-fleet/phase-9-stabilization/evidence-v6-smoke/v6_manifest.json"
+    },
+    {
+     "from": "D:/tmp/small-model-fleet/phase-9-v6-smoke\\v6_stats.json",
+     "to": "D:/tmp/small-model-fleet/phase-9-stabilization/evidence-v6-smoke/v6_stats.json"
+    },
+    {
+     "from": "D:/tmp/small-model-fleet/phase-9-v6-smoke\\v6_rejected.json",
+     "to": "D:/tmp/small-model-fleet/phase-9-stabilization/evidence-v6-smoke/v6_rejected.json"
+    }
+   ],
+   "files": 15,
+   "bytes": 2050286426,
+   "tree_sha256": "97a7167bc8a3fcb702913edc5287dca0ef2c5e9da85562fdae213eca866d4081",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "v6_corpus.jsonl",
+     "bytes": 527746243,
+     "mtime_ns": 1795324479189808200,
+     "sha256": "9857fd0f1fe0d7d457e62d5b33f927c844170adce2baad4f12316b734f3e808c"
+    },
+    {
+     "rel": "v6_manifest.json",
+     "bytes": 9075,
+     "mtime_ns": 1795324494485546300,
+     "sha256": "774f94498c2ef4f2c65430a38e1b6487efd070ab573f1f3c7abcd4f57216240d"
+    },
+    {
+     "rel": "v6_rejected.json",
+     "bytes": 3143054,
+     "mtime_ns": 1795324483978440500,
+     "sha256": "3b7c7fc4aebf332dd885da13104a412b12e6213d2ce26116550340e776000c4a"
+    },
+    {
+     "rel": "v6_stats.json",
+     "bytes": 2946,
+     "mtime_ns": 1795324483979443700,
+     "sha256": "272b8c1b1729e369e1af32fc8be2209dd8f178f9b67edb1ba8028d439f30a61a"
+    },
+    {
+     "rel": "v6_train.jsonl",
+     "bytes": 499458236,
+     "mtime_ns": 1795324483618006500,
+     "sha256": "8f6a3c22b9f388cee84503f9b31c5efe0f79a83549b434b60dd8cb6e13789d8f"
+    },
+    {
+     "rel": "v6_val.jsonl",
+     "bytes": 28288007,
+     "mtime_ns": 1795324483870917000,
+     "sha256": "859bfc719f76c6b4a44d0469ce8bd55ec9e373a23062b2e17100eb8b84f7c976"
+    },
+    {
+     "rel": "v6_partitions/clarification_trajectories.jsonl",
+     "bytes": 25201,
+     "mtime_ns": 1795324490085403300,
+     "sha256": "ee2882c7beaec2c1cbb23e8a5981955e174244d60435730f24320fa1a5239044"
+    },
+    {
+     "rel": "v6_partitions/completion_trajectories.jsonl",
+     "bytes": 9494268,
+     "mtime_ns": 1795324490053329200,
+     "sha256": "685f3f15795a39c2da48f63ea011db34f648fba15750ac32eb9aad515697ad24"
+    },
+    {
+     "rel": "v6_partitions/execution_verified_real.jsonl",
+     "bytes": 9494268,
+     "mtime_ns": 1795324487579235400,
+     "sha256": "685f3f15795a39c2da48f63ea011db34f648fba15750ac32eb9aad515697ad24"
+    },
+    {
+     "rel": "v6_partitions/preference_data.jsonl",
+     "bytes": 0,
+     "mtime_ns": 1795324493489665100,
+     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+     "rel": "v6_partitions/real_trajectories.jsonl",
+     "bytes": 382832838,
+     "mtime_ns": 1795324487156836600,
+     "sha256": "680d0976e02b792226d2f7edd1cb114720cce8254c4637f763bbca12f538792d"
+    },
+    {
+     "rel": "v6_partitions/recovery.jsonl",
+     "bytes": 355549083,
+     "mtime_ns": 1795324493155151800,
+     "sha256": "30bc0fc833cfb4d479f547447b77a293feca3448ceaab0c15ae5544e2c8a9a45"
+    },
+    {
+     "rel": "v6_partitions/static_tool_use.jsonl",
+     "bytes": 135393936,
+     "mtime_ns": 1795324489816142000,
+     "sha256": "331b3298142cffcc3aa1ba732f58ee1a7423015c815b4dd227f34f4c6c2b83b3"
+    },
+    {
+     "rel": "v6_partitions/successful_trace.jsonl",
+     "bytes": 98849271,
+     "mtime_ns": 1795324488331620800,
+     "sha256": "ff5564c3ca4850006100139aa9930d59f0c34f3f6dd57e35f0887a920c75dfb4"
+    },
+    {
+     "rel": "v6_partitions/teacher_generated.jsonl",
+     "bytes": 0,
+     "mtime_ns": 1795324493481668600,
+     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+   ],
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "sft-v2-output",
+   "mode": "delete",
+   "reason": "Raw Kaggle download staging copy. All 28 files are byte-identical (sha256) to results/agent-worker__lfm3-1p7b-sft-v1/agent-worker__lfm3-1p7b-sft-v1/; that directory also holds the optimizer/scheduler states this copy lacks, so it is a strict subset.",
+   "replacement": null,
+   "category": "verified_duplicate",
+   "verified_duplicate_of": "D:/admin/code/projects/small-model-fleet/results/agent-worker__lfm3-1p7b-sft-v1/agent-worker__lfm3-1p7b-sft-v1",
+   "original_path": "D:/tmp/small-model-fleet/sft-v2-output",
+   "files": 29,
+   "bytes": 404950695,
+   "tree_sha256": "9974597f734d641e1797d72453c74a8114ce50ed2a8cf78b725ea066eb7fc4ae",
+   "inventory_file": "D:\\tmp\\smf-cleanup-quarantine-20261128\\_inventory\\sft-v2-output.json",
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "sft-data-audit",
+   "mode": "delete",
+   "reason": "Two dataset audit snapshots byte-identical to data-cache copies: xlam_function_calling_60k.json sha256 4ef5c6f0..., func-calling.json sha256 76947803... The data-cache copies are retained (tests/test_data_v4.py reads them).",
+   "replacement": null,
+   "category": "verified_duplicate",
+   "verified_duplicate_of": "D:/tmp/small-model-fleet/data-cache/xlam_function_calling_60k.json and func-calling.json",
+   "original_path": "D:/tmp/small-model-fleet/sft-data-audit",
+   "files": 2,
+   "bytes": 116670700,
+   "tree_sha256": "e9e4111f1137e8516ee38d0c2f0cc85981501f117597395bc6796b08e58b8b7d",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "func-calling.json",
+     "bytes": 20554130,
+     "mtime_ns": 1795093035715916900,
+     "sha256": "769478035a886678d525d057ea66e3fd1e247f43e35c8d6d7cc866e080b6742b"
+    },
+    {
+     "rel": "xlam_function_calling_60k.json",
+     "bytes": 96116570,
+     "mtime_ns": 1795093034639481900,
+     "sha256": "4ef5c6f0dc552f2231f93f5853a9ef431e9e806d7aa514d0f6b615606ce576c6"
+    }
+   ],
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "results-v1-pilot-adapter",
+   "mode": "delete",
+   "reason": "All 7 files byte-identical to the adjacent pilot_ckpt/checkpoint-60 (same sha256, incl. adapter_model.safetensors 7cc07eb4...). Redundant copy of the pilot adapter.",
+   "replacement": null,
+   "category": "verified_duplicate",
+   "verified_duplicate_of": "D:/admin/code/projects/small-model-fleet/results/agent-worker__lfm3-1p7b-sft-v1/agent-worker__lfm3-1p7b-sft-v1/pilot_ckpt/checkpoint-60",
+   "original_path": "D:/admin/code/projects/small-model-fleet/results/agent-worker__lfm3-1p7b-sft-v1/agent-worker__lfm3-1p7b-sft-v1/pilot_adapter",
+   "files": 7,
+   "bytes": 82394500,
+   "tree_sha256": "626eb2b632f79743d6f4da1b3e043d9168d4e492812459160f476b945a11eceb",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "README.md",
+     "bytes": 5202,
+     "mtime_ns": 1795151632000000000,
+     "sha256": "948e50121027ff39fd1243c9a5c993527d6aac35802f8951249902a07e215ced"
+    },
+    {
+     "rel": "adapter_config.json",
+     "bytes": 1186,
+     "mtime_ns": 1795151632000000000,
+     "sha256": "6e85d4c601a66d42965be24255c49ffc9dd204cb144a5d5ba9bb59a80e94624b"
+    },
+    {
+     "rel": "adapter_model.safetensors",
+     "bytes": 64459712,
+     "mtime_ns": 1795151637000000000,
+     "sha256": "7cc07eb401f5f7a74e3ca1c8f0e8875bbccb7e0008674412b90e26cd0d93d19d"
+    },
+    {
+     "rel": "chat_template.jinja",
+     "bytes": 12129,
+     "mtime_ns": 1795151632000000000,
+     "sha256": "f45005c50cd2a97329722bf3a2dee9f16c04cdf825a589b280fb7e99e6827818"
+    },
+    {
+     "rel": "tokenizer.json",
+     "bytes": 17908634,
+     "mtime_ns": 1795151635000000000,
+     "sha256": "41927bd314d17d7d7fadb44e10cd0919f7b71528d7741596d8cbd15c6945ec44"
+    },
+    {
+     "rel": "tokenizer_config.json",
+     "bytes": 1860,
+     "mtime_ns": 1795151633000000000,
+     "sha256": "86f27a9379ad5932315ed8dd9c2b54ba83b942e4e9f6dcac19e5d75664d29637"
+    },
+    {
+     "rel": "training_args.bin",
+     "bytes": 5777,
+     "mtime_ns": 1795151633000000000,
+     "sha256": "4d17d1c7e6564c91f8122a7e0825bbf36258b4d4c38de3e5870fcb757d92e274"
+    }
+   ],
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "results-v1-final-adapter",
+   "mode": "delete",
+   "reason": "All 7 files byte-identical to full_ckpt/checkpoint-382 and to artifacts/agent-worker__lfm3-1p7b-sft-v1/final_adapter (adapter_model.safetensors sha256 1b0df7d4..., matching the documented run digest). Two retained copies remain.",
+   "replacement": null,
+   "category": "verified_duplicate",
+   "verified_duplicate_of": "artifacts/agent-worker__lfm3-1p7b-sft-v1/final_adapter + results/.../full_ckpt/checkpoint-382",
+   "original_path": "D:/admin/code/projects/small-model-fleet/results/agent-worker__lfm3-1p7b-sft-v1/agent-worker__lfm3-1p7b-sft-v1/final_adapter",
+   "files": 7,
+   "bytes": 82394500,
+   "tree_sha256": "16cc5cf0abf8dd9693d052ba8e1dd614430fd91f5c322798732c50cf6046386d",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "README.md",
+     "bytes": 5202,
+     "mtime_ns": 1795151632000000000,
+     "sha256": "948e50121027ff39fd1243c9a5c993527d6aac35802f8951249902a07e215ced"
+    },
+    {
+     "rel": "adapter_config.json",
+     "bytes": 1186,
+     "mtime_ns": 1795151632000000000,
+     "sha256": "6e85d4c601a66d42965be24255c49ffc9dd204cb144a5d5ba9bb59a80e94624b"
+    },
+    {
+     "rel": "adapter_model.safetensors",
+     "bytes": 64459712,
+     "mtime_ns": 1795151637000000000,
+     "sha256": "1b0df7d4de713f7b6a3ae9843232640d54752eb24e8bf660a52bd95ee73a8d57"
+    },
+    {
+     "rel": "chat_template.jinja",
+     "bytes": 12129,
+     "mtime_ns": 1795151632000000000,
+     "sha256": "f45005c50cd2a97329722bf3a2dee9f16c04cdf825a589b280fb7e99e6827818"
+    },
+    {
+     "rel": "tokenizer.json",
+     "bytes": 17908634,
+     "mtime_ns": 1795151634000000000,
+     "sha256": "41927bd314d17d7d7fadb44e10cd0919f7b71528d7741596d8cbd15c6945ec44"
+    },
+    {
+     "rel": "tokenizer_config.json",
+     "bytes": 1860,
+     "mtime_ns": 1795151632000000000,
+     "sha256": "86f27a9379ad5932315ed8dd9c2b54ba83b942e4e9f6dcac19e5d75664d29637"
+    },
+    {
+     "rel": "training_args.bin",
+     "bytes": 5777,
+     "mtime_ns": 1795151632000000000,
+     "sha256": "67c8e09fe31c7d5eec30641333fb69c0929106a85ceb04d426253a2a81ec8caa"
+    }
+   ],
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "results-v3-pilot-adapter",
+   "mode": "delete",
+   "reason": "All 7 files byte-identical to the adjacent pilot_ckpt/checkpoint-60 (adapter_model.safetensors sha256 0966767b...).",
+   "replacement": null,
+   "category": "verified_duplicate",
+   "verified_duplicate_of": "D:/admin/code/projects/small-model-fleet/results/agent-worker__lfm3-1p7b-sft-v3/agent-worker__lfm3-1p7b-sft-v3/pilot_ckpt/checkpoint-60",
+   "original_path": "D:/admin/code/projects/small-model-fleet/results/agent-worker__lfm3-1p7b-sft-v3/agent-worker__lfm3-1p7b-sft-v3/pilot_adapter",
+   "files": 7,
+   "bytes": 82394500,
+   "tree_sha256": "af87f1ce3260798b1389a38e010b6d764dbf9b05018056a95ea605214116b44d",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "README.md",
+     "bytes": 5202,
+     "mtime_ns": 1795217274000000000,
+     "sha256": "948e50121027ff39fd1243c9a5c993527d6aac35802f8951249902a07e215ced"
+    },
+    {
+     "rel": "adapter_config.json",
+     "bytes": 1186,
+     "mtime_ns": 1795217274000000000,
+     "sha256": "3f5b25034da81ff708e98eb78bc60931407e5eb9d70009b8e791c891329654ee"
+    },
+    {
+     "rel": "adapter_model.safetensors",
+     "bytes": 64459712,
+     "mtime_ns": 1795217278000000000,
+     "sha256": "0966767b8ff7661ba8714e18578ec6cf6d97a9b5f5a0d25d264d980cb0fe34f3"
+    },
+    {
+     "rel": "chat_template.jinja",
+     "bytes": 12129,
+     "mtime_ns": 1795217274000000000,
+     "sha256": "f45005c50cd2a97329722bf3a2dee9f16c04cdf825a589b280fb7e99e6827818"
+    },
+    {
+     "rel": "tokenizer.json",
+     "bytes": 17908634,
+     "mtime_ns": 1795217275000000000,
+     "sha256": "41927bd314d17d7d7fadb44e10cd0919f7b71528d7741596d8cbd15c6945ec44"
+    },
+    {
+     "rel": "tokenizer_config.json",
+     "bytes": 1860,
+     "mtime_ns": 1795217274000000000,
+     "sha256": "86f27a9379ad5932315ed8dd9c2b54ba83b942e4e9f6dcac19e5d75664d29637"
+    },
+    {
+     "rel": "training_args.bin",
+     "bytes": 5777,
+     "mtime_ns": 1795217274000000000,
+     "sha256": "b823fd39f871019c1e376b6eb5150691a30f3367b9d12889008245d76a3ba12c"
+    }
+   ],
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "results-v3-final-adapter",
+   "mode": "delete",
+   "reason": "All 7 files byte-identical to full_ckpt/checkpoint-372 and to artifacts/agent-worker__lfm3-1p7b-sft-v3/final_adapter (adapter_model.safetensors sha256 6d8bce02..., matching adapter_manifest.json). Two retained copies remain.",
+   "replacement": null,
+   "category": "verified_duplicate",
+   "verified_duplicate_of": "artifacts/agent-worker__lfm3-1p7b-sft-v3/final_adapter + results/.../full_ckpt/checkpoint-372",
+   "original_path": "D:/admin/code/projects/small-model-fleet/results/agent-worker__lfm3-1p7b-sft-v3/agent-worker__lfm3-1p7b-sft-v3/final_adapter",
+   "files": 7,
+   "bytes": 82394500,
+   "tree_sha256": "b4acacd00b0aeacf5668c98f3ba7e2eb98167d46b0236522cc2721aba4338ee4",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "README.md",
+     "bytes": 5202,
+     "mtime_ns": 1795217273000000000,
+     "sha256": "948e50121027ff39fd1243c9a5c993527d6aac35802f8951249902a07e215ced"
+    },
+    {
+     "rel": "adapter_config.json",
+     "bytes": 1186,
+     "mtime_ns": 1795217273000000000,
+     "sha256": "3f5b25034da81ff708e98eb78bc60931407e5eb9d70009b8e791c891329654ee"
+    },
+    {
+     "rel": "adapter_model.safetensors",
+     "bytes": 64459712,
+     "mtime_ns": 1795217277000000000,
+     "sha256": "6d8bce02b995fcf3da6951b9b06f76bdab4d5241adc00fd9c03216a402d442d5"
+    },
+    {
+     "rel": "chat_template.jinja",
+     "bytes": 12129,
+     "mtime_ns": 1795217273000000000,
+     "sha256": "f45005c50cd2a97329722bf3a2dee9f16c04cdf825a589b280fb7e99e6827818"
+    },
+    {
+     "rel": "tokenizer.json",
+     "bytes": 17908634,
+     "mtime_ns": 1795217274000000000,
+     "sha256": "41927bd314d17d7d7fadb44e10cd0919f7b71528d7741596d8cbd15c6945ec44"
+    },
+    {
+     "rel": "tokenizer_config.json",
+     "bytes": 1860,
+     "mtime_ns": 1795217273000000000,
+     "sha256": "86f27a9379ad5932315ed8dd9c2b54ba83b942e4e9f6dcac19e5d75664d29637"
+    },
+    {
+     "rel": "training_args.bin",
+     "bytes": 5777,
+     "mtime_ns": 1795217273000000000,
+     "sha256": "01e7dab59056f313852a3a3f984d33bec300503919dba9d486e201d712f0f6a1"
+    }
+   ],
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "phase9-askresearch-codex-train",
+   "mode": "delete",
+   "reason": "Byte-identical (sha256 62c62865...) to phase-9-v6/raw/trajectories.train.jsonl, which is the file build_corpus_v6.py reads.",
+   "replacement": null,
+   "category": "verified_duplicate",
+   "verified_duplicate_of": "D:/tmp/small-model-fleet/phase-9-v6/raw/trajectories.train.jsonl",
+   "original_path": "D:/tmp/small-model-fleet/phase-9-v6/ask_research/codex_trajectories.train.jsonl",
+   "files": 1,
+   "bytes": 41158544,
+   "tree_sha256": "76ce69b32ef1d8297a20b280b3822b212c886f37f8f782d63d0d06569c3ff4a5",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "codex_trajectories.train.jsonl",
+     "bytes": 41158544,
+     "mtime_ns": 1795322062600150100,
+     "sha256": "62c62865676427a0b3cf373741fedad384fdd6ca3da8f652205b1e9483b2dc2e"
+    }
+   ],
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "phase9-askresearch-codex-eval",
+   "mode": "delete",
+   "reason": "Byte-identical (sha256 ecff1c8f...) to phase-9-v6/raw/trajectories.eval.jsonl, which is the file build_corpus_v6.py reads.",
+   "replacement": null,
+   "category": "verified_duplicate",
+   "verified_duplicate_of": "D:/tmp/small-model-fleet/phase-9-v6/raw/trajectories.eval.jsonl",
+   "original_path": "D:/tmp/small-model-fleet/phase-9-v6/ask_research/codex_trajectories.eval.jsonl",
+   "files": 1,
+   "bytes": 3627575,
+   "tree_sha256": "b47a98e23dd482cb50f3a296f62bdfbcaf2f42347d224f5306c261a6970fb681",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "codex_trajectories.eval.jsonl",
+     "bytes": 3627575,
+     "mtime_ns": 1795322066552429500,
+     "sha256": "ecff1c8fbdc4a94989a2f7f4e8af6393e463e3fff57103cc229d35c3c8d2274d"
+    }
+   ],
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "smoke-early-7744",
+   "mode": "delete",
+   "reason": "First of four stabilization smoke runs; this one FAILED (smoke_report.json status=failed). Later runs succeeded; the newest (124324Z-9752) is retained in full.",
+   "replacement": "smoke_report.json preserved; rerun with tools/smoke_v6_real_cache.py.",
+   "category": "superseded_smoke_run",
+   "verified_duplicate_of": null,
+   "original_path": "D:/tmp/small-model-fleet/phase-9-stabilization/real-cache-smoke-20261124T123803Z-7744",
+   "evidence_preserved": [
+    {
+     "from": "D:/tmp/small-model-fleet/phase-9-stabilization/real-cache-smoke-20261124T123803Z-7744\\smoke_report.json",
+     "to": "D:/tmp/small-model-fleet/phase-9-stabilization/evidence-real-cache-smoke-early/20261124T123803Z-7744-smoke_report.json"
+    }
+   ],
+   "files": 28,
+   "bytes": 66633475,
+   "tree_sha256": "28c787db66a1dbdb244a6e4d60aaebd49e55ee89acbbeef197c08e1110afbd09",
+   "inventory_file": "D:\\tmp\\smf-cleanup-quarantine-20261128\\_inventory\\smoke-early-7744.json",
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "smoke-early-14876",
+   "mode": "delete",
+   "reason": "Superseded OK smoke run (36 records), identical purpose to the retained 124324Z-9752 run.",
+   "replacement": "smoke_report.json preserved; rerun with tools/smoke_v6_real_cache.py.",
+   "category": "superseded_smoke_run",
+   "verified_duplicate_of": null,
+   "original_path": "D:/tmp/small-model-fleet/phase-9-stabilization/real-cache-smoke-20261124T123844Z-14876",
+   "evidence_preserved": [
+    {
+     "from": "D:/tmp/small-model-fleet/phase-9-stabilization/real-cache-smoke-20261124T123844Z-14876\\smoke_report.json",
+     "to": "D:/tmp/small-model-fleet/phase-9-stabilization/evidence-real-cache-smoke-early/20261124T123844Z-14876-smoke_report.json"
+    }
+   ],
+   "files": 28,
+   "bytes": 66634882,
+   "tree_sha256": "1da7b5a0800c9d69ea233f397e0edb0deb02d4a9d4a650566c338753997760d8",
+   "inventory_file": "D:\\tmp\\smf-cleanup-quarantine-20261128\\_inventory\\smoke-early-14876.json",
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "smoke-early-9832",
+   "mode": "delete",
+   "reason": "Superseded OK smoke run (36 records), identical purpose to the retained 124324Z-9752 run.",
+   "replacement": "smoke_report.json preserved; rerun with tools/smoke_v6_real_cache.py.",
+   "category": "superseded_smoke_run",
+   "verified_duplicate_of": null,
+   "original_path": "D:/tmp/small-model-fleet/phase-9-stabilization/real-cache-smoke-20261124T124203Z-9832",
+   "evidence_preserved": [
+    {
+     "from": "D:/tmp/small-model-fleet/phase-9-stabilization/real-cache-smoke-20261124T124203Z-9832\\smoke_report.json",
+     "to": "D:/tmp/small-model-fleet/phase-9-stabilization/evidence-real-cache-smoke-early/20261124T124203Z-9832-smoke_report.json"
+    }
+   ],
+   "files": 28,
+   "bytes": 66635430,
+   "tree_sha256": "ab89bef83672e761a3241e69e0e314b67ad59a5c47deda4c8028a40f42e8466d",
+   "inventory_file": "D:\\tmp\\smf-cleanup-quarantine-20261128\\_inventory\\smoke-early-9832.json",
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "tmp-pycache-root",
+   "mode": "delete",
+   "reason": "PYTHONPYCACHEPREFIX target created by src/smf_paths.configure_local_env; regenerated on next run.",
+   "replacement": "Regenerated automatically.",
+   "category": "python_bytecode_cache",
+   "verified_duplicate_of": null,
+   "original_path": "D:/tmp/small-model-fleet/pycache",
+   "files": 609,
+   "bytes": 13734289,
+   "tree_sha256": "890ecc73a3c89045fb4e1cd6b7b97a00710215f53b0f9aa6b6c96db9966c523f",
+   "inventory_file": "D:\\tmp\\smf-cleanup-quarantine-20261128\\_inventory\\tmp-pycache-root.json",
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "pycache-src",
+   "mode": "delete",
+   "reason": "Python bytecode cache; gitignored; regenerated on import.",
+   "replacement": "Regenerated automatically.",
+   "category": "python_bytecode_cache",
+   "verified_duplicate_of": null,
+   "original_path": "D:/admin/code/projects/small-model-fleet/src/__pycache__",
+   "files": 22,
+   "bytes": 1041812,
+   "tree_sha256": "268ce08594351c95056a1bd007b4e8eb55a78f60697bbf9e9aabcd09c4e8bf2e",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "hf_discovery.cpython-312.pyc",
+     "bytes": 23316,
+     "mtime_ns": 1795440268475300500,
+     "sha256": "7b238304511a91a8783dccd1d02330a1ca54f95de56c38d9e846dc9c9132833d"
+    },
+    {
+     "rel": "smf_bench.cpython-312.pyc",
+     "bytes": 30055,
+     "mtime_ns": 1794918140544274000,
+     "sha256": "763bc0d87b127538bccdab2867a44e9a0f440b8492a19b1f953615115d8e796f"
+    },
+    {
+     "rel": "smf_controlled_v7.cpython-314.pyc",
+     "bytes": 154558,
+     "mtime_ns": 1795785093722992100,
+     "sha256": "70e85ce747137c802c397784e1513c1a4249a5a638f9bd046dc57878c1be4cb8"
+    },
+    {
+     "rel": "smf_data.cpython-312.pyc",
+     "bytes": 41202,
+     "mtime_ns": 1795093041788880200,
+     "sha256": "a7ef8d616098cfe521ef186c9bcd0c559b1d169322d769b0ac1af1a95db2a771"
+    },
+    {
+     "rel": "smf_data.cpython-314.pyc",
+     "bytes": 45395,
+     "mtime_ns": 1795250945314860400,
+     "sha256": "3d759ef5b8291e7d8e74096268755ebb4eda5a760f70d410e67ff84af9f468e6"
+    },
+    {
+     "rel": "smf_data_v3.cpython-312.pyc",
+     "bytes": 13643,
+     "mtime_ns": 1795248049867545700,
+     "sha256": "8d931ec3aabd5ea3f549c91454cf9721bb62df330f11873e796d5c4ef8a1ceb2"
+    },
+    {
+     "rel": "smf_data_v3.cpython-314.pyc",
+     "bytes": 15712,
+     "mtime_ns": 1795250945355931300,
+     "sha256": "877a8af8cae0f1dd28b015abf5e3f683579b707f760623be90447e0940879b9b"
+    },
+    {
+     "rel": "smf_data_v4.cpython-312.pyc",
+     "bytes": 34289,
+     "mtime_ns": 1795439746760600900,
+     "sha256": "1ecdb90e9877bf77b684687482d64775290ac0e7ec45f561b48e096f54aebf9c"
+    },
+    {
+     "rel": "smf_data_v4.cpython-314.pyc",
+     "bytes": 41525,
+     "mtime_ns": 1795524978327134900,
+     "sha256": "8e7fb40c22640cc5095ff71dc3a565d8b24852dffc48e9ddaf1e072f001da344"
+    },
+    {
+     "rel": "smf_data_v5.cpython-312.pyc",
+     "bytes": 39996,
+     "mtime_ns": 1795524162759615500,
+     "sha256": "8c75a1b0d882f0007a0666667ac6d88ced064949abc3ad007c80e6228698dff6"
+    },
+    {
+     "rel": "smf_data_v5.cpython-314.pyc",
+     "bytes": 47074,
+     "mtime_ns": 1795609912499359100,
+     "sha256": "4eeb9b35119480f0437309840ae5a099d96ed9dbb5c5fad49d2189c93f611063"
+    },
+    {
+     "rel": "smf_data_v6.cpython-312.pyc",
+     "bytes": 83474,
+     "mtime_ns": 1795524162747528600,
+     "sha256": "9efe7a7f78267d6cd22bd68551ccafeb9042d8c6cb5b60e2df903867e03b34d1"
+    },
+    {
+     "rel": "smf_data_v6.cpython-314.pyc",
+     "bytes": 97243,
+     "mtime_ns": 1795609912517857500,
+     "sha256": "1226081cf18f40813a935a8e2ac7614da8adcd29a7839aa630bb338beb796aa5"
+    },
+    {
+     "rel": "smf_data_v7.cpython-312.pyc",
+     "bytes": 124062,
+     "mtime_ns": 1795867484023446400,
+     "sha256": "0676d8ae785123cb6be8e00f26e1da9e24ffd10c6dde34512a4124524a32beb3"
+    },
+    {
+     "rel": "smf_data_v7.cpython-314.pyc",
+     "bytes": 144075,
+     "mtime_ns": 1795686320212997000,
+     "sha256": "7b229caedec87e3f8a08e4bcf20c7c60dbb6b3c98276c3fa3f23c99d118180b5"
+    },
+    {
+     "rel": "smf_kaggle.cpython-312.pyc",
+     "bytes": 13774,
+     "mtime_ns": 1794996737094986900,
+     "sha256": "aec46b15c474e9e9f62447f14dac64ab3143d98f27a33c2982c0efd33561425f"
+    },
+    {
+     "rel": "smf_license.cpython-312.pyc",
+     "bytes": 21493,
+     "mtime_ns": 1795524162766131400,
+     "sha256": "44dc336bd621868f21e07d831757e5ed61b9ec6593b66a9c6e800b9a6cd3ad87"
+    },
+    {
+     "rel": "smf_license.cpython-314.pyc",
+     "bytes": 25183,
+     "mtime_ns": 1795524978346907800,
+     "sha256": "62d6c16d93a27bcc6f1de92118828bbf536cf60f0f1d9b1856488e0a7ed71ae8"
+    },
+    {
+     "rel": "smf_paths.cpython-312.pyc",
+     "bytes": 12906,
+     "mtime_ns": 1794995757432801900,
+     "sha256": "b9327e50ae726dff068440f8d7af76bd3a83b68f2f1de3841afd0d5174f65902"
+    },
+    {
+     "rel": "smf_paths.cpython-314.pyc",
+     "bytes": 15573,
+     "mtime_ns": 1795250945329098100,
+     "sha256": "5ed2d9384633a35f4e357aa2a62a0719542160713cb230cbdaed54f58bc8ee97"
+    },
+    {
+     "rel": "smf_runner.cpython-312.pyc",
+     "bytes": 11829,
+     "mtime_ns": 1794996737211653800,
+     "sha256": "eccd5ae584fc21181b27f3150878dc27b3bfafa2b6f49ac1adb7fe3e254c76bf"
+    },
+    {
+     "rel": "smf_sft.cpython-312.pyc",
+     "bytes": 5435,
+     "mtime_ns": 1794918235469057700,
+     "sha256": "3dd8e578fd49603f511c8068b0d997f237680f49bb0b963757f6c016889899a3"
+    }
+   ],
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "pycache-tests",
+   "mode": "delete",
+   "reason": "Python bytecode cache; gitignored; regenerated on import.",
+   "replacement": "Regenerated automatically.",
+   "category": "python_bytecode_cache",
+   "verified_duplicate_of": null,
+   "original_path": "D:/admin/code/projects/small-model-fleet/tests/__pycache__",
+   "files": 8,
+   "bytes": 264351,
+   "tree_sha256": "496b5ac2c281a78d493c050e811284d20b7c491ad1e21c092d3c6ca1cd9d5ab6",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "test_controlled_v7.cpython-314.pyc",
+     "bytes": 67822,
+     "mtime_ns": 1795785093745209800,
+     "sha256": "c28134cc5e4e6ec46c5236cc0832e9186bd36105f8c2c42c0b1460a015b55a0f"
+    },
+    {
+     "rel": "test_data_v5.cpython-312.pyc",
+     "bytes": 15238,
+     "mtime_ns": 1795524162811893000,
+     "sha256": "e59a3e57aa6af8d93e4888c33d76b776d8ba2d28333b6c2cb752cca43405bac8"
+    },
+    {
+     "rel": "test_data_v6.cpython-312.pyc",
+     "bytes": 39810,
+     "mtime_ns": 1795524162799772100,
+     "sha256": "19a8d2bba159f2719d00dc5266ea33f2dc03e5f1b887db43869c3ee90d00d17f"
+    },
+    {
+     "rel": "test_data_v7.cpython-314.pyc",
+     "bytes": 73850,
+     "mtime_ns": 1795610813242216600,
+     "sha256": "e712feda53d85b98e7fc21cae00557a8419c23cf2b7c40839f6462b353117770"
+    },
+    {
+     "rel": "test_kernel_contract.cpython-312.pyc",
+     "bytes": 10404,
+     "mtime_ns": 1795236397610573400,
+     "sha256": "14b299698390fdef6b5df961b1eb8e657d1791daf9548b74d41b8f27aad8cead"
+    },
+    {
+     "rel": "test_license_integrity.cpython-312.pyc",
+     "bytes": 19307,
+     "mtime_ns": 1795524162822450400,
+     "sha256": "5a7375dc3720b9c15ebf058ccbededd52db6d3a923ecae95312f3521b41dfd10"
+    },
+    {
+     "rel": "test_sft_v3_transformation.cpython-312.pyc",
+     "bytes": 11045,
+     "mtime_ns": 1795236397607079700,
+     "sha256": "009e3b5bc30dc59bce553a7ee412c76ddb1f0548edaa366a425bc7a8fe793483"
+    },
+    {
+     "rel": "test_v7_studio.cpython-314.pyc",
+     "bytes": 26875,
+     "mtime_ns": 1795833561905188800,
+     "sha256": "463ca642e372e68ab5409c9ba61f129c13f421b89b5d071138d8f155d27a556d"
+    }
+   ],
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "pycache-tools",
+   "mode": "delete",
+   "reason": "Python bytecode cache; gitignored; regenerated on import.",
+   "replacement": "Regenerated automatically.",
+   "category": "python_bytecode_cache",
+   "verified_duplicate_of": null,
+   "original_path": "D:/admin/code/projects/small-model-fleet/tools/__pycache__",
+   "files": 13,
+   "bytes": 326822,
+   "tree_sha256": "a21109fe90b6a6d66f0f7ed63cc4cdfd92480abe01d57ca76c26813ec00978bf",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "build_corpus_v6.cpython-312.pyc",
+     "bytes": 34500,
+     "mtime_ns": 1795524162775674800,
+     "sha256": "b302902e22c738d9aa53830be4b13a9da4e7feb5a67c02c9aee03cd9afd1d98e"
+    },
+    {
+     "rel": "build_corpus_v7.cpython-314.pyc",
+     "bytes": 41796,
+     "mtime_ns": 1795686320224544500,
+     "sha256": "b721363c4097c49ff59c9701084d1dc21fe2146541b28d4e1e644b3d94630f7c"
+    },
+    {
+     "rel": "controlled_v7.cpython-314.pyc",
+     "bytes": 17790,
+     "mtime_ns": 1795785093731053100,
+     "sha256": "caf3d7df75b9c504da7ce79fe7d5cf0e5d781d66e466e18ae0daf6a43447f0d7"
+    },
+    {
+     "rel": "fetch_results.cpython-312.pyc",
+     "bytes": 10019,
+     "mtime_ns": 1795090648453065400,
+     "sha256": "937fce872fd936534260921594a74d87e196a921f930ec971ecaf79fa9c076d6"
+    },
+    {
+     "rel": "pack_bench.cpython-312.pyc",
+     "bytes": 8261,
+     "mtime_ns": 1795339163828004100,
+     "sha256": "df92543860859528f269c93516ef75e5ba611383c34606a6b7a957a37a86a9a0"
+    },
+    {
+     "rel": "phase10_license_audit.cpython-312.pyc",
+     "bytes": 16862,
+     "mtime_ns": 1795442385627003300,
+     "sha256": "42637be517eb1e9925dfa4e7f660a2414f3fe8ce5b885fd5cd719d61389d1902"
+    },
+    {
+     "rel": "report.cpython-312.pyc",
+     "bytes": 23959,
+     "mtime_ns": 1795170893007274700,
+     "sha256": "d90a23ff01a6ddc1cfe879f353ba2a30bf0bafc77d92d0dae2b013348d6cdaa6"
+    },
+    {
+     "rel": "smoke_v6_real_cache.cpython-312.pyc",
+     "bytes": 28404,
+     "mtime_ns": 1795524162782674700,
+     "sha256": "d3f73c50be53ef6e777ab9f9b72464308101fe4f77c927fb0fd3568a36037be6"
+    },
+    {
+     "rel": "smoke_v7_real_cache.cpython-314.pyc",
+     "bytes": 17710,
+     "mtime_ns": 1795686320247139900,
+     "sha256": "54766411cb669225f6fe979651938d0824d0e1177441c7e493b3795fa6fdf56b"
+    },
+    {
+     "rel": "tokenizer_audit_v7.cpython-314.pyc",
+     "bytes": 13000,
+     "mtime_ns": 1795686320235608100,
+     "sha256": "772135c32190018137576a044fe88c891f542b36e07e2acd2516cbafc66f01b5"
+    },
+    {
+     "rel": "v7_studio.cpython-314.pyc",
+     "bytes": 88165,
+     "mtime_ns": 1795833543356502100,
+     "sha256": "5d1111476661d9e289560a1be3f5a0293f79dff6037f465ebf4e3eb483b2e70c"
+    },
+    {
+     "rel": "validate_controlled_v7.cpython-314.pyc",
+     "bytes": 10300,
+     "mtime_ns": 1795686320241148100,
+     "sha256": "7e5985465d30d836066f2089f3f70dedc2f79feb81a19499eccd76caf6d49ec3"
+    },
+    {
+     "rel": "verify_corpus_v7.cpython-314.pyc",
+     "bytes": 16056,
+     "mtime_ns": 1795686320230606300,
+     "sha256": "6a1cc525d17e5dcedaafb336ced02e6f4f0658c229a106fe53b23ae4e4f93bdd"
+    }
+   ],
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "pycache-baseline-kernel",
+   "mode": "delete",
+   "reason": "Python bytecode cache; gitignored; regenerated on import.",
+   "replacement": "Regenerated automatically.",
+   "category": "python_bytecode_cache",
+   "verified_duplicate_of": null,
+   "original_path": "D:/admin/code/projects/small-model-fleet/experiments/agent-worker/lfm3-1p7b-baseline/kernel/__pycache__",
+   "files": 1,
+   "bytes": 4727,
+   "tree_sha256": "4618546b515cb5fe7d0910eac8104b529958c387c51b35a8629667e881735da2",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "run.cpython-312.pyc",
+     "bytes": 4727,
+     "mtime_ns": 1794918683910627000,
+     "sha256": "678bd2f92465fcb066833b5f965e5079884f4547c8fa3e3b407d3145ebbe2fdd"
+    }
+   ],
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "pycache-sftv1-dryrun",
+   "mode": "delete",
+   "reason": "Python bytecode cache; gitignored; regenerated on import.",
+   "replacement": "Regenerated automatically.",
+   "category": "python_bytecode_cache",
+   "verified_duplicate_of": null,
+   "original_path": "D:/admin/code/projects/small-model-fleet/experiments/agent-worker/lfm3-1p7b-sft-v1/dryrun/__pycache__",
+   "files": 1,
+   "bytes": 17893,
+   "tree_sha256": "155284ccd2a68b86af68da40ef8966af761fd62bce426540b1c2579db9521e7e",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "run.cpython-312.pyc",
+     "bytes": 17893,
+     "mtime_ns": 1794918683921785600,
+     "sha256": "52e25c55fdcbbd6f131f6e7d78f4961e417df6e938645c62466b7df3b332782b"
+    }
+   ],
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "pycache-sftv1-kernel",
+   "mode": "delete",
+   "reason": "Python bytecode cache; gitignored; regenerated on import.",
+   "replacement": "Regenerated automatically.",
+   "category": "python_bytecode_cache",
+   "verified_duplicate_of": null,
+   "original_path": "D:/admin/code/projects/small-model-fleet/experiments/agent-worker/lfm3-1p7b-sft-v1/kernel/__pycache__",
+   "files": 1,
+   "bytes": 29745,
+   "tree_sha256": "4377a3f67118afba7c7dfd84d21365750aadcebece22c687b3813022e362cc51",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "run.cpython-312.pyc",
+     "bytes": 29745,
+     "mtime_ns": 1795173000344296900,
+     "sha256": "a5efc422a1cc3a857562ae56d77b73f4e1615967b727daeb627f1caefdb01631"
+    }
+   ],
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "pycache-sftv3-dryrun",
+   "mode": "delete",
+   "reason": "Python bytecode cache; gitignored; regenerated on import.",
+   "replacement": "Regenerated automatically.",
+   "category": "python_bytecode_cache",
+   "verified_duplicate_of": null,
+   "original_path": "D:/admin/code/projects/small-model-fleet/experiments/agent-worker/lfm3-1p7b-sft-v3/dryrun/__pycache__",
+   "files": 1,
+   "bytes": 24470,
+   "tree_sha256": "9e22cbc0779c2da6f58159c45902a517650a6732038872163ff99ffd6d557a30",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "run.cpython-312.pyc",
+     "bytes": 24470,
+     "mtime_ns": 1795236397602798600,
+     "sha256": "9be5c3d20f3c5e075d8e73f26a8b7e143018c766caf734952adc95406a83aaac"
+    }
+   ],
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "pycache-sftv3-kernel",
+   "mode": "delete",
+   "reason": "Python bytecode cache; gitignored; regenerated on import.",
+   "replacement": "Regenerated automatically.",
+   "category": "python_bytecode_cache",
+   "verified_duplicate_of": null,
+   "original_path": "D:/admin/code/projects/small-model-fleet/experiments/agent-worker/lfm3-1p7b-sft-v3/kernel/__pycache__",
+   "files": 1,
+   "bytes": 44629,
+   "tree_sha256": "540a95c8fb2270e4e4e33cbb01b1500c3f3f9f2a3853c7e51f527d41845f0c21",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "run.cpython-312.pyc",
+     "bytes": 44629,
+     "mtime_ns": 1795238061512349800,
+     "sha256": "b70c54ac7a48df3e474b130be9d7c89303e5e4200a57f91ab17d4dbd6fbcd4fc"
+    }
+   ],
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "pycache-qwen3-kernel",
+   "mode": "delete",
+   "reason": "Python bytecode cache; gitignored; regenerated on import.",
+   "replacement": "Regenerated automatically.",
+   "category": "python_bytecode_cache",
+   "verified_duplicate_of": null,
+   "original_path": "D:/admin/code/projects/small-model-fleet/experiments/planner/qwen3-4b-thinking-baseline/kernel/__pycache__",
+   "files": 1,
+   "bytes": 6596,
+   "tree_sha256": "0bb093aa303c4b6aa19718e3c2edeb17cb49a122066edff0c8ba9ded28926d33",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "run.cpython-312.pyc",
+     "bytes": 6596,
+     "mtime_ns": 1794918683925307400,
+     "sha256": "bfd02a2db728b42331d8c964a228179f36951dafaf670e15cefd41c7a239a9f1"
+    }
+   ],
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "pycache-qwen35-kernel",
+   "mode": "delete",
+   "reason": "Python bytecode cache; gitignored; regenerated on import.",
+   "replacement": "Regenerated automatically.",
+   "category": "python_bytecode_cache",
+   "verified_duplicate_of": null,
+   "original_path": "D:/admin/code/projects/small-model-fleet/experiments/planner/qwen35-4b-baseline/kernel/__pycache__",
+   "files": 1,
+   "bytes": 10444,
+   "tree_sha256": "de2be8e843e52f8e4e28306656d749120823943dc9cc1756cc8c2e2f12f9398d",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "run.cpython-312.pyc",
+     "bytes": 10444,
+     "mtime_ns": 1795092339538469900,
+     "sha256": "fbf129a4db029dd935f9e453a637fcd306242c2d020d4199c69e754eeb3063bf"
+    }
+   ],
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "mangled-tmp-path-dir",
+   "mode": "delete",
+   "reason": "Accidental directory created when the literal Windows path D:\\tmp\\small-model-fleet\\test-sft-v3 was used as a relative name. Holds 7 tiny SFT-v3 test fixtures identical in role to, and regenerated by, the real fixture directory D:/tmp/small-model-fleet/test-sft-v3.",
+   "replacement": "D:/tmp/small-model-fleet/test-sft-v3 (regenerated by tests/test_sft_v3_transformation.py on every run).",
+   "category": "stray_misplaced_artifact",
+   "verified_duplicate_of": null,
+   "original_path": "D:/admin/code/projects/small-model-fleet\\D\uf03a\uf05ctmp\uf05csmall-model-fleet\uf05ctest-sft-v3",
+   "files": 7,
+   "bytes": 3430,
+   "tree_sha256": "1ff46c46c9303f429cfba4cc2ce869d4e1ab1fb8d881a4b419dfd69b1a4ba808",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "temp_hermes_v3_ask.json",
+     "bytes": 435,
+     "mtime_ns": 1795512857307312800,
+     "sha256": "891f0de14bebbf47d241dffb86f504b49cc9e9ffeb17a8106e2672480af7e987"
+    },
+    {
+     "rel": "temp_hermes_v3_badargs.json",
+     "bytes": 379,
+     "mtime_ns": 1795512857346656800,
+     "sha256": "81243bb158387e770946dc7583addf3067012061ebb6d4227535f4872316090b"
+    },
+    {
+     "rel": "temp_hermes_v3_finish.json",
+     "bytes": 956,
+     "mtime_ns": 1795512857333665900,
+     "sha256": "61ca8387c465568c2f7d6d81ae39ff7be2936cf84cb3536b24bbd89da0b1b979"
+    },
+    {
+     "rel": "temp_hermes_v3_json.json",
+     "bytes": 387,
+     "mtime_ns": 1795512857267313100,
+     "sha256": "9b55779ef6905745e9010416c043456b9bbeeb4a6836050b8666c34363a581dc"
+    },
+    {
+     "rel": "temp_hermes_v3_plain.json",
+     "bytes": 554,
+     "mtime_ns": 1795512857295311300,
+     "sha256": "051b733cf215cea67a1f7248ce023cb5cdf6d8748d7b8a69c376d179188b3f30"
+    },
+    {
+     "rel": "temp_hermes_v3_xml.json",
+     "bytes": 404,
+     "mtime_ns": 1795512857281313200,
+     "sha256": "57aaad1a4cabc234a96f24fabacd35ae78b0f68b2529ba276d38949b708572a8"
+    },
+    {
+     "rel": "temp_xlam_v3.json",
+     "bytes": 315,
+     "mtime_ns": 1795512857319314500,
+     "sha256": "86e3351fd02b108e7cf91e735a26673b14e00b6342182129e75f0fed5981b85f"
+    }
+   ],
+   "status": "deleted",
+   "quarantine_path": null
+  },
+  {
+   "id": "datacache-nemotron",
+   "mode": "quarantine",
+   "reason": "Hugging Face hub cache (CACHEDIR.TAG present) for nvidia/Nemotron-RL-Agentic-Terminal-Pivot-v1. Only needed to rebuild corpora; the built corpora (v5/v6 jsonl + manifests) are retained.",
+   "replacement": "Re-download nvidia/Nemotron-RL-Agentic-Terminal-Pivot-v1 at the revision recorded in data/dataset_decisions.json (HF_HOME=D:/tmp/small-model-fleet/hf).",
+   "category": "reproducible_hf_cache",
+   "verified_duplicate_of": null,
+   "original_path": "D:/tmp/small-model-fleet/data-cache/nemotron_terminal_pivot",
+   "files": 7,
+   "bytes": 4117387878,
+   "tree_sha256": "1f79049c1d63d33a17992b64c3d1f050141394e90e36269292b2aafbdab88b3e",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "CACHEDIR.TAG",
+     "bytes": 195,
+     "mtime_ns": 1795253150669187500,
+     "sha256": "e8893e2dcb3f4545ef67a0a5b7b769113d38eef1aa61c7c7ba14659b02af955f"
+    },
+    {
+     "rel": "blobs/.huggingface-shared-blobs",
+     "bytes": 3,
+     "mtime_ns": 1795253173674806700,
+     "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04"
+    },
+    {
+     "rel": "blobs/f6/f628bd19182b3daca9e2589a7746fc7fd14ec0ba5590643693f8e5b332302f74",
+     "bytes": 1372462504,
+     "mtime_ns": 1795253173663286200,
+     "sha256": "2d55e4f135a3722cacc3e0987f018734ad61de0824a3ea870cf18fe9ac36f482"
+    },
+    {
+     "rel": "blobs/f6/f628bd19182b3daca9e2589a7746fc7fd14ec0ba5590643693f8e5b332302f74.refs",
+     "bytes": 128,
+     "mtime_ns": 1795253173680914800,
+     "sha256": "9e0e8cabe62c7dcc45bc1977b06b2e386ee52a22959000a984f8bcaf38990e8d"
+    },
+    {
+     "rel": "datasets--nvidia--Nemotron-RL-Agentic-Terminal-Pivot-v1/blobs/2d55e4f135a3722cacc3e0987f018734ad61de0824a3ea870cf18fe9ac36f482",
+     "bytes": 1372462504,
+     "mtime_ns": 1795253173663286200,
+     "sha256": "2d55e4f135a3722cacc3e0987f018734ad61de0824a3ea870cf18fe9ac36f482"
+    },
+    {
+     "rel": "datasets--nvidia--Nemotron-RL-Agentic-Terminal-Pivot-v1/refs/main",
+     "bytes": 40,
+     "mtime_ns": 1795253150670200300,
+     "sha256": "111217f1408e92c425f36cdd5b968ef0e29052c6abd10c5ebd30891cf3c412a7"
+    },
+    {
+     "rel": "datasets--nvidia--Nemotron-RL-Agentic-Terminal-Pivot-v1/snapshots/eaef26944643644c8a3dbbf361ce6128142f5976/atcb_terminal_pivot_release_final_v2.jsonl",
+     "bytes": 1372462504,
+     "mtime_ns": 1795253173663286200,
+     "sha256": "2d55e4f135a3722cacc3e0987f018734ad61de0824a3ea870cf18fe9ac36f482"
+    }
+   ],
+   "status": "purged_after_verification",
+   "quarantine_path": "D:\\tmp\\smf-cleanup-quarantine-20261128\\datacache-nemotron",
+   "purged_utc": "2026-11-28T12:12:51Z",
+   "verification_note": "run_local_tests.py: 15/16 pass before and after; only pre-existing test_data_v7_real_cache.py failure (ModuleNotFoundError: transformers). V6 corpus line count 149739 == manifest n_records."
+  },
+  {
+   "id": "datacache-real-pi",
+   "mode": "quarantine",
+   "reason": "Hugging Face hub cache (CACHEDIR.TAG) for MaxDevv/real-pi-coding-agent-traces-sessions.",
+   "replacement": "Re-download MaxDevv/real-pi-coding-agent-traces-sessions at the revision recorded in data/dataset_decisions.json.",
+   "category": "reproducible_hf_cache",
+   "verified_duplicate_of": null,
+   "original_path": "D:/tmp/small-model-fleet/data-cache/real_pi_coding_traces",
+   "files": 2604,
+   "bytes": 1642991541,
+   "tree_sha256": "988746b0b46dc1230d6b9628196a10abf4e175f09b87b49de7406d80193f7027",
+   "inventory_file": "D:\\tmp\\smf-cleanup-quarantine-20261128\\_inventory\\datacache-real-pi.json",
+   "status": "purged_after_verification",
+   "quarantine_path": "D:\\tmp\\smf-cleanup-quarantine-20261128\\datacache-real-pi",
+   "purged_utc": "2026-11-28T12:12:52Z",
+   "verification_note": "run_local_tests.py: 15/16 pass before and after; only pre-existing test_data_v7_real_cache.py failure (ModuleNotFoundError: transformers). V6 corpus line count 149739 == manifest n_records."
+  },
+  {
+   "id": "datacache-fable5",
+   "mode": "quarantine",
+   "reason": "Hugging Face hub cache (CACHEDIR.TAG) for Nexlab/fable5-agentic-coding-sft.",
+   "replacement": "Re-download Nexlab/fable5-agentic-coding-sft at the revision recorded in data/dataset_decisions.json.",
+   "category": "reproducible_hf_cache",
+   "verified_duplicate_of": null,
+   "original_path": "D:/tmp/small-model-fleet/data-cache/fable5_coding_sft",
+   "files": 7,
+   "bytes": 1769076261,
+   "tree_sha256": "c5bd96eee49b3f747c6195101d77eefb9f95de737363830b11510d5b68d8dcff",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "CACHEDIR.TAG",
+     "bytes": 195,
+     "mtime_ns": 1795253150668177200,
+     "sha256": "e8893e2dcb3f4545ef67a0a5b7b769113d38eef1aa61c7c7ba14659b02af955f"
+    },
+    {
+     "rel": "blobs/.huggingface-shared-blobs",
+     "bytes": 3,
+     "mtime_ns": 1795253177102713600,
+     "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04"
+    },
+    {
+     "rel": "blobs/34/34756f15416314d3577dfccaeeafe6bacbfe1c72c58472efa837848715d23176",
+     "bytes": 589691969,
+     "mtime_ns": 1795253177095855900,
+     "sha256": "2d805743b92b5acc97e0eddfadea696b134e5d08db444d0045fac0853b311f33"
+    },
+    {
+     "rel": "blobs/34/34756f15416314d3577dfccaeeafe6bacbfe1c72c58472efa837848715d23176.refs",
+     "bytes": 116,
+     "mtime_ns": 1795253177107150100,
+     "sha256": "d4b746b321d7777897f8409ea778913ccf9e311a374db8417b69a0969dea6b44"
+    },
+    {
+     "rel": "datasets--Nexlab--fable5-agentic-coding-sft/blobs/2d805743b92b5acc97e0eddfadea696b134e5d08db444d0045fac0853b311f33",
+     "bytes": 589691969,
+     "mtime_ns": 1795253177095855900,
+     "sha256": "2d805743b92b5acc97e0eddfadea696b134e5d08db444d0045fac0853b311f33"
+    },
+    {
+     "rel": "datasets--Nexlab--fable5-agentic-coding-sft/refs/main",
+     "bytes": 40,
+     "mtime_ns": 1795253150669187500,
+     "sha256": "ef1a6e1911f7a8565a3a726a622bd0da86a54999baf02bc5730941c4e4f24074"
+    },
+    {
+     "rel": "datasets--Nexlab--fable5-agentic-coding-sft/snapshots/eeb020da9e0b5c41c60f6bb7b6c1ba5ff5dba379/sft_curated_full.jsonl",
+     "bytes": 589691969,
+     "mtime_ns": 1795253177095855900,
+     "sha256": "2d805743b92b5acc97e0eddfadea696b134e5d08db444d0045fac0853b311f33"
+    }
+   ],
+   "status": "purged_after_verification",
+   "quarantine_path": "D:\\tmp\\smf-cleanup-quarantine-20261128\\datacache-fable5",
+   "purged_utc": "2026-11-28T12:12:52Z",
+   "verification_note": "run_local_tests.py: 15/16 pass before and after; only pre-existing test_data_v7_real_cache.py failure (ModuleNotFoundError: transformers). V6 corpus line count 149739 == manifest n_records."
+  },
+  {
+   "id": "datacache-toolbench",
+   "mode": "quarantine",
+   "reason": "Hugging Face hub cache (CACHEDIR.TAG) for Adorg/ToolBench.",
+   "replacement": "Re-download Adorg/ToolBench at the revision recorded in data/dataset_decisions.json.",
+   "category": "reproducible_hf_cache",
+   "verified_duplicate_of": null,
+   "original_path": "D:/tmp/small-model-fleet/data-cache/toolbench_sample",
+   "files": 8,
+   "bytes": 817557058,
+   "tree_sha256": "c96ac40a80944a24925c8fc425ab6774707a30500dbd94ef226e66ec619dd39e",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "CACHEDIR.TAG",
+     "bytes": 195,
+     "mtime_ns": 1795253150675200400,
+     "sha256": "e8893e2dcb3f4545ef67a0a5b7b769113d38eef1aa61c7c7ba14659b02af955f"
+    },
+    {
+     "rel": "blobs/.huggingface-shared-blobs",
+     "bytes": 3,
+     "mtime_ns": 1795253165984681500,
+     "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04"
+    },
+    {
+     "rel": "blobs/9b/9b330bb798276c70a3bccc6cbd1ad00703ffdfeff02d99c238d8a6cec6494bd8",
+     "bytes": 272518907,
+     "mtime_ns": 1795253165977163500,
+     "sha256": "ffa0a7c5fef95b5693ccffdf19c30d2d2baff963b9df35cfd31dd4f42a9dbc78"
+    },
+    {
+     "rel": "blobs/9b/9b330bb798276c70a3bccc6cbd1ad00703ffdfeff02d99c238d8a6cec6494bd8.refs",
+     "bytes": 99,
+     "mtime_ns": 1795253165990795300,
+     "sha256": "32cf33cd08abb908b1a8fd9d88459e76e9008245e6f8d344df38b4aee56d11d0"
+    },
+    {
+     "rel": "datasets--Adorg--ToolBench/.no_exist/0c25df5e6937aae854c2cc1bb203297600afce8b/toolllama_G1_dfs_train.json",
+     "bytes": 0,
+     "mtime_ns": 1795253166301741300,
+     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+     "rel": "datasets--Adorg--ToolBench/blobs/ffa0a7c5fef95b5693ccffdf19c30d2d2baff963b9df35cfd31dd4f42a9dbc78",
+     "bytes": 272518907,
+     "mtime_ns": 1795253165977163500,
+     "sha256": "ffa0a7c5fef95b5693ccffdf19c30d2d2baff963b9df35cfd31dd4f42a9dbc78"
+    },
+    {
+     "rel": "datasets--Adorg--ToolBench/refs/main",
+     "bytes": 40,
+     "mtime_ns": 1795253150676195900,
+     "sha256": "00b4dec4cc18ce79aca252ec907ec5cb8f91c9e42e22df07f6e1a4c7f4fde161"
+    },
+    {
+     "rel": "datasets--Adorg--ToolBench/snapshots/0c25df5e6937aae854c2cc1bb203297600afce8b/toolllama_G123_dfs_train.json",
+     "bytes": 272518907,
+     "mtime_ns": 1795253165977163500,
+     "sha256": "ffa0a7c5fef95b5693ccffdf19c30d2d2baff963b9df35cfd31dd4f42a9dbc78"
+    }
+   ],
+   "status": "purged_after_verification",
+   "quarantine_path": "D:\\tmp\\smf-cleanup-quarantine-20261128\\datacache-toolbench",
+   "purged_utc": "2026-11-28T12:12:52Z",
+   "verification_note": "run_local_tests.py: 15/16 pass before and after; only pre-existing test_data_v7_real_cache.py failure (ModuleNotFoundError: transformers). V6 corpus line count 149739 == manifest n_records."
+  },
+  {
+   "id": "datacache-terminal-lego",
+   "mode": "quarantine",
+   "reason": "Hugging Face hub cache (CACHEDIR.TAG) for TMaxxx/agent-task-terminal-lego-15k-v1.1.",
+   "replacement": "Re-download TMaxxx/agent-task-terminal-lego-15k-v1.1 at the revision recorded in data/dataset_decisions.json.",
+   "category": "reproducible_hf_cache",
+   "verified_duplicate_of": null,
+   "original_path": "D:/tmp/small-model-fleet/data-cache/terminal_lego_15k",
+   "files": 4120,
+   "bytes": 458032578,
+   "tree_sha256": "f34af62847e597690af450ab482bd2f674408bf2069be1323f3743f77f6665a4",
+   "inventory_file": "D:\\tmp\\smf-cleanup-quarantine-20261128\\_inventory\\datacache-terminal-lego.json",
+   "status": "purged_after_verification",
+   "quarantine_path": "D:\\tmp\\smf-cleanup-quarantine-20261128\\datacache-terminal-lego",
+   "purged_utc": "2026-11-28T12:12:54Z",
+   "verification_note": "run_local_tests.py: 15/16 pass before and after; only pre-existing test_data_v7_real_cache.py failure (ModuleNotFoundError: transformers). V6 corpus line count 149739 == manifest n_records."
+  },
+  {
+   "id": "datacache-pi-computer-use",
+   "mode": "quarantine",
+   "reason": "Hugging Face hub cache (CACHEDIR.TAG) for thomasmustier/pi-computer-use-sessions.",
+   "replacement": "Re-download thomasmustier/pi-computer-use-sessions; test_data_v7_real_cache.py and tools/smoke_v7_real_cache.py read it and will SKIP/fail until it is fetched again.",
+   "category": "reproducible_hf_cache",
+   "verified_duplicate_of": null,
+   "original_path": "D:/tmp/small-model-fleet/data-cache/pi_computer_use_sessions",
+   "files": 21,
+   "bytes": 5959952,
+   "tree_sha256": "8da7682d7f2f61bd836ec5d1064b3bb1d106e43a1b844f60f3ce08086d643e03",
+   "inventory_file": null,
+   "inventory_inline": [
+    {
+     "rel": "CACHEDIR.TAG",
+     "bytes": 195,
+     "mtime_ns": 1795251244622063700,
+     "sha256": "e8893e2dcb3f4545ef67a0a5b7b769113d38eef1aa61c7c7ba14659b02af955f"
+    },
+    {
+     "rel": "datasets--thomasmustier--pi-computer-use-sessions/blobs/78157018d88be9d62ad70995aed4172fec453689",
+     "bytes": 1612,
+     "mtime_ns": 1795251244916427100,
+     "sha256": "5b9b1cbbd04c5ba6bc20ea52ffed1af079e3e2dc2f6d6e9a1d1515588782a20b"
+    },
+    {
+     "rel": "datasets--thomasmustier--pi-computer-use-sessions/blobs/803bd5cf7d542ee5ebdc75fa5618a90fd7d03e76",
+     "bytes": 726935,
+     "mtime_ns": 1795251245045420400,
+     "sha256": "b9de5ea628e61a38ff3e97c55cbac17de8dd6ec8276a4d752a8a7cb5b0f1a9d4"
+    },
+    {
+     "rel": "datasets--thomasmustier--pi-computer-use-sessions/blobs/9a42f6cbf9b6df3159f4ca309d41a11982035c7f",
+     "bytes": 500419,
+     "mtime_ns": 1795251244949943200,
+     "sha256": "2f89ffd6465531aac25592e5c922b3dca0e0b67cdb4e36be46cf678568f414a9"
+    },
+    {
+     "rel": "datasets--thomasmustier--pi-computer-use-sessions/blobs/b4551dd2e4bf2a24c8f16a9bc5910caf1a20ad49",
+     "bytes": 242991,
+     "mtime_ns": 1795251244975476100,
+     "sha256": "29708cdd8c8e81f233625741172d9c17cbba49f5aa2c620521749594758310b0"
+    },
+    {
+     "rel": "datasets--thomasmustier--pi-computer-use-sessions/blobs/bcf7bfc60c831ef948e55b30ad478b0ab7ac36a9",
+     "bytes": 2604,
+     "mtime_ns": 1795251245773570600,
+     "sha256": "5fd70c9fbc2ac4ab9e82ae71cf1d357ad85b47d0c8160fa7a101efe843dd1692"
+    },
+    {
+     "rel": "datasets--thomasmustier--pi-computer-use-sessions/blobs/bed0738c7eeb449bca98b5d2f33c89a1ee56349a",
+     "bytes": 2504,
+     "mtime_ns": 1795251244945823200,
+     "sha256": "9e75dd981de037ec3769f24f790e126bc5a160b6871f510214e68dc70649aeeb"
+    },
+    {
+     "rel": "datasets--thomasmustier--pi-computer-use-sessions/blobs/e3b4e13b4423afba4ab143c8c84d44216e9dcf62",
+     "bytes": 746960,
+     "mtime_ns": 1795251245018175300,
+     "sha256": "d9901893f5c241b313e1b7ed73f80440a4961df628004fd265d79e81e707c1b9"
+    },
+    {
+     "rel": "datasets--thomasmustier--pi-computer-use-sessions/blobs/e873e555c7e52cf9d09d330988ab1559f93eb9d2",
+     "bytes": 2005,
+     "mtime_ns": 1795251244943822500,
+     "sha256": "e020b05d005f13a22fd0127ea29016af1caa801f655f8641387ab5d457f6c12d"
+    },
+    {
+     "rel": "datasets--thomasmustier--pi-computer-use-sessions/blobs/f0bdd24d6cc2f0761bd0b67c24c170737544c094",
+     "bytes": 753173,
+     "mtime_ns": 1795251244981637500,
+     "sha256": "9f9f71c4d8cca62d532e3da1641303c5aa8c61a6825b5a15723da0ff792f76c3"
+    },
+    {
+     "rel": "datasets--thomasmustier--pi-computer-use-sessions/refs/main",
+     "bytes": 40,
+     "mtime_ns": 1795251244041844400,
+     "sha256": "3d7c6875cf9162504fe29da625380007b553dabec52c3b9e23c15d0d6e4da093"
+    },
+    {
+     "rel": "datasets--thomasmustier--pi-computer-use-sessions/snapshots/8353644936ee6cf1a718aec251c250a5773fd257/.gitattributes",
+     "bytes": 2504,
+     "mtime_ns": 1795251244945823200,
+     "sha256": "9e75dd981de037ec3769f24f790e126bc5a160b6871f510214e68dc70649aeeb"
+    },
+    {
+     "rel": "datasets--thomasmustier--pi-computer-use-sessions/snapshots/8353644936ee6cf1a718aec251c250a5773fd257/2026-04-25T17-20-32-336Z_019dc5a8-4450-725e-b701-afed219ba6c6.jsonl",
+     "bytes": 1612,
+     "mtime_ns": 1795251244916427100,
+     "sha256": "5b9b1cbbd04c5ba6bc20ea52ffed1af079e3e2dc2f6d6e9a1d1515588782a20b"
+    },
+    {
+     "rel": "datasets--thomasmustier--pi-computer-use-sessions/snapshots/8353644936ee6cf1a718aec251c250a5773fd257/2026-04-25T17-20-36-947Z_019dc5a8-5652-7056-8a2c-10a191466b05.jsonl",
+     "bytes": 746960,
+     "mtime_ns": 1795251245018175300,
+     "sha256": "d9901893f5c241b313e1b7ed73f80440a4961df628004fd265d79e81e707c1b9"
+    },
+    {
+     "rel": "datasets--thomasmustier--pi-computer-use-sessions/snapshots/8353644936ee6cf1a718aec251c250a5773fd257/2026-04-25T17-22-06-275Z_019dc5a9-b342-7192-9a91-f474512facbe.jsonl",
+     "bytes": 726935,
+     "mtime_ns": 1795251245045420400,
+     "sha256": "b9de5ea628e61a38ff3e97c55cbac17de8dd6ec8276a4d752a8a7cb5b0f1a9d4"
+    },
+    {
+     "rel": "datasets--thomasmustier--pi-computer-use-sessions/snapshots/8353644936ee6cf1a718aec251c250a5773fd257/2026-04-25T17-22-31-196Z_019dc5aa-149c-736b-a809-6a15584ad1c1.jsonl",
+     "bytes": 753173,
+     "mtime_ns": 1795251244981637500,
+     "sha256": "9f9f71c4d8cca62d532e3da1641303c5aa8c61a6825b5a15723da0ff792f76c3"
+    },
+    {
+     "rel": "datasets--thomasmustier--pi-computer-use-sessions/snapshots/8353644936ee6cf1a718aec251c250a5773fd257/2026-04-25T17-23-01-074Z_019dc5aa-8952-70a9-8592-40a2886d9910.jsonl",
+     "bytes": 242991,
+     "mtime_ns": 1795251244975476100,
+     "sha256": "29708cdd8c8e81f233625741172d9c17cbba49f5aa2c620521749594758310b0"
+    },
+    {
+     "rel": "datasets--thomasmustier--pi-computer-use-sessions/snapshots/8353644936ee6cf1a718aec251c250a5773fd257/2026-04-25T17-23-26-884Z_019dc5aa-ee24-7639-b5ac-909e05085094.jsonl",
+     "bytes": 500419,
+     "mtime_ns": 1795251244949943200,
+     "sha256": "2f89ffd6465531aac25592e5c922b3dca0e0b67cdb4e36be46cf678568f414a9"
+    },
+    {
+     "rel": "datasets--thomasmustier--pi-computer-use-sessions/snapshots/8353644936ee6cf1a718aec251c250a5773fd257/README.md",
+     "bytes": 2005,
+     "mtime_ns": 1795251244943822500,
+     "sha256": "e020b05d005f13a22fd0127ea29016af1caa801f655f8641387ab5d457f6c12d"
+    },
+    {
+     "rel": "datasets--thomasmustier--pi-computer-use-sessions/snapshots/8353644936ee6cf1a718aec251c250a5773fd257/manifest.jsonl",
+     "bytes": 2604,
+     "mtime_ns": 1795251245773570600,
+     "sha256": "5fd70c9fbc2ac4ab9e82ae71cf1d357ad85b47d0c8160fa7a101efe843dd1692"
+    },
+    {
+     "rel": "datasets--thomasmustier--pi-computer-use-sessions/trees/8353644936ee6cf1a718aec251c250a5773fd257.json",
+     "bytes": 1311,
+     "mtime_ns": 1795251244039842700,
+     "sha256": "7db97790e79db8649fdca197267c59d95e053647d86b4feeecec3fc29618a671"
+    }
+   ],
+   "status": "purged_after_verification",
+   "quarantine_path": "D:\\tmp\\smf-cleanup-quarantine-20261128\\datacache-pi-computer-use",
+   "purged_utc": "2026-11-28T12:12:54Z",
+   "verification_note": "run_local_tests.py: 15/16 pass before and after; only pre-existing test_data_v7_real_cache.py failure (ModuleNotFoundError: transformers). V6 corpus line count 149739 == manifest n_records."
+  }
+ ],
+ "disk_free_after": 283936681984,
+ "disk_free_after_purge": 287120572416
+}

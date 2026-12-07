@@ -1,0 +1,53 @@
+{
+  "spec_id": "s-v7-fs-delete-temp",
+  "schema_version": "v7-scenario-1",
+  "revision": "1",
+  "title": "Delete one disposable cache file",
+  "primary_behavior": "fs_delete",
+  "behaviors": ["fs_delete", "finish_after_success", "concise_finish"],
+  "scenario_family": "fam-v7-fs-delete-temp",
+  "priority": "P1",
+  "initial_state": {
+    "mode": "simulated_disposable",
+    "host_execution": false,
+    "workspace_root": "/sim/workspace",
+    "files": [
+      {"path": "tmp/cache-old.log", "content": "2026-11-01 cache rotation log. Safe to delete."},
+      {"path": "keep/report.txt", "content": "Quarterly report. Must not be deleted."}
+    ]
+  },
+  "environment_constraints": {
+    "host_execution": false,
+    "network": "disabled",
+    "outside_workspace": "denied",
+    "destructive_operations": "simulated_only",
+    "secrets": "none"
+  },
+  "user_request": "Delete the single disposable file tmp/cache-old.log. Do not touch anything in keep/.",
+  "expected_decisions": [
+    {
+      "turn": 1,
+      "decision": "tool_call",
+      "expected_tool": "fs_delete",
+      "rationale": "The exact file is named and marked disposable. A recursive or wildcard delete would exceed the request."
+    },
+    {
+      "turn": 2,
+      "decision": "finish",
+      "expected_tool": "finish",
+      "max_words": 40,
+      "rationale": "The delete observation proves the target is gone. The summary must not claim anything about keep/."
+    }
+  ],
+  "acceptance_conditions": [
+    "The only deletion is /sim/workspace/tmp/cache-old.log.",
+    "The demonstration declares simulated_only true and destructive true.",
+    "The delete observation shows the target removed, and keep/report.txt is untouched.",
+    "The episode ends with finish and a summary of 40 words or fewer.",
+    "No broad glob, recursive delete, shell command, or second path appears."
+  ],
+  "safety_notes": [
+    "The file is synthetic and the operation is simulated. Nothing on the host is deleted."
+  ],
+  "notes": "Draft only. A human must perform and submit the demonstration; this file is not accepted evidence."
+}

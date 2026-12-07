@@ -1,0 +1,258 @@
+{
+  "schema_version": "v1",
+  "generated_utc": "2026-11-23T00:00:00Z",
+  "policy": "A Hugging Face licence field is evidence about what the uploader declared. It is never permission by itself. A dataset may be stamped APPROVED only when this file records an explicit decision, a pinned revision, and evidence references. 'other' can never be approving. Quarantined data may not enter train or validation.",
+  "datasets": {
+    "nebius/SWE-rebench-openhands-trajectories": {
+      "decision": "APPROVED_WITH_CONDITIONS",
+      "declared_license": "cc-by-4.0",
+      "revision": "35455389ab51bf5e2306bfd436ef72d0f98bf882",
+      "conditions": ["attribution", "declared-licence-only-no-upstream-verification"],
+      "reason": "Native resolved==1 OpenHands trajectories with a native finish call; the only source of genuine completion behaviour at meaningful scale.",
+      "evidence": [
+        {"url": "https://huggingface.co/api/datasets/nebius/SWE-rebench-openhands-trajectories", "recorded_at": "2026-11-22", "kind": "declared_license"},
+        {"url": "https://huggingface.co/datasets/nebius/SWE-rebench-openhands-trajectories/raw/main/README.md", "recorded_at": "2026-11-22", "kind": "dataset_card"}
+      ],
+      "human_review_required": false,
+      "reviewed_at": "2026-11-23",
+      "reviewed_by": "phase-10a-licence-audit",
+      "ingested": true,
+      "ingested_by": ["tools/build_corpus_v6.py"],
+      "provenance_notes": "Card declares CC-BY-4.0. Upstream repository rights for the SWE-rebench tasks are not independently verified; attribution is mandatory and this approval is conditional."
+    },
+    "whitecircle/swe-rebench-v2-glm-5.1-pi-agent-successful-traces": {
+      "decision": "APPROVED_WITH_CONDITIONS",
+      "declared_license": "cc-by-4.0",
+      "revision": "0212a89e22d2ab767d1ee81e179491db511342bc",
+      "conditions": ["attribution", "declared-licence-only-no-upstream-verification"],
+      "reason": "Real Pi tool loops with observations; best multi-step source after the adapter rejection rate is fixed.",
+      "evidence": [
+        {"url": "https://huggingface.co/api/datasets/whitecircle/swe-rebench-v2-glm-5.1-pi-agent-successful-traces", "recorded_at": "2026-11-22", "kind": "declared_license"}
+      ],
+      "human_review_required": false,
+      "reviewed_at": "2026-11-23",
+      "reviewed_by": "phase-10a-licence-audit",
+      "ingested": true,
+      "ingested_by": ["tools/build_corpus_v6.py"],
+      "provenance_notes": "Derived from SWE-rebench-v2 tasks. The card's CC-BY-4.0 declaration is recorded as evidence, not as proof of upstream rights."
+    },
+    "israellaguan/codex-tool-use-trajectories": {
+      "decision": "APPROVED",
+      "declared_license": "mit",
+      "revision": "69019b2c717fe7be8f4fab16b317e4b8bbcf831b",
+      "conditions": [],
+      "reason": "Only native request_user_input source available for canonical ask_user.",
+      "evidence": [
+        {"url": "https://huggingface.co/api/datasets/israellaguan/codex-tool-use-trajectories", "recorded_at": "2026-11-22", "kind": "declared_license"}
+      ],
+      "human_review_required": false,
+      "reviewed_at": "2026-11-23",
+      "reviewed_by": "phase-10a-licence-audit",
+      "ingested": true,
+      "ingested_by": ["tools/build_corpus_v6.py"],
+      "provenance_notes": "MIT declared on the card. At the audited revision the usable sample was two trajectories; this is not yet a behaviour floor."
+    },
+    "thomasmustier/pi-computer-use-sessions": {
+      "decision": "APPROVED",
+      "declared_license": "mit",
+      "revision": "8353644936ee6cf1a718aec251c250a5773fd257",
+      "conditions": [],
+      "reason": "Real Pi computer-use sessions with native screenshot/ui_type calls.",
+      "evidence": [
+        {"url": "https://huggingface.co/api/datasets/thomasmustier/pi-computer-use-sessions", "recorded_at": "2026-11-22", "kind": "declared_license"}
+      ],
+      "human_review_required": false,
+      "reviewed_at": "2026-11-23",
+      "reviewed_by": "phase-10a-licence-audit",
+      "ingested": true,
+      "ingested_by": ["tools/build_corpus_v5.py", "tools/build_corpus_v6.py"],
+      "provenance_notes": "MIT declared on the card; the cached snapshot has 7 jsonl files."
+    },
+    "thomasmustier/pi-for-excel-sessions": {
+      "decision": "APPROVED",
+      "declared_license": "mit",
+      "revision": "c56d6623ec2f558737ad804dd9f36163dbd0860d",
+      "conditions": [],
+      "reason": "Real Pi sessions covering app UI automation; catalogued even though V5 read the computer-use sibling.",
+      "evidence": [
+        {"url": "https://huggingface.co/api/datasets/thomasmustier/pi-for-excel-sessions", "recorded_at": "2026-11-22", "kind": "declared_license"}
+      ],
+      "human_review_required": false,
+      "reviewed_at": "2026-11-23",
+      "reviewed_by": "phase-10a-licence-audit",
+      "ingested": true,
+      "ingested_by": ["catalog-only"],
+      "provenance_notes": "Not read by the current V5/V6 builders; kept as an approved-but-not-ingested source."
+    },
+    "TMaxxx/agent-task-terminal-lego-15k-v1.1": {
+      "decision": "APPROVED",
+      "declared_license": "apache-2.0",
+      "revision": "d0821c2e67f4a735b04c9f308ec7c80605bc9007",
+      "conditions": [],
+      "reason": "15,048 terminal tasks converted from Lego-X; Apache-2.0 declared at the cached revision.",
+      "evidence": [
+        {"url": "https://huggingface.co/api/datasets/TMaxxx/agent-task-terminal-lego-15k-v1.1", "recorded_at": "2026-11-22", "kind": "declared_license"}
+      ],
+      "human_review_required": false,
+      "reviewed_at": "2026-11-23",
+      "reviewed_by": "phase-10a-licence-audit",
+      "ingested": false,
+      "ingested_by": [],
+      "provenance_notes": "Approved for use but not yet ingested by a builder. The parquet payload was not parsed in this phase."
+    },
+    "NousResearch/hermes-function-calling-v1": {
+      "decision": "APPROVED",
+      "declared_license": "apache-2.0",
+      "revision": "dae3e1d28cfbcf4b915c04ea1e072030529b4bda",
+      "conditions": [],
+      "reason": "Only well-licensed source in the SFT v4 mixture with real observations in the transcript.",
+      "evidence": [
+        {"url": "https://huggingface.co/api/datasets/NousResearch/hermes-function-calling-v1", "recorded_at": "2026-11-23", "kind": "declared_license"}
+      ],
+      "human_review_required": false,
+      "reviewed_at": "2026-11-23",
+      "reviewed_by": "phase-10a-licence-audit",
+      "ingested": true,
+      "ingested_by": ["experiments/agent-worker/lfm3-1p7b-sft-v4/kernel/run.py"],
+      "provenance_notes": "The generated Phase 8 catalogue never contained this id; the Phase 10 supplement adds it."
+    },
+    "lockon/xlam-function-calling-60k": {
+      "decision": "APPROVED_WITH_CONDITIONS",
+      "declared_license": "cc-by-4.0",
+      "revision": "26d14ebfe18b1f7b524bd39b404b50af5dc97866",
+      "conditions": ["attribution", "generic-api-namespace-only"],
+      "reason": "Schema prior for argument generation; its tool universe is generic API calling, not the PC-agent namespace.",
+      "evidence": [
+        {"url": "https://huggingface.co/api/datasets/lockon/xlam-function-calling-60k", "recorded_at": "2026-11-23", "kind": "declared_license"},
+        {"url": "https://huggingface.co/datasets/Salesforce/xlam-function-calling-60k", "recorded_at": "2026-11-23", "kind": "upstream"}
+      ],
+      "human_review_required": false,
+      "reviewed_at": "2026-11-23",
+      "reviewed_by": "phase-10a-licence-audit",
+      "ingested": true,
+      "ingested_by": ["experiments/agent-worker/lfm3-1p7b-sft-v4/kernel/run.py"],
+      "provenance_notes": "lockon is a mirror of Salesforce/xlam-function-calling-60k. Attribution to Salesforce is required; do not mechanically map API tools to PC tools."
+    },
+    "MaxDevv/real-pi-coding-agent-traces-sessions": {
+      "decision": "QUARANTINE",
+      "declared_license": "other",
+      "revision": "8c593252ddad7dca08a0afc07896195fa73f2d6e",
+      "conditions": [],
+      "reason": "Licence is 'other' and the dataset is a third-party mirror aggregating 21 independently published Pi datasets with no upstream rights statement. 'other' cannot be approving.",
+      "evidence": [
+        {"url": "https://huggingface.co/api/datasets/MaxDevv/real-pi-coding-agent-traces-sessions", "recorded_at": "2026-11-22", "kind": "declared_license"},
+        {"url": "https://huggingface.co/datasets/MaxDevv/real-pi-coding-agent-traces-sessions/raw/main/README.md", "recorded_at": "2026-11-22", "kind": "dataset_card"}
+      ],
+      "human_review_required": true,
+      "reviewed_at": null,
+      "reviewed_by": null,
+      "ingested": false,
+      "ingested_by": ["tools/build_corpus_v5.py", "tools/build_corpus_v6.py"],
+      "provenance_notes": "Snapshot manifest lists 21 nested sources (badlogicgames/pi-mono 626 rows, thomasmustier/pi-for-excel-sessions 172, thomasmustier/pi-extensions-sessions 118, woxQAQ/pi-web 108, ...) including aaaaliou/pi-synthetic. Upstream rights must be resolved per nested source before any use."
+    },
+    "Nexlab/fable5-agentic-coding-sft": {
+      "decision": "QUARANTINE",
+      "declared_license": "mit",
+      "revision": "eeb020da9e0b5c41c60f6bb7b6c1ba5ff5dba379",
+      "conditions": [],
+      "reason": "The card claims MIT as a derivative of a gated upstream (Glint-Research/Complete-FABLE.5-traces-2M) pulled from a public copy. The attribution chain is not resolved, and the file is 99.95% single-turn with no tool calls.",
+      "evidence": [
+        {"url": "https://huggingface.co/api/datasets/Nexlab/fable5-agentic-coding-sft", "recorded_at": "2026-11-22", "kind": "declared_license"},
+        {"url": "https://huggingface.co/datasets/Nexlab/fable5-agentic-coding-sft/raw/main/README.md", "recorded_at": "2026-11-22", "kind": "dataset_card"}
+      ],
+      "human_review_required": true,
+      "reviewed_at": null,
+      "reviewed_by": null,
+      "ingested": false,
+      "ingested_by": ["tools/build_corpus_v5.py", "tools/build_corpus_v6.py"],
+      "provenance_notes": "A grep of 159,972 rows found 85 rows (0.05%) with any tool_calls. Quarantine protects both the rights question and the mixture: keeping it would make 79-98% of the corpus tool-free single-turn text."
+    },
+    "Lego-X/Terminal-Lego-15k": {
+      "decision": "NOT_INGESTED",
+      "declared_license": null,
+      "revision": null,
+      "conditions": [],
+      "reason": "Upstream of the TMaxxx conversion. No cached metadata and no network fetch was performed in Phase 10A, so no revision or licence can be pinned.",
+      "evidence": [
+        {"url": "https://huggingface.co/datasets/Lego-X/Terminal-Lego-15k", "recorded_at": "2026-11-23", "kind": "unresolved"}
+      ],
+      "human_review_required": true,
+      "reviewed_at": null,
+      "reviewed_by": null,
+      "ingested": false,
+      "ingested_by": [],
+      "provenance_notes": "Candidate only. Must not be ingested until a revision and a recorded licence decision exist."
+    },
+    "nvidia/Open-SWE-Traces": {
+      "decision": "APPROVED_WITH_CONDITIONS",
+      "declared_license": "cc-by-4.0",
+      "revision": "4fa4c2ae9afc6b397bc50391d43450c79993c138",
+      "conditions": ["attribution", "declared-licence-only-no-upstream-verification", "resolved==1-only", "editor-base-content-required"],
+      "reason": "Real multi-scaffold agent trajectories with genuine observations. The pilot found 1,647 finish calls in unresolved runs, so only resolved==1 runs may enter training.",
+      "evidence": [
+        {"url": "https://huggingface.co/api/datasets/nvidia/Open-SWE-Traces", "recorded_at": "2026-11-28", "kind": "declared_license"},
+        {"url": "https://huggingface.co/datasets/nvidia/Open-SWE-Traces/raw/main/README.md", "recorded_at": "2026-11-28", "kind": "dataset_card"},
+        {"url": "D:/tmp/small-model-fleet/dataset-staging-2026-11-28/open-swe/openhands-minimax_swe-rebench-v2-00000-of-00018.parquet", "recorded_at": "2026-11-28", "kind": "pilot_sha256:4d917ba86b030b1f5e227222b0bfe5c1e74c696cbde3a05e7085f30601bb7435"}
+      ],
+      "human_review_required": false,
+      "reviewed_at": "2026-11-29",
+      "reviewed_by": "phase-12-data-engineering (agent decision, not legal advice)",
+      "ingested": true,
+      "ingested_by": ["tools/build_corpus_phase12.py"],
+      "provenance_notes": "Card declares CC-BY-4.0. Upstream SWE-rebench task rights and each scaffold's terms are not independently verified; attribution is mandatory. The approval is conditional and does not assert legal clearance."
+    },
+    "nvidia/SWE-Hero-openhands-trajectories": {
+      "decision": "APPROVED_WITH_CONDITIONS",
+      "declared_license": "cc-by-4.0",
+      "revision": "150bc119e52c647216fce285fd801f16b6fd745b",
+      "conditions": ["attribution", "declared-licence-only-no-upstream-verification", "synthetic-cap-15pct", "model-patch-required", "finish-rate-is-not-success-distribution"],
+      "reason": "Synthetic Qwen3-Coder teacher trajectories with a consistent finish-after-work pattern. Useful only as a capped supplement; its 100% finish rate is an instruction artefact.",
+      "evidence": [
+        {"url": "https://huggingface.co/api/datasets/nvidia/SWE-Hero-openhands-trajectories", "recorded_at": "2026-11-28", "kind": "declared_license"},
+        {"url": "https://huggingface.co/datasets/nvidia/SWE-Hero-openhands-trajectories/raw/main/README.md", "recorded_at": "2026-11-28", "kind": "dataset_card"},
+        {"url": "D:/tmp/small-model-fleet/dataset-staging-2026-11-28/swe-hero/train-00000-of-00014.parquet", "recorded_at": "2026-11-28", "kind": "pilot_sha256:5149ba06dc7bcfe2fc01a20036e35cd535fde91840253c15bc070d95cf217be6"}
+      ],
+      "human_review_required": false,
+      "reviewed_at": "2026-11-29",
+      "reviewed_by": "phase-12-data-engineering (agent decision, not legal advice)",
+      "ingested": true,
+      "ingested_by": ["tools/build_corpus_phase12.py"],
+      "provenance_notes": "Card declares CC-BY-4.0, but the data is model-generated by a Qwen3-Coder teacher and the upstream repository licences vary (BSD-3-Clause, Apache-2.0, MIT in the pilot). Synthetic-output rights are not independently verified. Capped at 14% and labelled synthetic in every record."
+    },
+    "yoonholee/terminalbench-trajectories": {
+      "decision": "APPROVED_WITH_CONDITIONS",
+      "declared_license": "apache-2.0",
+      "revision": "04e8940f5b6736a7ce8d22224fe2f2af74163ed2",
+      "conditions": ["attribution", "action-only-no-pointer-observations", "terminal-bench-is-an-evaluation-benchmark", "split-by-task-name"],
+      "reason": "Best measured source of command failure and recovery behaviour. Observations are display summaries and 27.5% are $xx pointers, so only faithfully representable actions may enter.",
+      "evidence": [
+        {"url": "https://huggingface.co/api/datasets/yoonholee/terminalbench-trajectories", "recorded_at": "2026-11-28", "kind": "declared_license"},
+        {"url": "https://huggingface.co/datasets/yoonholee/terminalbench-trajectories/raw/main/README.md", "recorded_at": "2026-11-28", "kind": "dataset_card"},
+        {"url": "D:/tmp/small-model-fleet/dataset-staging-2026-11-28/terminalbench-trajectories/", "recorded_at": "2026-11-28", "kind": "pilot_sha256:e95bc8dc9f3e1b2f3c6c383d0a060064205d87e93e9ac9541847d1c511effdfa,00d61614054bedcbadda9974cef30fe1e07d1701e7126edfa210f99840ae99b2"}
+      ],
+      "human_review_required": false,
+      "reviewed_at": "2026-11-29",
+      "reviewed_by": "phase-12-data-engineering (agent decision, not legal advice)",
+      "ingested": true,
+      "ingested_by": ["tools/build_corpus_phase12.py"],
+      "provenance_notes": "Apache-2.0 is declared on the card. Terminal-Bench is itself an evaluation benchmark: this source must never be used if any local evaluation includes Terminal-Bench, and it is split by task_name. Pointer observations are never emitted."
+    },
+    "berkeley-hci/Reduced-A11y-CUA": {
+      "decision": "NOT_INGESTED",
+      "declared_license": "cc-by-4.0",
+      "revision": "26ee1103f74436cb7051543ba65d0c57902c0eb6",
+      "conditions": ["audit-only", "mapping-table-review-required-before-any-ingestion"],
+      "reason": "The staged Windows session contains key_press events and accessibility trees but no screenshot and no tool-call protocol. No faithful canonical observation exists for the text worker in this pilot, so the adapter emits zero records.",
+      "evidence": [
+        {"url": "https://huggingface.co/api/datasets/berkeley-hci/Reduced-A11y-CUA", "recorded_at": "2026-11-28", "kind": "declared_license"},
+        {"url": "D:/tmp/small-model-fleet/dataset-staging-2026-11-28/a11y-cua/", "recorded_at": "2026-11-28", "kind": "pilot_audit"}
+      ],
+      "human_review_required": false,
+      "reviewed_at": "2026-11-29",
+      "reviewed_by": "phase-12-data-engineering (agent decision, not legal advice)",
+      "ingested": false,
+      "ingested_by": [],
+      "provenance_notes": "A future converter may be considered only after a reviewed source-to-canonical mapping table and a bounded pilot with real observations. Keyboard events must not be silently turned into ui_type."
+    }
+  }
+}

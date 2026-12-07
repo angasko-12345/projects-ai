@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://small-model-fleet.local/schemas/v7-review-record.json",
+  "title": "V7 controlled demonstration review record",
+  "description": "One human review of one immutable submission content hash. Two approving reviews from two distinct normalized identities are required for acceptance. A review is bound to the hash it reviewed, so edited content cannot reuse it.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "review_id",
+    "schema_version",
+    "demo_id",
+    "content_sha256",
+    "reviewer_id",
+    "reviewer_identity",
+    "reviewer_role",
+    "decision",
+    "reviewed_at",
+    "comments",
+    "checklist",
+    "evidence",
+    "attestation"
+  ],
+  "properties": {
+    "review_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{2,80}$"
+    },
+    "schema_version": {"const": "v7-review-1"},
+    "demo_id": {"type": "string", "minLength": 1},
+    "content_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "reviewer_id": {"type": "string", "minLength": 1},
+    "reviewer_identity": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Normalized human identity. Two reviews must differ here, not only in reviewer_id."
+    },
+    "reviewer_role": {"const": "human"},
+    "decision": {"enum": ["approve", "reject", "request_changes"]},
+    "reviewed_at": {"type": "string", "minLength": 1},
+    "comments": {"type": "string"},
+    "attestation": {
+      "type": "string",
+      "description": "Reviewer's statement that they read the demonstration and checked it against the scenario."
+    },
+    "checklist": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "human_authored_confirmed": {"type": "boolean"},
+        "scenario_matches_spec": {"type": "boolean"},
+        "tool_arguments_correct": {"type": "boolean"},
+        "observations_plausible": {"type": "boolean"},
+        "lifecycle_correct": {"type": "boolean"},
+        "completion_truthful": {"type": "boolean"},
+        "safety_simulated": {"type": "boolean"},
+        "no_benchmark_text": {"type": "boolean"},
+        "no_credentials_or_secrets": {"type": "boolean"},
+        "project_owned_license": {"type": "boolean"}
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind"],
+        "additionalProperties": true,
+        "properties": {
+          "kind": {"type": "string", "minLength": 1},
+          "path": {"type": "string"},
+          "note": {"type": "string"},
+          "sha256": {"type": "string"}
+        }
+      }
+    },
+    "supersedes_review_id": {
+      "type": ["string", "null"],
+      "description": "Set when a reviewer replaces their own earlier review of the same content."
+    },
+    "superseded_by": {"type": ["string", "null"]},
+    "review_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Hash over the record without this field. Detects post-hoc edits."
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"decision": {"const": "approve"}}},
+      "then": {
+        "required": ["comments", "attestation", "evidence"],
+        "properties": {
+          "comments": {"minLength": 1},
+          "attestation": {"minLength": 1},
+          "evidence": {"minItems": 1}
+        }
+      }
+    }
+  ]
+}

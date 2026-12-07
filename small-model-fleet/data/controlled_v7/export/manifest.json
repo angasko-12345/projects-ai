@@ -1,0 +1,24 @@
+{
+ "accepted_demos": 0,
+ "behaviors": {},
+ "demo_ids": [],
+ "files": {
+  "accepted_demos.jsonl": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "coverage.json": {
+   "bytes": 4182,
+   "sha256": "becb43414bd9bad933d5433239d7bae86c91ea2b487594d12a09136c3739cac7"
+  },
+  "families.json": {
+   "bytes": 20,
+   "sha256": "d41d4a67972334dfa85474fb28d637e350e8bcd50ec95cca15751762e48621ae"
+  }
+ },
+ "generated_at": "2026-11-26T11:50:41+00:00",
+ "license_record_sha256": "0ce74e61fa15e973e26ecf2680e73e90da0a882c74614b2363e77d96fda1fc1d",
+ "note": "Only accepted demonstrations are exported. Pending, rejected and superseded content is excluded.",
+ "reviewers": [],
+ "schema_version": "v7-controlled-export-1"
+}

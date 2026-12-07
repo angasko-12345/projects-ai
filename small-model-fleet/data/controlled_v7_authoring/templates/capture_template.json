@@ -1,0 +1,49 @@
+{
+  "_instructions": [
+    "Copy this file outside the real store, fill every value from a real human performance, and submit through tools/controlled_v7.py or the Studio.",
+    "Do not invent observations, identities, or approvals.",
+    "scenario_spec_sha256 comes from: python tools/controlled_v7.py scenario-list",
+    "license_record_sha256 comes from the store's license_record.json.",
+    "reviewers and reviewed_at must be absent. The workflow fills them from two independent reviews."
+  ],
+  "demo_id": "<unique-id>",
+  "revision": "v7-controlled-1",
+  "dataset_id": "smf/controlled-lifecycle-v7",
+  "license": "project-owned",
+  "source_type": "controlled_lifecycle",
+  "label_source": "controlled_demo",
+  "authorship": "human",
+  "authored_by": "<your name>",
+  "author_identity": "<your normalized identity>",
+  "scenario_spec_id": "<spec-id>",
+  "scenario_spec_sha256": "<64 hex chars>",
+  "scenario_family": "<family from spec>",
+  "behaviors": ["<primary-behavior>"],
+  "demo_revision": 1,
+  "verified_success": false,
+  "provenance": {
+    "origin": "human_authored",
+    "project": "small-model-fleet",
+    "license_record_id": "smf-project-owned-v7",
+    "license_record_sha256": "<64 hex chars>",
+    "authored_at": "<ISO-8601 timestamp>",
+    "author_attestation": "I wrote every message by hand and performed this task in the simulated workspace.",
+    "no_third_party_text": true,
+    "no_model_generation": true
+  },
+  "environment": {
+    "mode": "simulated_disposable",
+    "host_execution": false,
+    "workspace_root": "/sim/workspace"
+  },
+  "safety": {
+    "simulated_only": true,
+    "secrets_present": false
+  },
+  "messages": [
+    {"role": "user", "content": "<the request you answered>"},
+    {"role": "assistant", "content": "", "tool_calls": [{"name": "<tool>", "arguments": {}}]},
+    {"role": "tool", "content": "<real observation>"},
+    {"role": "assistant", "content": "", "tool_calls": [{"name": "finish", "arguments": {"summary": "<40 words or fewer>"}}]}
+  ]
+}

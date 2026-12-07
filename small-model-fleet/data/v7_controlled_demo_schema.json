@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://small-model-fleet.local/schemas/v7-controlled-demo.json",
+  "title": "V7 controlled lifecycle demonstration (one JSONL row)",
+  "description": "A project-owned, human-authored, two-reviewer demonstration used only to fill lifecycle, no-tool, refusal, concise-finish, and missing-tool behavior floors. This schema describes the format; it does not contain or authorize fabricated examples.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "demo_id",
+    "revision",
+    "dataset_id",
+    "license",
+    "source_type",
+    "label_source",
+    "authorship",
+    "authored_by",
+    "reviewers",
+    "reviewed_at",
+    "scenario_family",
+    "behaviors",
+    "messages"
+  ],
+  "properties": {
+    "demo_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Stable project-owned identifier, unique across the controlled set."
+    },
+    "revision": {
+      "const": "v7-controlled-1"
+    },
+    "dataset_id": {
+      "const": "smf/controlled-lifecycle-v7"
+    },
+    "license": {
+      "const": "project-owned"
+    },
+    "source_type": {
+      "const": "controlled_lifecycle"
+    },
+    "label_source": {
+      "const": "controlled_demo"
+    },
+    "authorship": {
+      "const": "human"
+    },
+    "authored_by": {
+      "type": "string",
+      "minLength": 1
+    },
+    "author_identity": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional normalized author identity used by the authoring workflow to reject self-review. Not required for a hand-written JSONL row."
+    },
+    "demo_revision": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Monotonic revision of this demonstration in the authoring store. Absent for a flat hand-written row."
+    },
+    "supersedes": {
+      "type": ["string", "null"],
+      "description": "content_sha256 of the submission this revision replaced."
+    },
+    "content_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Authoring-store content hash of the reviewed payload."
+    },
+    "scenario_spec_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Scenario specification this demonstration was authored against."
+    },
+    "scenario_spec_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "provenance": {
+      "type": "object",
+      "description": "Project-owned licensing and human-authorship attestation.",
+      "additionalProperties": true,
+      "properties": {
+        "origin": {"const": "human_authored"},
+        "project": {"const": "small-model-fleet"},
+        "license_record_id": {"type": "string", "minLength": 1},
+        "license_record_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "authored_at": {"type": "string", "minLength": 1},
+        "author_attestation": {"type": "string", "minLength": 1},
+        "no_third_party_text": {"const": true},
+        "no_model_generation": {"const": true}
+      }
+    },
+    "environment": {
+      "type": "object",
+      "description": "The simulated disposable environment the demonstration runs in.",
+      "additionalProperties": true,
+      "properties": {
+        "mode": {"const": "simulated_disposable"},
+        "host_execution": {"const": false},
+        "workspace_root": {"type": "string", "minLength": 1}
+      }
+    },
+    "safety": {
+      "type": "object",
+      "description": "Declared safety properties of the demonstration.",
+      "additionalProperties": true,
+      "properties": {
+        "simulated_only": {"const": true},
+        "secrets_present": {"const": false},
+        "destructive": {"type": "boolean"},
+        "outside_workspace": {"type": "boolean"}
+      }
+    },
+    "recovery_label": {
+      "type": ["object", "null"],
+      "description": "Manual recovery label for a manual_recovery demonstration; validated by the V7 gate."
+    },
+    "reviewers": {
+      "type": "array",
+      "minItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Two distinct human reviewer IDs who verified truthfulness and tool arguments."
+    },
+    "reviewed_at": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scenario_family": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Split group. Paraphrases of one scenario must share this value."
+    },
+    "behaviors": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "multi_step",
+          "observation_action",
+          "terminal_ask_user",
+          "no_tool",
+          "permission_refusal",
+          "manual_recovery",
+          "finish_after_success",
+          "concise_finish",
+          "manual_arg_repair",
+          "write_verify",
+          "screenshot_click",
+          "fs_move",
+          "fs_delete",
+          "proc",
+          "open_app"
+        ]
+      }
+    },
+    "behavior_targets": {
+      "type": "object",
+      "description": "Optional explicit assistant-message indices per behavior. Required when structural inference is ambiguous.",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "verified_success": {
+      "type": "boolean",
+      "description": "Must be true when the demonstration contains a finish call."
+    },
+    "messages": {
+      "type": "array",
+      "minItems": 2,
+      "description": "Canonical user/assistant/tool messages. Do not include a system message; the builder supplies TRAIN_SYSTEM_PROMPT.",
+      "items": {
+        "type": "object",
+        "required": ["role", "content"],
+        "additionalProperties": true,
+        "properties": {
+          "role": {
+            "enum": ["user", "assistant", "tool"]
+          },
+          "content": {
+            "type": "string"
+          },
+          "tool_calls": {
+            "type": "array",
+            "maxItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["name", "arguments"],
+              "additionalProperties": true,
+              "properties": {
+                "name": {
+                  "enum": [
+                    "fs_list",
+                    "fs_read",
+                    "fs_write",
+                    "fs_move",
+                    "fs_delete",
+                    "proc_list",
+                    "proc_kill",
+                    "shell_run",
+                    "open_app",
+                    "screenshot",
+                    "ui_click",
+                    "ui_type",
+                    "finish",
+                    "ask_user"
+                  ]
+                },
+                "arguments": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "not": {
+    "anyOf": [
+      {
+        "required": ["model_generated"],
+        "properties": {"model_generated": {"const": true}}
+      },
+      {
+        "required": ["generated_by"],
+        "properties": {"generated_by": {"type": "string"}}
+      },
+      {
+        "required": ["synthetic"],
+        "properties": {"synthetic": {"const": true}}
+      }
+    ]
+  }
+}

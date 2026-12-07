@@ -8,6 +8,7 @@ The suite is executed with resume support: `SKIP_CASES` lets a slow or interrupt
 run continue in a later session without redoing paid work.
 """
 
+import glob
 import json
 import os
 import sys
@@ -42,8 +43,10 @@ import smf_kaggle as K
 
 CONFIG = {
     "experiment_id": "planner/qwen35-4b-baseline",
+    "kernel_id": "wataeshi/smf-qwen35-4b-planner",
+    "kernel_version": 1,
     "model_id": "Qwen/Qwen3.5-4B",
-    "revision": None,
+    "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
     "suite": "planner",
     "max_new_tokens": 1536,
     "enable_thinking": True,
@@ -63,6 +66,7 @@ print("=" * 78)
 print("EXPERIMENT", CONFIG["experiment_id"])
 print("=" * 78)
 
+import torch
 
 env = K.record_environment()
 print(json.dumps(env, indent=2))
@@ -118,6 +122,8 @@ try:
     resolved = HfApi().model_info(CONFIG["model_id"], revision=CONFIG["revision"]).sha
 except Exception:
     pass
+if resolved is None and CONFIG["revision"]:
+    resolved = CONFIG["revision"]
 
 minfo = {
     "model_id": CONFIG["model_id"],
@@ -129,7 +135,7 @@ minfo = {
 print(json.dumps(minfo, indent=2))
 K.save(OUT, "model.json", minfo)
 
-gen = K.Generator(model, tokenizer, max_new_tokens=CONFIG["max_new_tokens"],
+gen = K.sb.Generator(model, tokenizer, max_new_tokens=CONFIG["max_new_tokens"],
                   name=CONFIG["model_id"], enable_thinking=CONFIG["enable_thinking"])
 smoke = K.smoke_test(gen)
 print("SMOKE:", json.dumps(smoke)[:600])
@@ -169,9 +175,12 @@ metrics["suite_version"] = cases_doc.get("version")
 metrics["partial_suite"] = bool(SKIP_CASES)
 
 payload = {
+    "schema_version": K.RESULT_SCHEMA_VERSION,
+    "provenance": K.provenance(CONFIG, minfo, env),
     "config": CONFIG,
     "model": minfo,
     "environment": env,
+    "load": load_meta,
     "smoke_test": smoke,
     "metrics": metrics,
     "per_case": per_case,
