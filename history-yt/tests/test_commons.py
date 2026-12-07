@@ -16,22 +16,26 @@ SEARCH_PAYLOAD = {
             "1": {
                 "index": 1,
                 "title": "File:Legion.jpg",
-                "imageinfo": [{
-                    "thumburl": "https://upload.example/legion.jpg",
-                    "descriptionurl": "https://commons.example/legion",
-                    "extmetadata": {
-                        "LicenseShortName": {"value": "Public domain"},
-                        "Artist": {"value": "<a href='#'>Painter</a>"},
-                    },
-                }],
+                "imageinfo": [
+                    {
+                        "thumburl": "https://upload.example/legion.jpg",
+                        "descriptionurl": "https://commons.example/legion",
+                        "extmetadata": {
+                            "LicenseShortName": {"value": "Public domain"},
+                            "Artist": {"value": "<a href='#'>Painter</a>"},
+                        },
+                    }
+                ],
             },
             "2": {
                 "index": 2,
                 "title": "File:Modern.jpg",
-                "imageinfo": [{
-                    "thumburl": "https://upload.example/modern.jpg",
-                    "extmetadata": {"LicenseShortName": {"value": "CC BY-SA 4.0"}},
-                }],
+                "imageinfo": [
+                    {
+                        "thumburl": "https://upload.example/modern.jpg",
+                        "extmetadata": {"LicenseShortName": {"value": "CC BY-SA 4.0"}},
+                    }
+                ],
             },
         }
     }
@@ -83,9 +87,9 @@ def test_fetch_images_merges_into_assets(runs, make_video):
     image = FakeResponse(content=b"jpeg-bytes")
 
     def fake_get(url, *args, **kwargs):
-        return search if url == commons.COMMONS_API else image
+        return search if str(url).startswith("https://commons.wikimedia.org/") else image
 
-    with mock.patch("histyt.commons.requests.get", side_effect=fake_get):
+    with mock.patch("histyt.archive_providers.requests.get", side_effect=fake_get):
         added = commons.fetch_images(runs, vid, "roman legion", limit=2)
     assert len(added) == 1
     path = os.path.join(runs, vid, "assets.json")
@@ -99,10 +103,22 @@ def test_fetch_images_merges_into_assets(runs, make_video):
 
 def test_fetch_images_fails_when_no_allowed_license(runs, make_video):
     vid = make_video(with_sources=False)
-    payload = {"query": {"pages": {"1": {
-        "index": 1, "title": "File:Modern.jpg",
-        "imageinfo": [{"thumburl": "https://upload.example/modern.jpg",
-                       "extmetadata": {"LicenseShortName": {"value": "CC BY-SA 4.0"}}}]}}}}
+    payload = {
+        "query": {
+            "pages": {
+                "1": {
+                    "index": 1,
+                    "title": "File:Modern.jpg",
+                    "imageinfo": [
+                        {
+                            "thumburl": "https://upload.example/modern.jpg",
+                            "extmetadata": {"LicenseShortName": {"value": "CC BY-SA 4.0"}},
+                        }
+                    ],
+                }
+            }
+        }
+    }
     with (
         mock_get(FakeResponse(payload=payload)),
         pytest.raises(PipelineError, match="no allowed-license images"),
@@ -111,7 +127,7 @@ def test_fetch_images_fails_when_no_allowed_license(runs, make_video):
 
 
 def mock_get(response):
-    return mock.patch("histyt.commons.requests.get", return_value=response)
+    return mock.patch("histyt.archive_providers.requests.get", return_value=response)
 
 
 # --- per-scene resolution (visuals-fetch --all) -----------------------------
@@ -138,10 +154,13 @@ def _candidate(key, width=2000, height=1200, license_id="public domain"):
         "width": width,
         "height": height,
         "file_sha1": f"sha1-{key}",
+        "provider": "wikimedia-commons",
     }
 
 
-def _download(url, dest_prefix, timeout=60):
+def _download(candidate, dest_prefix, timeout=60):
+    """Mock ``CommonsProvider.download`` — candidate is the dict."""
+    url = candidate["url"] if isinstance(candidate, dict) else candidate
     os.makedirs(os.path.dirname(os.path.abspath(dest_prefix)), exist_ok=True)
     path = dest_prefix + ".png"
     with open(path, "wb") as f:
@@ -155,12 +174,19 @@ def _manifest(scene_queries):
         "style_lock": "engraved documentary",
         "total_duration": 0,
         "scenes": [
-            {"scene_id": f"SC{index:03d}", "section": "rise",
-             "visual_type": "archive", "visual_query": queries[0],
-             "visual_queries": queries, "subject": "legion forest",
-             "period_note": "Roman: lorica segmentata",
-             "authenticity_risk": "low", "camera": "slow_push",
-             "asset": None, "asset_status": "pending"}
+            {
+                "scene_id": f"SC{index:03d}",
+                "section": "rise",
+                "visual_type": "archive",
+                "visual_query": queries[0],
+                "visual_queries": queries,
+                "subject": "legion forest",
+                "period_note": "Roman: lorica segmentata",
+                "authenticity_risk": "low",
+                "camera": "slow_push",
+                "asset": None,
+                "asset_status": "pending",
+            }
             for index, queries in enumerate(scene_queries, 1)
         ],
     }
@@ -170,16 +196,24 @@ def _fetch(runs, vid, searches, cfg=None, **kwargs):
     def fake_search(query, limit=6):
         return searches.get(query, [])
 
-    with mock.patch("histyt.commons.search_images", side_effect=fake_search), \
-         mock.patch("histyt.commons.download_image", side_effect=_download):
+    with (
+        mock.patch("histyt.archive_providers.CommonsProvider.search", side_effect=fake_search),
+        mock.patch("histyt.archive_providers.CommonsProvider.download", side_effect=_download),
+    ):
         return commons.fetch_scene_images(runs, vid, cfg, **kwargs)
 
 
 def test_fetch_scene_images_maps_each_asset_to_its_scene(runs, make_video):
     vid = make_video(with_sources=False)
     scenes.save_manifest(runs, vid, _manifest([["roman legion"], ["german forest"]]))
-    result = _fetch(runs, vid, {"roman legion": [_candidate("legion")],
-                                "german forest": [_candidate("forest", 2400, 1400)]})
+    result = _fetch(
+        runs,
+        vid,
+        {
+            "roman legion": [_candidate("legion")],
+            "german forest": [_candidate("forest", 2400, 1400)],
+        },
+    )
     assert [asset["scene_id"] for asset in result["selected"]] == ["SC001", "SC002"]
     assert result["missing"] == []
     with open(os.path.join(runs, vid, "assets.json"), encoding="utf-8") as f:
@@ -208,10 +242,14 @@ def test_fetch_scene_images_leaves_selected_scenes_alone(runs, make_video):
 def test_fetch_scene_images_rejects_small_or_portrait_candidates(runs, make_video):
     vid = make_video(with_sources=False)
     scenes.save_manifest(runs, vid, _manifest([["roman legion"], ["squareish"]]))
-    result = _fetch(runs, vid, {
-        "roman legion": [_candidate("small", 800, 600)],
-        "squareish": [_candidate("tall", 1800, 1800)],
-    })
+    result = _fetch(
+        runs,
+        vid,
+        {
+            "roman legion": [_candidate("small", 800, 600)],
+            "squareish": [_candidate("tall", 1800, 1800)],
+        },
+    )
     assert result["selected"] == []
     assert result["missing"] == ["SC001", "SC002"]
 
@@ -238,16 +276,19 @@ def test_fetch_scene_images_survives_a_failed_download(runs, make_video):
     scenes.save_manifest(runs, vid, _manifest([["roman legion"]]))
     calls = []
 
-    def flaky_download(url, dest_prefix, timeout=60):
+    def flaky_download(candidate, dest_prefix, timeout=60):
+        url = candidate["url"] if isinstance(candidate, dict) else candidate
         calls.append(url)
         if url.endswith("/bad.jpg"):
             raise PipelineError("HTTP 429")
-        return _download(url, dest_prefix)
+        return _download(candidate, dest_prefix)
 
     bad = _candidate("bad")
     good = _candidate("good")
-    with mock.patch("histyt.commons.search_images", return_value=[bad, good]), \
-         mock.patch("histyt.commons.download_image", side_effect=flaky_download):
+    with (
+        mock.patch("histyt.archive_providers.CommonsProvider.search", return_value=[bad, good]),
+        mock.patch("histyt.archive_providers.CommonsProvider.download", side_effect=flaky_download),
+    ):
         result = commons.fetch_scene_images(runs, vid, None)
     assert len(calls) >= 2
     assert [asset["scene_id"] for asset in result["selected"]] == ["SC001"]
