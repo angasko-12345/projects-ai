@@ -1,0 +1,30 @@
+{
+  "v1_kaggle_served": {
+    "path": "D:\\tmp\\small-model-fleet\\sft-v1-source\\smf-lfm3-1-7b-sft-v1.py",
+    "bytes": 23770,
+    "crlf": 525,
+    "lf": 525,
+    "sha256_raw": "1bd14acd3267cf96b34c1228d74bf6e97d7ecef201b04c37c4fb289cef2d6f04",
+    "sha256_normalised_lf": "e27f5b010a3825cff1cda40428733f31005284227fbfbaa5407adba08ea5e879",
+    "bytes_normalised_lf": 23245
+  },
+  "v2_local": {
+    "path": "D:\\admin\\code\\projects\\small-model-fleet\\experiments\\agent-worker\\lfm3-1p7b-sft-v1\\kernel\\run.py",
+    "bytes": 25018,
+    "crlf": 1,
+    "lf": 556,
+    "sha256_raw": "30d6a56c06cbfe3a741fd1c0cb4f7a4e89c8fcad5df06eeda7757c3e5e690201",
+    "sha256_normalised_lf": "6735e3617e046a75665ce4b32ac141967838f4b7c864190bb1ca08527278a283",
+    "bytes_normalised_lf": 25017
+  },
+  "v2_kaggle_served": {
+    "path": "D:\\tmp\\small-model-fleet\\sft-v2-source\\smf-lfm3-1-7b-sft-v1.py",
+    "bytes": 25573,
+    "crlf": 556,
+    "lf": 556,
+    "sha256_raw": "be6bc3c856884f05f7fcbb2bab1c8c6b50963c069222d546722393e54c83ad7c",
+    "sha256_normalised_lf": "6735e3617e046a75665ce4b32ac141967838f4b7c864190bb1ca08527278a283",
+    "bytes_normalised_lf": 25017
+  },
+  "v2_content_equal_after_newline_normalisation": true
+}

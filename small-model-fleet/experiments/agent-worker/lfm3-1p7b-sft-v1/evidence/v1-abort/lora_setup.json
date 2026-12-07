@@ -1,0 +1,27 @@
+{
+  "target_modules": [
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj",
+    "in_proj",
+    "out_proj",
+    "w1",
+    "w2",
+    "w3"
+  ],
+  "r": 16,
+  "alpha": 32,
+  "dropout": 0.05,
+  "n_trainable": 16105472,
+  "n_total": 1744907008,
+  "trainable_pct": 0.923,
+  "train_dtype": "torch.float16",
+  "native_bf16_supported": false,
+  "amp": "fp16",
+  "environment_repair": {
+    "torchao_installed": "0.10.0",
+    "action": "uninstalled",
+    "pip_rc": 0
+  }
+}

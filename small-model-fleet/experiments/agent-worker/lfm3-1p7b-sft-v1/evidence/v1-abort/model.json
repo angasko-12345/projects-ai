@@ -1,0 +1,9 @@
+{
+  "model_id": "LiquidAI/LFM3-1.7B",
+  "revision_requested": "1da06bec6a819da10b54c67e5c90972b46d81871",
+  "revision_resolved": "1da06bec6a819da10b54c67e5c90972b46d81871",
+  "dtype": "torch.float16",
+  "quantization": "none",
+  "adapter_dir": null,
+  "n_params": 1728801536
+}

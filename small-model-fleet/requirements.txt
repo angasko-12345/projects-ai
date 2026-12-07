@@ -1,0 +1,24 @@
+# Kaggle kernel runtime (Python 3.13 on the Kaggle image).
+#
+# The Windows host does NOT need these packages: the offline tests use only the
+# standard library. Install them on the host only if a specific debugging task
+# requires it, and only after redirecting the caches with
+# `py -3.12 tools/run_local_tests.py` (which sets PIP_CACHE_DIR itself).
+#
+# Keep these pins identical to the inline installs in the experiment kernels.
+trl==1.16.0
+transformers==5.20.2
+peft==0.21.2
+accelerate==1.15.0
+datasets==5.1.0
+huggingface-hub==2.3.0
+tokenizers==0.23.3
+safetensors==0.8.0
+
+# Deliberately absent: bitsandbytes. The 4-bit load branch in src/smf_kaggle.py
+# is untested and unavailable on the stock image; do not enable it silently.
+#
+# Deliberately removed at runtime: torchao. Kaggle ships 0.10.0 and peft 0.21
+# raises on any version below 0.16.0 while attaching a LoRA adapter.
+# smf_sft.ensure_lora_environment() uninstalls it and records the repair in the
+# run's lora_setup.json; nothing here quantises with torchao.

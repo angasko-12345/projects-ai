@@ -1,0 +1,86 @@
+[{"stream_name":"stdout","time":1.44725491,"data":"bench harness: /kaggle/input/datasets/wataeshi/smf-bench/src\n"}
+,{"stream_name":"stderr","time":15.835366426,"data":"ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.\n"}
+,{"stream_name":"stderr","time":15.835394589,"data":"bigframes 2.51.0 requires google-cloud-bigquery-storage\u003c3.0.0,\u003e=2.30.0, which is not installed.\n"}
+,{"stream_name":"stderr","time":15.83540056,"data":"gradio 6.30.0 requires pillow\u003c13.0,\u003e=8.0, but you have pillow 13.0.0 which is incompatible.\n"}
+,{"stream_name":"stdout","time":16.252249155,"data":"pip rc: 0\n"}
+,{"stream_name":"stdout","time":64.197603263,"data":"==============================================================================\n"}
+,{"stream_name":"stdout","time":64.197688024,"data":"bench: {\"root\": \"/kaggle/input/datasets/wataeshi/smf-bench\", \"version\": \"1.0.5\", \"manifest_sha256\": \"aca865f3b4b9250eb71701c221b9c4473731b15313df08225313c853ed618b1f\"}\n"}
+,{"stream_name":"stdout","time":64.19769893,"data":"PASS bench manifest is readable  | {'root': '/kaggle/input/datasets/wataeshi/smf-bench', 'version': '1.0.5', 'manifest_sha256': 'aca865f3b4b9250eb71701c221b9c4473731b15313df08225313c853ed618b1f'}\n"}
+,{"stream_name":"stdout","time":64.197732804,"data":"versions: {\n"}
+,{"stream_name":"stdout","time":64.197738317,"data":"  \"torch\": \"2.11.0+cpu\",\n"}
+,{"stream_name":"stdout","time":64.197743702,"data":"  \"transformers\": \"5.20.2\",\n"}
+,{"stream_name":"stdout","time":64.197749066,"data":"  \"trl\": \"1.16.0\",\n"}
+,{"stream_name":"stdout","time":64.197754052,"data":"  \"peft\": \"0.21.2\",\n"}
+,{"stream_name":"stdout","time":64.197758944,"data":"  \"datasets\": \"5.1.0\",\n"}
+,{"stream_name":"stdout","time":64.197763983,"data":"  \"python\": \"3.13.18\"\n"}
+,{"stream_name":"stdout","time":64.197768582,"data":"}\n"}
+,{"stream_name":"stdout","time":64.197773464,"data":"\n"}
+,{"stream_name":"stdout","time":64.197778068,"data":"### 1. tokenizer and chat template\n"}
+,{"stream_name":"stderr","time":64.944490353,"data":"Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.\n"}
+,{"stream_name":"stderr","time":65.206122828,"data":"[transformers] A new version of the following files was downloaded from https://huggingface.co/LiquidAI/LFM3-1.7B:\n"}
+,{"stream_name":"stderr","time":65.206146542,"data":"- configuration_lfm3.py\n"}
+,{"stream_name":"stderr","time":65.206152332,"data":". Make sure to double-check they do not contain any added malicious code. To avoid downloading new versions of the code file, you can pin a revision.\n"}
+,{"stream_name":"stdout","time":72.35871737,"data":"PASS tokenizer loads  | vocab=125033 pad=124893 eos=124900\n"}
+,{"stream_name":"stdout","time":72.443352954,"data":"PASS template accepts tools + tool role + enable_thinking  | \u003c|startoftext|\u003e\u003c|im_start|\u003esystem You are a helpful assistant with tools.  \u003ctools\u003e {\"name\": \"read_file\", \"description\": \"Read a text file\", \"parameters\": {\"type\": \"object\", \"properties\": {\"path\": {\"ty\n"}
+,{"stream_name":"stdout","time":72.443601994,"data":"wrote /kaggle/working/dryrun/rendered_example.txt 739 bytes\n"}
+,{"stream_name":"stdout","time":72.443623476,"data":"\n"}
+,{"stream_name":"stdout","time":72.443630566,"data":"### 2. dataset download and normalisation\n"}
+,{"stream_name":"stdout","time":75.96471739,"data":"fetched xlam@26d14ebfe18b1f7b524bd39b404b50af5dc97866: /root/.cache/smf-data/datasets--lockon--xlam-function-calling-60k/snapshots/26d14ebfe18b1f7b524bd39b404b50af5dc97866/xlam_function_calling_60k.json (96116570 bytes)\n"}
+,{"stream_name":"stdout","time":78.924312023,"data":"fetched hermes@dae3e1d28cfbcf4b915c04ea1e072030529b4bda: /root/.cache/smf-data/datasets--NousResearch--hermes-function-calling-v1/snapshots/dae3e1d28cfbcf4b915c04ea1e072030529b4bda/func-calling.json (20554130 bytes)\n"}
+,{"stream_name":"stdout","time":78.924345962,"data":"PASS both source files downloaded at pinned revisions  | {'xlam': 96116570, 'hermes': 20554130}\n"}
+,{"stream_name":"stdout","time":80.193168954,"data":"PASS dataset builds  | {'train': 1017, 'val': 64, 'stats': {'xlam': {'source_rows': 200, 'kept': 192, 'dropped_shape': 1, 'dropped_invalid_args': 7}, 'hermes': {'source_rows': 1893, 'kept': 1560, 'dropped_ends_with_tool': 152, 'dropped_invalid_args': 110, 'dropped_no_calls_midconv': 10, 'dropped_no_tools': 61}, 'records_b\n"}
+,{"stream_name":"stdout","time":80.194427232,"data":"PASS every record has tools, an assistant target and a tool call\n"}
+,{"stream_name":"stdout","time":80.194450628,"data":"PASS no record was dropped for target integrity\n"}
+,{"stream_name":"stdout","time":80.194455417,"data":"\n"}
+,{"stream_name":"stdout","time":80.194459127,"data":"### 3. tokenisation and label masking\n"}
+,{"stream_name":"stdout","time":81.083946495,"data":"PASS tokenisation keeps most records  | {'ok': 136, 'prompt_too_long': 14}\n"}
+,{"stream_name":"stdout","time":81.089559447,"data":"PASS prompt tokens masked, completion supervised\n"}
+,{"stream_name":"stdout","time":81.089594422,"data":"PASS lengths within the configured window  | {'p50': 1307, 'p95': 1978, 'max': 2093}\n"}
+,{"stream_name":"stdout","time":82.59704684,"data":"wrote /kaggle/working/dryrun/leakage_report.json 261 bytes\n"}
+,{"stream_name":"stdout","time":82.597080652,"data":"PASS leakage gate passes  | {'ok': True, 'error': None, 'bench_root': '/kaggle/input/datasets/wataeshi/smf-bench', 'bench_prompts_checked': 59, 'train_texts_checked': 4605, 'train_ngrams': 560376, 'threshold': 0.6, 'n_over_threshold': 0, 'n_exact': 0}\n"}
+,{"stream_name":"stdout","time":82.597086192,"data":"PASS Hermes rows ending in a tool observation were rejected  | {'source_rows': 1893, 'kept': 1560, 'dropped_ends_with_tool': 152, 'dropped_invalid_args': 110, 'dropped_no_calls_midconv': 10, 'dropped_no_tools': 61}\n"}
+,{"stream_name":"stdout","time":82.601323076,"data":"wrote /kaggle/working/dryrun/audit_samples.json 3596 bytes\n"}
+,{"stream_name":"stdout","time":82.742588568,"data":"PASS manifest records the real seed and full-record hashes  | {'seed': 7, 'hash': '244c95eb0618f4cb'}\n"}
+,{"stream_name":"stdout","time":82.742622423,"data":"PASS manifest records a pinned revision per source  | {'xlam': {'repo': 'lockon/xlam-function-calling-60k', 'file': 'xlam_function_calling_60k.json', 'license': 'cc-by-4.0', 'revision_requested': '26d14ebfe18b1f7b524bd39b404b50af5dc97866', 'upstream': 'Salesforce/xlam-function-calling-60k'}, 'hermes': {'repo': 'NousResearch/hermes-function-calling-v1',\n"}
+,{"stream_name":"stdout","time":82.743103192,"data":"wrote /kaggle/working/dryrun/dataset_manifest.json 2872 bytes\n"}
+,{"stream_name":"stdout","time":82.743126137,"data":"\n"}
+,{"stream_name":"stdout","time":82.74313098,"data":"### 4. collator\n"}
+,{"stream_name":"stdout","time":82.777063901,"data":"PASS collator pads to a rectangle  | [3, 1698]\n"}
+,{"stream_name":"stdout","time":82.777095971,"data":"PASS attention mask counts real tokens  | {'mask': [1698, 831, 580], 'expected': [1698, 831, 580]}\n"}
+,{"stream_name":"stdout","time":82.835542864,"data":"PASS pad positions carry no loss\n"}
+,{"stream_name":"stdout","time":82.83558213,"data":"\n"}
+,{"stream_name":"stdout","time":82.835587542,"data":"### 5. TRL/PEFT wiring on a tiny random model\n"}
+,{"stream_name":"stdout","time":82.837515476,"data":"removing torchao 0.10.0 (\u003c 0.16.0) so peft can attach LoRA\n"}
+,{"stream_name":"stdout","time":83.289403987,"data":"Found existing installation: torchao 0.10.0\n"}
+,{"stream_name":"stdout","time":83.432647388,"data":"Uninstalling torchao-0.10.0:\n"}
+,{"stream_name":"stdout","time":83.928346357,"data":"  Successfully uninstalled torchao-0.10.0\n"}
+,{"stream_name":"stdout","time":84.025732483,"data":"PASS peft can attach LoRA without an incompatible torchao  | {'repair': {'torchao_installed': '0.10.0', 'action': 'uninstalled', 'pip_rc': 0}, 'error': None}\n"}
+,{"stream_name":"stderr","time":84.7756183,"data":"[transformers] Model config: pad_token_id must be `None` or an integer within the vocabulary (between 0 and 31999), got -1. This may result in unexpected behavior.\n"}
+,{"stream_name":"stderr","time":87.114673055,"data":"[transformers] The following generation flags are not valid and may be ignored: ['pad_token_id']. Set `TRANSFORMERS_VERBOSITY=info` for more details.\n"}
+,{"stream_name":"stderr","time":87.278452378,"data":"\rLoading weights:   0%|          | 0/21 [00:00\u003c?, ?it/s]\rLoading weights: 100%|██████████| 21/21 [00:00\u003c00:00, 2690.96it/s]\n"}
+,{"stream_name":"stderr","time":87.577488768,"data":"[transformers] The new embeddings will be initialized from a multivariate normal distribution that has old embeddings' mean and covariance. As described in this article: https://nlp.stanford.edu/~johnhew/vocab-expansion.html. To disable this, use `mean_resizing=False`\n"}
+,{"stream_name":"stderr","time":87.721476872,"data":"[transformers] The new lm_head weights will be initialized from a multivariate normal distribution that has old embeddings' mean and covariance. As described in this article: https://nlp.stanford.edu/~johnhew/vocab-expansion.html. To disable this, use `mean_resizing=False`\n"}
+,{"stream_name":"stderr","time":90.627601958,"data":"[transformers] The tokenizer has new PAD/BOS/EOS tokens that differ from the model config and generation config. The model config and generation config were aligned accordingly, being updated with the tokenizer's values. Updated tokens: {'eos_token_id': 124900, 'bos_token_id': 124894, 'pad_token_id': 124893}.\n"}
+,{"stream_name":"stdout","time":95.239263804,"data":"{'loss': '11.77', 'grad_norm': '0.464', 'learning_rate': '0.001', 'entropy': '11.74', 'mean_token_accuracy': '0', 'num_tokens': '905', 'epoch': '0.0625'}\n"}
+,{"stream_name":"stdout","time":104.663946822,"data":"{'loss': '11.74', 'grad_norm': '0.09887', 'learning_rate': '0.001', 'entropy': '11.74', 'mean_token_accuracy': '0', 'num_tokens': '2966', 'epoch': '0.125'}\n"}
+,{"stream_name":"stdout","time":112.316214143,"data":"{'loss': '11.73', 'grad_norm': '0.1641', 'learning_rate': '0.001', 'entropy': '11.74', 'mean_token_accuracy': '0', 'num_tokens': '4664', 'epoch': '0.1875'}\n"}
+,{"stream_name":"stdout","time":112.316815362,"data":"{'train_runtime': '21.32', 'train_samples_per_second': '0.141', 'train_steps_per_second': '0.141', 'train_loss': '11.74', 'epoch': '0.1875'}\n"}
+,{"stream_name":"stderr","time":112.317763695,"data":"\r  0%|          | 0/3 [00:00\u003c?, ?it/s]\r 33%|███▎      | 1/3 [00:04\u003c00:08,  4.24s/it]\r                                             \r\r 33%|███▎      | 1/3 [00:04\u003c00:08,  4.24s/it]\r 67%|██████▋   | 2/3 [00:13\u003c00:07,  7.29s/it]\r                                             \r\r 67%|██████▋   | 2/3 [00:13\u003c00:07,  7.29s/it]\r100%|██████████| 3/3 [00:21\u003c00:00,  7.46s/it]\r                                             \r\r100%|██████████| 3/3 [00:21\u003c00:00,  7.46s/it]\r                                             \r\r100%|██████████| 3/3 [00:21\u003c00:00,  7.46s/it]\r100%|██████████| 3/3 [00:21\u003c00:00,  7.11s/it]\n"}
+,{"stream_name":"stdout","time":112.317851213,"data":"PASS trainer runs 3 steps  | [11.767284393310547, 11.736339569091797, 11.72767448425293]\n"}
+,{"stream_name":"stdout","time":112.317916932,"data":"PASS losses are finite  | [11.767284393310547, 11.736339569091797, 11.72767448425293]\n"}
+,{"stream_name":"stdout","time":112.320268712,"data":"PASS LoRA weights changed during training  | {'delta_abs_mean': 0.0019397218711674213}\n"}
+,{"stream_name":"stderr","time":113.069022499,"data":"/usr/local/lib/python3.13/dist-packages/peft/utils/save_and_load.py:327: UserWarning: Setting `save_embedding_layers` to `True` as the embedding layer has been resized during finetuning.\n"}
+,{"stream_name":"stderr","time":113.0690562,"data":"  warnings.warn(\n"}
+,{"stream_name":"stdout","time":113.373075489,"data":"PASS adapter saved  | ['README.md', 'adapter_config.json', 'adapter_model.safetensors', 'chat_template.jinja', 'tokenizer.json', 'tokenizer_config.json', 'training_args.bin']\n"}
+,{"stream_name":"stderr","time":113.629419238,"data":"\rLoading weights:   0%|          | 0/21 [00:00\u003c?, ?it/s]\rLoading weights: 100%|██████████| 21/21 [00:00\u003c00:00, 2694.58it/s]\n"}
+,{"stream_name":"stdout","time":113.734873161,"data":"PASS adapter reloads into a fresh base  | {'n_lora_modules': 8}\n"}
+,{"stream_name":"stdout","time":113.735602988,"data":"wrote /kaggle/working/dryrun/dryrun_report.json 5263 bytes\n"}
+,{"stream_name":"stdout","time":113.7356354,"data":"\n"}
+,{"stream_name":"stdout","time":113.735715561,"data":"DRY-RUN: ALL CHECKS PASSED (0/23 failed, 49.5s)\n"}
+,{"stream_name":"stderr","time":118.367588553,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":118.367626243,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":118.718771202,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":118.718801538,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":119.697684194,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":121.155504074,"data":"[NbConvertApp] Writing 345444 bytes to __results__.html\n"}
+]

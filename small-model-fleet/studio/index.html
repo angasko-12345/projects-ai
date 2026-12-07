@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>V7 Demonstration Studio</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">V7</div>
+      <div class="brand-text">
+        <h1>Demonstration Studio</h1>
+        <p>Human-authored controlled data for small-model-fleet</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <span id="store-pill" class="pill pill-muted">Loading store…</span>
+      <button id="refresh-btn" class="btn btn-ghost" type="button">Refresh</button>
+    </div>
+  </header>
+
+  <nav class="stepper" aria-label="Workflow stages">
+    <button class="step is-active" type="button" data-stage="1">
+      <span class="step-number">1</span>
+      <span class="step-label">Choose scenario</span>
+    </button>
+    <button class="step" type="button" data-stage="2">
+      <span class="step-number">2</span>
+      <span class="step-label">Perform demonstration</span>
+    </button>
+    <button class="step" type="button" data-stage="3">
+      <span class="step-number">3</span>
+      <span class="step-label">Review &amp; submit</span>
+    </button>
+    <button class="step" type="button" data-stage="4">
+      <span class="step-number">4</span>
+      <span class="step-label">Independent reviews</span>
+    </button>
+    <button class="step" type="button" data-stage="5">
+      <span class="step-number">5</span>
+      <span class="step-label">Acceptance &amp; progress</span>
+    </button>
+  </nav>
+
+  <main id="main" class="app-main" tabindex="-1">
+    <div class="loading-card">
+      <div class="spinner" aria-hidden="true"></div>
+      <p>Loading the controlled-demo store…</p>
+    </div>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/app-core.js"></script>
+  <script src="/app-render-author.js"></script>
+  <script src="/app-render-review.js"></script>
+  <script src="/app-actions.js"></script>
+</body>
+</html>

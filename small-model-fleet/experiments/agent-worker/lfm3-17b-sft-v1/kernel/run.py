@@ -53,6 +53,7 @@ import smf_data as D
 import smf_sft as S
 
 CONFIG = {
+    "kernel_id": "wataeshi/smf-lfm3-17b-sft-v1",
     "experiment_id": "agent-worker/lfm3-17b-sft-v1",
     "model_id": "LiquidAI/LFM3-1.7B",
     "trust_remote_code": True,
@@ -344,7 +345,7 @@ if best_adapter:
 K.save(OUT, "stage_e_adapter_check.json", adapter_check)
 print("eval source:", eval_source)
 
-gen = K.Generator(eval_model, tokenizer, max_new_tokens=CONFIG["eval_max_new_tokens"],
+gen = K.sb.Generator(eval_model, tokenizer, max_new_tokens=CONFIG["eval_max_new_tokens"],
                   name=CONFIG["model_id"] + "+lora-v1", enable_thinking=CONFIG["enable_thinking"])
 eval_model.eval()
 caps = {

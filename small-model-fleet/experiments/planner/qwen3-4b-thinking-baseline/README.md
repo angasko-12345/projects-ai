@@ -10,10 +10,10 @@ almost certainly the harness rather than an exotic checkpoint.
 | Decoding | greedy, `do_sample=False` |
 | Thinking | enabled (`enable_thinking=True`), 2048 new-token cap |
 | Adapter | none |
-| Kernel | `wataeshi/smf-qwen3-4b-thinking-planner` v1 |
-| Bench dataset | `wataeshi/smf-bench` v1.0.1 (pinned at push time) |
+| Kernel | `wataeshi/smf-qwen3-4b-thinking-planner` v3 (fixed; not pushed) |
+| Bench dataset | `wataeshi/smf-bench` v1.0.5 |
 | GPU | T4-class, single |
-| Status | **queued** — no results yet |
+| Status | **prepared** — v3 passes the contract test; no results yet |
 
 ## Why this model
 
@@ -41,9 +41,25 @@ py -3.12 tools\fetch_results.py --only qwen3
 ```
 
 Results land in `results/planner__qwen3-4b-thinking-2507-baseline/` with a sha256 manifest.
-`tools/report.py` turns them into `BENCHMARK_RESULTS.md` and
-`experiments/comparisons/model-comparison.md`.
+`py -3.12 tools\report.py --inputs results --out docs` turns them into
+`docs/BENCHMARK_RESULTS.md` and `docs/experiments/comparisons/model-comparison.md`.
 
 ## Result
 
-**Pending.** Fill this section only from a downloaded `results.json`; never from a guess.
+**Pending — no `results.json` exists.** Fill this section only from a downloaded artifact;
+never from a guess.
+
+Failure history, because it explains the missing number:
+
+- v1 ended in `ModuleNotFoundError: No module named 'smf_kaggle'`; the pushed script predated
+  the `bench_src()` mount discovery.
+- v2 loaded the 4B checkpoint successfully at the pinned revision, then failed at
+  `AttributeError: module 'smf_kaggle' has no attribute 'Generator'`. The local driver already
+  uses `K.sb.Generator`; `tests/test_kernel_contract.py` now parses every kernel and checks
+  each `K.*` reference before a push.
+- v3 is the fixed version. It was not pushed: the assignment restricted new GPU sessions to
+  inspecting the existing queue, and no slot was needed once the queue emptied.
+
+The failing v2 run was retrieved with `tools/fetch_results.py --only qwen3 --force`;
+`results/planner__qwen3-4b-thinking-2507-baseline/kernel_log.txt` holds the traceback and
+`fetch_manifest.json` records its sha256. It is also summarised in `EXPERIMENT_LOG.md`.

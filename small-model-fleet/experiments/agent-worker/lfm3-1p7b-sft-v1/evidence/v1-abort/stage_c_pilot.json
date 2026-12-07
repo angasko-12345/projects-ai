@@ -1,0 +1,11 @@
+{
+  "pilot_steps": 60,
+  "failed": true,
+  "error": "Traceback (most recent call last):\n  File \"/kaggle/src/script.py\", line 292, in <module>\n    pilot = make_trainer(max_steps=CONFIG[\"pilot_steps\"], out_dir=f\"{OUT}/pilot_ckpt\", epochs=1)\n  File \"/kaggle/src/script.py\", line 284, in make_trainer\n    return S.make_sft_trainer(model, args, train_ds, collate, tokenizer)\n           ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/kaggle/input/datasets/wataeshi/smf-bench/src/smf_sft.py\", line 180, in make_sft_trainer\n    return SFTTrainer(**kw)\n  File \"/usr/local/lib/python3.13/dist-packages/trl/trainer/sft_trainer.py\", line 1119, in __init__\n    raise ValueError(\n    ...<3 lines>...\n    )\nValueError: SFTTrainer does not support `nn.DataParallel`, which `Trainer` uses when several GPUs are visible to a single process. Launch the script with `accelerate launch` or `torchrun`, or make a single GPU visible with `CUDA_VISIBLE_DEVICES`.\n",
+  "gate": {
+    "pre_val_loss": 0.48856013847300045,
+    "pilot_val_loss": null,
+    "passed": false,
+    "reason": null
+  }
+}

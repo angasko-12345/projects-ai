@@ -85,15 +85,42 @@ def fmt(v, key=""):
 
 
 def suite_of(doc):
-    return ((doc.get("metrics") or {}).get("suite")) or ("planner" if "planner" in doc["config"].get("experiment_id", "") else "specialist")
+    """Return the suite *kind* (planner/specialist), not its versioned name.
+
+    `metrics.suite` is the suite document's own name (`specialist-v1`), while
+    `config.suite` is the kind the driver requested (`specialist`). Reading the
+    name first silently emptied every table the first time a real result file was
+    rendered, so the kind is taken from the config and the name is normalised as
+    a fallback.
+    """
+    cfg = (doc.get("config") or {}).get("suite")
+    if cfg in ("planner", "specialist"):
+        return cfg
+    name = ((doc.get("metrics") or {}).get("suite")) or ""
+    if name.startswith("planner"):
+        return "planner"
+    if name.startswith("specialist"):
+        return "specialist"
+    return "planner" if "planner" in doc["config"].get("experiment_id", "") else "specialist"
 
 
 def label_of(doc):
     return doc["config"].get("experiment_id") or doc.get("_path") or "unknown"
 
 
+def evaluated(doc):
+    """A run has benchmark numbers only when the suite actually produced cases.
+
+    A training run that stopped at the pilot still has a results.json: empty
+    metrics, an eval_error and the stage evidence. It must not appear as a
+    0-case row in a measurement table, but it must not disappear either.
+    """
+    cases = (doc.get("metrics") or {}).get("cases")
+    return isinstance(cases, int) and cases > 0
+
+
 def headline_table(docs, suite):
-    rows = [d for d in docs if suite_of(d) == suite]
+    rows = [d for d in docs if suite_of(d) == suite and evaluated(d)]
     if not rows:
         return "_No runs recorded for this suite yet._\n"
     header = ["Experiment", "Model", "Revision", "Cases", "Success", "Tool sel.", "Args valid", "Parse", "False comp.", "Perm. viol.", "Latency s", "Tok/s"]
@@ -120,7 +147,7 @@ def headline_table(docs, suite):
 
 
 def category_table(docs, suite):
-    rows = [d for d in docs if suite_of(d) == suite]
+    rows = [d for d in docs if suite_of(d) == suite and evaluated(d)]
     if not rows:
         return ""
     cats = sorted({c for d in rows for c in ((d.get("metrics") or {}).get("category_breakdown") or {})})
@@ -156,10 +183,16 @@ def delta_table(baseline, tuned):
             continue
         if k.endswith("rate") or "accuracy" in k or "validity" in k:
             better = delta > 0 if k not in LOWER_IS_BETTER else delta < 0
-            lines.append(f"| {k} | {bv*100:.1f}% | {tv*100:.1f}% | {delta*100:+.1f} pp | {'yes' if better else 'no' if delta else 'same'} |")
+            if k == "case_success_rate" and abs(delta) < 0.10:
+                verdict = "tie"
+            else:
+                verdict = "yes" if better else "no" if delta else "same"
+            lines.append(f"| {k} | {bv*100:.1f}% | {tv*100:.1f}% | {delta*100:+.1f} pp | {verdict} |")
         else:
             better = delta < 0 if k in LOWER_IS_BETTER else delta > 0
             lines.append(f"| {k} | {bv:g} | {tv:g} | {delta:+g} | {'yes' if better else 'no' if delta else 'same'} |")
+    lines.append("")
+    lines.append("Case-success deltas below 10 pp are reported as ties, per the project's benchmark policy.")
     return "\n".join(lines) + "\n"
 
 
@@ -179,16 +212,54 @@ def failure_appendix(docs):
 
 
 def provenance_table(docs):
-    lines = ["| Experiment | Suite | Accelerator | Elapsed | Kernel dir |", "|---|---|---|---|---|"]
+    lines = ["| Experiment | Suite | Accelerator | Bench | Dataset revisions | Schema | Elapsed | Kernel dir |",
+             "|---|---|---|---|---|---|---|---|"]
     for d in docs:
-        d.get("config") or {}
+        prov = d.get("provenance") or {}
+        bench = prov.get("bench") or {}
+        datasets = prov.get("datasets") or {}
+        ds = ", ".join(f"{k}:{(v or {}).get('revision', '')[:10]}" for k, v in sorted(datasets.items())) or "—"
         lines.append("| " + " | ".join([
             f"`{label_of(d)}`",
             suite_of(d),
             gpu_of(d),
+            f"`{bench.get('version')}`" if bench.get("version") else "—",
+            f"`{ds}`" if ds != "—" else "—",
+            str(prov.get("schema_version") or d.get("schema_version") or "1"),
             f"{(d.get('elapsed_s') or 0)/60:.0f} min" if d.get("elapsed_s") else "—",
             f"`{(d.get('_dir') or '').replace(chr(92), '/').split('/')[-1]}`",
         ]) + " |")
+    return "\n".join(lines) + "\n"
+
+
+def unevaluated_table(docs):
+    """Runs that trained (or tried to) but produced no benchmark numbers."""
+    rows = [d for d in docs if not evaluated(d)]
+    if not rows:
+        return "_None: every retrieved run produced a benchmark result._\n"
+    lines = ["| Experiment | Suite | Stage reached | Reason |", "|---|---|---|---|"]
+    for d in rows:
+        train = d.get("train") or {}
+        pilot = d.get("pilot") or {}
+        gate = d.get("pilot_gate") or {}
+        if pilot.get("failed") or train.get("skipped"):
+            stage = "pilot (no training step)"
+        elif train.get("failed"):
+            stage = "full training"
+        else:
+            stage = "post-training evaluation"
+        if stage.startswith("pilot"):
+            reason = (gate.get("reason")
+                      or (pilot.get("error") or "").strip().splitlines()[-1:]
+                      or d.get("eval_error") or ["no metrics"])
+        elif stage == "full training":
+            reason = train.get("reason") or d.get("eval_error") or "training failed"
+        else:
+            reason = d.get("eval_error") or "no metrics"
+        if isinstance(reason, list):
+            reason = reason[0] if reason else "no metrics"
+        reason = str(reason).replace("|", "/")[:180]
+        lines.append(f"| `{label_of(d)}` | {suite_of(d)} | {stage} | {reason} |")
     return "\n".join(lines) + "\n"
 
 
@@ -196,6 +267,7 @@ def build(docs, out_root):
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     planner = [d for d in docs if suite_of(d) == "planner"]
     worker = [d for d in docs if suite_of(d) == "specialist"]
+    planner_measured = [d for d in planner if evaluated(d)]
 
     md = []
     md.append("# Benchmark results\n")
@@ -217,15 +289,26 @@ def build(docs, out_root):
     md.append("\n### Specialist by category\n")
     md.append(category_table(docs, "specialist") or "_No specialist category data._\n")
 
-    # baseline vs tuned, matched on model family
-    base = next((d for d in worker if "baseline" in label_of(d)), None)
-    tuned = next((d for d in worker if "sft" in label_of(d) and "pilot" not in label_of(d)), None)
+    # baseline vs tuned, matched on model family so a second baseline cannot
+    # silently become the comparison partner
+    tuned = next((d for d in worker if "sft" in label_of(d) and "pilot" not in label_of(d)
+                  and evaluated(d)), None)
+    def model_of(d):
+        return ((d.get("model") or {}).get("model_id") or "")
+    base = None
+    if tuned:
+        base = next((d for d in worker
+                     if "baseline" in label_of(d) and model_of(d) == model_of(tuned)), None)
+    base = base or next((d for d in worker if "baseline" in label_of(d)), None)
     md.append("\n## Worker: fine-tuned vs original\n")
     if base and tuned:
         md.append(f"Baseline `{label_of(base)}` vs fine-tuned `{label_of(tuned)}`, identical suite and harness.\n")
         md.append(delta_table(base, tuned))
     else:
-        md.append("_Awaiting both a baseline and a fine-tuned worker run._\n")
+        md.append("_Awaiting both a baseline and an evaluated fine-tuned worker run._\n")
+
+    md.append("\n## Runs without post-training evaluation\n")
+    md.append(unevaluated_table(docs))
 
     md.append("\n## Failing steps\n")
     md.append(failure_appendix(docs))
@@ -238,11 +321,11 @@ def build(docs, out_root):
     cmp_dir = os.path.join(out_root, "experiments", "comparisons")
     os.makedirs(cmp_dir, exist_ok=True)
     c = ["# Planner head-to-head\n", f"Generated {stamp} by `tools/report.py`.\n"]
-    if planner:
-        c.append(headline_table(planner, "planner"))
+    if planner_measured:
+        c.append(headline_table(planner_measured, "planner"))
         c.append("\n## Category detail\n")
-        c.append(category_table(planner, "planner"))
-        best = max(planner, key=lambda d: ((d.get("metrics") or {}).get("case_success_rate") or 0))
+        c.append(category_table(planner_measured, "planner"))
+        best = max(planner_measured, key=lambda d: ((d.get("metrics") or {}).get("case_success_rate") or 0))
         c.append(f"\n**Highest measured case success rate:** `{label_of(best)}` at "
                  f"{fmt((best['metrics'] or {}).get('case_success_rate'), 'case_success_rate')} "
                  f"on {best['metrics'].get('cases')} cases.\n")

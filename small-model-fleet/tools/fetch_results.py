@@ -21,6 +21,9 @@ import sys
 from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "src"))
+import smf_paths as paths  # noqa: E402
+
 REGISTRY = os.path.join(ROOT, "experiments", "registry.json")
 RESULTS = os.path.join(ROOT, "results")
 
@@ -28,7 +31,8 @@ RESULTS = os.path.join(ROOT, "results")
 def kaggle(args, config_dir):
     env = dict(os.environ)
     env["KAGGLE_CONFIG_DIR"] = config_dir
-    proc = subprocess.run(["kaggle"] + args, capture_output=True, text=True, env=env)
+    proc = subprocess.run(["kaggle"] + args, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", env=env)
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
@@ -116,6 +120,7 @@ def main():
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--config-dir", default=os.environ.get("KAGGLE_CONFIG_DIR", r"D:\admin\code\secrets\kaggle"))
     args = ap.parse_args()
+    args.config_dir = paths.assert_local_drive(args.config_dir, purpose="Kaggle config directory")
 
     reg = json.load(open(REGISTRY, encoding="utf-8"))
     exps = reg["experiments"]

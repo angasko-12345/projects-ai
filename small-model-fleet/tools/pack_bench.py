@@ -22,6 +22,9 @@ import sys
 from datetime import date
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "src"))
+import smf_paths as paths  # noqa: E402
+
 DEFAULT_STAGE = r"D:\tmp\small-model-fleet\stage\smf-bench"
 DATASET_ID = "wataeshi/smf-bench"
 
@@ -71,9 +74,11 @@ def main():
     ap.add_argument("--config-dir", default=os.environ.get("KAGGLE_CONFIG_DIR", r"D:\admin\code\secrets\kaggle"))
     ap.add_argument("--notes", default=None)
     args = ap.parse_args()
+    args.stage = paths.assert_under(args.stage, purpose="stage directory")
+    args.config_dir = paths.assert_local_drive(args.config_dir, purpose="Kaggle config directory")
 
     if os.path.isdir(args.stage):
-        shutil.rmtree(args.stage)
+        paths.safe_rmtree(args.stage)
     os.makedirs(args.stage, exist_ok=True)
 
     manifest = {"name": "smf-bench", "frozen": date.today().isoformat(), "files": {}, "version": args.version}

@@ -22,6 +22,54 @@ import smf_bench as sb
 import smf_runner as runner
 
 WORK = "/kaggle/working"
+RESULT_SCHEMA_VERSION = "2"
+
+
+def bench_info(bench_root=None):
+    """Identify the exact bench bytes a run was graded with."""
+    import hashlib
+
+    root = bench_root or os.environ.get("SMF_BENCH_ROOT") or "/kaggle/input/smf-bench"
+    path = os.path.join(root, "MANIFEST.json")
+    info = {"dataset": "wataeshi/smf-bench", "root": root, "version": None, "manifest_sha256": None}
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+        info["manifest_sha256"] = hashlib.sha256(raw).hexdigest()
+        info["version"] = json.loads(raw).get("version")
+    except Exception as exc:
+        info["error"] = f"{type(exc).__name__}: {exc}"
+    return info
+
+
+def provenance(config, model_info, env, bench_root=None):
+    """Everything needed to tell two result files apart."""
+    deps = {}
+    for pkg in ["torch", "transformers", "trl", "peft", "accelerate", "datasets", "tokenizers",
+                "huggingface_hub", "safetensors", "bitsandbytes", "torchao"]:
+        deps[pkg] = (env or {}).get(pkg)
+    return {
+        "schema_version": RESULT_SCHEMA_VERSION,
+        "experiment_id": (config or {}).get("experiment_id"),
+        "kernel_id": (config or {}).get("kernel_id"),
+        "kernel_version": (config or {}).get("kernel_version"),
+        "model_id": (model_info or {}).get("model_id"),
+        "model_revision_requested": (model_info or {}).get("revision_requested"),
+        "model_revision_resolved": (model_info or {}).get("revision_resolved"),
+        "datasets": (config or {}).get("datasets") or {},
+        "bench": bench_info(bench_root),
+        "suite": (config or {}).get("suite"),
+        "generation": {
+            "max_new_tokens": (config or {}).get("max_new_tokens") or (config or {}).get("eval_max_new_tokens"),
+            "enable_thinking": (config or {}).get("enable_thinking"),
+            "decoding": "greedy",
+        },
+        "dependencies": deps,
+        "python": (env or {}).get("python"),
+        "gpu_names": (env or {}).get("gpu_names"),
+        "gpu_mem_gb": (env or {}).get("gpu_mem_gb"),
+    }
+
 
 
 # --------------------------------------------------------------------------
@@ -123,6 +171,10 @@ def load_model(model_id, revision=None, trust_remote_code=True, quant="none", ad
         resolved_revision = HfApi().model_info(model_id, revision=revision).sha
     except Exception:
         pass
+    if resolved_revision is None and revision:
+        # the weights already loaded from this revision; failing to query the
+        # API must not turn a pinned run into an "unknown" one.
+        resolved_revision = revision
 
     if adapter_dir:
         from peft import PeftModel

@@ -1,0 +1,585 @@
+{
+  "generated_utc": "2026-11-28",
+  "analysis_scope": "bounded pilot shards only",
+  "existing_corpus": {
+    "v6_records": 149739,
+    "v6_sources": {
+      "fable5": 145885,
+      "pi_maxdevv": 3849,
+      "pi_thomas": 5
+    },
+    "v6_licenses": {
+      "MIT": 145890,
+      "Other": 3849
+    },
+    "v6_distinct_user_prompts": 149940,
+    "v6_distinct_shell_commands": 11502,
+    "xlam_rows": 60000,
+    "xlam_distinct_queries": 57882
+  },
+  "pilots": {
+    "terminalbench_trajectories": {
+      "rows": 52104,
+      "rows_with_parsable_steps": 34462,
+      "steps": 1622075,
+      "tool_calls": 1433162,
+      "trials_ge2_calls": 33488,
+      "trials_with_error_observation": 22160,
+      "reward": {
+        "0": 31455,
+        "1": 20649
+      },
+      "src": {
+        "user": 92749,
+        "agent": 1269101,
+        "system": 260225
+      },
+      "tool_functions_top": [
+        [
+          "bash_command",
+          836077
+        ],
+        [
+          "execute_bash",
+          271728
+        ],
+        [
+          "str_replace_editor",
+          102480
+        ],
+        [
+          "Bash",
+          47735
+        ],
+        [
+          "mark_task_complete",
+          29345
+        ],
+        [
+          "execute_ipython_cell",
+          21873
+        ],
+        [
+          "shell",
+          20148
+        ],
+        [
+          "task_tracker",
+          19030
+        ],
+        [
+          "run_shell_command",
+          12139
+        ],
+        [
+          "think",
+          8694
+        ],
+        [
+          "TodoWrite",
+          8458
+        ],
+        [
+          "Read",
+          8168
+        ],
+        [
+          "Write",
+          7935
+        ],
+        [
+          "Edit",
+          6648
+        ],
+        [
+          "execute",
+          6275
+        ],
+        [
+          "finish",
+          4396
+        ],
+        [
+          "read_file",
+          4273
+        ],
+        [
+          "write_file",
+          2531
+        ],
+        [
+          "WebFetch",
+          2354
+        ],
+        [
+          "BashOutput",
+          1731
+        ],
+        [
+          "replace",
+          1628
+        ],
+        [
+          "Grep",
+          1339
+        ],
+        [
+          "update_plan",
+          1084
+        ],
+        [
+          "grep",
+          912
+        ],
+        [
+          "image_read",
+          755
+        ]
+      ],
+      "n_distinct_tool_functions": 66,
+      "agents": [
+        [
+          "terminus-2",
+          17431
+        ],
+        [
+          "mini-swe-agent",
+          6663
+        ],
+        [
+          "openhands",
+          6198
+        ],
+        [
+          "codex",
+          3532
+        ],
+        [
+          "claude-code",
+          3092
+        ],
+        [
+          "Factory Droid",
+          2224
+        ],
+        [
+          "gemini-cli",
+          1766
+        ],
+        [
+          "letta-code",
+          1335
+        ],
+        [
+          "goose",
+          1332
+        ],
+        [
+          "mux",
+          1068
+        ],
+        [
+          "ruley",
+          890
+        ],
+        [
+          "terminus-3-3",
+          887
+        ],
+        [
+          "Junie",
+          445
+        ],
+        [
+          "TerminalBenchAgent",
+          445
+        ],
+        [
+          "forge",
+          445
+        ],
+        [
+          "ii-agent-simple",
+          445
+        ],
+        [
+          "judy",
+          445
+        ],
+        [
+          "sage",
+          445
+        ],
+        [
+          "spoox-m",
+          445
+        ],
+        [
+          "ante",
+          444
+        ],
+        [
+          "simple_codex",
+          443
+        ],
+        [
+          "aone-agent",
+          442
+        ],
+        [
+          "deepagent-harbor",
+          433
+        ],
+        [
+          "claude-code-enhanced",
+          398
+        ],
+        [
+          "final",
+          322
+        ],
+        [
+          "opencode",
+          89
+        ]
+      ],
+      "models_top": [
+        [
+          "claude-opus-4-6@anthropic",
+          2620
+        ],
+        [
+          "gpt-5-mini@openai",
+          2210
+        ],
+        [
+          "openai/gpt-oss-20b@together_ai",
+          1820
+        ],
+        [
+          "openai/gpt-oss-120b@together_ai",
+          1812
+        ],
+        [
+          "Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8@together_ai",
+          1807
+        ],
+        [
+          "moonshotai/Kimi-K2-Instruct-0905@together_ai",
+          1798
+        ],
+        [
+          "claude-opus-4-5-20251101@anthropic",
+          1780
+        ],
+        [
+          "gpt-5.3-codex@openai",
+          1778
+        ],
+        [
+          "claude-opus-4-1-20250805@anthropic",
+          1769
+        ],
+        [
+          "gemini-2.5-flash@gemini",
+          1768
+        ],
+        [
+          "gemini-2.5-pro@gemini",
+          1768
+        ],
+        [
+          "gpt-5@openai",
+          1767
+        ]
+      ],
+      "n_distinct_agents": 26,
+      "n_distinct_models": 49,
+      "observations_nonempty": 883388,
+      "observations_pointer_only": 242780,
+      "observations_error_marker": 7214,
+      "observation_pointer_share": 0.2748,
+      "files": {
+        "README.md": {
+          "bytes": 7159,
+          "sha256": "ae72759dce8437d6d6dbfd56331bb68ec558725d4964a9b5aa715d1635a2462d"
+        },
+        "train-00000-of-00002.parquet": {
+          "bytes": 114356912,
+          "sha256": "e95bc8dc9f3e1b2f3c6c383d0a060064205d87e93e9ac9541847d1c511effdfa"
+        },
+        "train-00001-of-00002.parquet": {
+          "bytes": 106636988,
+          "sha256": "00d61614054bedcbadda9974cef30fe1e07d1701e7126edfa210f99840ae99b2"
+        }
+      }
+    },
+    "swe_hero_openhands": {
+      "rows_in_shard": 2500,
+      "shards_total": 14,
+      "estimate_full_rows": 34269,
+      "roles": {
+        "system": 2500,
+        "user": 2500,
+        "assistant": 146957,
+        "tool": 144457
+      },
+      "avg_messages": 118.6,
+      "tool_calls": {
+        "think": 6923,
+        "str_replace_editor": 59763,
+        "execute_bash": 77771,
+        "finish": 2500
+      },
+      "trajectories_ending_finish": 2500,
+      "trajectories_ge2_calls": 2500,
+      "observations": 144457,
+      "observations_with_error_text": 21538,
+      "observation_error_share": 0.1491,
+      "invalid_argument_json": 0,
+      "licenses_of_upstream_repos": {
+        "BSD-3-Clause": 1770,
+        "MIT": 266,
+        "Apache-2.0": 464
+      },
+      "upstream_task_datasets": {
+        "R2E-Gym/R2E-Gym-Subset": 2500
+      },
+      "tool_schema_names": [
+        "execute_bash",
+        "think",
+        "finish",
+        "str_replace_editor"
+      ],
+      "files": {
+        "train-00000-of-00014.parquet": {
+          "bytes": 151791408,
+          "sha256": "5149ba06dc7bcfe2fc01a20036e35cd535fde91840253c15bc070d95cf217be6"
+        },
+        "tools.json": {
+          "bytes": 10749,
+          "sha256": "d0f46e87e8d6b6d4eef8c01d6add2674ecaaff1260e08df5a4c2b162824c593c"
+        }
+      }
+    },
+    "open_swe_traces": {
+      "rows_in_shard": 2500,
+      "estimate_full_rows": 151219,
+      "resolved": {
+        "1": 853,
+        "0": 1102,
+        "-1": 545
+      },
+      "upstream_datasets": {
+        "nebius/SWE-rebench-V2": 2500
+      },
+      "roles": {
+        "system": 2500,
+        "user": 2500,
+        "assistant": 145678,
+        "tool": 143178
+      },
+      "avg_messages": 117.5,
+      "tool_calls": {
+        "str_replace_editor": 53563,
+        "execute_bash": 88451,
+        "finish": 2500,
+        "think": 1163,
+        "fetch": 1
+      },
+      "trajectories_ending_finish": 2500,
+      "trajectories_ending_finish_without_resolved_1": 1647,
+      "trajectories_ge2_calls": 2500,
+      "observations": 143178,
+      "observations_with_error_text": 33663,
+      "observation_error_share": 0.2351,
+      "invalid_argument_json": 0,
+      "tool_schema_names": [
+        "execute_bash",
+        "think",
+        "finish",
+        "str_replace_editor"
+      ],
+      "example_tool_schema": {
+        "type": "function",
+        "function": {
+          "name": "execute_bash",
+          "description": "Execute a bash command in the terminal within a persistent shell session.\n\n\n### Command Execution\n* One command at a time: You can only execute one bash command at a time. If you need to run multiple commands sequentially, use `&&` or `;` to chain them together.\n* Persistent session: Commands execute in a persistent shell session where environment variables, virtual environments, and working directory persist between commands.\n* Soft timeout: Commands have a soft timeout of 10 seconds, once that's reached, you have the option to continue or interrupt the command (see section below for details)\n\n### Long-running Commands\n* For commands that may run indefinitely, run them in the background and redirect output to a file, e.g. `python3 app.py > server.log 2>&1 &`.\n* For commands that may run for a long time (e.g. installation or testing commands), or commands that run for a fixed amount of time (e.g. sleep), you should set the \"timeout\" parameter of your function call to an appropriate value.\n* If a bash command returns exit code `-1`, this means the process hit the soft timeout and is not yet finished. By setting `is_input` to `true`, you can:\n  - Send empty `command` to retrieve additional logs\n  - Send text (set `command` to the text) to STDIN of the running process\n  - Send control commands like `C-c` (Ctrl+C), `C-d` (Ctrl+D), or `C-z` (Ctrl+Z) to interrupt the process\n  - If you do C-c, you can re-start the process with a longer \"timeout\" parameter to let it run to completion\n\n### Best Practices\n* Directory verification: Before creating new directories or files, first verify the parent directory exists and is the correct location.\n* Directory management: Try to maintain working directory by using absolute paths and avoiding excessive use of `cd`.\n\n### Output Handling\n* Output truncation: If the output exceeds a maximum length, it will be truncated before being returned.\n",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "description": "The bash command to execute. Can be empty string to view additional logs when previous exit code is `-1`. Can be `C-c` (Ctrl+C) to interrupt the currently running process. Note: You can only execute one bash command at a time. If you need to run multiple commands sequentially, you can use `&&` or `;` to chain them together."
+              },
+              "is_input": {
+                "type": "string",
+                "description": "If True, the command is an input to the running process. If False, the command is a bash command to be executed in the terminal. Default is False.",
+                "enum": [
+                  "true",
+                  "false"
+                ]
+              },
+              "timeout": {
+                "type": "number",
+                "description": "Optional. Sets a hard timeout in seconds for the command execution. If not provided, the command will use the default soft timeout behavior."
+              }
+            },
+            "required": [
+              "command"
+            ]
+          }
+        }
+      },
+      "files": {
+        "shard": {
+          "bytes": 206085165,
+          "sha256": "4d917ba86b030b1f5e227222b0bfe5c1e74c696cbde3a05e7085f30601bb7435"
+        }
+      }
+    },
+    "cyt1ng_cua_debugger": {
+      "rows": 204,
+      "columns": [
+        "model",
+        "app",
+        "task_id",
+        "taxonomy_tag",
+        "taxonomy_family",
+        "root_error_step",
+        "confidence",
+        "num_steps",
+        "result",
+        "evidence",
+        "correction",
+        "task_dir",
+        "source_zip",
+        "updated_at"
+      ],
+      "models": {
+        "claude_4.5_sonnet": 144,
+        "gemini_2.5_pro": 30,
+        "qwen_3.5": 30
+      },
+      "taxonomy_family": {
+        "Task Reasoning & Control": 110,
+        "Infeasible Task": 20,
+        "External / System": 13,
+        "Grounding & Interaction": 25,
+        "Perception": 36
+      },
+      "taxonomy_tag_top": [
+        [
+          "R3",
+          23
+        ],
+        [
+          "G1",
+          21
+        ],
+        [
+          "R4",
+          21
+        ],
+        [
+          "IF2",
+          19
+        ],
+        [
+          "R10",
+          18
+        ],
+        [
+          "R7",
+          15
+        ],
+        [
+          "P5",
+          14
+        ],
+        [
+          "P4",
+          11
+        ],
+        [
+          "R1",
+          11
+        ],
+        [
+          "S7",
+          10
+        ],
+        [
+          "R5",
+          9
+        ],
+        [
+          "P2",
+          8
+        ],
+        [
+          "R11",
+          7
+        ],
+        [
+          "G3",
+          4
+        ],
+        [
+          "R2",
+          2
+        ],
+        [
+          "R8",
+          2
+        ],
+        [
+          "R9",
+          2
+        ],
+        [
+          "P1",
+          2
+        ],
+        [
+          "S3",
+          1
+        ],
+        [
+          "P3",
+          1
+        ]
+      ],
+      "contains_messages": false,
+      "note": "Annotation rows only; the trajectories live in three zip archives (0.4-2.6 GB).",
+      "files": {
+        "train.parquet": {
+          "bytes": 131726,
+          "sha256": "343f8d6762cfcf2b373d9d1b8a7032343f0e37484e86d02fdb9e79f0a0726f88"
+        }
+      }
+    }
+  },
+  "dedupe": {
+    "terminalbench": {
+      "prompts_checked": 32686,
+      "exact_normalized_match_v6_user_prompt": 0,
+      "exact_normalized_match_xlam_query": 0,
+      "share_matched": 0.0,
+      "shell_commands_checked": 1303980,
+      "shell_commands_exact_match_v6": 21960
+    },
+    "swe_hero": {
+      "prompts_checked": 2500,
+      "exact_normalized_match_v6_user_prompt": 0,
+      "exact_normalized_match_xlam_query": 0,
+      "share_matched": 0.0
+    },
+    "open_swe": {
+      "prompts_checked": 2500,
+      "exact_normalized_match_v6_user_prompt": 0,
+      "exact_normalized_match_xlam_query": 0,
+      "share_matched": 0.0
+    }
+  }
+}

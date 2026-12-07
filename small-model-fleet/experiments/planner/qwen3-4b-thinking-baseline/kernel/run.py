@@ -38,8 +38,10 @@ import smf_kaggle as K
 
 CONFIG = {
     "experiment_id": "planner/qwen3-4b-thinking-2507-baseline",
+    "kernel_id": "wataeshi/smf-qwen3-4b-thinking-planner",
+    "kernel_version": 3,
     "model_id": "Qwen/Qwen3-4B-Thinking-2507",
-    "revision": None,
+    "revision": "768f209d9ea81521153ed38c47d515654e938aea",
     "trust_remote_code": False,
     "adapter_dir": None,
     "quant": "none",
@@ -70,7 +72,7 @@ model, tokenizer, minfo, env = K.load_model(
 )
 print(json.dumps(minfo, indent=2))
 
-gen = K.Generator(model, tokenizer, max_new_tokens=CONFIG["max_new_tokens"],
+gen = K.sb.Generator(model, tokenizer, max_new_tokens=CONFIG["max_new_tokens"],
                   name=CONFIG["model_id"], enable_thinking=CONFIG["enable_thinking"])
 smoke = K.smoke_test(gen)
 print("SMOKE:", json.dumps(smoke)[:600])
@@ -108,6 +110,8 @@ metrics["suite"] = cases_doc.get("suite")
 metrics["suite_version"] = cases_doc.get("version")
 
 payload = {
+    "schema_version": K.RESULT_SCHEMA_VERSION,
+    "provenance": K.provenance(CONFIG, minfo, env),
     "config": CONFIG,
     "model": minfo,
     "environment": env,

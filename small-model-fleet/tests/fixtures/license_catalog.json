@@ -1,0 +1,54 @@
+{
+  "_note": "Minimal, checked-in catalogue rows for offline licence-integrity tests. These rows mirror the generated Phase 8 catalogue evidence for the datasets the test exercises. They are test fixtures, not a second source of production permission; production permission lives in data/dataset_decisions.json.",
+  "datasets": [
+    {
+      "id": "whitecircle/swe-rebench-v2-glm-5.1-pi-agent-successful-traces",
+      "revision": "0212a89e22d2ab767d1ee81e179491db511342bc",
+      "license": "cc-by-4.0",
+      "license_status": "APPROVED_WITH_CONDITIONS",
+      "license_source": "README"
+    },
+    {
+      "id": "israellaguan/codex-tool-use-trajectories",
+      "revision": "69019b2c717fe7be8f4fab16b317e4b8bbcf831b",
+      "license": "mit",
+      "license_status": "APPROVED",
+      "license_source": "README"
+    },
+    {
+      "id": "thomasmustier/pi-computer-use-sessions",
+      "revision": "8353644936ee6cf1a718aec251c250a5773fd257",
+      "license": "mit",
+      "license_status": "APPROVED",
+      "license_source": "README"
+    },
+    {
+      "id": "thomasmustier/pi-for-excel-sessions",
+      "revision": "c56d6623ec2f558737ad804dd9f36163dbd0860d",
+      "license": "mit",
+      "license_status": "APPROVED",
+      "license_source": "README"
+    },
+    {
+      "id": "MaxDevv/real-pi-coding-agent-traces-sessions",
+      "revision": "8c593252ddad7dca08a0afc07896195fa73f2d6e",
+      "license": "other",
+      "license_status": "APPROVED_WITH_CONDITIONS",
+      "license_source": "README"
+    },
+    {
+      "id": "Nexlab/fable5-agentic-coding-sft",
+      "revision": "eeb020da9e0b5c41c60f6bb7b6c1ba5ff5dba379",
+      "license": "mit",
+      "license_status": "APPROVED",
+      "license_source": "README"
+    },
+    {
+      "id": "TMaxxx/agent-task-terminal-lego-15k-v1.1",
+      "revision": "d0821c2e67f4a735b04c9f308ec7c80605bc9007",
+      "license": "apache-2.0",
+      "license_status": "APPROVED",
+      "license_source": "README"
+    }
+  ]
+}

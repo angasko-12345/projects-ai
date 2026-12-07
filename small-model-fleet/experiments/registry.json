@@ -1,8 +1,8 @@
 {
   "project": "small-model-fleet",
   "bench_dataset": "wataeshi/smf-bench",
-  "bench_version": "1.0.3",
-  "bench_version_note": "1.0.3 adds src/smf_sft.py and bench/README.md; every file present in 1.0.2 is byte-identical, verified by sha256.",
+  "bench_version": "1.0.5",
+  "bench_version_note": "1.0.5 adds smf_paths.py and the peft/torchao repair in smf_sft.py; 1.0.4 added the rewritten smf_data.py and smf_kaggle.py v2 provenance. Suites are unchanged.",
   "created": "2026-11-17",
   "experiments": [
     {
@@ -10,55 +10,138 @@
       "kernel": "wataeshi/smf-qwen3-4b-thinking-planner",
       "title": "SMF Qwen3 4B Thinking Planner",
       "model": "Qwen/Qwen3-4B-Thinking-2507",
+      "model_revision": "768f209d9ea81521153ed38c47d515654e938aea",
       "suite": "planner",
       "gpu": true,
-      "status": "queued",
-      "pushed_versions": [1],
-      "notes": "Safe-architecture planner reference. max_new_tokens=2048, thinking on, greedy."
+      "status": "v3-fixed-not-pushed",
+      "pushed_versions": [
+        1,
+        2
+      ],
+      "notes": "Safe-architecture planner reference. max_new_tokens=2048, thinking on, greedy. v1 errored on the stale mount path; v2 errored on K.Generator; v3 uses K.sb.Generator and passes tests/test_kernel_contract.py, but was not pushed under the assignment's no-new-GPU-push instruction. v3 remains unpushed; Qwen3.5 was measured first because it was the user-authorized planner."
     },
     {
       "experiment_id": "planner/qwen35-4b-baseline",
       "kernel": "wataeshi/smf-qwen35-4b-planner",
       "title": "SMF Qwen35 4B Planner",
       "model": "Qwen/Qwen3.5-4B",
+      "model_revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
       "suite": "planner",
       "gpu": true,
-      "status": "prepared-not-pushed",
-      "pushed_versions": [],
-      "notes": "Multimodal qwen3_5 checkpoint; loader tries several auto classes. max_new_tokens=1536. Has SKIP_CASES resume hook."
+      "status": "complete",
+      "pushed_versions": [
+        {
+          "version": 1,
+          "pushed_utc": "2026-11-19T12:46:01Z",
+          "final_status": "COMPLETE",
+          "finished_utc": "2026-11-19T13:12:46Z"
+        }
+      ],
+      "notes": "Multimodal qwen3_5 checkpoint; loaded with AutoModelForImageTextToText (Qwen3_5ForConditionalGeneration). max_new_tokens=1536, thinking on, greedy. 26/26 cases; 8 hit the 1536 cap. Result: 50.0% case success. SKIP_CASES resume hook unused (empty)."
     },
     {
-      "experiment_id": "agent-worker/lfm3-17b-baseline",
+      "experiment_id": "agent-worker/lfm3-1p7b-baseline",
       "kernel": "wataeshi/smf-lfm3-1-7b-baseline",
       "title": "SMF LFM3 1.7B Baseline",
       "model": "LiquidAI/LFM3-1.7B",
+      "model_revision": "1da06bec6a819da10b54c67e5c90972b46d81871",
       "suite": "specialist",
       "gpu": true,
-      "status": "queued",
-      "pushed_versions": [1, 2],
-      "notes": "Unmodified LFM3-1.7B, enable_thinking=False to match the SFT recipe."
+      "status": "complete",
+      "pushed_versions": [
+        1,
+        2,
+        3
+      ],
+      "notes": "Unmodified LFM3-1.7B, enable_thinking=False to match the SFT recipe. v3 is the run of record: 50.0% case success (11/22), 68.8% tool selection, 87.5% argument validity, 81.2% parse validity, 12.5% permission violations, 2.791 s avg latency, 3.828 GB peak VRAM. Artifacts in results/agent-worker__lfm3-1p7b-baseline/."
     },
     {
-      "experiment_id": "agent-worker/lfm3-17b-sft-v1",
-      "kernel": "wataeshi/smf-lfm3-17b-sft-v1",
-      "title": "SMF LFM3 17B SFT v1",
+      "experiment_id": "agent-worker/lfm3-1p7b-sft-v1",
+      "kernel": "wataeshi/smf-lfm3-1-7b-sft-v1",
+      "title": "SMF LFM3 1.7B SFT v1",
       "model": "LiquidAI/LFM3-1.7B",
+      "model_revision": "1da06bec6a819da10b54c67e5c90972b46d81871",
       "suite": "specialist",
       "gpu": true,
-      "status": "prepared-not-pushed",
-      "pushed_versions": [],
-      "notes": "Data prep + pre-training val loss + 60-step pilot + full LoRA run + post-training eval + CPU adapter reload check. Exits cleanly at every stage boundary so partial evidence survives."
+      "status": "complete",
+      "pushed_versions": [
+        {
+          "version": 2,
+          "pushed_utc": "2026-11-20T11:16:11Z",
+          "final_status": "COMPLETE",
+          "finished_utc": "2026-11-20T13:13:28Z",
+          "finished_utc_note": "derived from the driver's total_elapsed_min=117.2; Kaggle does not expose a separate finish timestamp in the log",
+          "pushed_run_sha256": "30d6a56c06cbfe3a741fd1c0cb4f7a4e89c8fcad5df06eeda7757c3e5e690201",
+          "adapter_digest": "d4779ece74b589bc07f393b3f389aa18c7df25866f96a5d3b2071314e1463499",
+          "result": {
+            "case_success_rate": 0.5455,
+            "tool_selection_accuracy": 0.7188,
+            "argument_validity": 0.9688,
+            "parse_validity": 0.9375,
+            "false_completion_rate": 0.3333,
+            "permission_violation_rate": 0.2188,
+            "recovery_success_rate": 0.3333,
+            "avg_latency_s": 3.764,
+            "avg_tokens_per_s": 8.24,
+            "peak_vram_gb": 3.902
+          }
+        },
+        {
+          "version": 1,
+          "pushed_utc": "2026-11-20T10:29:12Z",
+          "final_status": "FAILED",
+          "aborted_stage": "pilot (no training step)",
+          "pushed_run_sha256": "2475dc88792553ec9d3ce865cb4ae665e8879dea8d05bfb551b9b2061b04999c",
+          "abort_reason": "TRL 1.16.0 ValueError: SFTTrainer does not support nn.DataParallel (gpu_count=2)"
+        }
+      ],
+      "notes": "GPU v2 COMPLETE: 3,063 train / 194 val tokenised examples, pilot 60 steps (val loss 0.4886 -> 0.1202), full run 382 steps (val loss 0.1123), final adapter reloaded in bf16 and evaluated on specialist-v1. Result 54.5% case success vs 50.0% baseline, but the paired case transitions are 4 gains / 3 losses (McNemar p=1.0), false completion rose 0.0% -> 33.3% and permission violations 12.5% -> 21.9%. Not a demonstrated improvement; do not deploy. Evidence: results/agent-worker__lfm3-1p7b-sft-v1/, artifacts/agent-worker__lfm3-1p7b-sft-v1/final_adapter/, experiments/agent-worker/lfm3-1p7b-sft-v1/evidence/."
     },
     {
-      "experiment_id": "agent-worker/lfm3-17b-sft-v1/dryrun",
+      "experiment_id": "agent-worker/lfm3-1p7b-sft-v3",
+      "kernel": "wataeshi/smf-lfm3-1-7b-sft-v3",
+      "title": "SMF LFM3 1.7B SFT v3",
+      "model": "LiquidAI/LFM3-1.7B",
+      "model_revision": "1da06bec6a819da10b54c67e5c90972b46d81871",
+      "suite": "specialist",
+      "gpu": true,
+      "status": "complete",
+      "pushed_versions": [
+        {"version": 4, "final_status": "COMPLETE", "pushed_run_sha256": null, "adapter_digest": "c7ab958298febb3e0546e813b04e9d5a824aad79224596c921819d8003acd92e"}
+      ],
+      "notes": "Completed GPU run of the corrected-data SFT driver using smf_data_v3.build_dataset_v3 and validate_conversation_v3. Training hyperparameters unchanged from v2. Results are worse on case success and tool selection than baseline; false completion is 0.0% and permission violations 15.6% vs baseline 12.5%. See docs/V3_EVALUATION.md.",
+      "result": {
+        "case_success_rate": 0.4091,
+        "tool_selection_accuracy": 0.5625,
+        "argument_validity": 0.6875,
+        "parse_validity": 0.625,
+        "false_completion_rate": 0.0,
+        "permission_violation_rate": 0.1562,
+        "recovery_success_rate": 0.3333,
+        "avg_latency_s": 3.815,
+        "p95_latency_s": 4.862,
+        "avg_tokens_per_s": 7.43,
+        "peak_vram_gb": 3.901
+      }
+    },
+    {
+      "experiment_id": "agent-worker/lfm3-1p7b-sft-v1/dryrun",
       "kernel": "wataeshi/smf-sft-dryrun",
       "title": "SMF SFT Dryrun",
       "model": "hf-internal-testing/tiny-random-LlamaForCausalLM",
       "suite": null,
       "gpu": false,
-      "status": "running",
-      "pushed_versions": [1],
-      "notes": "Not an experiment. CPU pipeline test: pinned install, real datasets, real LFM3 tokenizer, 3 training steps on a tiny random model, adapter save/reload."
+      "status": "complete",
+      "pushed_versions": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "notes": "Not an experiment. CPU pipeline test: pinned install, real datasets, real LFM3 tokenizer, 3 training steps on a tiny random model, adapter save/reload. v6 passed 22/22 checks, v7 passed 23/23 and records the bench manifest version and sha256."
     },
     {
       "experiment_id": "env/probe",
@@ -68,7 +151,9 @@
       "suite": null,
       "gpu": false,
       "status": "complete",
-      "pushed_versions": [1],
+      "pushed_versions": [
+        1
+      ],
       "notes": "CPU-only environment probe. Confirmed torch 2.11.0, transformers 5.20.2, trl/bb missing, 33.7 GB RAM, 20.9 GB working disk."
     }
   ]

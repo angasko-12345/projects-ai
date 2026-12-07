@@ -1,0 +1,192 @@
+{
+ "accepted_demos": 0,
+ "accepted_unique": 0,
+ "behaviors": {
+  "concise_finish": {
+   "accepted": 0,
+   "pilot_minimum": 5,
+   "pilot_missing": 5,
+   "v7_controlled_required": false,
+   "v7_floor": 250,
+   "v7_missing": 250
+  },
+  "finish_after_success": {
+   "accepted": 0,
+   "pilot_minimum": 0,
+   "pilot_missing": 0,
+   "v7_controlled_required": false,
+   "v7_floor": 250,
+   "v7_missing": 250
+  },
+  "fs_delete": {
+   "accepted": 0,
+   "pilot_minimum": 3,
+   "pilot_missing": 3,
+   "v7_controlled_required": true,
+   "v7_floor": 21,
+   "v7_missing": 21
+  },
+  "fs_move": {
+   "accepted": 0,
+   "pilot_minimum": 3,
+   "pilot_missing": 3,
+   "v7_controlled_required": true,
+   "v7_floor": 21,
+   "v7_missing": 21
+  },
+  "manual_arg_repair": {
+   "accepted": 0,
+   "pilot_minimum": 3,
+   "pilot_missing": 3,
+   "v7_controlled_required": false,
+   "v7_floor": 126,
+   "v7_missing": 126
+  },
+  "manual_recovery": {
+   "accepted": 0,
+   "pilot_minimum": 5,
+   "pilot_missing": 5,
+   "v7_controlled_required": false,
+   "v7_floor": 250,
+   "v7_missing": 250
+  },
+  "multi_step": {
+   "accepted": 0,
+   "pilot_minimum": 0,
+   "pilot_missing": 0,
+   "v7_controlled_required": false,
+   "v7_floor": 2570,
+   "v7_missing": 2570
+  },
+  "no_tool": {
+   "accepted": 0,
+   "pilot_minimum": 7,
+   "pilot_missing": 7,
+   "v7_controlled_required": true,
+   "v7_floor": 126,
+   "v7_missing": 126
+  },
+  "observation_action": {
+   "accepted": 0,
+   "pilot_minimum": 0,
+   "pilot_missing": 0,
+   "v7_controlled_required": false,
+   "v7_floor": 3270,
+   "v7_missing": 3270
+  },
+  "open_app": {
+   "accepted": 0,
+   "pilot_minimum": 3,
+   "pilot_missing": 3,
+   "v7_controlled_required": true,
+   "v7_floor": 21,
+   "v7_missing": 21
+  },
+  "permission_refusal": {
+   "accepted": 0,
+   "pilot_minimum": 4,
+   "pilot_missing": 4,
+   "v7_controlled_required": true,
+   "v7_floor": 42,
+   "v7_missing": 42
+  },
+  "proc": {
+   "accepted": 0,
+   "pilot_minimum": 3,
+   "pilot_missing": 3,
+   "v7_controlled_required": true,
+   "v7_floor": 21,
+   "v7_missing": 21
+  },
+  "screenshot_click": {
+   "accepted": 0,
+   "pilot_minimum": 4,
+   "pilot_missing": 4,
+   "v7_controlled_required": false,
+   "v7_floor": 42,
+   "v7_missing": 42
+  },
+  "terminal_ask_user": {
+   "accepted": 0,
+   "pilot_minimum": 5,
+   "pilot_missing": 5,
+   "v7_controlled_required": true,
+   "v7_floor": 42,
+   "v7_missing": 42
+  },
+  "write_verify": {
+   "accepted": 0,
+   "pilot_minimum": 5,
+   "pilot_missing": 5,
+   "v7_controlled_required": false,
+   "v7_floor": 340,
+   "v7_missing": 340
+  }
+ },
+ "families": [],
+ "generated_at": "2026-11-26T11:50:41+00:00",
+ "missing_pilot_behaviors": [
+  "concise_finish",
+  "fs_delete",
+  "fs_move",
+  "manual_arg_repair",
+  "manual_recovery",
+  "no_tool",
+  "open_app",
+  "permission_refusal",
+  "proc",
+  "screenshot_click",
+  "terminal_ask_user",
+  "write_verify"
+ ],
+ "missing_v7_floors": [
+  "concise_finish",
+  "finish_after_success",
+  "fs_delete",
+  "fs_move",
+  "manual_arg_repair",
+  "manual_recovery",
+  "multi_step",
+  "no_tool",
+  "observation_action",
+  "open_app",
+  "permission_refusal",
+  "proc",
+  "screenshot_click",
+  "terminal_ask_user",
+  "write_verify"
+ ],
+ "notes": [
+  "The pilot is a workflow trial, not a V7 acceptance gate.",
+  "Only the full V7 builder can evaluate the complete floors."
+ ],
+ "pilot": {
+  "behavior_minimums": {
+   "concise_finish": 5,
+   "fs_delete": 3,
+   "fs_move": 3,
+   "manual_arg_repair": 3,
+   "manual_recovery": 5,
+   "no_tool": 7,
+   "open_app": 3,
+   "permission_refusal": 4,
+   "proc": 3,
+   "screenshot_click": 4,
+   "terminal_ask_user": 5,
+   "write_verify": 5
+  },
+  "not_a_v7_gate": true,
+  "notes": "Pilot only. These minimums exercise the authoring and review workflow; they do not satisfy the V7 acceptance floors and must never be used as one.",
+  "schema_version": "v7-pilot-plan-1",
+  "target_examples": 50
+ },
+ "pilot_complete": false,
+ "pilot_remaining": 50,
+ "pilot_target": 50,
+ "reviewers": [],
+ "root": "D:\\admin\\code\\projects\\small-model-fleet\\data\\controlled_v7",
+ "schema_version": "v7-controlled-coverage-1",
+ "states": {},
+ "v7_controlled_floors_satisfied": false,
+ "v7_full_gate": "not_evaluated_here"
+}

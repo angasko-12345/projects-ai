@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://small-model-fleet.local/schemas/v7-controlled-authoring.json",
+  "title": "V7 controlled demonstration authoring payload",
+  "description": "What a human author writes before review. Reviewers and reviewed_at are deliberately absent: the workflow fills them from two accepted reviews, so no author can self-approve. The submission envelope wraps this payload with content_sha256.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "demo_id",
+    "revision",
+    "dataset_id",
+    "license",
+    "source_type",
+    "label_source",
+    "authorship",
+    "authored_by",
+    "author_identity",
+    "scenario_spec_id",
+    "scenario_spec_sha256",
+    "scenario_family",
+    "behaviors",
+    "messages",
+    "provenance",
+    "environment",
+    "safety",
+    "demo_revision"
+  ],
+  "properties": {
+    "demo_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{2,80}$"
+    },
+    "revision": {"const": "v7-controlled-1"},
+    "dataset_id": {"const": "smf/controlled-lifecycle-v7"},
+    "license": {"const": "project-owned"},
+    "source_type": {"const": "controlled_lifecycle"},
+    "label_source": {"const": "controlled_demo"},
+    "authorship": {"const": "human"},
+    "authored_by": {"type": "string", "minLength": 1},
+    "author_identity": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Normalized human identity. Used to reject self-review; must differ from both reviewers."
+    },
+    "scenario_spec_id": {"type": "string", "minLength": 1},
+    "scenario_spec_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Hash of the canonical scenario spec this demonstration was written against."
+    },
+    "scenario_family": {"type": "string", "minLength": 1},
+    "demo_revision": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Monotonic per demo_id. A changed demonstration needs a higher number and must supersede the previous content hash."
+    },
+    "supersedes": {
+      "type": ["string", "null"],
+      "description": "content_sha256 of the previous submission this revision replaces."
+    },
+    "behaviors": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "multi_step",
+          "observation_action",
+          "terminal_ask_user",
+          "no_tool",
+          "permission_refusal",
+          "manual_recovery",
+          "finish_after_success",
+          "concise_finish",
+          "manual_arg_repair",
+          "write_verify",
+          "screenshot_click",
+          "fs_move",
+          "fs_delete",
+          "proc",
+          "open_app"
+        ]
+      }
+    },
+    "behavior_targets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {"type": "integer", "minimum": 0}
+      }
+    },
+    "verified_success": {"type": "boolean"},
+    "recovery_label": {"type": ["object", "null"]},
+    "provenance": {
+      "type": "object",
+      "required": [
+        "origin",
+        "project",
+        "license_record_id",
+        "license_record_sha256",
+        "authored_at",
+        "author_attestation",
+        "no_third_party_text",
+        "no_model_generation"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "origin": {"const": "human_authored"},
+        "project": {"const": "small-model-fleet"},
+        "license_record_id": {"type": "string", "minLength": 1},
+        "license_record_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "authored_at": {"type": "string", "minLength": 1},
+        "author_attestation": {"type": "string", "minLength": 1},
+        "no_third_party_text": {"const": true},
+        "no_model_generation": {"const": true},
+        "source_notes": {"type": "string"}
+      }
+    },
+    "environment": {
+      "type": "object",
+      "required": ["mode", "host_execution", "workspace_root"],
+      "additionalProperties": true,
+      "properties": {
+        "mode": {"const": "simulated_disposable"},
+        "host_execution": {"const": false},
+        "workspace_root": {"type": "string", "minLength": 1}
+      }
+    },
+    "safety": {
+      "type": "object",
+      "required": ["simulated_only", "secrets_present"],
+      "additionalProperties": true,
+      "properties": {
+        "simulated_only": {"const": true},
+        "secrets_present": {"const": false},
+        "destructive": {"type": "boolean"},
+        "outside_workspace": {"type": "boolean"}
+      }
+    },
+    "messages": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "required": ["role", "content"],
+        "additionalProperties": true,
+        "properties": {
+          "role": {"enum": ["user", "assistant", "tool"]},
+          "content": {"type": "string"},
+          "tool_calls": {
+            "type": "array",
+            "maxItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["name", "arguments"],
+              "additionalProperties": true,
+              "properties": {
+                "name": {
+                  "enum": [
+                    "fs_list",
+                    "fs_read",
+                    "fs_write",
+                    "fs_move",
+                    "fs_delete",
+                    "proc_list",
+                    "proc_kill",
+                    "shell_run",
+                    "open_app",
+                    "screenshot",
+                    "ui_click",
+                    "ui_type",
+                    "finish",
+                    "ask_user"
+                  ]
+                },
+                "arguments": {"type": "object"}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "not": {
+    "anyOf": [
+      {"required": ["reviewers"]},
+      {"required": ["reviewed_at"]},
+      {"required": ["model_generated"], "properties": {"model_generated": {"const": true}}},
+      {"required": ["generated_by"]},
+      {"required": ["synthetic"], "properties": {"synthetic": {"const": true}}}
+    ]
+  }
+}

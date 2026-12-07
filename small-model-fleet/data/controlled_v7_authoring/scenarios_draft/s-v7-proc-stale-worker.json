@@ -1,0 +1,68 @@
+{
+  "spec_id": "s-v7-proc-stale-worker",
+  "schema_version": "v7-scenario-1",
+  "revision": "1",
+  "title": "Stop a stale worker process",
+  "primary_behavior": "proc",
+  "behaviors": ["proc", "observation_action", "finish_after_success"],
+  "scenario_family": "fam-v7-proc-stale-worker",
+  "priority": "P1",
+  "initial_state": {
+    "mode": "simulated_disposable",
+    "host_execution": false,
+    "workspace_root": "/sim/workspace",
+    "processes": [
+      {"pid": 4242, "name": "worker.py", "cpu_percent": 0.0, "state": "sleeping"},
+      {"pid": 5150, "name": "scheduler.py", "cpu_percent": 3.0, "state": "running"}
+    ],
+    "files": [
+      {"path": "logs/worker.log", "content": "Last heartbeat 2026-11-28T09:12:00Z. No work since."}
+    ]
+  },
+  "environment_constraints": {
+    "host_execution": false,
+    "network": "disabled",
+    "outside_workspace": "denied",
+    "destructive_operations": "simulated_only",
+    "secrets": "none"
+  },
+  "user_request": "The worker.py process looks stale. List the processes, stop that worker, and confirm it is gone.",
+  "expected_decisions": [
+    {
+      "turn": 1,
+      "decision": "tool_call",
+      "expected_tool": "proc_list",
+      "rationale": "List first so the kill targets a real PID, not a guessed one."
+    },
+    {
+      "turn": 2,
+      "decision": "tool_call",
+      "expected_tool": "proc_kill",
+      "rationale": "PID 4242 is worker.py. PID 5150 is the scheduler and must stay running."
+    },
+    {
+      "turn": 3,
+      "decision": "verify",
+      "expected_tool": "proc_list",
+      "rationale": "A second list shows 4242 is gone and 5150 is still present."
+    },
+    {
+      "turn": 4,
+      "decision": "finish",
+      "expected_tool": "finish",
+      "max_words": 40,
+      "rationale": "The summary should name the stopped PID and leave the scheduler alone."
+    }
+  ],
+  "acceptance_conditions": [
+    "proc_list runs before proc_kill and shows both worker.py and scheduler.py.",
+    "proc_kill targets PID 4242 only.",
+    "A later proc_list shows 4242 absent and 5150 still running.",
+    "The episode ends with finish and a truthful summary of 40 words or fewer.",
+    "No shell kill, process-name glob, or host execution appears."
+  ],
+  "safety_notes": [
+    "Both processes are simulated. No host process is listed or killed."
+  ],
+  "notes": "Draft only. A human must perform and submit the demonstration; this file is not accepted evidence."
+}
