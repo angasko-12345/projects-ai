@@ -10,9 +10,11 @@ facts, this file is correct.
 - A small GPT-style causal language model built from scratch with PyTorch: BPE
   tokenizer (`tokenizers` package used only for BPE training), hand-written
   Transformer (`nn.Module`s, no Hugging Face), AdamW + warmup/cosine training loop.
-- The repository root is a container. This package is one of six Python products here; see
+- The repository root is a container. This package is one of ten Python products here; see
   `agentops/AGENTS.md`, `universal-game-agent/AGENTS.md`, `ai-token-tracker/AGENTS.md`,
-  `tiktok-slop-factory/AGENTS.md`, and `small-projects/privacy_audit_tool/AGENTS.md`
+  `tiktok-slop-factory/AGENTS.md`, `small-projects/privacy_audit_tool/AGENTS.md`,
+  `history-yt/histyt/AGENTS.md`, `youtube-niche-scan/README.md`,
+  `small-projects/r-agi/README.md` and `small-model-fleet/README.md`
   for the others, plus the Node app in `qr-generator/AGENTS.md`. No product is a subproject of
   another, and a change in one is not a change in another.
 - Runtime dependencies: `torch`, `tokenizers`, `numpy` (see `requirements.txt`,

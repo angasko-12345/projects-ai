@@ -1047,3 +1047,10 @@
 - **Root cause:** AgentOps `ProcessRuntime.spawn_process` never passed `stdin` to the spawn factory, so every child CLI inherited the orchestrator's stdin — which, under AgentOps, is never an interactive TTY. Any child that drains stdin before doing work had nothing to drain and would never get EOF.
 - **Fix:** default `stdin=asyncio.subprocess.DEVNULL` in `runtime.py` spawn/run, verified by a dup2-based fd-0 pipe-swap regression test (fails-before/passes-after).
 - **Remember:** an orchestrator must never hand its own stdin to a child: spawn children with stdin at a closed/EOS source (devnull), because any CLI that drains stdin before acting hangs with zero output under an agent's non-TTY stdin, and a caller-side timeout is the only thing that catches it.
+
+### 2026-11-13 - Live agent homes are not mirrors, and memory needs one owner per fact
+
+- **Symptom:** The old memory treated `cli_files/*` as a mirror and repeated project counts, test baselines, and AgentOps state across `buffy.md`, `project.md`, and `architecture.md`. Several claims were stale, and the Codex memory directory was already a dirty Git repository.
+- **Root cause:** A mirror assumption plus append-only habits without an ownership table. Generated agent memory changes independently; symlinked homes are live storage. Duplicated facts drift because no file is clearly authoritative.
+- **Fix:** Establish `global.md` → `workspace.md` → `project.md` → project-specific memory ownership, archive the old files, point instead of copying, and verify external stores against their actual live paths. For Codex, use byte-identical backups plus content-safe SHA-256 fingerprints rather than storing raw patches; for Hermes, write within the 2,200-character cap and do not claim live reload without verification.
+- **Remember:** A dirty external agent repository is not permission to clean it. A file-level write is not the same as a verified live-agent reload. One fact, one owner; everything else is a pointer.
