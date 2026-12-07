@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import logging
+from datetime import datetime
+from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
@@ -17,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 import config
+from core.archive import ArchiveError, export_archive, import_archive
 from core.brain import Brain
 from core.personality import LEVEL_DESCRIPTIONS, LEVEL_NAMES, MAX_SARCASM, MIN_SARCASM
 from database.database import Database
@@ -516,6 +520,33 @@ class SettingsPage(QWidget):
             self.data_rows[key] = row
             card.content.addWidget(row)
 
+        self.archive_export_button = SecondaryButton(
+            "Export archive", card, icon_name="download", size="sm"
+        )
+        self.archive_export_button.clicked.connect(self._export_archive)
+        card.content.addWidget(
+            SettingRow(
+                "Export archive",
+                "Save conversations, documents, memories and settings as one JSON file.",
+                self.archive_export_button,
+                card,
+            )
+        )
+
+        self.archive_import_button = SecondaryButton(
+            "Import archive", card, icon_name="file", size="sm"
+        )
+        self.archive_import_button.clicked.connect(self._import_archive)
+        card.content.addWidget(
+            SettingRow(
+                "Import archive",
+                "Merge a backup exported by R-AGI. Imported items get new ids, "
+                "so importing the same file again duplicates them.",
+                self.archive_import_button,
+                card,
+            )
+        )
+
         actions = QWidget(card)
         action_layout = QHBoxLayout(actions)
         action_layout.setContentsMargins(0, 0, 0, 0)
@@ -775,6 +806,82 @@ class SettingsPage(QWidget):
         self._refresh_memory()
         self.memory_changed.emit()
         self.toasts.success(f"Cleared {removed} saved facts.")
+
+    def _export_archive(self) -> None:
+        filename = f"r-agi-archive-{datetime.now().date().isoformat()}.json"
+        path, _selected = QFileDialog.getSaveFileName(
+            self,
+            "Export archive",
+            str(config.DATA_DIR / filename),
+            "JSON (*.json)",
+        )
+        if not path:
+            return
+        try:
+            Path(path).write_text(
+                json.dumps(export_archive(self.db), ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        except OSError as error:
+            self.toasts.error(f"Could not save the archive: {error}")
+            return
+        self.toasts.success(f"Exported archive to {path}.")
+
+    def _import_archive(self) -> None:
+        path, _selected = QFileDialog.getOpenFileName(
+            self,
+            "Import archive",
+            str(config.DATA_DIR),
+            "JSON (*.json);;All files (*)",
+        )
+        if not path:
+            return
+        try:
+            archive = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            # The file never reached the importer; show what failed, plainly.
+            self.toasts.error(str(error))
+            return
+        confirmed = ConfirmDialog.ask(
+            self,
+            "Import this archive?",
+            "Import merges this archive into the current data. Conversations, "
+            "documents, memories and settings are added with new ids, so "
+            "importing the same file again creates duplicates.",
+            confirm_text="Import archive",
+            tone="warning",
+        )
+        if not confirmed:
+            return
+        try:
+            counts = import_archive(self.db, archive)
+        except ArchiveError as error:
+            # The bridge's wording, shown as sent. No success is claimed.
+            self.toasts.error(str(error))
+            return
+        except (TypeError, ValueError) as error:
+            self.toasts.error(str(error))
+            return
+
+        def amount(key: str, one: str, many: str) -> str:
+            count = counts.get(key, 0)
+            return f"{count} {one if count == 1 else many}"
+
+        self.toasts.success(
+            "Imported "
+            f"{amount('conversations', 'conversation', 'conversations')}, "
+            f"{amount('messages', 'message', 'messages')}, "
+            f"{amount('documents', 'document', 'documents')}, "
+            f"{amount('memories', 'memory', 'memories')}, and "
+            f"{amount('settings', 'setting', 'settings')}."
+        )
+        self._refresh_memory()
+        self.memory_changed.emit()
+        self._refresh_data_rows()
+        self._sync_chat_toggles()
+        self._sync_feature_toggles()
+        self._update_citations_help()
+        self.sync_theme(str(self.db.get_preference("theme", "dark")))
 
     def _open_data_folder(self) -> None:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(config.DATA_DIR)))

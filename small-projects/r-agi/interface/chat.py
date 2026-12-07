@@ -48,6 +48,59 @@ _WELCOME_PROMPTS: tuple[str, ...] = (
     "Explain SQLite",
 )
 
+#: One badge per distinct recorded source kind, in this fixed order. Mirrors
+#: ``badgeForMessage`` in the web client's ``lib/provenance.ts``: the labels
+#: are the same, only the badge tone vocabulary differs between clients.
+_SOURCE_BADGES: tuple[tuple[str, str, str], ...] = (
+    ("fact", "Structured fact", "neutral"),
+    ("math", "SymPy · exact", "neutral"),
+    ("document", "Document citation", "neutral"),
+    ("knowledge", "Curated knowledge", "neutral"),
+    ("rule", "Derived by rule", "neutral"),
+    ("memory", "Memory", "neutral"),
+    ("diagnostics", "Diagnostics", "neutral"),
+    ("task", "task", "neutral"),
+    ("acquisition", "acquisition", "neutral"),
+)
+
+
+def provenance_badges(kind: object, sources: object) -> list[tuple[str, str]]:
+    """Badges for one assistant message, from its kind and recorded sources.
+
+    ``sources`` may be live ``SourceRef`` objects or the dicts persisted in
+    message meta; anything else is ignored, so malformed stored meta falls
+    back to the kind-based rules instead of inventing a source. There is no
+    confidence here: a reply's constant 1.0 is a deterministic status, not a
+    probability, and is never shown.
+    """
+
+    if kind == "fallback":
+        return [("No answer", "error")]
+
+    recognised = {source_kind for source_kind, _label, _tone in _SOURCE_BADGES}
+    present: set[str] = set()
+    if isinstance(sources, (list, tuple)):
+        for entry in sources:
+            if isinstance(entry, dict):
+                entry_kind = entry.get("kind")
+            else:
+                entry_kind = getattr(entry, "kind", None)
+            if isinstance(entry_kind, str) and entry_kind in recognised:
+                present.add(entry_kind)
+
+    badges = [
+        (label, tone)
+        for source_kind, label, tone in _SOURCE_BADGES
+        if source_kind in present
+    ]
+    if badges:
+        return badges
+    if kind == "document":
+        return [("Document", "neutral")]
+    if kind in {"knowledge", "math", "plot"}:
+        return [("Unknown source", "neutral")]
+    return []
+
 
 class WelcomePanel(QWidget):
     """Empty-state invitation with one-click example prompts."""
@@ -342,12 +395,18 @@ class ChatPage(QWidget):
             return
         messages = self.db.messages_for(cid)
         for stored in messages:
+            meta = stored.meta if isinstance(stored.meta, dict) else {}
             message = self._make_message(
                 stored.role,
                 stored.content,
                 timestamp=stored.created_at,
-                image_path=stored.meta.get("image_path"),
+                image_path=meta.get("image_path"),
                 message_id=stored.id,
+                badges=(
+                    provenance_badges(stored.kind, meta.get("sources"))
+                    if stored.role == "assistant"
+                    else []
+                ),
             )
             self._insert_widget(message)
             self._messages.append(message)
@@ -363,6 +422,7 @@ class ChatPage(QWidget):
         image_path: str | None = None,
         message_id: int | None = None,
         tone: str | None = None,
+        badges: list[tuple[str, str]] | None = None,
     ) -> ChatMessage:
         message = ChatMessage(
             role,
@@ -373,6 +433,17 @@ class ChatPage(QWidget):
             message_id=message_id,
             tone=tone,
         )
+        if badges and role == "assistant":
+            meta_layout = message.meta.layout()
+            if isinstance(meta_layout, QHBoxLayout):
+                # After the time label, before Copy/Speak and the stretch:
+                # the same slot the web header row puts its badges in.
+                position = 1
+                for label, badge_tone in badges:
+                    meta_layout.insertWidget(
+                        position, Badge(label, message.meta, tone=badge_tone)
+                    )
+                    position += 1
         message.time_label.setVisible(self._show_timestamps)
         message.copy_requested.connect(self._copy_text)
         message.speak_requested.connect(self.speak_requested.emit)
@@ -409,6 +480,11 @@ class ChatPage(QWidget):
             timestamp=datetime.now(timezone.utc),
             image_path=reply.image_path,
             tone=reply.kind,
+            badges=(
+                provenance_badges(reply.kind, reply.sources)
+                if role == "assistant"
+                else []
+            ),
         )
         self._insert_widget(message)
         self._messages.append(message)
@@ -720,4 +796,4 @@ class ChatPage(QWidget):
         repolish(self.welcome)
 
 
-__all__ = ["ChatPage", "WelcomePanel"]
+__all__ = ["ChatPage", "WelcomePanel", "provenance_badges"]

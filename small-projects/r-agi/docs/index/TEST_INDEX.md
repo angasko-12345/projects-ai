@@ -11,7 +11,7 @@ case count is higher than the function count.
 | Test files | 53 |
 | Test functions | 552 |
 | Parametrized functions | 34 |
-| Production modules | 105 |
+| Production modules | 106 |
 
 ## 2. Collection by file
 

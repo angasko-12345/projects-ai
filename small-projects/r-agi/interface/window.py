@@ -33,6 +33,7 @@ from interface.knowledge import KnowledgePage
 from interface.palette import CommandPalette, PaletteItem
 from interface.settings import SettingsPage
 from interface.sidebar import Sidebar
+from interface.trash import TrashPage
 from interface.workers import TaskRunner
 
 logger = logging.getLogger(__name__)
@@ -92,6 +93,7 @@ class MainWindow(QMainWindow):
             reload_callback=self._reload_knowledge,
         )
         self.gaps_page = GapsPage(self.brain, self)
+        self.trash_page = TrashPage(self.db, self.toasts, self)
         self.code_page = CodePage(self, runner=self.runner)
         self.diagnostics_page = DiagnosticsPage(
             self.db, self.brain, self.voice, self.toasts, self
@@ -111,6 +113,7 @@ class MainWindow(QMainWindow):
             "documents": self.documents_page,
             "knowledge": self.knowledge_page,
             "gaps": self.gaps_page,
+            "trash": self.trash_page,
             "code": self.code_page,
             "diagnostics": self.diagnostics_page,
             "settings": self.settings_page,
@@ -165,6 +168,7 @@ class MainWindow(QMainWindow):
         self.documents_page.use_document.connect(self._use_document)
         self.documents_page.document_removed.connect(self._on_document_removed)
         self.knowledge_page.ask_requested.connect(self._ask_topic)
+        self.trash_page.restored.connect(self._on_trash_restored)
 
         self.settings_page.theme_requested.connect(self.set_theme)
         self.settings_page.sarcasm_changed.connect(self.brain.set_sarcasm_level)
@@ -271,17 +275,18 @@ class MainWindow(QMainWindow):
             return
         confirmed = ConfirmDialog.ask(
             self,
-            "Delete conversation?",
-            f"“{conversation.title}” and its messages will be permanently deleted. "
-            "Saved memories are not affected.",
-            confirm_text="Delete",
+            "Move to Trash?",
+            f"“{conversation.title}” will be moved to Trash. It can be restored "
+            "from Trash until it is deleted permanently. Saved memories are "
+            "not affected.",
+            confirm_text="Move to Trash",
         )
         if not confirmed:
             return
 
         self.db.delete_conversation(conversation_id)
         self.brain.contexts.discard(conversation_id)
-        logger.info("Deleted conversation %s", conversation_id)
+        logger.info("Moved conversation %s to trash", conversation_id)
 
         if conversation_id == self.current_conversation_id:
             remaining = self.db.list_conversations()
@@ -291,7 +296,7 @@ class MainWindow(QMainWindow):
                 self._create_conversation()
         else:
             self._refresh_conversations()
-        self.toasts.success("Conversation deleted.")
+        self.toasts.success("Conversation moved to Trash.")
 
     def _rename_conversation(self, conversation_id: str) -> None:
         conversation = self.db.get_conversation(conversation_id)
@@ -380,6 +385,7 @@ class MainWindow(QMainWindow):
             PaletteItem("Page", "Knowledge", "Browse all curated topics", lambda: self.show_page("knowledge")),
             PaletteItem("Page", "Gaps", "Curate questions no rule answered", lambda: self.show_page("gaps")),
             PaletteItem("Page", "Diagnostics", "Open system vitals", lambda: self.show_page("diagnostics")),
+            PaletteItem("Page", "Trash", "Restore or permanently delete trashed conversations", lambda: self.show_page("trash")),
             PaletteItem("Page", "Settings", "Open preferences", lambda: self.show_page("settings")),
             PaletteItem("Action", "Toggle theme", "Switch between dark and light", self._toggle_theme),
             PaletteItem("Action", "Search conversations", "Filter the sidebar history", self.sidebar.focus_search),
@@ -439,6 +445,8 @@ class MainWindow(QMainWindow):
             self.diagnostics_page.refresh_now()
         elif name == "gaps":
             self.gaps_page.refresh()
+        elif name == "trash":
+            self.trash_page.refresh()
 
     def toggle_sidebar(self) -> None:
         self.sidebar.set_collapsed(not self.sidebar.collapsed)
@@ -493,6 +501,9 @@ class MainWindow(QMainWindow):
         self.show_page("chat")
         self.chat_page.focus_composer()
         self.toasts.success(f"Using {record.name} in this conversation.")
+
+    def _on_trash_restored(self, _conversation_id: str) -> None:
+        self._refresh_conversations()
 
     def _on_document_removed(self, document_id: int) -> None:
         if not self.current_conversation_id:

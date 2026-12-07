@@ -47,7 +47,7 @@ def window(qt_app, tmp_path):
 def test_every_sidebar_page_is_constructed_and_reachable(window: MainWindow) -> None:
     names = [name for name, _label, _icon in PAGES]
     assert set(window._pages) == set(names)
-    assert len(names) == 7
+    assert len(names) == 8
 
     for name in names:
         window.show_page(name)

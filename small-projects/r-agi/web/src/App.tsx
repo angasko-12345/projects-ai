@@ -11,7 +11,15 @@ import { DocumentsPage } from "@/pages/DocumentsPage"
 import { GapsPage } from "@/pages/GapsPage"
 import { KnowledgePage } from "@/pages/KnowledgePage"
 import { SettingsPage } from "@/pages/SettingsPage"
-import type { Bootstrap, Conversation, PageId, Settings } from "@/lib/types"
+import { TrashPage } from "@/pages/TrashPage"
+import type {
+  Bootstrap,
+  Conversation,
+  DeleteConversationResult,
+  PageId,
+  Settings,
+  TrashConversation,
+} from "@/lib/types"
 
 const PAGES: { id: PageId; label: string; description: string }[] = [
   { id: "chat", label: "Chat", description: "Ask the engines directly" },
@@ -20,6 +28,7 @@ const PAGES: { id: PageId; label: string; description: string }[] = [
   { id: "code", label: "Code", description: "Repository analysis" },
   { id: "diagnostics", label: "Diagnostics", description: "Local system metrics" },
   { id: "gaps", label: "Gaps", description: "Questions no rule answered" },
+  { id: "trash", label: "Trash", description: "Restore or permanently delete" },
   { id: "settings", label: "Settings", description: "Preferences and data" },
 ]
 
@@ -40,6 +49,7 @@ export default function App() {
   const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null)
   const [settings, setSettings] = useState<Settings | null>(null)
   const [conversations, setConversations] = useState<Conversation[]>([])
+  const [trash, setTrash] = useState<TrashConversation[]>([])
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [page, setPage] = useState<PageId>("chat")
   // Pages are mounted on first visit and then kept alive, so switching back does
@@ -70,12 +80,23 @@ export default function App() {
     }
   }
 
+  const refreshTrash = async () => {
+    try {
+      const payload = await api<{ trash: TrashConversation[] }>("/api/trash")
+      setTrash(payload.trash)
+    } catch {
+      // Same policy as refreshConversations: a stale list is not worth hiding
+      // the page the user is on behind an error banner.
+    }
+  }
+
   const load = async () => {
     setError(null)
     try {
       const payload = await api<Bootstrap>("/api/bootstrap")
       setBootstrap(payload)
       setConversations(payload.conversations)
+      await refreshTrash()
       applySettings(payload.settings)
       const existing =
         payload.conversations.find((item) => item.id === conversationId) ??
@@ -122,6 +143,34 @@ export default function App() {
       setConversations(payload.conversations)
     } catch {
       // A stale list is not worth an error banner over the page you are using.
+    }
+  }
+
+  const refreshTrashAndConversations = async () => {
+    await refreshConversations()
+    await refreshTrash()
+  }
+
+  // Moving a conversation to trash is a soft delete: the DELETE response
+  // carries both lists, and the conversation stays restorable until purged.
+  const deleteConversation = async (id: string) => {
+    try {
+      const payload = await api<DeleteConversationResult>(
+        `/api/conversations/${encodeURIComponent(id)}`,
+        { method: "DELETE" }
+      )
+      setConversations(payload.conversations)
+      setTrash(payload.trash)
+      if (id === conversationId) {
+        const first = payload.conversations[0]
+        if (first) {
+          setConversationId(first.id)
+        } else {
+          await ensureConversation()
+        }
+      }
+    } catch (failure) {
+      setError(errorMessage(failure))
     }
   }
 
@@ -181,6 +230,9 @@ export default function App() {
     code: <CodePage />,
     diagnostics: <DiagnosticsPage />,
     gaps: <GapsPage />,
+    trash: (
+      <TrashPage trash={trash} onTrashChanged={refreshTrashAndConversations} />
+    ),
     settings: (
       <SettingsPage
         app={bootstrap.app}
@@ -209,6 +261,7 @@ export default function App() {
           void ensureConversation()
           navigate("chat")
         }}
+        onDeleteConversation={(id) => void deleteConversation(id)}
         onToggleTheme={() => void toggleTheme()}
       />
 

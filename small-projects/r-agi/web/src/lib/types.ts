@@ -5,6 +5,7 @@ export type PageId =
   | "code"
   | "diagnostics"
   | "gaps"
+  | "trash"
   | "settings"
 
 export interface Conversation {
@@ -16,13 +17,34 @@ export interface Conversation {
   message_count: number
 }
 
+export interface TrashConversation extends Conversation {
+  deleted_at: string
+}
+
+/**
+ * The `meta` bag persisted beside a stored message. Everything on it came
+ * from JSON in the database, so `sources` and `trace` stay `unknown` here and
+ * are narrowed where they are read (see `lib/provenance.ts`). `support` is an
+ * evidence classification ("derived" / "sourced" / "direct"), not a number.
+ */
+export interface MessageMeta {
+  sources?: unknown
+  trace?: unknown
+  support?: string
+  image_path?: string | null
+  action?: string | null
+  intent?: string
+  source?: string
+  [key: string]: unknown
+}
+
 export interface StoredMessage {
   id: number
   role: "user" | "assistant" | "system"
   content: string
   kind: string
   created_at: string
-  meta: Record<string, unknown>
+  meta: MessageMeta
 }
 
 export interface SourceRef {
@@ -39,10 +61,104 @@ export interface TraceStep {
 }
 
 export interface Reply {
+  text: string
+  kind: string
+  action: string | null
+  image_url: string | null
   sources: SourceRef[]
   trace: TraceStep[]
+  // Always 1.0 from the bridge: a deterministic status, never a probability.
+  // It is carried for shape parity and is not rendered anywhere.
   confidence: number
   timings: Record<string, number>
+}
+
+/** DELETE /api/conversations/{id}: a soft delete into the trash. */
+export interface DeleteConversationResult {
+  deleted: string
+  conversations: Conversation[]
+  trash: TrashConversation[]
+}
+
+/** POST /api/trash/{id}/restore */
+export interface RestoreConversationResult {
+  conversation: Conversation
+  conversations: Conversation[]
+  trash: TrashConversation[]
+}
+
+/** DELETE /api/trash/{id} */
+export interface PurgeConversationResult {
+  purged: string
+  trash: TrashConversation[]
+}
+
+/** DELETE /api/trash */
+export interface EmptyTrashResult {
+  removed: number
+  trash: TrashConversation[]
+}
+
+export interface ArchiveMessage {
+  role: string
+  content: string
+  kind: string
+  meta: Record<string, unknown>
+  created_at: string
+}
+
+export interface ArchiveConversation {
+  title: string
+  created_at: string
+  updated_at: string
+  messages: ArchiveMessage[]
+}
+
+export interface ArchiveDocument {
+  name: string
+  kind: string
+  text: string
+  pages: number
+  words: number
+}
+
+export interface ArchiveMemory {
+  fact: string
+  category: string
+  source: string
+}
+
+export interface ArchiveGap {
+  question: string
+  nearest: string
+  count: number
+}
+
+/** GET /api/archive: one JSON backup of everything the app stores. */
+export interface ArchiveExport {
+  format: string
+  version: number
+  exported_at: string
+  conversations: ArchiveConversation[]
+  trash: ArchiveConversation[]
+  documents: ArchiveDocument[]
+  memories: ArchiveMemory[]
+  gaps: ArchiveGap[]
+  preferences: Record<string, string>
+}
+
+export interface ArchiveImportCounts {
+  conversations: number
+  messages: number
+  documents: number
+  memories: number
+  settings: number
+}
+
+/** POST /api/archive */
+export interface ArchiveImportResult {
+  imported: ArchiveImportCounts
+  conversations: Conversation[]
 }
 
 export interface ConversationDetail {

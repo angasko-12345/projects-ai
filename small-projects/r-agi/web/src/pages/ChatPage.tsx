@@ -3,10 +3,12 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { Markdown } from "@/components/Markdown"
 import { PageHeader } from "@/components/PageHeader"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { api, errorMessage } from "@/lib/api"
 import { clockTime, seconds } from "@/lib/format"
+import { badgeForMessage } from "@/lib/provenance"
 import type {
   ChatResult,
   ConversationDetail,
@@ -39,7 +41,24 @@ function readTrace(meta: Record<string, unknown>): TraceStep[] {
 }
 
 function readSources(meta: Record<string, unknown>): SourceRef[] {
-  return Array.isArray(meta.sources) ? (meta.sources as SourceRef[]) : []
+  if (!Array.isArray(meta.sources)) return []
+  return meta.sources.flatMap((entry) => {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      return []
+    }
+    const candidate = entry as Record<string, unknown>
+    if (typeof candidate.kind !== "string" || typeof candidate.name !== "string") {
+      return []
+    }
+    return [
+      {
+        kind: candidate.kind,
+        name: candidate.name,
+        locator: typeof candidate.locator === "string" ? candidate.locator : "",
+        score: typeof candidate.score === "number" ? candidate.score : 0,
+      },
+    ]
+  })
 }
 
 function supportText(support: unknown): string {
@@ -382,16 +401,26 @@ export function ChatPage({
           {messages.map((message) => {
             const isUser = message.role === "user"
             const plot = imageUrl(message.meta)
+            // Provenance comes from the persisted meta, so a live reply and a
+            // reload of the same conversation show the same badges.
+            const badges = isUser
+              ? []
+              : badgeForMessage(message.kind, message.meta.sources)
             return (
               <div
                 key={message.id}
                 className={cn("flex flex-col", isUser ? "items-end" : "items-stretch")}
               >
-                <div className="mb-1 flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
+                <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-muted)]">
                   <span className="font-medium text-[var(--text-secondary)]">
                     {isUser ? "You" : "R-AGI"}
                   </span>
                   {showTimestamps ? <span>{clockTime(message.created_at)}</span> : null}
+                  {badges.map((badge) => (
+                    <Badge key={badge.label} variant={badge.variant}>
+                      {badge.label}
+                    </Badge>
+                  ))}
                 </div>
 
                 {isUser ? (
