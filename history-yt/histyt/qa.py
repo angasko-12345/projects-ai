@@ -64,7 +64,7 @@ def _ffmpeg_stderr(args, timeout=300):
         return None
     try:
         proc = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", *args],
-                              capture_output=True, timeout=timeout, check=False)
+                              check=False, capture_output=True, timeout=timeout)
     except (OSError, subprocess.SubprocessError):
         return None
     return (proc.stderr or b"").decode("utf-8", "replace")
@@ -246,12 +246,104 @@ def qa_stage(runs_dir, video_id, cfg):
     except (PipelineError, ValueError) as exc:
         _check(checks, "assets", "fail", str(exc))
 
-    # 8. Placeholder text.
+    # 8. Visual asset quality.
+    manifest_path = os.path.join(vdir, "scene_manifest.json")
+    manifest = _load_json(manifest_path) if os.path.isfile(manifest_path) else {}
+    scenes_list = manifest.get("scenes") or []
+    if scenes_list:
+        missing_scenes = [
+            s.get("scene_id", "?") for s in scenes_list
+            if s.get("asset_status") == "missing"
+            or (s.get("asset") is None and s.get("asset_status") != "selected")]
+        _check(checks, "scene_assets", "fail" if missing_scenes else "pass",
+               f"{len(missing_scenes)} scene(s) with non-selected status: "
+               f"{', '.join(missing_scenes)}"
+               if missing_scenes else f"all {len(scenes_list)} scenes selected")
+
+        visuals_cfg = (cfg or {}).get("visuals") or {}
+        min_w = int(visuals_cfg.get("min_width", 1600))
+        min_h = int(visuals_cfg.get("min_height", 900))
+        allow_cards = bool(visuals_cfg.get("allow_placeholder_cards", False))
+        asset_res_problems = []
+        credit_problems = []
+        card_hits = []
+        for scene in scenes_list:
+            sid = scene.get("scene_id", "?")
+            asset_path = scene.get("asset")
+            if not asset_path:
+                continue
+            resolved = asset_path if os.path.isabs(asset_path) else os.path.join(vdir, asset_path)
+            if not os.path.isfile(resolved):
+                asset_res_problems.append(f"{sid}: file not found")
+                continue
+            # Cross-reference against assets.json for metadata.
+            if assets:
+                matching = [a for a in assets if a.get("path", "").endswith(asset_path)]
+                if matching:
+                    m = matching[0]
+                    w = int(m.get("width") or 0)
+                    h = int(m.get("height") or 0)
+                    if w > 0 and h > 0 and (w < min_w or h < min_h):
+                        asset_res_problems.append(
+                            f"{sid}: {w}x{h} below {min_w}x{min_h}")
+                    credit = m.get("credit_line") or m.get("attribution") or ""
+                    if not credit and m.get("license") not in ("public domain", "cc0"):
+                        credit_problems.append(f"{sid}: missing credit")
+                vt = scene.get("visual_type", "")
+                if vt == "card" and release and not allow_cards:
+                    card_hits.append(sid)
+        if asset_res_problems:
+            _check(checks, "asset_resolution", "fail",
+                   "; ".join(asset_res_problems))
+        else:
+            _check(checks, "asset_resolution", "pass",
+                   f"all assets meet {min_w}x{min_h} minimum")
+        if credit_problems:
+            _check(checks, "asset_credit", "fail",
+                   "; ".join(credit_problems))
+        else:
+            _check(checks, "asset_credit", "pass",
+                   "all non-PD assets carry credit")
+        if card_hits:
+            _check(checks, "placeholder_cards", "fail",
+                   f"cards shipped for {len(card_hits)} scene(s) "
+                   f"({', '.join(card_hits)}); set "
+                   "visuals.allow_placeholder_cards to bypass")
+        else:
+            _check(checks, "placeholder_cards", "pass",
+                   "no placeholder card scenes in release")
+    else:
+        _check(checks, "scene_assets", "warn", "no scene manifest — skipping visual asset checks")
+        _check(checks, "asset_resolution", "not_available", "no scene manifest")
+        _check(checks, "asset_credit", "not_available", "no scene manifest")
+        _check(checks, "placeholder_cards", "not_available", "no scene manifest")
+
+    # phash duplicates across assets.
+    phashes = [a.get("phash") for a in assets if a.get("phash")]
+    if assets and not phashes:
+        _check(checks, "phash_duplicates", "warn", "no phash data in assets.json")
+    else:
+        for i, first in enumerate(phashes):
+            for second in phashes[i + 1:]:
+                from .visuals import hash_distance
+                if hash_distance(first, second) < 12:
+                    _check(checks, "phash_duplicates", "fail",
+                           f"near-duplicate phash: {first[:8]}... and {second[:8]}...")
+                    break
+            else:
+                continue
+            break
+        else:
+            _check(checks, "phash_duplicates", "pass",
+                   f"no near-duplicate phashes among {len(phashes)} assets" if phashes
+                   else "no assets with phash to compare")
+
+    # 9. Placeholder text.
     hits = _placeholder_hits(vdir)
     _check(checks, "placeholder_text", "fail" if hits else "pass",
            f"found: {', '.join(hits)}" if hits else "no placeholder tokens")
 
-    # 9. Claim grounding (release rejects numbers with no support in the sources).
+    # 10. Claim grounding (release rejects numbers with no support in the sources).
     meta_path = os.path.join(vdir, "script_meta.json")
     meta = _load_json(meta_path) if os.path.isfile(meta_path) else {}
     claims = meta.get("claims") or []
