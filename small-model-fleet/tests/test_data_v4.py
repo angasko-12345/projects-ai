@@ -1,8 +1,8 @@
 """Offline tests for the SFT v4 canonical data pipeline.
 
 Covers the universal canonical schema, source adapters, fail-closed validation,
-dedupe/split, and quality reporting. Uses small synthetic records and a few
-cached public source files when present. No GPU, no network, no training.
+dedupe/split, and quality reporting. Uses small synthetic records shaped like
+the real source rows. No GPU, no network, no training, no host-local caches.
 """
 
 import json
@@ -68,30 +68,60 @@ check("classify final target ordinary_final", V4.classify_final_target(rec) == "
 rec_tool = {"messages": msgs_tool, "tools": [tool("do_x")]}
 check("classify final target tool_call", V4.classify_final_target(rec_tool) == "tool_call")
 
-# 2. xLAM adapter on an actual cached row.
-xlam_path = r"D:\tmp\small-model-fleet\data-cache\xlam_function_calling_60k.json"
-if os.path.exists(xlam_path):
-    xrecs, xrej = V4.adapt_xlam(xlam_path, "test-revision", "CC-BY-4.0", "xlam")
-    check("xLAM adapter accepts real rows", len(xrecs) > 0, {"rejected": xrej[:3]})
-    if xrecs:
-        r = xrecs[0]
-        check("xLAM canonical schema", r["schema_version"] == "v4" and r["source"] == "xlam" and isinstance(r["messages"], list))
-        check("xLAM final calls parse", all(D.parse_calls_any(r["messages"][-1]["content"]) or r["source"] == "xlam" for r in xrecs[:20]))
-else:
-    check("xLAM adapter accepts real rows", False, f"missing {xlam_path}")
+# 2. xLAM adapter on a synthetic actual-shaped row. (Used to require a
+# host-local cache file under D:\tmp\small-model-fleet\data-cache, which made
+# this test fail on any clean machine, including CI.)
+xlam_path = os.path.join(TMP, "xlam_synthetic.json")
+with open(xlam_path, "w", encoding="utf-8") as f:
+    json.dump([{
+        "id": "synthetic-xlam-1",
+        "query": "What is the weather in Paris?",
+        "tools": json.dumps([{
+            "name": "get_weather",
+            "description": "Get the weather for a city",
+            "parameters": {"type": "object",
+                           "properties": {"city": {"type": "string"}},
+                           "required": ["city"]},
+        }]),
+        "answers": json.dumps([{"name": "get_weather", "arguments": {"city": "Paris"}}]),
+    }], f)
+xrecs, xrej = V4.adapt_xlam(xlam_path, "test-revision", "CC-BY-4.0", "xlam")
+check("xLAM adapter accepts real rows", len(xrecs) > 0, {"rejected": xrej[:3]})
+if xrecs:
+    r = xrecs[0]
+    check("xLAM canonical schema", r["schema_version"] == "v4" and r["source"] == "xlam" and isinstance(r["messages"], list))
+    check("xLAM final calls parse", all(D.parse_calls_any(r["messages"][-1]["content"]) or r["source"] == "xlam" for r in xrecs[:20]))
 
-# 3. Hermes adapter on actual cached rows.
-hermes_path = r"D:\tmp\small-model-fleet\data-cache\func-calling.json"
-if os.path.exists(hermes_path):
-    hrecs, hrej = V4.adapt_hermes_v4(hermes_path, "test-revision", "Apache-2.0", "hermes_func_calling")
-    check("Hermes v4 adapter accepts real rows", len(hrecs) > 0, {"rejected": hrej[:5]})
-    if hrecs:
-        ordinary = [r for r in hrecs if V4.classify_final_target(r) == "ordinary_final"]
-        finish = [r for r in hrecs if V4.classify_final_target(r) == "explicit_finish"]
-        check("Hermes v4 preserves ordinary final answers", len(ordinary) > 0, {"ordinary": len(ordinary)})
-        check("Hermes v4 records tool observations", sum(V4.observation_count([r]) for r in hrecs) > 0)
-else:
-    check("Hermes v4 adapter accepts real rows", False, f"missing {hermes_path}")
+# 3. Hermes adapter on synthetic actual-shaped rows (ordinary final answer
+# plus a tool call, observation, and final answer).
+hermes_path = os.path.join(TMP, "hermes_synthetic.json")
+with open(hermes_path, "w", encoding="utf-8") as f:
+    json.dump([
+        {"id": "synthetic-hermes-ordinary",
+         "tools": json.dumps([{"name": "get_weather", "description": "Get weather",
+                               "parameters": {"type": "object",
+                                              "properties": {"city": {"type": "string"}},
+                                              "required": ["city"]}}]),
+         "conversations": [{"from": "human", "value": "What is 2 + 2?"},
+                           {"from": "gpt", "value": "4"}]},
+        {"id": "synthetic-hermes-observed",
+         "tools": json.dumps([{"name": "get_weather", "description": "Get weather",
+                               "parameters": {"type": "object",
+                                              "properties": {"city": {"type": "string"}},
+                                              "required": ["city"]}}]),
+         "conversations": [
+             {"from": "human", "value": "What is the weather in Paris?"},
+             {"from": "gpt", "value": '<tool_call>{"name": "get_weather", "arguments": {"city": "Paris"}}</tool_call>'},
+             {"from": "tool", "value": '{"temperature": 20}'},
+             {"from": "gpt", "value": "It is 20 degrees in Paris."}]},
+    ], f)
+hrecs, hrej = V4.adapt_hermes_v4(hermes_path, "test-revision", "Apache-2.0", "hermes_func_calling")
+check("Hermes v4 adapter accepts real rows", len(hrecs) > 0, {"rejected": hrej[:5]})
+if hrecs:
+    ordinary = [r for r in hrecs if V4.classify_final_target(r) == "ordinary_final"]
+    finish = [r for r in hrecs if V4.classify_final_target(r) == "explicit_finish"]
+    check("Hermes v4 preserves ordinary final answers", len(ordinary) > 0, {"ordinary": len(ordinary)})
+    check("Hermes v4 records tool observations", sum(V4.observation_count([r]) for r in hrecs) > 0)
 
 # 4. Pi session adapter on a synthetic actual-shaped session.
 pi_path = os.path.join(TMP, "pi_test.jsonl")
