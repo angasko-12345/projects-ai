@@ -378,6 +378,22 @@ def main(argv: list[str] | None = None, services: CliServices | None = None) -> 
                     print(
                         f"  worktree {ref.branch} base={ref.base_branch}@{ref.base_commit[:12]} path={ref.path}"
                     )
+                # Read-only detector: warn, never recover implicitly here.
+                interrupted = state.count_interrupted_work()
+                interrupted_total = (
+                    interrupted["agent_runs"]
+                    + interrupted["verification_runs"]
+                    + interrupted["tasks"]
+                )
+                if interrupted_total:
+                    print(
+                        f"WARNING: interrupted work detected "
+                        f"(agent_runs={interrupted['agent_runs']} "
+                        f"verification_runs={interrupted['verification_runs']} "
+                        f"tasks={interrupted['tasks']} "
+                        f"workflows={interrupted['workflows']}). "
+                        f"Run `agentops recover` to mark it failed or blocked."
+                    )
         finally:
             state.close()
         return 0
@@ -608,12 +624,40 @@ def main(argv: list[str] | None = None, services: CliServices | None = None) -> 
     if args.command == "recover":
         state = services.state_store(state_root / "state.sqlite")
         try:
-            summary = state.recover_all()
+            # Recovery classification (Failure rows) lives in the engine so
+            # the CLI and the GUI share one sequencing and one idempotency
+            # key; the state passes alone would mint no Failure rows.
+            registry = services.agent_registry(config)
+            runner = services.agent_runner(
+                logs,
+                config.pass_env_names,
+                config.pass_env_prefixes,
+                run_observer=state.agent_run_observer(),
+                metadata_collector=GitRunMetadataCollector(),
+                systemd_run_enabled=config.systemd_run_enabled,
+            )
+            verifier = services.verifier(
+                config.verification_commands,
+                pass_env_names=config.pass_env_names,
+                pass_env_prefixes=config.pass_env_prefixes,
+            )
+            engine = services.workflow_engine(
+                config,
+                state,
+                registry,
+                runner,
+                verifier,
+                run_observer=state.agent_run_observer(),
+                metadata_collector=GitRunMetadataCollector(),
+            )
+            summary = engine.recover_incomplete()
             print(
                 f"Recovered agent_runs={summary['agent_runs']} "
-                f"verification_runs={summary['verification_runs']} tasks={summary['tasks']}. "
-                "Interrupted work is marked failed (never success without evidence); "
-                "worktrees preserved."
+                f"verification_runs={summary['verification_runs']} "
+                f"workflows={summary['workflows']} tasks={summary['tasks']} "
+                f"failures_created={summary['failures_created']}. "
+                "Interrupted work is marked failed or blocked "
+                "(never success without evidence); worktrees preserved."
             )
         finally:
             state.close()

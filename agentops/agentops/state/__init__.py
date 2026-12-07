@@ -117,7 +117,45 @@ class StateStore(
         # across threads; across processes the conditional UPDATE in
         # claim_task is the atomicity guarantee (serialized by SQLite).
         self._lock = threading.RLock()
+        # In-process active-workflow registry, refcounted per workflow id.
+        # WorkflowEngine.execute/run_high_level register here for the whole
+        # operation so this store's detector and recovery passes skip a
+        # workflow that is merely between waves in THIS process. Limitation:
+        # the registry lives on one StateStore instance in one process, so a
+        # manual `agentops recover` from another process (empty registry) can
+        # still reap a live between-waves workflow. That timeliness-blind
+        # behavior predates this registry and is not worsened by it.
+        self._active_workflow_counts: dict[str, int] = {}
         self.connection = self._open_with_retry()
+
+    def register_active_workflow(self, workflow_id: str) -> None:
+        """Mark ``workflow_id`` as executing in this process on this store."""
+        if not workflow_id:
+            return
+        with self._lock:
+            counts = getattr(self, "_active_workflow_counts", None)
+            if counts is None:
+                counts = {}
+                self._active_workflow_counts = counts
+            counts[workflow_id] = counts.get(workflow_id, 0) + 1
+
+    def unregister_active_workflow(self, workflow_id: str) -> None:
+        """Drop one ``register_active_workflow`` mark for ``workflow_id``."""
+        if not workflow_id:
+            return
+        with self._lock:
+            counts = getattr(self, "_active_workflow_counts", None) or {}
+            remaining = counts.get(workflow_id, 0) - 1
+            if remaining > 0:
+                counts[workflow_id] = remaining
+            else:
+                counts.pop(workflow_id, None)
+
+    def active_workflow_ids(self) -> frozenset[str]:
+        """Workflow ids currently marked active on this store instance."""
+        counts = getattr(self, "_active_workflow_counts", None) or {}
+        with self._lock:
+            return frozenset(counts)
 
     def _open_with_retry(self) -> sqlite3.Connection:
         # Concurrent first-open of one database file can hit SQLITE_LOCKED
@@ -159,43 +197,57 @@ class StateStore(
         with self._lock:
             self.connection.close()
 
+    def _count_excluding_active(self, query: str, params: tuple, active: frozenset[str]) -> int:
+        """COUNT query over rows whose workflow_id is not marked active."""
+        if active:
+            placeholders = ",".join("?" for _ in active)
+            query += f" AND (workflow_id IS NULL OR workflow_id NOT IN ({placeholders}))"
+            params = (*params, *sorted(active))
+        with self._lock:
+            row = self.connection.execute(query, params).fetchone()
+        return int(row["total"])
+
     def count_interrupted_work(self) -> dict[str, int]:
         """Read-only mirror of the ``recover_all()`` predicates.
 
         Counts exactly the rows each recovery pass would reap (agent runs
-        PENDING/STARTING/RUNNING, verification runs PENDING/RUNNING, tasks
-        RUNNING) without mutating anything, so surfaces can advertise
-        interrupted work before an operator confirms recovery. Keep the
-        predicates identical to the ``recover_*`` queries above;
-        ``tests/test_state.py`` guards the parity.
+        PENDING/STARTING/RUNNING, verification runs PENDING/RUNNING, and the
+        tasks ``recover_tasks`` would terminalize: RUNNING tasks plus the
+        PENDING tasks of interrupted workflows) without mutating anything,
+        so surfaces can advertise interrupted work before an operator
+        confirms recovery. Rows belonging to workflows marked active on
+        this store instance are excluded. Keep the predicates identical to
+        the ``recover_*`` queries; ``tests/test_state.py`` guards parity.
         """
-        with self._lock:
-            runs = self.connection.execute(
-                "SELECT COUNT(*) AS total FROM agent_runs WHERE status IN (?, ?, ?)",
-                (AgentRunStatus.PENDING, AgentRunStatus.STARTING, AgentRunStatus.RUNNING),
-            ).fetchone()
-            verifications = self.connection.execute(
-                "SELECT COUNT(*) AS total FROM verification_runs WHERE status IN (?, ?)",
-                (VerificationRunStatus.PENDING, VerificationRunStatus.RUNNING),
-            ).fetchone()
-            tasks = self.connection.execute(
-                "SELECT COUNT(*) AS total FROM tasks WHERE status = ?",
-                (TaskStatus.RUNNING,),
-            ).fetchone()
+        active = self.active_workflow_ids()
+        runs = self._count_excluding_active(
+            "SELECT COUNT(*) AS total FROM agent_runs WHERE status IN (?, ?, ?)",
+            (AgentRunStatus.PENDING, AgentRunStatus.STARTING, AgentRunStatus.RUNNING),
+            active,
+        )
+        verifications = self._count_excluding_active(
+            "SELECT COUNT(*) AS total FROM verification_runs WHERE status IN (?, ?)",
+            (VerificationRunStatus.PENDING, VerificationRunStatus.RUNNING),
+            active,
+        )
+        plan = self._interrupted_task_plan()
         return {
-            "agent_runs": int(runs["total"]),
-            "verification_runs": int(verifications["total"]),
-            "tasks": int(tasks["total"]),
+            "agent_runs": runs,
+            "verification_runs": verifications,
+            "tasks": sum(len(tasks) for tasks in plan.values()),
+            "workflows": len(plan),
         }
 
     def recover_all(self) -> dict[str, int]:
         """Run every crash-recovery pass and return counts.
 
         Covers agent execution, verification, and task-level interruption
-        (which subsumes review-role tasks). Worktree creation, Git
-        operation, and merge interruptions surface as task-level recoveries
-        with preserved worktrees; callers record Failure rows with the
-        matching InterruptionContext for precise RecoveryState accounting.
+        (which subsumes review-role tasks and between-waves workflows).
+        Worktree creation, Git operation, and merge interruptions surface
+        as task-level recoveries with preserved worktrees; callers record
+        Failure rows with the matching InterruptionContext for precise
+        RecoveryState accounting. ``workflows`` counts the distinct
+        workflows whose tasks this pass terminalized.
         """
 
         agent_runs = self.recover_agent_runs()
@@ -205,6 +257,7 @@ class StateStore(
             "agent_runs": len(agent_runs),
             "verification_runs": len(verifications),
             "tasks": len(tasks),
+            "workflows": len({task.workflow_id for task in tasks}),
         }
 
 

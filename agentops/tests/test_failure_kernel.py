@@ -530,6 +530,78 @@ class WorkflowIntegrationTests(unittest.TestCase):
         finally:
             state.close()
 
+    def test_recovery_between_waves_creates_failure_exactly_once(self):
+        state = StateStore(":memory:")
+        try:
+            engine = self._engine(state)
+            workflow_id = state.create_workflow("wf")
+            arch = state.add_task(Task("plan", "architecture", workflow_id))
+            arch.status = TaskStatus.PASSED
+            state.update_task(arch)
+            impl = state.add_task(
+                Task("implement", "implementation", workflow_id, dependencies=(arch.id,))
+            )
+            summary = engine.recover_incomplete(workflow_id)
+            self.assertEqual(summary["tasks"], 1)
+            self.assertEqual(summary["workflows"], 1)
+            self.assertEqual(summary["failures_created"], 1)
+            self.assertEqual(state.get_task(impl.id).status, TaskStatus.BLOCKED)
+            self.assertEqual(state.get_task(arch.id).status, TaskStatus.PASSED)
+            self.assertEqual(state.get_workflow(workflow_id).status, TaskStatus.BLOCKED)
+            failures = state.list_failures(workflow_id, impl.id)
+            self.assertEqual(len(failures), 1)
+            self.assertEqual(failures[0].recovery_state, RecoveryState.INTERRUPTED_AGENT_EXECUTION)
+            second = engine.recover_incomplete(workflow_id)
+            self.assertEqual(second["failures_created"], 0)
+            self.assertEqual(second["tasks"], 0)
+            self.assertEqual(len(state.list_failures(workflow_id, impl.id)), 1)
+        finally:
+            state.close()
+
+    def test_recovery_header_running_wedge_creates_failure(self):
+        state = StateStore(":memory:")
+        try:
+            engine = self._engine(state)
+            workflow_id = state.create_workflow("wf")
+            arch = state.add_task(Task("plan", "architecture", workflow_id))
+            arch.status = TaskStatus.PASSED
+            state.update_task(arch)
+            impl = state.add_task(
+                Task("implement", "implementation", workflow_id, dependencies=(arch.id,))
+            )
+            claimed = state.claim_task(impl.id)
+            self.assertIsNotNone(claimed)
+            state.refresh_workflow_status(workflow_id)
+            claimed.status = TaskStatus.PENDING
+            state.update_task(claimed)
+            summary = engine.recover_incomplete(workflow_id)
+            self.assertEqual(summary["failures_created"], 1)
+            self.assertEqual(state.get_task(impl.id).status, TaskStatus.BLOCKED)
+            self.assertNotEqual(state.get_workflow(workflow_id).status, TaskStatus.RUNNING)
+            self.assertEqual(len(state.list_failures(workflow_id, impl.id)), 1)
+            second = engine.recover_incomplete(workflow_id)
+            self.assertEqual(second["failures_created"], 0)
+            self.assertEqual(len(state.list_failures(workflow_id, impl.id)), 1)
+        finally:
+            state.close()
+
+    def test_recover_incomplete_global_creates_failure_rows(self):
+        state = StateStore(":memory:")
+        try:
+            engine = self._engine(state)
+            workflow_id = state.create_workflow("wf")
+            task = state.add_task(Task("work", "implementation", workflow_id))
+            state.claim_task(task.id)
+            summary = engine.recover_incomplete()
+            self.assertEqual(summary["tasks"], 1)
+            self.assertEqual(summary["failures_created"], 1)
+            self.assertEqual(len(state.list_failures(workflow_id, task.id)), 1)
+            second = engine.recover_incomplete()
+            self.assertEqual(second["failures_created"], 0)
+            self.assertEqual(len(state.list_failures(workflow_id, task.id)), 1)
+        finally:
+            state.close()
+
     def test_cancellation_bounded(self):
         # DBG-12 regression: the previous version of this test asserted
         # should_retry_attempt on a policy object plus is_set() on an event it

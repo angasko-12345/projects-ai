@@ -141,11 +141,59 @@ class InterruptedWorkFacadeTests(unittest.TestCase):
 
             counts = controller.interrupted_work(root)
             self.assertEqual(
-                counts, {"agent_runs": 1, "verification_runs": 0, "tasks": 1, "total": 2}
+                counts,
+                {
+                    "agent_runs": 1,
+                    "verification_runs": 0,
+                    "tasks": 1,
+                    "workflows": 1,
+                    "total": 2,
+                },
             )
             summary = controller.recover_interrupted(root)
-            self.assertEqual(summary, {"agent_runs": 1, "verification_runs": 0, "tasks": 1})
+            self.assertEqual(summary["agent_runs"], 1)
+            self.assertEqual(summary["verification_runs"], 0)
+            self.assertEqual(summary["tasks"], 1)
+            self.assertEqual(summary["workflows"], 1)
+            self.assertEqual(summary["failures_created"], 1)
             self.assertEqual(controller.interrupted_work(root)["total"], 0)
+
+    def test_between_waves_wedge_counts_and_recovers_with_failure_row(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            controller = AgentOpsController(
+                config=AppConfig({}, {}, (), max_attempts=1, concurrency=1)
+            )
+            state = StateStore(controller._state_path(root))
+            try:
+                workflow_id = state.create_workflow("between waves")
+                arch = state.add_task(Task("plan", "architecture", workflow_id))
+                arch.status = TaskStatus.PASSED
+                state.update_task(arch)
+                impl = state.add_task(
+                    Task("implement", "implementation", workflow_id, dependencies=(arch.id,))
+                )
+            finally:
+                state.close()
+
+            counts = controller.interrupted_work(root)
+            self.assertEqual(counts["workflows"], 1)
+            self.assertEqual(counts["tasks"], 1)
+            self.assertEqual(counts["total"], 1)
+            summary = controller.recover_interrupted(root)
+            self.assertEqual(summary["failures_created"], 1)
+            self.assertEqual(summary["tasks"], 1)
+
+            state = StateStore(controller._state_path(root))
+            try:
+                self.assertEqual(state.get_task(impl.id).status, TaskStatus.BLOCKED)
+                self.assertEqual(len(state.list_failures(workflow_id, impl.id)), 1)
+            finally:
+                state.close()
+            self.assertEqual(controller.interrupted_work(root)["total"], 0)
+            second = controller.recover_interrupted(root)
+            self.assertEqual(second["failures_created"], 0)
+            self.assertEqual(second["tasks"], 0)
 
 
 class WorkflowCancellationTests(unittest.TestCase):

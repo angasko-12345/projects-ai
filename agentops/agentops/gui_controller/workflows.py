@@ -421,6 +421,8 @@ class WorkflowsMixin:
         Mirrors :meth:`recover_interrupted` without mutating anything: the
         counts are ``StateStore.count_interrupted_work``'s read-only copy of
         the ``recover_all()`` predicates, plus their ``total`` for display.
+        ``total`` sums the entity rows only; ``workflows`` overlaps them and
+        is reported for information, not double-counted.
         """
         root = self._operation_root(directory)
         state = _ns.StateStore(self._state_path(root))
@@ -428,7 +430,12 @@ class WorkflowsMixin:
             counts = state.count_interrupted_work()
         finally:
             state.close()
-        return {**counts, "total": sum(counts.values())}
+        total = (
+            counts.get("agent_runs", 0)
+            + counts.get("verification_runs", 0)
+            + counts.get("tasks", 0)
+        )
+        return {**counts, "total": total}
 
     def recover_interrupted(
         self, directory: str | Path, workflow_id: str | None = None
@@ -436,17 +443,35 @@ class WorkflowsMixin:
         root = self._operation_root(directory)
         state = _ns.StateStore(self._state_path(root))
         try:
-            # Every pass must honour workflow_id: scoping only the task pass
-            # would terminate another workflow's live rows.
-            return dict(
-                state.recover_all()
-                if workflow_id is None
-                else {
-                    "agent_runs": len(state.recover_agent_runs(workflow_id)),
-                    "verification_runs": len(state.recover_verification_runs(workflow_id)),
-                    "tasks": len(state.recover_tasks(workflow_id)),
-                }
+            # Delegate to the engine so Failure-row classification and its
+            # (task, recovery_state) idempotency key are shared with the CLI.
+            # Every pass honours workflow_id inside recover_incomplete:
+            # scoping only the task pass would terminate another workflow's
+            # live rows.
+            config = self._load_config()
+            logs = _ns.LogManager(root / ".agentops" / "logs")
+            engine = _ns.WorkflowEngine(
+                config,
+                state,
+                _ns.AgentRegistry(config),
+                _ns.AgentRunner(
+                    logs,
+                    config.pass_env_names,
+                    config.pass_env_prefixes,
+                    run_observer=state.agent_run_observer(),
+                    metadata_collector=_ns.GitRunMetadataCollector(),
+                    systemd_run_enabled=config.systemd_run_enabled,
+                ),
+                _ns.Verifier(
+                    config.verification_commands,
+                    pass_env_names=config.pass_env_names,
+                    pass_env_prefixes=config.pass_env_prefixes,
+                    systemd_run_enabled=config.systemd_run_enabled,
+                ),
+                run_observer=state.agent_run_observer(),
+                metadata_collector=_ns.GitRunMetadataCollector(),
             )
+            return dict(engine.recover_incomplete(workflow_id))
         finally:
             state.close()
 

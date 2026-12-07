@@ -401,12 +401,18 @@ class AgentRunMixin:
 
         When a workflow id is given, only that workflow's runs are touched so
         workflow-scoped recovery cannot terminate another workflow's live rows.
+        Runs belonging to a workflow marked active on this store instance
+        are skipped (see the registry in ``state/__init__.py``).
         """
+        active = self.active_workflow_ids()
+        if workflow_id is not None and workflow_id in active:
+            return []
 
         with self._lock:
             if workflow_id is not None:
                 rows = self.connection.execute(
-                    "SELECT id FROM agent_runs WHERE status IN (?, ?, ?) AND workflow_id = ?",
+                    "SELECT id, workflow_id FROM agent_runs "
+                    "WHERE status IN (?, ?, ?) AND workflow_id = ?",
                     (
                         AgentRunStatus.PENDING,
                         AgentRunStatus.STARTING,
@@ -416,9 +422,10 @@ class AgentRunMixin:
                 ).fetchall()
             else:
                 rows = self.connection.execute(
-                    "SELECT id FROM agent_runs WHERE status IN (?, ?, ?)",
+                    "SELECT id, workflow_id FROM agent_runs WHERE status IN (?, ?, ?)",
                     (AgentRunStatus.PENDING, AgentRunStatus.STARTING, AgentRunStatus.RUNNING),
                 ).fetchall()
+            rows = [row for row in rows if row["workflow_id"] not in active]
             recovered: list[AgentRun] = []
             for row in rows:
                 run_id = row["id"]

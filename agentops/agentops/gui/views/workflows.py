@@ -1017,7 +1017,7 @@ class WorkflowsView(BaseView):
         if not _confirm(
             "Recover interrupted runs",
             "Mark interrupted runs, verifications, and tasks of this workflow "
-            "as terminated so the queue can proceed?",
+            "as failed or blocked so the queue can proceed?",
             danger=True,
         ):
             return
@@ -1026,7 +1026,9 @@ class WorkflowsView(BaseView):
 
         def done(result: object) -> None:
             if isinstance(result, dict) and result:
-                counts = ", ".join(f"{key}: {value}" for key, value in result.items())
+                counts = ", ".join(
+                    f"{key}: {value}" for key, value in result.items() if isinstance(value, int)
+                )
             else:
                 counts = "nothing to recover"
             self.ctx.toast("Recovery applied", counts, "success")
