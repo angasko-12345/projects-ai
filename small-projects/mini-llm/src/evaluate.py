@@ -171,11 +171,36 @@ def evaluate_stats(
     return stats
 
 
+def repetition_rate(text: str, n: int = 3) -> float:
+    """Fraction of n-grams in `text` that appear more than once.
+
+    0.0 means every n-gram is unique; higher values indicate more repetition.
+    Computed on whitespace-tokenized words, case-insensitive.
+    """
+    words = text.lower().split()
+    if len(words) < n:
+        return 0.0
+    ngrams = [tuple(words[i : i + n]) for i in range(len(words) - n + 1)]
+    if not ngrams:
+        return 0.0
+    seen = set()
+    repeated = 0
+    for ng in ngrams:
+        if ng in seen:
+            repeated += 1
+        else:
+            seen.add(ng)
+    return repeated / len(ngrams)
+
+
 def sample_sheet(model, tok, device: torch.device, autocast=None) -> list[dict]:
     """Greedy and seeded T=0.8/top-k 40 continuations of the fixed prompts.
 
     Seeded per prompt, so the sheet is the same for the same checkpoint no
     matter how many prompts ran before it or what the training RNG did.
+    Each row now also reports repetition rate (3-gram) and whether the
+    sampled continuation ended with <eos>, so generation quality can be
+    tracked across runs without training.
     """
     from src.generate import generate_tokens
     from src.tokenizer import decode, encode
@@ -202,8 +227,15 @@ def sample_sheet(model, tok, device: torch.device, autocast=None) -> list[dict]:
                     top_k=SAMPLE_TOP_K,
                     eos_id=eos,
                 )
-        row["greedy"] = decode(tok, greedy[0, len(ids) :].tolist())
-        row["sampled"] = decode(tok, sampled[0, len(ids) :].tolist())
+        greedy_text = decode(tok, greedy[0, len(ids) :].tolist())
+        sampled_text = decode(tok, sampled[0, len(ids) :].tolist())
+        row["greedy"] = greedy_text
+        row["sampled"] = sampled_text
+        row["greedy_repetition"] = repetition_rate(greedy_text)
+        row["sampled_repetition"] = repetition_rate(sampled_text)
+        row["sampled_ended_with_eos"] = sampled_text.rstrip().endswith("<eos>") or bool(
+            (sampled[0, -1] == eos).item()
+        )
         sheet.append(row)
     model.train()
     return sheet
@@ -216,6 +248,7 @@ def main(argv: list[str] | None = None) -> dict:
     from src.tokenizer import load_tokenizer
     from src.train import (
         amp_autocast_factory,
+        check_tokenizer_vocab,
         load_model,
         read_checkpoint,
         resolve_amp,
@@ -253,6 +286,12 @@ def main(argv: list[str] | None = None) -> dict:
     parser.add_argument(
         "--samples", action="store_true", help="also print the fixed seeded sample sheet"
     )
+    parser.add_argument(
+        "--held-out",
+        default=None,
+        help="score perplexity on this held-out text file (encoded with the "
+        "checkpoint's tokenizer), reported alongside val metrics",
+    )
     parser.add_argument("--json-out", default=None, help="write the results as JSON")
     args = parser.parse_args(argv)
 
@@ -262,6 +301,7 @@ def main(argv: list[str] | None = None) -> dict:
     tokenizer_path = args.tokenizer or cfg.tokenizer_path
     check_tokenizer_provenance(ckpt, tokenizer_path)
     tok = load_tokenizer(tokenizer_path)
+    check_tokenizer_vocab(cfg, tok)
     device = resolve_device(args.device)
     autocast = amp_autocast_factory(device, resolve_amp(args.amp, device))
     model.to(device)
@@ -292,6 +332,67 @@ def main(argv: list[str] | None = None) -> dict:
         "val_tokens": stats["tokens"],
         "val_bytes": stats["bytes"],
     }
+
+    # Held-out text: score perplexity on an external file encoded with the
+    # checkpoint's tokenizer, using the same framing as prepare_data.py
+    # (<bos> passage <eos> per "\n\n"-separated passage).
+    if args.held_out:
+        from src.dataset import build_dataloader, TokenDataset
+        from src.tokenizer import encode
+
+        eos_id = tok.token_to_id("<eos>")
+        bos_id = tok.token_to_id("<bos>")
+        with open(args.held_out, encoding="utf-8") as f:
+            text = f.read()
+        all_ids: list[int] = []
+        for passage in text.split("\n\n"):
+            passage = passage.strip()
+            if not passage:
+                continue
+            ids = encode(tok, passage, add_bos=True)
+            ids.append(eos_id)
+            all_ids.extend(ids)
+        if not all_ids:
+            raise SystemExit(f"--held-out {args.held_out} contains no encodable text")
+        import numpy as np
+
+        ids_arr = np.array(all_ids, dtype=np.int64).astype(np.uint16)
+        # Write to a temp .bin so we can reuse the dataloader/eval path.
+        import tempfile
+
+        fd, tmp_path = tempfile.mkstemp(suffix=".bin")
+        os.close(fd)
+        try:
+            ids_arr.tofile(tmp_path)
+            ho_loader = build_dataloader(
+                tmp_path, cfg.context_length, args.batch_size or cfg.batch_size,
+                shuffle=False, stride=cfg.context_length,
+            )
+            ho_stats = evaluate_stats(
+                model,
+                ho_loader,
+                len(ho_loader),
+                device,
+                byte_lengths=token_byte_lengths(tok, cfg.vocab_size),
+                autocast=autocast,
+            )
+            held_out = {
+                "held_out": os.path.abspath(args.held_out),
+                "held_out_loss": ho_stats["loss"],
+                "held_out_perplexity": math.exp(ho_stats["loss"]),
+                "held_out_tokens": ho_stats["tokens"],
+            }
+            result.update(held_out)
+            print(
+                f"held_out_loss {ho_stats['loss']:.4f} "
+                f"held_out_perplexity {ho_stats['loss']:.4f} -> {math.exp(ho_stats['loss']):.2f} "
+                f"({ho_stats['tokens']} tokens)"
+            )
+        finally:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
     print(
         f"val_loss {stats['loss']:.4f} val_bpb {stats['bpb']:.4f} "
         f"({stats['tokens']} target tokens, {stats['bytes']} bytes, stride {stride})"
@@ -299,7 +400,12 @@ def main(argv: list[str] | None = None) -> dict:
     if args.samples:
         result["samples"] = sample_sheet(model, tok, device, autocast)
         for row in result["samples"]:
-            print(f"\n## {row['prompt']}\n[greedy]  {row['greedy']}\n[sampled] {row['sampled']}")
+            print(
+                f"\n## {row['prompt']}\n"
+                f"[greedy]  {row['greedy']}  (rep={row['greedy_repetition']:.2f})\n"
+                f"[sampled] {row['sampled']}  (rep={row['sampled_repetition']:.2f}, "
+                f"eos={row['sampled_ended_with_eos']})"
+            )
     if args.json_out:
         with open(args.json_out, "w", encoding="utf-8") as f:
             json.dump(result, f, indent=2, ensure_ascii=False)

@@ -50,9 +50,12 @@ python -m unittest discover -s tests
   `data/processed/*` byte for byte. It is present in the tree as of 2026-10-10
   (18,261 bytes); an earlier note in `docs/EXPERIMENT-tinystories.md` saying it is
   deleted is superseded.
-- There is no configured formatter, type-check, or coverage command. The repository's
-  only lint is repo-wide `ruff check .` (root `pyproject.toml`, CI workflow
-  `.github/workflows/ruff.yml`); do not invent an additional one.
+- There is no configured type-check or coverage command, and the repository's only CI lint
+  is repo-wide `ruff check .` (root `pyproject.toml`, CI workflow
+  `.github/workflows/ruff.yml`); do not invent an additional one. A formatter **is**
+  configured at the root (`[tool.ruff.format]`, line-length 100) and
+  `small-projects/mini-llm/` is in its formatted set; run it only on files you changed, as
+  its own formatting-only commit.
 - The shipped sample corpus (`data/raw/train.txt`, ~2.4 KB) needs
   `--context-length 32` for prepare/train commands; the default context 512 refuses
   to run on it and says so.

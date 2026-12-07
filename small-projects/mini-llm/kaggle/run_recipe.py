@@ -188,7 +188,11 @@ def run_logged(cmd: list[str], log_path: str) -> str:
     """Run cmd from the package dir, echo its output live, keep a copy; fail loudly."""
     os.makedirs(os.path.dirname(log_path), exist_ok=True)
     print("$ " + " ".join(cmd), flush=True)
-    env = dict(os.environ, PYTHONUNBUFFERED="1")
+    # Child stdout is decoded as UTF-8 below, so force the child to encode as
+    # UTF-8 too: on a cp1252-locale Windows host a child that prints generated
+    # text containing U+FFFD would otherwise die with UnicodeEncodeError
+    # before writing anything.
+    env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
     env.pop("GIT_DIR", None)
     lines = []
     with (
