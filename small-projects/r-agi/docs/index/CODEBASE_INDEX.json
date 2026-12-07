@@ -8,15 +8,15 @@
     "python_files_evaluation": 5,
     "python_files_scripts": 2,
     "python_files_root": 3,
-    "source_lines": 46561,
-    "source_lines_production": 33841,
-    "source_lines_tests": 7875,
+    "source_lines": 46797,
+    "source_lines_production": 33918,
+    "source_lines_tests": 8034,
     "source_lines_evaluation": 2188,
     "classes": 223,
-    "methods": 1045,
+    "methods": 1046,
     "functions": 352,
     "test_files": 53,
-    "test_functions": 547,
+    "test_functions": 552,
     "knowledge_entries": 200,
     "knowledge_notes": 200,
     "knowledge_tags": 39,
@@ -52,7 +52,7 @@
     "schema_version": 4,
     "migrations": 4,
     "semantic_modules": 11,
-    "semantic_lines": 3696,
+    "semantic_lines": 3705,
     "evaluation_suites": 18
   },
   "fact_kinds": {
@@ -1866,10 +1866,10 @@
     {
       "path": "core/router.py",
       "group": "production",
-      "lines": 1522,
+      "lines": 1590,
       "docstring": "Explicit, inspectable turn routing.",
       "classes": 4,
-      "methods": 68,
+      "methods": 69,
       "functions": 0,
       "test_functions": 0,
       "fixtures": 0,
@@ -1999,282 +1999,287 @@
                 "decorators": []
               },
               {
+                "name": "_named_fact_sources",
+                "line": 361,
+                "decorators": []
+              },
+              {
                 "name": "_route_relations",
-                "line": 353,
+                "line": 377,
                 "decorators": []
               },
               {
                 "name": "_route_reasoning",
-                "line": 396,
+                "line": 420,
                 "decorators": []
               },
               {
                 "name": "_route_patch",
-                "line": 433,
+                "line": 457,
                 "decorators": []
               },
               {
                 "name": "_route_semantic",
-                "line": 454,
-                "decorators": []
-              },
-              {
-                "name": "_route_fallback",
-                "line": 464,
-                "decorators": []
-              },
-              {
-                "name": "_bare_topic_reply",
                 "line": 478,
                 "decorators": []
               },
               {
-                "name": "_route_command",
+                "name": "_route_fallback",
+                "line": 489,
+                "decorators": []
+              },
+              {
+                "name": "_bare_topic_reply",
                 "line": 508,
                 "decorators": []
               },
               {
+                "name": "_route_command",
+                "line": 543,
+                "decorators": []
+              },
+              {
                 "name": "_route_social",
-                "line": 511,
+                "line": 546,
                 "decorators": []
               },
               {
                 "name": "_route_joke",
-                "line": 534,
+                "line": 569,
                 "decorators": []
               },
               {
                 "name": "_route_riddle_start",
-                "line": 537,
+                "line": 572,
                 "decorators": []
               },
               {
                 "name": "_route_math",
-                "line": 548,
-                "decorators": []
-              },
-              {
-                "name": "_route_plot",
-                "line": 551,
-                "decorators": []
-              },
-              {
-                "name": "_route_memory",
-                "line": 554,
-                "decorators": []
-              },
-              {
-                "name": "_route_documents",
-                "line": 575,
-                "decorators": []
-              },
-              {
-                "name": "_route_knowledge",
                 "line": 583,
                 "decorators": []
               },
               {
+                "name": "_route_plot",
+                "line": 586,
+                "decorators": []
+              },
+              {
+                "name": "_route_memory",
+                "line": 589,
+                "decorators": []
+              },
+              {
+                "name": "_route_documents",
+                "line": 610,
+                "decorators": []
+              },
+              {
+                "name": "_route_knowledge",
+                "line": 618,
+                "decorators": []
+              },
+              {
                 "name": "_route_clock",
-                "line": 588,
+                "line": 623,
                 "decorators": []
               },
               {
                 "name": "_route_diagnostics",
-                "line": 593,
+                "line": 628,
                 "decorators": []
               },
               {
                 "name": "_route_follow_up",
-                "line": 601,
+                "line": 636,
                 "decorators": []
               },
               {
                 "name": "_route_social_reply",
-                "line": 604,
+                "line": 639,
                 "decorators": []
               },
               {
                 "name": "_math_reply",
-                "line": 622,
+                "line": 657,
                 "decorators": []
               },
               {
                 "name": "_plot_reply",
-                "line": 640,
+                "line": 675,
                 "decorators": []
               },
               {
                 "name": "_memory_save",
-                "line": 655,
+                "line": 693,
                 "decorators": []
               },
               {
                 "name": "_memory_forget",
-                "line": 673,
+                "line": 711,
                 "decorators": []
               },
               {
                 "name": "_active_document",
-                "line": 703,
+                "line": 741,
                 "decorators": []
               },
               {
                 "name": "_document_summary",
-                "line": 706,
+                "line": 744,
                 "decorators": []
               },
               {
                 "name": "_document_search",
-                "line": 728,
+                "line": 766,
                 "decorators": []
               },
               {
                 "name": "_document_question",
-                "line": 755,
+                "line": 793,
                 "decorators": []
               },
               {
                 "name": "_knowledge_answer",
-                "line": 824,
+                "line": 878,
                 "decorators": []
               },
               {
                 "name": "_pending_choice",
-                "line": 856,
+                "line": 910,
                 "decorators": []
               },
               {
                 "name": "_clarify_knowledge",
-                "line": 888,
+                "line": 942,
                 "decorators": []
               },
               {
                 "name": "_knowledge_reply",
-                "line": 915,
+                "line": 969,
                 "decorators": []
               },
               {
                 "name": "_refusal_reply",
-                "line": 963,
+                "line": 1027,
                 "decorators": []
               },
               {
                 "name": "_time_reply",
-                "line": 988,
+                "line": 1052,
                 "decorators": []
               },
               {
                 "name": "_date_reply",
-                "line": 999,
+                "line": 1063,
                 "decorators": []
               },
               {
                 "name": "_follow_up",
-                "line": 1007,
+                "line": 1071,
                 "decorators": []
               },
               {
                 "name": "_joke_reply",
-                "line": 1078,
+                "line": 1146,
                 "decorators": []
               },
               {
                 "name": "set_riddle",
-                "line": 1096,
+                "line": 1164,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "clear_riddle",
-                "line": 1103,
+                "line": 1171,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "_riddle_interaction",
-                "line": 1109,
+                "line": 1177,
                 "decorators": []
               },
               {
                 "name": "_register_commands",
-                "line": 1210,
+                "line": 1278,
                 "decorators": []
               },
               {
                 "name": "_handle_command",
-                "line": 1327,
+                "line": 1395,
                 "decorators": []
               },
               {
                 "name": "_cmd_help",
-                "line": 1340,
+                "line": 1408,
                 "decorators": []
               },
               {
                 "name": "_cmd_about",
-                "line": 1343,
+                "line": 1411,
                 "decorators": []
               },
               {
                 "name": "_cmd_time",
-                "line": 1356,
-                "decorators": []
-              },
-              {
-                "name": "_cmd_date",
-                "line": 1359,
-                "decorators": []
-              },
-              {
-                "name": "_cmd_math",
-                "line": 1362,
-                "decorators": []
-              },
-              {
-                "name": "_cmd_history",
-                "line": 1380,
-                "decorators": []
-              },
-              {
-                "name": "_cmd_clear",
-                "line": 1407,
-                "decorators": []
-              },
-              {
-                "name": "_cmd_feedback",
                 "line": 1424,
                 "decorators": []
               },
               {
-                "name": "_cmd_remember",
-                "line": 1468,
+                "name": "_cmd_date",
+                "line": 1427,
                 "decorators": []
               },
               {
-                "name": "_cmd_recall",
-                "line": 1485,
+                "name": "_cmd_math",
+                "line": 1430,
                 "decorators": []
               },
               {
-                "name": "_cmd_forget",
+                "name": "_cmd_history",
+                "line": 1448,
+                "decorators": []
+              },
+              {
+                "name": "_cmd_clear",
+                "line": 1475,
+                "decorators": []
+              },
+              {
+                "name": "_cmd_feedback",
                 "line": 1492,
                 "decorators": []
               },
               {
+                "name": "_cmd_remember",
+                "line": 1536,
+                "decorators": []
+              },
+              {
+                "name": "_cmd_recall",
+                "line": 1553,
+                "decorators": []
+              },
+              {
+                "name": "_cmd_forget",
+                "line": 1560,
+                "decorators": []
+              },
+              {
                 "name": "_cmd_diagnostics",
-                "line": 1503,
+                "line": 1571,
                 "decorators": []
               },
               {
                 "name": "_cmd_settings",
-                "line": 1511,
+                "line": 1579,
                 "decorators": []
               },
               {
                 "name": "_cmd_exit",
-                "line": 1517,
+                "line": 1585,
                 "decorators": []
               }
             ]
@@ -2926,7 +2931,7 @@
     {
       "path": "core/semantics/pipeline.py",
       "group": "production",
-      "lines": 293,
+      "lines": 302,
       "docstring": "Pipeline: parse -> resolve -> execute -> compose.",
       "classes": 2,
       "methods": 10,
@@ -2956,65 +2961,65 @@
         "classes": [
           {
             "name": "SemanticReply",
-            "line": 75,
+            "line": 76,
             "methods": []
           },
           {
             "name": "SemanticPipeline",
-            "line": 83,
+            "line": 85,
             "methods": [
               {
                 "name": "__init__",
-                "line": 86,
+                "line": 88,
                 "decorators": []
               },
               {
                 "name": "respond",
-                "line": 102,
+                "line": 104,
                 "decorators": []
               },
               {
                 "name": "observe",
-                "line": 130,
+                "line": 139,
                 "decorators": []
               },
               {
                 "name": "conversation_summary",
-                "line": 135,
+                "line": 144,
                 "decorators": []
               },
               {
                 "name": "reset",
-                "line": 138,
+                "line": 147,
                 "decorators": []
               },
               {
                 "name": "_claims",
-                "line": 142,
+                "line": 151,
                 "decorators": []
               },
               {
                 "name": "_forced",
-                "line": 188,
+                "line": 197,
                 "decorators": []
               },
               {
                 "name": "_is_correction",
-                "line": 235,
+                "line": 244,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "_clarify",
-                "line": 252,
+                "line": 261,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "_kind",
-                "line": 261,
+                "line": 270,
                 "decorators": [
                   "staticmethod"
                 ]
@@ -3025,7 +3030,7 @@
         "functions": [
           {
             "name": "supported_capabilities",
-            "line": 287,
+            "line": 296,
             "decorators": []
           }
         ]
@@ -12044,18 +12049,19 @@
     {
       "path": "tests/test_brain.py",
       "group": "tests",
-      "lines": 343,
+      "lines": 468,
       "docstring": "Integration tests for the brain: routing, persistence and guardrails.",
       "classes": 0,
       "methods": 0,
-      "functions": 22,
-      "test_functions": 22,
+      "functions": 27,
+      "test_functions": 26,
       "fixtures": 0,
       "project_imports": [
         "core.brain",
         "database.database",
         "engines.conversation",
-        "engines.knowledge"
+        "engines.knowledge",
+        "features.documents"
       ],
       "external_imports": [],
       "stdlib_imports": [
@@ -12067,112 +12073,137 @@
         "functions": [
           {
             "name": "test_full_conversation_flow",
-            "line": 13,
+            "line": 14,
             "decorators": []
           },
           {
             "name": "test_memory_round_trip",
-            "line": 34,
+            "line": 35,
             "decorators": []
           },
           {
             "name": "test_sensitive_memory_is_refused",
-            "line": 49,
+            "line": 50,
             "decorators": []
           },
           {
             "name": "test_commands",
-            "line": 57,
+            "line": 58,
             "decorators": []
           },
           {
             "name": "test_math_command_and_error",
-            "line": 80,
+            "line": 81,
             "decorators": []
           },
           {
             "name": "test_riddle_round_trip",
-            "line": 89,
+            "line": 90,
             "decorators": []
           },
           {
             "name": "test_every_riddle_solution_resolves_through_brain",
-            "line": 103,
+            "line": 104,
             "decorators": []
           },
           {
             "name": "test_document_summary",
-            "line": 116,
+            "line": 117,
             "decorators": []
           },
           {
             "name": "test_history_and_clear_commands",
-            "line": 148,
+            "line": 149,
             "decorators": []
           },
           {
             "name": "test_personality_level",
-            "line": 160,
+            "line": 161,
             "decorators": []
           },
           {
             "name": "test_expanded_knowledge_replies",
-            "line": 166,
+            "line": 167,
             "decorators": []
           },
           {
             "name": "test_another_joke_and_smalltalk",
-            "line": 180,
+            "line": 181,
             "decorators": []
           },
           {
             "name": "test_single_word_topics",
-            "line": 197,
+            "line": 198,
             "decorators": []
           },
           {
             "name": "test_any_more_continues_jokes_and_knowledge",
-            "line": 210,
+            "line": 211,
             "decorators": []
           },
           {
             "name": "test_ambiguous_topic_asks_and_resolves",
-            "line": 232,
+            "line": 233,
             "decorators": []
           },
           {
             "name": "test_messages_for_returns_the_newest_in_order",
-            "line": 264,
+            "line": 265,
             "decorators": []
           },
           {
             "name": "test_fact_answer_tracks_the_topic_for_follow_ups",
-            "line": 277,
+            "line": 278,
             "decorators": []
           },
           {
             "name": "test_cross_kind_comparison_uses_the_star_row",
-            "line": 292,
+            "line": 293,
             "decorators": []
           },
           {
             "name": "test_superlative_respects_its_scope",
-            "line": 301,
+            "line": 302,
             "decorators": []
           },
           {
             "name": "test_inverted_knowledge_question_answers",
-            "line": 310,
+            "line": 311,
             "decorators": []
           },
           {
             "name": "test_riddle_keeps_a_topic_word_out_of_the_guess_path",
-            "line": 316,
+            "line": 317,
             "decorators": []
           },
           {
             "name": "test_refusing_to_give_up_does_not_reveal_the_answer",
-            "line": 330,
+            "line": 331,
+            "decorators": []
+          },
+          {
+            "name": "_persisted_sources",
+            "line": 350,
+            "decorators": []
+          },
+          {
+            "name": "test_structured_fact_answer_records_and_persists_its_source",
+            "line": 357,
+            "decorators": []
+          },
+          {
+            "name": "test_classic_comparison_records_both_fact_sources",
+            "line": 373,
+            "decorators": []
+          },
+          {
+            "name": "test_fact_card_records_its_source",
+            "line": 388,
+            "decorators": []
+          },
+          {
+            "name": "test_document_question_records_cited_passage_sources",
+            "line": 403,
             "decorators": []
           }
         ]
@@ -12181,12 +12212,12 @@
     {
       "path": "tests/test_bridge_api.py",
       "group": "tests",
-      "lines": 800,
+      "lines": 834,
       "docstring": "The bridge is tested against a real server on port 0, not a mock.",
       "classes": 0,
       "methods": 0,
-      "functions": 38,
-      "test_functions": 36,
+      "functions": 39,
+      "test_functions": 37,
       "fixtures": 1,
       "project_imports": [
         "core.answer"
@@ -12404,6 +12435,11 @@
           {
             "name": "test_diagnostics_snapshot_is_json_ready",
             "line": 795,
+            "decorators": []
+          },
+          {
+            "name": "test_semantic_fact_answer_keeps_its_sources_at_the_bridge",
+            "line": 803,
             "decorators": []
           }
         ]
