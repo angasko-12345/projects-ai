@@ -21,17 +21,17 @@ torch.set_num_interop_threads(2)
 # ----------------------------------------------------------------------------
 # Hyperparameters (small enough to train on a CPU in a few minutes)
 # ----------------------------------------------------------------------------
-batch_size    = 32      # sequences per training step
-block_size    = 256     # maximum context length (characters)
-max_iters     = 3000    # training steps
-eval_interval = 500     # how often to report loss
-eval_iters    = 50      # batches used to estimate loss
+batch_size = 32  # sequences per training step
+block_size = 256  # maximum context length (characters)
+max_iters = 3000  # training steps
+eval_interval = 500  # how often to report loss
+eval_iters = 50  # batches used to estimate loss
 learning_rate = 3e-4
-n_embd        = 256     # embedding dimension
-n_head        = 8       # attention heads
-n_layer       = 6       # transformer blocks
-dropout       = 0.1
-device        = "cuda" if torch.cuda.is_available() else "cpu"
+n_embd = 256  # embedding dimension
+n_head = 8  # attention heads
+n_layer = 6  # transformer blocks
+dropout = 0.1
+device = "cuda" if torch.cuda.is_available() else "cpu"
 
 torch.manual_seed(1337)
 
@@ -76,22 +76,24 @@ vocab_size = len(chars)
 stoi = {ch: i for i, ch in enumerate(chars)}
 itos = {i: ch for i, ch in enumerate(chars)}
 
+
 def encode(s):
     """String -> list of token ids (unknown characters are skipped)."""
     return [stoi[c] for c in s if c in stoi]
 
+
 def decode(ids):
     """List of token ids -> string."""
     return "".join(itos[i] for i in ids)
+
 
 data = torch.tensor(encode(text), dtype=torch.long)
 n = int(0.9 * len(data))
 train_data = data[:n]
 val_data = data[n:]
 
-assert len(val_data) > block_size + 1, (
-    "Not enough text for validation. Provide a longer input.txt."
-)
+assert len(val_data) > block_size + 1, "Not enough text for validation. Provide a longer input.txt."
+
 
 def get_batch(split):
     """Sample a random batch of (input, target) sequences."""
@@ -100,6 +102,7 @@ def get_batch(split):
     x = torch.stack([d[i : i + block_size] for i in ix])
     y = torch.stack([d[i + 1 : i + block_size + 1] for i in ix])
     return x.to(device), y.to(device)
+
 
 # ----------------------------------------------------------------------------
 # Model
@@ -117,7 +120,7 @@ class Head(nn.Module):
 
     def forward(self, x):
         B, T, C = x.shape
-        k = self.key(x)    # (B, T, hs)
+        k = self.key(x)  # (B, T, hs)
         q = self.query(x)  # (B, T, hs)
         # Attention scores, scaled to keep softmax stable
         wei = q @ k.transpose(-2, -1) * (k.shape[-1] ** -0.5)  # (B, T, T)
@@ -126,7 +129,7 @@ class Head(nn.Module):
         wei = F.softmax(wei, dim=-1)
         wei = self.dropout(wei)
         v = self.value(x)  # (B, T, hs)
-        return wei @ v     # (B, T, hs)
+        return wei @ v  # (B, T, hs)
 
 
 class MultiHeadAttention(nn.Module):
@@ -187,12 +190,12 @@ class TinyGPT(nn.Module):
 
     def forward(self, idx, targets=None):
         B, T = idx.shape
-        tok = self.token_embedding(idx)                                   # (B, T, C)
+        tok = self.token_embedding(idx)  # (B, T, C)
         pos = self.position_embedding(torch.arange(T, device=idx.device))  # (T, C)
         x = tok + pos
         x = self.blocks(x)
         x = self.ln_f(x)
-        logits = self.lm_head(x)                                          # (B, T, vocab)
+        logits = self.lm_head(x)  # (B, T, vocab)
 
         loss = None
         if targets is not None:
@@ -203,13 +206,14 @@ class TinyGPT(nn.Module):
     def generate(self, idx, max_new_tokens, temperature=1.0):
         """Autoregressively sample new tokens, one at a time."""
         for _ in range(max_new_tokens):
-            idx_cond = idx[:, -block_size:]          # crop to the context window
+            idx_cond = idx[:, -block_size:]  # crop to the context window
             logits, _ = self(idx_cond)
             logits = logits[:, -1, :] / temperature  # last position only
             probs = F.softmax(logits, dim=-1)
             next_id = torch.multinomial(probs, num_samples=1)
             idx = torch.cat([idx, next_id], dim=1)
         return idx
+
 
 # ----------------------------------------------------------------------------
 # Training

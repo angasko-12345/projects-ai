@@ -3,6 +3,7 @@ window rule (below 1280px an open pane collapses the thread list)."""
 
 from __future__ import annotations
 
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -50,8 +51,10 @@ class RightPaneTest(unittest.TestCase):
         settings = AppSettings()
         settings.touch_repository(REPOSITORY)
         self.controller = PaneController()
+        settings_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, settings_dir, ignore_errors=True)
         window = MainWindow(
-            self.controller, settings=settings, settings_file=Path(tempfile.mkdtemp()) / "s.json"
+            self.controller, settings=settings, settings_file=settings_dir / "s.json"
         )
         self.addCleanup(self._teardown, window)
         window.resize(width, height)

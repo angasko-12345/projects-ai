@@ -598,10 +598,13 @@ class VisualStateTest(unittest.TestCase):
         self.assertEqual(view._table.proxy.rowCount(), 1)
 
     def test_repo_switcher_lists_recents_and_switches(self):
+        import shutil
         import tempfile
         from pathlib import Path as _Path
 
-        self.window._settings_file = _Path(tempfile.mkdtemp()) / "settings.json"
+        settings_dir = _Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, settings_dir, ignore_errors=True)
+        self.window._settings_file = settings_dir / "settings.json"
         self.window.set_repository("D:/other-repo")
         combo = self.window._repo_combo
         self.assertEqual(combo.count(), 2)

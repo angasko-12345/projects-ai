@@ -16,6 +16,7 @@ except ModuleNotFoundError:
 @requires_qt
 class ShellChromeTest(unittest.TestCase):
     def setUp(self):
+        import shutil
         import tempfile
         from pathlib import Path
 
@@ -25,10 +26,12 @@ class ShellChromeTest(unittest.TestCase):
         qt_app()
         settings = AppSettings()
         settings.touch_repository(REPOSITORY)
+        settings_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, settings_dir, ignore_errors=True)
         self.window = MainWindow(
             FakeController(),
             settings=settings,
-            settings_file=Path(tempfile.mkdtemp()) / "settings.json",
+            settings_file=settings_dir / "settings.json",
         )
         self.addCleanup(self._teardown)
         self.window.resize(1100, 700)

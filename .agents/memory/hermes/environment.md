@@ -83,11 +83,10 @@ and the exit code together, because this command never runs a single test. (`age
   is fine; the interpreter is wrong.
 - `pip` installs into `C:\Python314`, but `python` resolves to the Hermes venv.
   Install with `python -m pip` and verify in the interpreter you will run with.
-- AgentOps responds to both runners, and the counts legitimately differ:
-  `python -m pytest tests -q` → **536 passed, 4 skipped** (41 subtests counted),
-  `python -m unittest discover -s tests` → **Ran 540 tests, OK (skipped=4)**.
-  Neither is wrong; subtests are counted differently. Name the runner whenever
-  you quote a count, because "536 vs 540" otherwise reads as a discrepancy.
+- AgentOps responds to both runners, and their counts legitimately differ because pytest and
+  unittest count subtests differently. Neither runner is wrong. Name the runner whenever you
+  quote a count, and take the number from `.agents/evidence/verification.json` rather than
+  from this file — a count copied here outlives the run behind it.
 - ChatGPT is reachable for agent-to-agent work over CDP on `127.0.0.1:9333`
   against the user's already-logged-in Brave. `Input.insertText` acks can
   time out while the text has in fact landed — verify by reading
@@ -121,16 +120,20 @@ git worktree add --detach <tmp-path> origin/main
 
 The live tree may be dirty in ways that make broken tests pass.
 
-## Suite baselines for this repository
+## Suite commands for this repository
 
 Run each from its own directory; there is no repository-wide test command.
 
-| Product | Command | Baseline 2026-10-04 |
-|---|---|---|
-| `agentops/` | `python -m unittest discover -s tests` | 512 tests, 4 environment skips, OK |
-| `universal-game-agent/` | `python -m unittest discover -s tests` | 349 tests, 1 skip, OK |
-| `tiktok-slop-factory/` | `python -m pytest tests -q` | **125 passed, 2 failed** (628s; both need `GEMINI_API_KEY`/`.env`) |
-| `small-projects/mini-llm/` | `python -m unittest discover -s tests` | 115 run, 1 skip, OK |
+| Product | Command |
+|---|---|
+| `agentops/` | `python -m unittest discover -s tests` |
+| `universal-game-agent/` | `python -m unittest discover -s tests` |
+| `tiktok-slop-factory/` | `python -m pytest tests -q` (real FFmpeg renders; the two Gemini-backed tests need `GEMINI_API_KEY`) |
+| `small-projects/mini-llm/` | `python -m unittest discover -s tests` |
+
+Counts are deliberately not recorded here. The measured result for each measured product is
+`.agents/evidence/verification.json`, regenerated from a real run and checked by
+`python tools/evidence/check.py`.
 
 The two `tiktok-slop-factory` failures are
 `tests/test_config.py::test_loads_dotenv_from_project_root` and

@@ -1,13 +1,14 @@
 # What CI validates
 
-Seven product workflows, each scoped to one product's paths, plus one workflow
-that checks the recorded verification evidence. Six products run Python
-suites; four of them are measured in `.agents/evidence/verification.json`
-(`privacy-audit` is not measured there), and `qr-generator/` is an
-Expo/React Native product whose suite is Node/React Native, also not
-measured in that evidence file. Each product workflow
-triggers only on its own paths and runs that product's supported commands
-from that product's directory. There is no repository-wide test command.
+Eleven product workflows, each scoped to one product's paths, plus one workflow
+that checks the recorded verification evidence and one repo-wide ruff lint
+workflow. Ten products run Python suites; four of them are measured in
+`.agents/evidence/verification.json` (the other Python products are not
+measured there), and `qr-generator/` is an Expo/React Native product whose
+suite is Node/React Native, also not measured in that evidence file. Each
+product workflow triggers only on its own paths and runs that product's
+supported commands from that product's directory. There is no
+repository-wide test command.
 
 | Workflow | Directory | Command | Extra setup |
 |---|---|---|---|
@@ -18,9 +19,15 @@ from that product's directory. There is no repository-wide test command.
 | `privacy-audit.yml` | `small-projects/privacy_audit_tool/` | `python -m unittest discover -s tests` | none (stdlib only; `maigret` is optional, online-scan-only, and deliberately not installed) |
 | `qr-generator.yml` | `qr-generator/` | `npm run typecheck`, `npm run lint`, `npm test` | `npm ci` (installs from the lockfile); Node 24 |
 | `tiktok-slop-factory.yml` | `tiktok-slop-factory/` | `python -m pytest tests -q` (pytest, not unittest) | `pip install -r requirements.txt` and the optional `requirements-qc.txt` (numpy, so clipcheck's logo tests run instead of skipping); `ffmpeg` apt-installed; ~10-minute suite; no key, see below |
+| `history-yt.yml` | `history-yt/` | `python -m pytest tests -q` (fake providers only) | `pip install -e ".[test]"`; `ffmpeg` apt-installed (several tests skip without it) |
+| `youtube-niche-scan.yml` | `youtube-niche-scan/` | `python -m pytest tests -q` | `pip install pytest` (product itself is stdlib only) |
+| `r-agi.yml` | `small-projects/r-agi/` | `python -m pytest tests -q` with `QT_QPA_PLATFORM=offscreen` | `pip install -r requirements.txt`; Qt runtime libraries apt-installed (same set as the agentops GUI job) |
+| `small-model-fleet.yml` | `small-model-fleet/` | `python tools/run_local_tests.py` (script-style harnesses; pytest collection cannot run them) | none (stdlib only; `requirements.txt` is the Kaggle kernel runtime and is deliberately not installed); runs on `windows-latest` |
 | `evidence.yml` | repository root | `python tools/evidence/check.py` | none (stdlib only); needs full history |
 
-All jobs run on `ubuntu-latest` on CPU. The four measured Python products use
+All jobs run on `ubuntu-latest` on CPU, except `small-model-fleet`, whose
+offline harnesses are written for the Windows host and run on
+`windows-latest`. The four measured Python products use
 Python 3.11; `ai-token-tracker` also runs on 3.10, its declared floor. The `privacy-audit` job also uses
 Python 3.11, matching the other Python product jobs; the product itself
 declares `requires-python = ">=3.10"`, so that declared floor is not the
@@ -53,8 +60,9 @@ condition.
 
 ## FFmpeg requirements and runtime (tiktok-slop-factory)
 
-The tiktok-slop-factory suite is the repository's only pytest product and its
-only suite that shells out to real FFmpeg:
+The tiktok-slop-factory suite is one of four pytest products (with
+`history-yt`, `youtube-niche-scan` and `r-agi`) and the only suite that
+shells out to real FFmpeg for full 1080x1920 renders:
 
 - **Requirement:** `ffmpeg`/`ffprobe` binaries. The render tier's skip
   condition resolves `FFMPEG_PATH`/`FFPROBE_PATH` through `app.config`
@@ -109,8 +117,9 @@ three suites: those numbers would be a fifth place a count could live.
 
 ## What CI does NOT validate
 
-- No lint, formatter, type-check, or coverage gate for the five Python
-  products: none of them configures one, so CI invents none. (`qr-generator`
+- No formatter, type-check, or coverage gate: `ruff check .` runs repo-wide
+  in `ruff.yml`, but formatting is not CI-enforced and no product configures
+  a type-check or coverage command, so CI invents none. (`qr-generator`
   does configure eslint and tsc, and `qr-generator.yml` runs them.)
 - No Maigret / online username scan for `privacy-audit`: CI installs no optional
   dependency, so the `--online-usernames` path (and the Maigret command builder

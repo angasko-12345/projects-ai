@@ -1,0 +1,7 @@
+Codex memory backup manifest
+Created: 2026-11-13
+Source root: D:\admin\code\cli_files\codex\home\memories
+Backup root: D:\admin\code\projects\.agents\memory\archive\codex-memory\2026-11-13-pre-resync\backup
+MEMORY.md: bytes=5722 sha256=97120eaf4f65af3c360c7bef99675b80e55cb7134ae38cf93f590264ea777413 cmp=identical
+memory_summary.md: bytes=2276 sha256=3250a05f4cd149358c583e329f96ee94b0a1fd5f2ad48a0e30d42eaa3784a16a cmp=identical
+Verification: sha256sum -c SHA256SUMS.txt = PASS; original-vs-backup cmp = PASS

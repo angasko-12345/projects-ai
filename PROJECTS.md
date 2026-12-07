@@ -1,7 +1,7 @@
 # Project catalog
 
 A verified map of the software projects in `D:\admin\code` and their GitHub homes.
-Generated 2026-11-18. Machine-readable form: [`project-index.json`](project-index.json).
+Generated 2026-11-18; r-agi and small-model-fleet entries updated 2026-12-07. Machine-readable form: [`project-index.json`](project-index.json).
 
 Status legend: **Active** (maintained, working), **Research** (measured experiments, not a product),
 **Experimental** (prototype or learning project), **Pre-release** (product heading to release),
@@ -93,13 +93,13 @@ Status legend: **Active** (maintained, working), **Research** (measured experime
 ### Small Model Fleet
 
 - **Status:** Research
-- **Purpose:** Fleet of small specialised language models for planning and PC-agent work. Holds the frozen benchmark suites, scoring harness, Kaggle experiment kernels, model registry and experiment log. Milestone 1 is done; baselines are queued, no benchmark numbers exist yet.
+- **Purpose:** Fleet of small specialised language models for planning and PC-agent work. Holds the frozen benchmark suites, scoring harness, Kaggle experiment kernels, model registry and experiment log. Measured on the frozen suites: LFM3-1.7B baseline 50.0% case success (22 cases); first SFT cycle 54.5% but not approved for deployment (termination regression). See `docs/BENCHMARK_RESULTS.md`.
 - **Stack:** Python 3.12+, PyTorch, Hugging Face, Kaggle GPU kernels
 - **Directory:** `small-model-fleet/`
 - **GitHub:** <https://github.com/angasko-12345/projects-ai/tree/main/small-model-fleet>
-- **Entry points:** `src/smf_bench.py`, `src/smf_runner.py`, `experiments/*/kernel/run.py`
-- **Docs:** `small-model-fleet/README.md`, `PROJECT_STATUS.md`, `MODEL_REGISTRY.md`, `EXPERIMENT_LOG.md`
-- **Tests:** `python -m pytest tests -q` (offline harness tests)
+- **Entry points:** `src/smf_bench.py`, `src/smf_runner.py`, `experiments/*/kernel/run.py`, `tools/run_local_tests.py`, `tools/v7_studio.py`
+- **Docs:** `small-model-fleet/README.md`, `PROJECT_STATUS.md`, `MODEL_REGISTRY.md`, `EXPERIMENT_LOG.md`, `docs/BENCHMARK_RESULTS.md`
+- **Tests:** `python tools/run_local_tests.py` (canonical; script-style harnesses, CI workflow `small-model-fleet.yml`)
 
 ### mini-llm
 
@@ -110,7 +110,7 @@ Status legend: **Active** (maintained, working), **Research** (measured experime
 - **GitHub:** <https://github.com/angasko-12345/projects-ai/tree/main/small-projects/mini-llm>
 - **Entry points:** `python prepare_data.py`, `python -m src.train`
 - **Docs:** `small-projects/mini-llm/README.md`, `AGENTS.md`
-- **Tests:** `python -m pytest tests -q` (CI workflow `mini-llm.yml`)
+- **Tests:** `python -m unittest discover -s tests` (CI workflow `mini-llm.yml`)
 
 ### verytinyllm
 
@@ -134,6 +134,17 @@ Status legend: **Active** (maintained, working), **Research** (measured experime
 - **Docs:** source docstring
 - **Tests:** none
 
+### R-AGI
+
+- **Status:** Active
+- **Purpose:** Local offline assistant ("Real AGI" experiment): rule-based Python core with cited document Q&A, a loopback-only bridge server, and web/Qt clients. No network calls, no model weights, no AI APIs.
+- **Stack:** Python 3.11+, SQLite, React/TypeScript web client, PySide6 desktop client
+- **Directory:** `small-projects/r-agi/`
+- **GitHub:** <https://github.com/angasko-12345/projects-ai/tree/main/small-projects/r-agi>
+- **Entry points:** `python main.py` (desktop), bridge server under `bridge/`, web client under `web/`
+- **Docs:** `small-projects/r-agi/README.md`, `DESIGN.md`, `docs/index/CODEBASE_INDEX.md`
+- **Tests:** `python -m pytest tests -q` (CI workflow `r-agi.yml`)
+
 ## Developer infrastructure and tools
 
 ### Privacy Audit Tool
@@ -145,7 +156,7 @@ Status legend: **Active** (maintained, working), **Research** (measured experime
 - **GitHub:** <https://github.com/angasko-12345/projects-ai/tree/main/small-projects/privacy_audit_tool>
 - **Entry points:** `run_audit.ps1`, `privacy-audit` console script
 - **Docs:** `small-projects/privacy_audit_tool/README.md`, `AGENTS.md`
-- **Tests:** `python -m pytest tests -q` (CI workflow `privacy-audit.yml`)
+- **Tests:** `python -m unittest discover -s tests` (CI workflow `privacy-audit.yml`)
 
 ### Evidence tooling
 
@@ -156,7 +167,7 @@ Status legend: **Active** (maintained, working), **Research** (measured experime
 - **GitHub:** <https://github.com/angasko-12345/projects-ai/tree/main/tools/evidence>
 - **Entry points:** `python tools/evidence/check.py`, `python tools/evidence/generate.py`
 - **Docs:** `tools/evidence/` docstrings; root `README.md`
-- **Tests:** `python -m pytest tools/evidence -q`
+- **Tests:** `python -m unittest discover -s tools/evidence -t tools/evidence` (CI workflow `evidence.yml`)
 
 ### Obsidian sync
 
@@ -167,7 +178,7 @@ Status legend: **Active** (maintained, working), **Research** (measured experime
 - **GitHub:** <https://github.com/angasko-12345/projects-ai/tree/main/tools/obsidian-sync>
 - **Entry points:** `sync-agent-memory.ps1`, `install-hook.ps1`
 - **Docs:** `tools/obsidian-sync/README.md`
-- **Tests:** `python -m pytest tools/obsidian-sync -q`
+- **Tests:** `python -m unittest discover -s tools/obsidian-sync -t tools/obsidian-sync`
 
 ## Experiments and archived utilities
 

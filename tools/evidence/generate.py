@@ -15,6 +15,7 @@ evidence.
 from __future__ import annotations
 
 import argparse
+import atexit
 import json
 import platform
 import shutil
@@ -55,6 +56,10 @@ class RunTimedOut(Exception):
 def make_clean_clone(commit: str) -> Path:
     """A clone at `commit`, so the run cannot see uncommitted files."""
     target = Path(tempfile.mkdtemp(prefix="evidence-clone-"))
+    # Safety net: if this process dies before the caller's finally-cleanup,
+    # the clone must not leak into the temp dir (sessions that pointed TEMP
+    # at .agents/tmp-tests accumulated hundreds of these).
+    atexit.register(shutil.rmtree, target, ignore_errors=True)
     clone = target / "repo"
     subprocess.run(
         ["git", "clone", "--quiet", "--no-hardlinks", str(REPO_ROOT), str(clone)],

@@ -2,6 +2,10 @@
 
 > Read before substantial work. Update when architecture changes. Never store secrets. Only verifiable facts; otherwise `Not yet established.`
 
+## Scope
+
+This file owns **AgentOps technical architecture only**. It does not own workspace inventory, product status, roadmap, or current test counts. For the memory ownership hierarchy, see `global.md#memory-protocol`; for AgentOps plans, see `roadmap.md`.
+
 ## Current system architecture
 
 - AgentOps v0.1.3 (`D:/admin/code/projects/agentops`): layered local-first orchestrator. Entry points (`cli.py`, `gui/`+`gui_controller.py`) compose an injected `WorkflowEngine`; GUI never imports service modules directly — all Qt widget updates happen on the GUI thread via signals from `gui/bridge.py`, and controller reads run on a worker pool. Work runs on controller background threads. Audited 2026-09-13; GUI re-audited 2026-10-04 after the Tk→PySide6 migration.
@@ -62,7 +66,7 @@
 - `logging.py`: redacted file logs (600/700 perms), containment-checked `read_tail`.
 - `finalize.py`: single shared commit→merge→conflict-task path used by CLI and GUI (added 2026-09-13).
 - `gui_controller.py`: threaded facade emitting versioned event dicts with operation-ID staleness guard; one in-flight operation.
-- Packaging: `AgentOps.spec` (one-file windowed) + package-aware `agentops_gui.py` launcher; bundled Qt/SQLite/default config. **Stale as of 2026-10-04:** the spec has not been rebuilt for PySide6 and still lacks it in `hiddenimports`. Treat the packaged exe as unverified since the Qt migration (commit `5b80d9b`).
+- Packaging: `AgentOps.spec` (one-file windowed) + package-aware `agentops_gui.py` launcher; bundled Qt/SQLite/default config. **Verification status:** the spec has not been proven current for the PySide6 client, and the packaged executable is not assumed to match the current tree. Rebuild, archive-inspect, and smoke-test before shipping; the authoritative packaging procedure is in `agentops/AGENTS.md`.
 - **Qt desktop client (2026-10-04).** `agentops/gui/` replaced the deleted single-module `agentops/gui.py`. Ten registered views (Dashboard, Tasks, Workflows, Agents, Runs, Verification, Failures, Worktrees, Artifacts, Settings) behind a persistent shell with sidebar, command palette (Ctrl+K), tray icon, and toasts. Layering: `shell.py` owns navigation/operation lifecycle/settings; `views/` own data loading; `detail.py` owns the drill-down panels; `bridge.py` is the only thread boundary. `context.py` holds `ViewContext` + `AsyncMixin` outside `views/` specifically so `detail.py` can be imported without loading the view registry — putting them in `views/base.py` created a circular import (`detail` → `views/__init__` → every view → `detail`). PySide6 is an optional `desktop` extra; the orchestration core stays stdlib-only.
 
 - **Visual layer (2026-10-04, commits `2159af6`/`c753e3e`).** `gui/tokens.py` is the styling contract: page/section/group label roles, 33px single-line controls, unified radii, exactly one accent (#4c8dff), nav checked accent bar with variant rules ordered before `:checked`; `ASSET_DIR` points at `gui/assets/` (bundled `chevron-down.svg` for combo arrows - QSS cannot draw CSS-style border triangles). `gui/widgets.PageHeader` is the mandatory header on all ten views (title, subtitle, action row). Sidebar `_NAV_GROUPS` mirrors `VIEW_SPECS` (drift-guarded by `tests/test_gui_visual_states.py`); every dashboard card keeps one Expanding occupant so Qt's spare-height split cannot inflate titles; `_fade_stack` removes its `QGraphicsOpacityEffect` on `finished` (a retained effect left stale previous-view regions).
@@ -88,7 +92,7 @@
 
 ## Important technical implementation details
 
-- Constructor injection across engine/registry/runner/verifier/state — fully fakeable; current suite baseline (re-run 2026-10-02) is 425 tests with 4 environment skips, mocked subprocesses except one real-git lifecycle test plus real-process runtime smoke coverage; headless GUI tests via the test-only `@requires_display` policy.
+- Constructor injection across engine/registry/runner/verifier/state — fully fakeable; mocked subprocesses except real-git lifecycle coverage and real-process runtime smoke coverage. Test counts are evidence-owned: use `.agents/evidence/verification.json`, not a number copied into this file. Headless GUI tests use the test-only Qt offscreen policy documented in `agentops/AGENTS.md`.
 - SQLite `claim_task` conditional UPDATE is the cross-process atomicity guarantee.
 - Worktree base branch/commit metadata was memory-only (resolved by roadmap Phase 3: persisted worktree refs).
 - Polling is the event bus (roadmap Phase 2: subscriptions); single in-flight op per controller (roadmap Phase 4: queue).
@@ -109,7 +113,7 @@ the product they describe. A change in one product is not a change in the other.
 | Product-local | `agentops/AGENTS.md` | Entry points, architecture map, data flow, packaging + archive inspection, SQLite migration discipline, GUI/Qt threading, leaf-module rule, verification |
 | Product-local | `universal-game-agent/AGENTS.md` | Layer dependency direction, toy vs external path, config/checkpoint handling, CLI entry points, known defects |
 | Product-local | `small-projects/mini-llm/AGENTS.md` | Model identity, tests, conventions, checkpoint/tokenizer path contract |
-| Tool deltas | `.agents/pi_AGENTS.md`, `.agents/ohmypiagents.md` | What is different when driving this repo with Pi or Oh-My-Pi |
+| Tool deltas | `.agents/pi_AGENTS.md`, `.agents/memory/oh-my-pi/ohmypiagents.md` | What is different when driving this repo with Pi or Oh-My-Pi |
 | Compatibility shims | root `AGENTS.md`, root `pi_AGENTS.md` | Pointers only; never an independent source of truth |
 | Adjacent | `.github/copilot-instructions.md` | Kept as a real file, not reduced to a pointer; product-focus corrected |
 
@@ -129,27 +133,13 @@ The Windows no-console spawn policy has a single owner: `agentops/runtime.py` (`
 - Agent-scoped memory (`cline/`, `hermes/`, `oh-my-pi/`, `opencode/`) never overrides
   canonical memory in `.agents/memory/*.md`.
 
-## Memory folder layout (split planned, not implemented)
+## Memory layout
 
-`.agents/memory/` currently mixes universal project knowledge with agent-specific
-runbooks. `.agents/memory/oh-my-pi/`, `.agents/memory/opencode/`,
-`.agents/memory/cline/`, and `.agents/memory/hermes/` are the agent-specific
-subfolders. The intended end state
-is a universal set plus one folder per agent, but that split is **not
-implemented** — the two dedicated OpenCode runbooks
-(`omp-opencode-free-tier-403.md`, `pi-opencode-free-tier-fix.md`) are still at the
-top level and are the obvious candidates to move into `opencode/`. Until the
-split happens, `opencode/README.md` and `cline/README.md` record the map rather
-than duplicating that content.
-
-`cline/` (added 2026-10-01) holds agent-scoped runbooks for Cline sessions:
-`environment.md` (verified tooling facts plus a correction to a stale claim in
-`opencode/environment.md`), `agentops-verification-workflow.md` (how to run and
-trust the suites on this Windows shell), `lessons.md`, and `sessions/`. As with
-the other subfolders, the universal files here remain authoritative.
+The canonical memory hierarchy is owned by `global.md#memory-protocol`. This file does not duplicate it. Agent-scoped runbooks remain in `antigravity/`, `cline/`, `hermes/`, `mini-llm/`, `oh-my-pi/`, and `opencode/`; they are runbooks and session records, not architecture authorities. The old “split planned but not implemented” claim was historical: the per-project and per-agent memory split now exists, and the top-level OpenCode runbooks are retained as historical/tool-specific records.
 
 ## Update log
 
+- 2026-11-13: Memory ownership clarified; Tk-era references marked historical; PySide6 packaging and test-count claims corrected to evidence-owned pointers.
 - 2026-09-12: Placeholder created during memory scaffolding; no architecture decided.
 - 2026-09-12: Full-spec rewrite; OpenCode architecture review requested.
 - 2026-09-13: AgentOps architecture recorded from code audit (v0.1.1, 14 modules, shared finalize.py, 10-phase roadmap proposed).
@@ -186,9 +176,9 @@ the other subfolders, the universal files here remain authoritative.
 - The check-creation loop in `run_verification` is wrapped; a mid-loop failure calls `_abort_setup(run_id, checks, error)`, which finishes each created check and the run as terminal FAILED, then re-raises the original error unchanged. `_abort_setup` never raises, so the closeout cannot mask the real cause.
 - `AgentOpsController.recover_interrupted` forwards `workflow_id` to `recover_agent_runs` and `recover_verification_runs` as well as `recover_tasks`; the underlying store methods already supported it.
 
-## Three-product repo + per-product CI 2026-10-01
+## Multi-product repo + per-product CI 2026-10-01
 
-- The repository is a container for four independent products (`agentops/`, `universal-game-agent/`, `small-projects/mini-llm/`, `ai-token-tracker/`); no product imports another. Each has its own `AGENTS.md` and its own `python -m unittest discover -s tests` from its own directory.
+- The repository is a container for independent products; as of 2026-10-01 the measured set was `agentops/`, `universal-game-agent/`, `small-projects/mini-llm/` and `ai-token-tracker/`, and no product imports another. The current inventory is owned by `.agents/memory/project.md#product-index` — do not read this dated line as a full list. Each product has its own `AGENTS.md` and its own `python -m unittest discover -s tests` from its own directory.
 - CI (`.github/workflows/{agentops,universal-game-agent,mini-llm}.yml`, scope in `.github/CI.md`): path-filtered jobs, py3.11 CPU. UGA/mini-llm jobs install `requirements.txt` first. No lint/format/coverage, no GPU, no live-game, no exe packaging in CI.
 
 ## UGA checkpoint/lifecycle contracts 2026-10-01 (commit 2cb2413)
@@ -213,7 +203,7 @@ the other subfolders, the universal files here remain authoritative.
 - `Config.tokenizer_path` has no CLI flag and `prepare_data.py` does not record it in `meta.json`, so every checkpoint stores the default `data/tokenizer.json` regardless of which tokenizer was used. Only `src/generate.py --tokenizer` can override it at generation time.
 - `Config.train_bin` / `val_bin` / `checkpoint_dir` *are* settable via `src.train` flags, but a resumed run takes its config from the checkpoint, so those stored strings are authoritative unless re-passed. A checkpoint trained against non-default paths therefore resumes against the default paths.
 - That combination is load-bearing for validation: `Config.validate_against_data()` reads `meta.json` next to `train_bin` and raises when `vocab_size` disagrees, so a resume against a differently-prepped default path fails before any training happens. Reproduced on the TinyStories artifact (vocab 8192 vs the vocab-308 `data/processed/` prep).
-- Resolved in `docs/EXPERIMENT-tinystories.md`; the CLI gap itself was a known source-level wart, unfixed at the time of this entry.
+- Resolved in `small-projects/mini-llm/docs/EXPERIMENT-tinystories.md`; the CLI gap itself was a known source-level wart, unfixed at the time of this entry.
 
 ## mini-llm checkpoints are content-addressed 2026-10-04 (`8e7ef83`)
 

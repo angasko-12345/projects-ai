@@ -1,0 +1,10 @@
+Codex memory content-safe Git baseline
+captured_at=2026-11-13T19:44:49+0800
+repo_root=D:\admin\code\cli_files\codex\home\memories
+head=3dea188ea802baed1bbb833fb4deb44e35fda4b8
+branch=master
+status_entries=5
+modified_paths=3
+untracked_paths=2
+stored=metadata, path lists, SHA-256 file hashes, diff-stream fingerprints
+not_stored=patch contents, file contents, unrelated data
