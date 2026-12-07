@@ -23,6 +23,7 @@ from database.database import Database
 from design import tokens
 from engines.knowledge_packs import import_pack, pack_digest
 from features.codeintel import CodeintelService
+from core.archive import export_archive, import_archive
 from core.transcript import conversation_markdown
 from features.documents import DocumentError, DocumentReader, page_text
 from features.voice import VoiceService
@@ -224,8 +225,58 @@ class Core:
         return self.conversation_detail(conversation_id)
 
     def delete_conversation(self, conversation_id: str) -> dict[str, Any]:
+        if self.db.get_conversation(conversation_id) is None:
+            raise ApiError(404, "That conversation no longer exists.")
         self.db.delete_conversation(conversation_id)
-        return {"deleted": conversation_id, "conversations": self.conversations()}
+        self.brain.contexts.discard(conversation_id)
+        return {
+            "deleted": conversation_id,
+            "conversations": self.conversations(),
+            "trash": self.trash(),
+        }
+
+    # -- trash and backups -------------------------------------------------
+    def trash(self) -> list[dict[str, Any]]:
+        return [
+            {
+                **_conversation(conversation),
+                "deleted_at": conversation.deleted_at,
+            }
+            for conversation in self.db.trash_conversations()
+        ]
+
+    def restore_conversation(self, conversation_id: str) -> dict[str, Any]:
+        if not self.db.restore_conversation(conversation_id):
+            raise ApiError(404, "That conversation is not in the trash.")
+        self.brain.contexts.discard(conversation_id)
+        return {
+            "conversation": _conversation(self.db.get_conversation(conversation_id)),
+            "conversations": self.conversations(),
+            "trash": self.trash(),
+        }
+
+    def purge_conversation(self, conversation_id: str) -> dict[str, Any]:
+        if not self.db.purge_conversation(conversation_id):
+            raise ApiError(404, "That conversation is not in the trash.")
+        return {"purged": conversation_id, "trash": self.trash()}
+
+    def empty_trash(self) -> dict[str, Any]:
+        return {"removed": self.db.empty_trash(), "trash": []}
+
+    def export_archive(self) -> dict[str, Any]:
+        """A complete JSON backup, assembled from the live database."""
+
+        return export_archive(self.db)
+
+    def import_archive(self, payload: Any) -> dict[str, Any]:
+        from core.archive import ArchiveError
+
+        archive = payload.get("archive") if isinstance(payload, dict) else None
+        try:
+            counts = import_archive(self.db, archive if archive is not None else payload)
+        except ArchiveError as error:
+            raise ApiError(400, str(error)) from error
+        return {"imported": counts, "conversations": self.conversations()}
 
     def export_conversation(self, conversation_id: str) -> dict[str, Any]:
         """A Markdown transcript, assembled locally from stored turns."""

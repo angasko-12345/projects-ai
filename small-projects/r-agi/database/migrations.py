@@ -44,7 +44,7 @@ logger = logging.getLogger(__name__)
 
 #: Newest schema version this code knows how to produce. A migration is added
 #: only when a whole upgrade group is finished and tested together.
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 #: How long a migrator waits for the write lock before giving up.
 DEFAULT_BUSY_TIMEOUT_MS = 5000
@@ -260,6 +260,22 @@ CREATE INDEX IF NOT EXISTS idx_answer_gaps_question
 """,
 )
 
+def _v4_conversation_trash(conn: sqlite3.Connection) -> None:
+    """Deleted conversations move to a trash instead of vanishing.
+
+    Additive: one nullable column and one index. Every existing conversation
+    keeps ``deleted_at = NULL`` and is therefore active, so an upgrade changes
+    no visible row. Purging still deletes for good, which is what the erase
+    control promises.
+    """
+
+    conn.execute("ALTER TABLE conversations ADD COLUMN deleted_at TEXT")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_conversations_deleted "
+        "ON conversations(deleted_at)"
+    )
+
+
 #: The registry, in ascending version order. Later groups append here.
 _MIGRATIONS: tuple[Migration, ...] = (
     Migration(
@@ -278,6 +294,11 @@ _MIGRATIONS: tuple[Migration, ...] = (
         version=3,
         description="answer gaps: refused questions kept locally for curation",
         apply=_v3_answer_gaps,
+    ),
+    Migration(
+        version=4,
+        description="conversation trash: soft delete with restore and purge",
+        apply=_v4_conversation_trash,
     ),
 )
 

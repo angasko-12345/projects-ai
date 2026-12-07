@@ -729,6 +729,69 @@ def test_an_unanswered_question_reaches_the_gaps_route(
     assert body["gaps"] == []
 
 
+def test_trash_restore_and_purge_round_trip(bridge: BridgeHTTPServer) -> None:
+    status, created, _ = call(bridge, "POST", "/api/conversations", {"title": "Undo me"})
+    conversation_id = created["conversation"]["id"]
+    call(bridge, "POST", "/api/chat", {"conversation_id": conversation_id, "message": "2+2"})
+
+    status, deleted, _ = call(bridge, "DELETE", f"/api/conversations/{conversation_id}")
+    assert status == 200
+    assert [item["id"] for item in deleted["trash"]] == [conversation_id]
+    assert deleted["conversations"] == []
+    assert call(bridge, "GET", f"/api/conversations/{conversation_id}")[0] == 404
+
+    status, trash, _ = call(bridge, "GET", "/api/trash")
+    assert status == 200 and trash["trash"][0]["title"] == "Undo me"
+
+    status, restored, _ = call(
+        bridge, "POST", f"/api/trash/{conversation_id}/restore", {}
+    )
+    assert status == 200
+    assert restored["conversation"]["title"] == "Undo me"
+    assert restored["trash"] == []
+    detail = call(bridge, "GET", f"/api/conversations/{conversation_id}")[1]
+    assert len(detail["messages"]) == 2
+
+    call(bridge, "DELETE", f"/api/conversations/{conversation_id}")
+    status, purged, _ = call(bridge, "DELETE", f"/api/trash/{conversation_id}")
+    assert status == 200 and purged["trash"] == []
+    assert call(bridge, "GET", "/api/trash")[1]["trash"] == []
+
+
+def test_emptying_the_trash_only_touches_trashed_rows(bridge: BridgeHTTPServer) -> None:
+    active = call(bridge, "POST", "/api/conversations", {"title": "Keep"})[1]["conversation"]["id"]
+    doomed = call(bridge, "POST", "/api/conversations", {"title": "Drop"})[1]["conversation"]["id"]
+    call(bridge, "DELETE", f"/api/conversations/{doomed}")
+
+    status, emptied, _ = call(bridge, "DELETE", "/api/trash")
+    assert status == 200 and emptied["removed"] == 1
+    assert call(bridge, "GET", f"/api/conversations/{active}")[0] == 200
+
+
+def test_a_backup_can_be_exported_and_imported(bridge: BridgeHTTPServer) -> None:
+    conversation_id = call(bridge, "POST", "/api/conversations", {"title": "Backup me"})[1][
+        "conversation"
+    ]["id"]
+    call(bridge, "POST", "/api/chat", {"conversation_id": conversation_id, "message": "2+2"})
+
+    status, archive, _ = call(bridge, "GET", "/api/archive")
+    assert status == 200
+    assert archive["format"] == "r-agi-archive"
+    assert archive["version"] == 1
+    assert archive["conversations"][0]["title"] == "Backup me"
+    assert len(archive["conversations"][0]["messages"]) == 2
+
+    status, imported, _ = call(bridge, "POST", "/api/archive", {"archive": archive})
+    assert status == 200
+    assert imported["imported"]["conversations"] == 1
+    assert imported["imported"]["messages"] == 2
+    assert len(imported["conversations"]) == 2
+
+    status, refused, _ = call(bridge, "POST", "/api/archive", {"format": "nope"})
+    assert status == 400
+    assert "backup" in refused["error"].lower()
+
+
 def test_diagnostics_snapshot_is_json_ready(bridge: BridgeHTTPServer) -> None:
     status, snapshot, _ = call(bridge, "GET", "/api/diagnostics")
     assert status == 200

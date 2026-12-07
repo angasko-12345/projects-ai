@@ -340,6 +340,20 @@ class Handler(BaseHTTPRequestHandler):
         if head == ["settings", "action"] and method == "POST":
             return HTTPStatus.OK, core.data_action(str(payload.get("action") or ""))
 
+        if head == ["trash"] and method == "GET":
+            return HTTPStatus.OK, {"trash": core.trash()}
+        if head == ["trash"] and method == "DELETE":
+            return HTTPStatus.OK, core.empty_trash()
+        if len(head) == 3 and head[0] == "trash" and head[2] == "restore" and method == "POST":
+            return HTTPStatus.OK, core.restore_conversation(head[1])
+        if len(head) == 2 and head[0] == "trash" and method == "DELETE":
+            return HTTPStatus.OK, core.purge_conversation(head[1])
+
+        if head == ["archive"] and method == "GET":
+            return HTTPStatus.OK, core.export_archive()
+        if head == ["archive"] and method == "POST":
+            return HTTPStatus.OK, core.import_archive(payload)
+
         if head == ["gaps"] and method == "GET":
             return HTTPStatus.OK, core.answer_gaps()
         if head == ["gaps"] and method == "DELETE":

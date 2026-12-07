@@ -99,12 +99,16 @@ def test_snapshots_are_bounded() -> None:
     assert all(len(turn["text"]) <= 400 for turn in payload["turns"])
 
 
-def test_deleting_a_conversation_deletes_its_snapshot(tmp_path: Path) -> None:
+def test_purging_a_conversation_deletes_its_snapshot(tmp_path: Path) -> None:
     database = Database(tmp_path / "cascade.sqlite3")
     try:
         conversation = database.create_conversation().id
         database.save_context_state(conversation, "{}", version=1)
+        # Moving to trash keeps the snapshot so a restore keeps follow-up context.
         database.delete_conversation(conversation)
+        assert database.load_context_state(conversation) is not None
+        # Purging from trash erases the row and cascades to context_state.
+        database.purge_conversation(conversation)
         assert database.load_context_state(conversation) is None
     finally:
         database.close()

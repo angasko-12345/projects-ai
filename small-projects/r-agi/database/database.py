@@ -36,6 +36,8 @@ class Conversation:
     preview: str = ""
     message_count: int = 0
     pinned: bool = False
+    #: Set only for rows in the trash; active conversations leave it empty.
+    deleted_at: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,7 +196,7 @@ class Database:
                 "(SELECT content FROM messages m WHERE m.conversation_id = c.id "
                 " ORDER BY m.id DESC LIMIT 1) AS preview, "
                 "(SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count "
-                "FROM conversations c WHERE c.id = ?",
+                "FROM conversations c WHERE c.id = ? AND c.deleted_at IS NULL",
                 (conversation_id,),
             ).fetchone()
         return _conversation_from_row(row) if row else None
@@ -206,7 +208,8 @@ class Database:
                 "(SELECT content FROM messages m WHERE m.conversation_id = c.id "
                 " ORDER BY m.id DESC LIMIT 1) AS preview, "
                 "(SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count "
-                "FROM conversations c ORDER BY c.updated_at DESC, c.created_at DESC LIMIT ?",
+                "FROM conversations c WHERE c.deleted_at IS NULL "
+                "ORDER BY c.updated_at DESC, c.created_at DESC LIMIT ?",
                 (max(1, int(limit)),),
             ).fetchall()
         return [_conversation_from_row(row) for row in rows]
@@ -219,9 +222,10 @@ class Database:
                 "(SELECT content FROM messages m WHERE m.conversation_id = c.id "
                 " ORDER BY m.id DESC LIMIT 1) AS preview, "
                 "(SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count "
-                "FROM conversations c WHERE c.title LIKE ? OR EXISTS ("
+                "FROM conversations c WHERE c.deleted_at IS NULL AND ("
+                "c.title LIKE ? OR EXISTS ("
                 "  SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.content LIKE ?"
-                ") ORDER BY c.updated_at DESC LIMIT ?",
+                ")) ORDER BY c.updated_at DESC LIMIT ?",
                 (term, term, max(1, int(limit))),
             ).fetchall()
         return [_conversation_from_row(row) for row in rows]
@@ -244,12 +248,58 @@ class Database:
             self._conn.commit()
 
     def delete_conversation(self, conversation_id: str) -> bool:
+        """Move one conversation to the trash; nothing is erased yet."""
+
         with self._lock:
             cursor = self._conn.execute(
-                "DELETE FROM conversations WHERE id = ?", (conversation_id,)
+                "UPDATE conversations SET deleted_at = ? "
+                "WHERE id = ? AND deleted_at IS NULL",
+                (utc_now(), conversation_id),
             )
             self._conn.commit()
         return cursor.rowcount > 0
+
+    def restore_conversation(self, conversation_id: str) -> bool:
+        with self._lock:
+            cursor = self._conn.execute(
+                "UPDATE conversations SET deleted_at = NULL, updated_at = ? "
+                "WHERE id = ? AND deleted_at IS NOT NULL",
+                (utc_now(), conversation_id),
+            )
+            self._conn.commit()
+        return cursor.rowcount > 0
+
+    def trash_conversations(self, limit: int = 100) -> list[Conversation]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT c.*, "
+                "(SELECT content FROM messages m WHERE m.conversation_id = c.id "
+                " ORDER BY m.id DESC LIMIT 1) AS preview, "
+                "(SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count "
+                "FROM conversations c WHERE c.deleted_at IS NOT NULL "
+                "ORDER BY c.deleted_at DESC LIMIT ?",
+                (max(1, int(limit)),),
+            ).fetchall()
+        return [_conversation_from_row(row) for row in rows]
+
+    def purge_conversation(self, conversation_id: str) -> bool:
+        """Erase one trashed conversation for good. Active rows are refused."""
+
+        with self._lock:
+            cursor = self._conn.execute(
+                "DELETE FROM conversations WHERE id = ? AND deleted_at IS NOT NULL",
+                (conversation_id,),
+            )
+            self._conn.commit()
+        return cursor.rowcount > 0
+
+    def empty_trash(self) -> int:
+        with self._lock:
+            cursor = self._conn.execute(
+                "DELETE FROM conversations WHERE deleted_at IS NOT NULL"
+            )
+            self._conn.commit()
+        return cursor.rowcount
 
     def clear_conversations(self) -> int:
         with self._lock:
@@ -259,7 +309,9 @@ class Database:
 
     def conversation_count(self) -> int:
         with self._lock:
-            row = self._conn.execute("SELECT COUNT(*) AS n FROM conversations").fetchone()
+            row = self._conn.execute(
+                "SELECT COUNT(*) AS n FROM conversations WHERE deleted_at IS NULL"
+            ).fetchone()
         return int(row["n"]) if row else 0
 
     # -- messages ---------------------------------------------------------
@@ -867,6 +919,11 @@ def _conversation_from_row(row: sqlite3.Row) -> Conversation:
         preview=str(row["preview"]) if "preview" in keys and row["preview"] else "",
         message_count=int(row["message_count"]) if "message_count" in keys else 0,
         pinned=bool(row["pinned"]) if "pinned" in keys else False,
+        deleted_at=(
+            str(row["deleted_at"])
+            if "deleted_at" in keys and row["deleted_at"]
+            else ""
+        ),
     )
 
 
