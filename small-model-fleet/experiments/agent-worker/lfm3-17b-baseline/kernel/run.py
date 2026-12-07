@@ -35,6 +35,7 @@ print("bench harness:", BENCH_SRC)
 import smf_kaggle as K
 
 CONFIG = {
+    "kernel_id": "wataeshi/smf-lfm3-1-7b-baseline",
     "experiment_id": "agent-worker/lfm3-17b-baseline",
     "model_id": "LiquidAI/LFM3-1.7B",
     "revision": None,
@@ -67,7 +68,7 @@ model, tokenizer, minfo, env = K.load_model(
 )
 print(json.dumps(minfo, indent=2))
 
-gen = K.Generator(model, tokenizer, max_new_tokens=CONFIG["max_new_tokens"], name=CONFIG["model_id"],
+gen = K.sb.Generator(model, tokenizer, max_new_tokens=CONFIG["max_new_tokens"], name=CONFIG["model_id"],
                   enable_thinking=CONFIG["enable_thinking"])
 
 smoke = K.smoke_test(gen)

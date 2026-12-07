@@ -66,7 +66,9 @@ def slugify(text):
 
 
 kernels = sorted(glob.glob(os.path.join(ROOT, "experiments", "**", "kernel", "run.py"), recursive=True))
-check("all experiment kernels were found", len(kernels) == 6, [os.path.relpath(p, ROOT) for p in kernels])
+# 8 = 6 branch kernels (lfm3-1p7b x4, planner x2) + 2 preserved main
+# baselines (lfm3-17b x2, updated to the K.sb.Generator contract above).
+check("all experiment kernels were found", len(kernels) == 8, [os.path.relpath(p, ROOT) for p in kernels])
 
 for path in kernels:
     name = "/".join(os.path.relpath(path, ROOT).split(os.sep)[-3:-1])
