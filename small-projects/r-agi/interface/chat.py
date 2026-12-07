@@ -59,8 +59,8 @@ _SOURCE_BADGES: tuple[tuple[str, str, str], ...] = (
     ("rule", "Derived by rule", "neutral"),
     ("memory", "Memory", "neutral"),
     ("diagnostics", "Diagnostics", "neutral"),
-    ("task", "task", "neutral"),
-    ("acquisition", "acquisition", "neutral"),
+    ("task", "Task", "neutral"),
+    ("acquisition", "Acquisition", "neutral"),
 )
 
 

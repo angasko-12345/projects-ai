@@ -25,8 +25,8 @@ const SOURCE_BADGES: { kind: string; label: string }[] = [
   { kind: "rule", label: "Derived by rule" },
   { kind: "memory", label: "Memory" },
   { kind: "diagnostics", label: "Diagnostics" },
-  { kind: "task", label: "task" },
-  { kind: "acquisition", label: "acquisition" },
+  { kind: "task", label: "Task" },
+  { kind: "acquisition", label: "Acquisition" },
 ]
 
 /** Message kinds that claim a source, so a missing record reads as unknown. */
