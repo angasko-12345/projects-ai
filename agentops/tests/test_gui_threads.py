@@ -3,6 +3,7 @@ collapsed, selection signal, and multi-repo browsing that never creates a DB."""
 
 from __future__ import annotations
 
+import shutil
 import tempfile
 import unittest
 from dataclasses import replace
@@ -101,6 +102,7 @@ class ThreadListTest(unittest.TestCase):
         from agentops.state import StateStore
 
         base = Path(tempfile.mkdtemp(prefix="agentops-threads-"))
+        self.addCleanup(shutil.rmtree, base, ignore_errors=True)
         active, bare, other = base / "active", base / "bare", base / "other"
         for path in (active, bare, other):
             path.mkdir()
@@ -126,6 +128,7 @@ class ThreadListTest(unittest.TestCase):
         from agentops.state import StateStore
 
         other = Path(tempfile.mkdtemp(prefix="agentops-threads-"))
+        self.addCleanup(shutil.rmtree, other, ignore_errors=True)
         StateStore(other / ".agentops" / "state.sqlite").close()  # a DB that would qualify
         controller = FakeController()
         controller.state_path = Path("/pinned/state.sqlite")  # type: ignore[attr-defined]
@@ -141,10 +144,12 @@ class ThreadListTest(unittest.TestCase):
         qt_app()
         settings = AppSettings()
         settings.touch_repository("D:/repo")
+        settings_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, settings_dir, ignore_errors=True)
         window = MainWindow(
             FakeController(),
             settings=settings,
-            settings_file=Path(tempfile.mkdtemp()) / "settings.json",
+            settings_file=settings_dir / "settings.json",
         )
         self.addCleanup(destroy, window)
         window.resize(1100, 700)

@@ -99,6 +99,7 @@ class GuiSnapshotTest(unittest.TestCase):
         snap = _load_script()
         snap.configure_app()
         cls._base = Path(tempfile.mkdtemp(prefix="agentops-snaptest-"))
+        cls.addClassCleanup(shutil.rmtree, cls._base, ignore_errors=True)
         out = os.environ.get("AGENTOPS_SNAPSHOT_OUT")
         out_dir = Path(out) if out else None
         if out_dir:
