@@ -67,13 +67,13 @@
       "file": "evaluation/datasets/upgrade_parity.jsonl",
       "format": "parity_v1",
       "cases": 24,
-      "sha256": "482526cf0925e4dc3409eddd235d99abadf6a317e9ea25c59c7f84e79466ce82"
+      "sha256": "ec8f7903adb9badd27fe79eec4bd03f876969bec9a8b3af53cf4b049e5b03b60"
     },
     "semantic_quality": {
       "file": "evaluation/datasets/semantic_quality.jsonl",
       "format": "semantic_quality_v1",
       "cases": 80,
-      "sha256": "6ae56c65eeeda216d9bf6bb4696a6f9e8dae640b870e94dd5cb94cecd737faf3"
+      "sha256": "00bcd7f6af790b1198908f18f9bdeaadfcac8b996a25ad19b5873a45c3b59bcb"
     },
     "semantic_holdout": {
       "file": "evaluation/datasets/semantic_holdout.jsonl",
