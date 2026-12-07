@@ -7,7 +7,11 @@ agent runner and verifier, and checks the four Issue #4 behaviours:
 1. clean success reaches READY with every task PASSED;
 2. a failing verification is repaired and re-verified before READY;
 3. a review that REJECTS the change is repaired and re-reviewed before READY;
-4. a cancelled agent run never reaches READY.
+4. a cancelled agent run never reaches READY;
+5. a verification repair whose change is then rejected by review is handed
+   to review repair (and re-verified/re-reviewed) before READY;
+6. persistent mixed verification/review failures exhaust within a bounded
+   number of debugging tasks and never reach READY.
 
 The scripted agents speak the current output contract (a structured
 AgentResult JSON object, and a structured verdict line for review), because
@@ -67,6 +71,7 @@ def create_test_config():
         max_attempts=2,
         concurrency=1,
         max_repair_cycles=1,
+        max_review_rounds=2,
     )
 
 
@@ -218,6 +223,47 @@ def test_review_rejection_without_repair_is_not_ready():
     return not result.ready and any(t.status == TaskStatus.FAILED for t in tasks)
 
 
+def test_verification_repair_then_review_rejection_and_repair():
+    banner("TEST 6: VERIFICATION REPAIR, THEN REVIEW REJECTION AND REPAIR")
+    result, tasks, calls, verifies = run_scenario(
+        "Fix, then survive review",
+        review_verdicts=(REJECT,),
+        verifications=(False, True, True),
+    )
+    # Verification fails first; its repair verifies but the final review
+    # rejects, so the run must hand off to review repair -- a second
+    # debugging task, re-verification, and an approving re-review -- before
+    # READY, instead of ending the run at the first rejection.
+    debugging = [t for t in tasks if t.role == "debugging"]
+    return (
+        result.ready
+        and len(debugging) == 2
+        and calls.count("review") == 2
+        and verifies == [False, True, True]
+    )
+
+
+def test_persistent_mixed_failures_are_bounded():
+    banner("TEST 7: PERSISTENT MIXED FAILURES ARE BOUNDED")
+    result, tasks, calls, verifies = run_scenario(
+        "Mixed failures that never settle",
+        review_verdicts=(REJECT, REJECT, REJECT, REJECT),
+        verifications=(False, True, False, True),
+    )
+    # Verification fails, its repair verifies, review rejects; the first
+    # review repair breaks verification again and the second is rejected
+    # again. With the default budgets above (1 verification repair cycle
+    # + 2 review rounds) the run must stop not-ready after exactly that
+    # total of debugging tasks -- never looping unboundedly, never READY.
+    debugging = [t for t in tasks if t.role == "debugging"]
+    return (
+        not result.ready
+        and len(debugging) == 1 + 2
+        and verifies == [False, True, False, True]
+        and any(t.status == TaskStatus.FAILED for t in tasks)
+    )
+
+
 def test_cancellation():
     banner("CANCELLATION TEST")
     result, tasks, _calls, _verifies = run_scenario("Cancelled task", cancelled=True)
@@ -230,6 +276,11 @@ SCENARIOS = [
     ("TEST 3: Review Rejection and Repair", test_review_rejection_and_repair),
     ("TEST 3b: Persistent Rejection Not Ready", test_review_rejection_without_repair_is_not_ready),
     ("Cancellation Test", test_cancellation),
+    (
+        "TEST 6: Verification Repair Then Review Rejection",
+        test_verification_repair_then_review_rejection_and_repair,
+    ),
+    ("TEST 7: Persistent Mixed Failures Bounded", test_persistent_mixed_failures_are_bounded),
 ]
 
 

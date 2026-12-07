@@ -440,5 +440,121 @@ class ReviewRepairBudgetTests(_Harness):
         self.assertFalse(result.ready)
 
 
+class MixedFailureLoopSeamTests(_Harness):
+    """The verify-repair and review-repair seams hand off to each other.
+
+    Budget contract for one `run_high_level` invocation:
+    `max_repair_cycles` bounds verification-origin debugging tasks and
+    `max_review_rounds` bounds review-origin ones (distinct knobs), but
+    the total across both seams never exceeds their sum. Pure paths keep
+    their old counts: a pure verification failure spends only
+    `max_repair_cycles` debugging tasks and a pure review rejection only
+    `max_review_rounds`.
+    """
+
+    def _use_budgets(self, max_repair_cycles, max_review_rounds):
+        self.config = AppConfig(
+            self.config.agents,
+            self.config.role_preferences,
+            (("test",),),
+            max_attempts=2,
+            concurrency=1,
+            max_repair_cycles=max_repair_cycles,
+            max_review_rounds=max_review_rounds,
+        )
+
+    def _script_verifier(self, outcomes):
+        """One outcome per verification call; the last one repeats."""
+        calls = {"verification": 0}
+
+        async def _verifier(*args, **kwargs):
+            index = min(calls["verification"], len(outcomes) - 1)
+            calls["verification"] += 1
+            ok, output = outcomes[index]
+            return [MagicMock(succeeded=ok, output=output)]
+
+        self.verifier.run = MagicMock(side_effect=_verifier)
+        return calls
+
+    def test_verify_repair_then_review_reject_enters_review_repair(self):
+        # Seam A: verification fails, the repair fixes it, re-verification
+        # passes, but the final review rejects. That rejection must enter
+        # the review-repair path with the remaining review budget instead
+        # of ending the run after a single debugging task.
+        self._use_budgets(max_repair_cycles=1, max_review_rounds=2)
+        self._script_verifier(
+            [
+                (False, "initial verification failed"),
+                (True, "repaired verification passed"),
+                (True, "review-repair verification passed"),
+            ]
+        )
+        # Both attempts of the final review after the verification repair
+        # reject; the re-review after the review repair approves.
+        self.review_fails_while = lambda: self.review_calls <= 2
+        result = asyncio.run(self.engine().run_high_level("Add dark mode", Path.cwd()))
+        self.assertTrue(result.ready, result.summary)
+        debugging = self.tasks_of(result.workflow_id, "debugging")
+        self.assertEqual(len(debugging), 2, "one verify repair + one review repair")
+        second = debugging[1]
+        self.assertIn("REVIEW_FINDING: missing error handling", second.description)
+        self.assertIn(
+            "REVIEW_FINDING: missing error handling",
+            self.prompts[second.id],
+            "the review-repair debugging task must receive the review-failure context",
+        )
+
+    def test_review_repair_verification_failure_uses_remaining_rounds(self):
+        # Seam B: the review repair breaks verification. The remaining
+        # review round must be spent carrying the verification-failure
+        # context, not abandoned with an immediate not-ready.
+        self._use_budgets(max_repair_cycles=1, max_review_rounds=2)
+        self._script_verifier(
+            [
+                (True, "verification transcript"),
+                (False, "verification regressed marker"),
+                (True, "repaired verification passed"),
+            ]
+        )
+        # The initial review's attempts reject; the final re-review approves.
+        self.review_fails_while = lambda: self.review_calls <= 2
+        result = asyncio.run(self.engine().run_high_level("Add dark mode", Path.cwd()))
+        self.assertTrue(result.ready, result.summary)
+        debugging = self.tasks_of(result.workflow_id, "debugging")
+        self.assertEqual(len(debugging), 2, "the broken repair must spend a second round")
+        second = debugging[1]
+        self.assertIn("verification regressed marker", second.description)
+        self.assertIn(
+            "verification regressed marker",
+            self.prompt_for(result.workflow_id, "debugging", occurrence=1),
+            "round two must receive the verification-failure context",
+        )
+
+    def test_mixed_failures_never_exceed_total_budget(self):
+        # Persistent mixed failures with non-default 2 + 2 budgets: the
+        # verification seam spends both of its cycles (the second repair
+        # finally verifies, then its final review rejects), the review
+        # seam spends both of its rounds (the first breaks verification,
+        # the second is rejected again), and the run ends not-ready having
+        # created exactly max_repair_cycles + max_review_rounds debugging
+        # tasks -- never more.
+        self._use_budgets(max_repair_cycles=2, max_review_rounds=2)
+        self._script_verifier(
+            [
+                (False, "initial verification failed"),
+                (False, "first repair still fails verification"),
+                (True, "second repair verifies"),
+                (False, "review repair breaks verification"),
+                (True, "second review repair verifies"),
+            ]
+        )
+        self.review_fails_while = lambda: True
+        result = asyncio.run(self.engine().run_high_level("Add dark mode", Path.cwd()))
+        self.assertFalse(result.ready, result.summary)
+        debugging = self.tasks_of(result.workflow_id, "debugging")
+        self.assertEqual(len(debugging), 2 + 2)
+        self.assertLessEqual(len(debugging), 4)
+
+
 if __name__ == "__main__":
     unittest.main()

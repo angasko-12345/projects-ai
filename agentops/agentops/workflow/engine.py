@@ -583,7 +583,24 @@ class WorkflowEngine(
                 f"Verification was {verification.status.value}; no verification "
                 f"failure was demonstrated, so no repair was attempted.",
             )
+        # Shared debugging-task ceiling for this invocation: the
+        # verification-origin budget (`max_repair_cycles`) and the
+        # review-origin budget (`max_review_rounds`) stay distinct knobs,
+        # but together they cap the total at
+        # ``max_repair_cycles + max_review_rounds`` debugging tasks.
+        # `debugging_tasks_created` is threaded into `_repair_failed_review`
+        # so a verify->repair->reverify-pass->review-reject sequence spends
+        # only the remaining review rounds instead of a fresh budget.
+        try:
+            max_review_rounds = max(0, int(getattr(self.config, "max_review_rounds", 2)))
+        except (TypeError, ValueError):
+            max_review_rounds = 2
+        total_debugging_budget = self.config.max_repair_cycles + max_review_rounds
+        debugging_tasks_created = 0
         for _ in range(self.config.max_repair_cycles):
+            if debugging_tasks_created >= total_debugging_budget:
+                break
+            debugging_tasks_created += 1
             repair = self.state.add_task(
                 Task(
                     "Repair the configured verification failure.\n" + (verification.result or ""),
@@ -644,5 +661,21 @@ class WorkflowEngine(
                         review_task_id=final_review.id,
                     )
                     return WorkflowResult(workflow_id, True, ready.summary())
-                return WorkflowResult(workflow_id, False, "Repair or review did not pass.")
+                # Re-verification passed but the final review rejected the
+                # repaired change: hand off to the review-repair path with
+                # the debugging tasks already spent here, so it spends only
+                # the remaining review-round (and total) budget instead of
+                # returning not-ready with that budget unspent. The repair
+                # path itself refuses a non-FAILED review, preserving the
+                # no-demonstrated-failure / not-ready outcome for e.g. a
+                # BLOCKED final review.
+                return await self._repair_failed_review(
+                    workflow_id,
+                    description,
+                    working_directory,
+                    cancel_event,
+                    implementation.id,
+                    final_review,
+                    debugging_tasks_used=debugging_tasks_created,
+                )
         return WorkflowResult(workflow_id, False, "Repair or review did not pass.")
