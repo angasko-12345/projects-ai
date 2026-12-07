@@ -27,10 +27,12 @@ python -m unittest discover -s tests
 
 - Every module under `tests/` is a `unittest.TestCase` module. `pytest` may be used for
   convenience but is not the source of truth and is not configured in the repository.
-- GUI widget tests run on the Qt offscreen platform (`tests/qt_display.py`), so headless
-  Linux CI and a developer machine behave identically; those classes are marked
-  `@requires_qt` and are skipped only when the optional PySide6 dependency is
-  absent. Production GUI code never pretends a display exists. Controller-level
+- GUI widget tests run on the native `windows` Qt platform on win32 and on the
+  offscreen platform elsewhere (`tests/qt_display.py` defaults via `setdefault`, so an
+  explicit `QT_QPA_PLATFORM` preset wins; a forced offscreen run on win32 registers the
+  system Segoe UI fonts because that platform otherwise has an empty font database).
+  Those classes are marked `@requires_qt` and are skipped only when the optional PySide6
+  dependency is absent. Production GUI code never pretends a display exists. Controller-level
   GUI logic lives in non-Qt test classes and runs everywhere.
 - The current measured result for this product lives in
   `.agents/evidence/verification.json` (`product: "agentops"`), not in this file.

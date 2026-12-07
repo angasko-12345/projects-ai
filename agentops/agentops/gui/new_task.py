@@ -84,7 +84,7 @@ class NewTaskDialog(QDialog, AsyncMixin):
             'the README to match."'
         )
         self._description.setTabChangesFocus(True)
-        self._description.setMinimumHeight(100)  # keeps the content within 520px tall
+        self._description.setMinimumHeight(92)  # keeps the content within 520px tall
         if str(initial_description or "").strip():
             self._description.setPlainText(str(initial_description).strip())
         layout.addWidget(self._description)
