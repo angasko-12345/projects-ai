@@ -1,0 +1,149 @@
+{
+  "baseline_version": 1,
+  "phase": "P3",
+  "dataset_version": "2.0.p3",
+  "generated_at_utc": "2026-12-03T07:16:56Z",
+  "gates": {
+    "intent": {
+      "top1": {
+        "min": 0.95
+      }
+    },
+    "knowledge": {
+      "top1": {
+        "min": 0.95
+      },
+      "unknown_rejection": {
+        "min": 1.0
+      },
+      "leaks": {
+        "max": 0
+      }
+    },
+    "facts": {
+      "answer_correctness": {
+        "min": 1.0
+      },
+      "refusal_correctness": {
+        "min": 1.0
+      }
+    },
+    "math": {
+      "correctness": {
+        "min": 1.0
+      },
+      "unsafe_accepted": {
+        "max": 0
+      }
+    },
+    "semantics": {
+      "expectation_match": {
+        "min": 1.0
+      }
+    },
+    "determinism": {
+      "identical": {
+        "min": 1.0
+      }
+    },
+    "parity": {
+      "identical": {
+        "min": 1.0
+      },
+      "utterances": {
+        "min": 120
+      }
+    },
+    "semantic_quality": {
+      "case_accuracy": {
+        "min": 1.0
+      },
+      "claim_accuracy": {
+        "min": 1.0
+      },
+      "operation_accuracy": {
+        "min": 1.0
+      },
+      "status_accuracy": {
+        "min": 1.0
+      },
+      "refusal_correctness": {
+        "min": 1.0
+      }
+    },
+    "semantic_holdout": {
+      "case_accuracy": {
+        "min": 1.0
+      },
+      "claim_accuracy": {
+        "min": 1.0
+      },
+      "operation_accuracy": {
+        "min": 1.0
+      },
+      "status_accuracy": {
+        "min": 1.0
+      },
+      "refusal_correctness": {
+        "min": 1.0
+      }
+    },
+    "knowledge_paraphrase": {
+      "accuracy": {
+        "min": 0.9
+      }
+    },
+    "knowledge_adversarial": {
+      "refusal": {
+        "min": 1.0
+      },
+      "leaks": {
+        "max": 0
+      }
+    }
+  },
+  "metrics": {
+    "intent": {
+      "top1": 1.0
+    },
+    "knowledge": {
+      "top1": 1.0,
+      "unknown_rejection": 1.0,
+      "leaks": 0
+    },
+    "facts": {
+      "answer_correctness": 1.0,
+      "refusal_correctness": 1.0
+    },
+    "math": {
+      "correctness": 1.0,
+      "unsafe_accepted": 0
+    },
+    "semantics": {
+      "expectation_match": 1.0
+    },
+    "determinism": {
+      "identical": 1.0
+    },
+    "parity": {
+      "utterances": 177,
+      "identical": 1.0
+    },
+    "semantic_quality": {
+      "case_accuracy": 1.0,
+      "claim_accuracy": 1.0,
+      "operation_accuracy": 1.0,
+      "status_accuracy": 1.0,
+      "refusal_correctness": 1.0
+    },
+    "semantic_holdout": {},
+    "knowledge_paraphrase": {
+      "accuracy": 0.94,
+      "answered": 47
+    },
+    "knowledge_adversarial": {
+      "refusal": 1.0,
+      "leaks": 0
+    }
+  }
+}

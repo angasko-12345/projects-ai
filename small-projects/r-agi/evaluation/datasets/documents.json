@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "note": "Authored retrieval cases. Expected citations were written from the documents below, not from the retriever's output.",
+  "documents": [
+    {
+      "name": "handbook.txt",
+      "kind": "text",
+      "text": "The travel policy covers economy flights only. Receipts must be submitted within thirty days of the trip. The capital budget was approved in March after two revisions. Managers approve expenses above five hundred pounds."
+    },
+    {
+      "name": "report.pdf",
+      "kind": "pdf",
+      "text": "Quarterly maintenance spending rose by four percent. Field engineers closed twelve open tickets this quarter.\fThe capital budget for next year assumes a flat headcount. Auditors flagged the leasing contract in November."
+    },
+    {
+      "name": "ocean.txt",
+      "kind": "text",
+      "text": "The Gulf Stream keeps western Europe milder than its latitude suggests. Ocean currents redistribute heat around the globe. Overfishing threatens many commercial species."
+    }
+  ],
+  "cases": [
+    {
+      "id": "documents.001",
+      "query": "how long to submit receipts",
+      "expect": {"document": "handbook.txt", "contains": "thirty days"}
+    },
+    {
+      "id": "documents.002",
+      "query": "who approves expenses above five hundred pounds",
+      "expect": {"document": "handbook.txt", "contains": "Managers approve"}
+    },
+    {
+      "id": "documents.003",
+      "query": "capital budget for next year",
+      "expect": {"document": "report.pdf", "page": 2, "contains": "flat headcount"}
+    },
+    {
+      "id": "documents.004",
+      "query": "quarterly maintenance spending",
+      "expect": {"document": "report.pdf", "page": 1, "contains": "four percent"}
+    },
+    {
+      "id": "documents.005",
+      "query": "which auditors flagged the leasing contract",
+      "expect": {"document": "report.pdf", "page": 2, "contains": "leasing contract"}
+    },
+    {
+      "id": "documents.006",
+      "query": "gulf stream western europe",
+      "expect": {"document": "ocean.txt", "contains": "Gulf Stream"}
+    },
+    {
+      "id": "documents.007",
+      "query": "what keeps western europe milder",
+      "expect": {"document": "ocean.txt", "contains": "milder"}
+    },
+    {
+      "id": "documents.008",
+      "query": "ocean currents redistribute heat",
+      "expect": {"document": "ocean.txt", "contains": "redistribute heat"}
+    },
+    {
+      "id": "documents.009",
+      "query": "which engineers closed open tickets",
+      "expect": {"document": "report.pdf", "page": 1, "contains": "closed twelve open tickets"}
+    },
+    {
+      "id": "documents.010",
+      "query": "photosynthesis chlorophyll chloroplast",
+      "expect": {"refused": true}
+    },
+    {
+      "id": "documents.011",
+      "query": "sourdough starter hydration",
+      "expect": {"refused": true}
+    },
+    {
+      "id": "documents.012",
+      "query": "quantum entanglement Bell inequality",
+      "expect": {"refused": true}
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{"id": "intent.001", "input": "hello there", "expect": {"intent": "greeting"}, "source": "tests/test_intent.py"}
+{"id": "intent.002", "input": "good morning", "expect": {"intent": "greeting"}, "source": "tests/test_intent.py"}
+{"id": "intent.003", "input": "helo", "expect": {"intent": "greeting"}, "source": "tests/test_intent.py (fuzzy)"}
+{"id": "intent.004", "input": "bye", "expect": {"intent": "farewell"}, "source": "tests/test_intent.py"}
+{"id": "intent.005", "input": "thanks!", "expect": {"intent": "thanks"}, "source": "tests/test_intent.py"}
+{"id": "intent.006", "input": "sorry about that", "expect": {"intent": "apology"}, "source": "tests/test_intent.py"}
+{"id": "intent.007", "input": "how are you?", "expect": {"intent": "how_are_you"}, "source": "tests/test_intent.py"}
+{"id": "intent.008", "input": "who are you?", "expect": {"intent": "identity"}, "source": "tests/test_intent.py"}
+{"id": "intent.009", "input": "what can you do", "expect": {"intent": "capabilities"}, "source": "tests/test_intent.py"}
+{"id": "intent.010", "input": "help", "expect": {"intent": "help"}, "source": "tests/test_intent.py"}
+{"id": "intent.011", "input": "tell me a joke", "expect": {"intent": "joke"}, "source": "tests/test_intent.py"}
+{"id": "intent.012", "input": "tell me something funny", "expect": {"intent": "joke"}, "source": "tests/test_intent.py"}
+{"id": "intent.013", "input": "another joke", "expect": {"intent": "joke"}, "source": "tests/test_intent.py"}
+{"id": "intent.014", "input": "give me a riddle", "expect": {"intent": "riddle"}, "source": "tests/test_intent.py"}
+{"id": "intent.015", "input": "what is 2 + 2", "expect": {"intent": "math"}, "source": "tests/test_intent.py"}
+{"id": "intent.016", "input": "solve 2x + 3 = 7", "expect": {"intent": "math"}, "source": "tests/test_intent.py"}
+{"id": "intent.017", "input": "5!", "expect": {"intent": "math"}, "source": "tests/test_intent.py"}
+{"id": "intent.018", "input": "plot sin(x)", "expect": {"intent": "plot"}, "source": "tests/test_intent.py"}
+{"id": "intent.019", "input": "any more?", "expect": {"intent": "follow_up"}, "source": "tests/test_intent.py"}
+{"id": "intent.020", "input": "anything else", "expect": {"intent": "follow_up"}, "source": "tests/test_intent.py"}
+{"id": "intent.021", "input": "tell me more", "expect": {"intent": "follow_up"}, "source": "tests/test_intent.py"}
+{"id": "intent.022", "input": "what is photosynthesis", "expect": {"intent": "knowledge"}, "source": "tests/test_intent.py"}
+{"id": "intent.023", "input": "what is the capital of France", "expect": {"intent": "knowledge"}, "source": "tests/test_intent.py"}
+{"id": "intent.024", "input": "what is a prime number", "expect": {"intent": "knowledge"}, "source": "tests/test_intent.py"}
+{"id": "intent.025", "input": "what time is it", "expect": {"intent": "time"}, "source": "tests/test_intent.py"}
+{"id": "intent.026", "input": "what is today's date", "expect": {"intent": "date"}, "source": "tests/test_intent.py"}
+{"id": "intent.027", "input": "show me system diagnostics", "expect": {"intent": "diagnostics"}, "source": "tests/test_intent.py"}
+{"id": "intent.028", "input": "/help", "expect": {"intent": "command"}, "source": "tests/test_intent.py"}
+{"id": "intent.029", "input": "remember that I prefer dark coffee", "expect": {"intent": "memory_save"}, "source": "tests/test_intent.py"}
+{"id": "intent.030", "input": "what do you remember about coffee", "expect": {"intent": "memory_recall"}, "source": "tests/test_intent.py"}
+{"id": "intent.031", "input": "forget coffee", "expect": {"intent": "memory_forget"}, "source": "tests/test_intent.py"}
+{"id": "intent.032", "input": "forget everything", "expect": {"intent": "memory_clear"}, "source": "tests/test_intent.py"}
+{"id": "intent.033", "input": "summarize the document", "expect": {"intent": "document_summary"}, "source": "tests/test_intent.py"}
+{"id": "intent.034", "input": "search the document for gravity", "expect": {"intent": "document_search"}, "source": "tests/test_intent.py"}
+{"id": "intent.035", "input": "I feel lonely", "expect": {"intent": "smalltalk"}, "source": "tests/test_intent.py"}
+{"id": "intent.036", "input": "it's raining", "expect": {"intent": "smalltalk"}, "source": "tests/test_intent.py"}
+{"id": "intent.037", "input": "you are great", "expect": {"intent": "compliment"}, "source": "tests/test_intent.py"}
+{"id": "intent.038", "input": "asdfghjkl", "expect": {"intent": "unknown"}, "source": "tests/test_intent.py"}
+{"id": "intent.039", "input": "what is 5G", "expect": {"intent_not": "math"}, "source": "tests/test_intent.py"}
+{"id": "intent.040", "input": "what is COVID-19", "expect": {"intent_not": "math"}, "source": "tests/test_intent.py"}

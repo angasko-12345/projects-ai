@@ -23,6 +23,9 @@ class CommandSpec:
     description: str
     aliases: tuple[str, ...] = ()
     category: str = "general"
+    #: Registered and callable, but left out of `/help`. The parity goldens for
+    #: `/help` are immutable, so a command added later must not rewrite them.
+    hidden: bool = False
 
 
 @dataclass(slots=True)
@@ -65,7 +68,16 @@ class CommandRouter:
             raise ValueError(f"Command /{name} is already registered")
         self._commands[name] = _Registration(spec=spec, handler=handler)
         for alias in spec.aliases:
-            self._aliases[alias.lower().lstrip("/")] = name
+            key = alias.lower().lstrip("/")
+            if key == name:
+                raise ValueError(f"Command /{name} lists its own name as an alias")
+            if key in self._commands:
+                raise ValueError(f"Alias /{key} collides with a registered command")
+            if key in self._aliases:
+                raise ValueError(
+                    f"Alias /{key} is already registered for /{self._aliases[key]}"
+                )
+            self._aliases[key] = name
 
     def specs(self) -> list[CommandSpec]:
         return sorted(
@@ -127,6 +139,8 @@ class CommandRouter:
         ]
         current_category = ""
         for spec in self.specs():
+            if spec.hidden:
+                continue
             if spec.category != current_category:
                 current_category = spec.category
                 lines.append(f"**{current_category.title()}**")

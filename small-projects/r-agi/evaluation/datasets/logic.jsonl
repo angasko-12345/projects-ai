@@ -1,0 +1,9 @@
+{"id": "logic.001", "input": "is Mount Everest taller than K2", "expect": {"kind": "derived", "contains": ["8848.86", "8611"]}, "source": "tests/test_reasoning.py"}
+{"id": "logic.002", "input": "is K2 taller than Mount Everest", "expect": {"kind": "derived", "contains": ["**No.**"]}, "source": "tests/test_reasoning.py"}
+{"id": "logic.003", "input": "is a cell part of ecology", "expect": {"kind": "derived", "contains": ["cell part_of plant", "plant part_of ecology"]}, "source": "tests/test_reasoning.py"}
+{"id": "logic.004", "input": "is a plant part of ecology", "expect": {"kind": "derived", "contains": ["plant part_of ecology"]}, "source": "tests/test_logic.py"}
+{"id": "logic.005", "input": "does the industrial revolution cause climate change", "expect": {"kind": "derived", "contains": ["premise"]}, "source": "tests/test_reasoning.py"}
+{"id": "logic.006", "input": "does photosynthesis cause oxygen", "expect": {"kind": "refused"}, "source": "tests/test_reasoning.py"}
+{"id": "logic.007", "input": "is blorptastic taller than K2", "expect": {"kind": "unknown_entity"}, "source": "tests/test_reasoning.py"}
+{"id": "logic.008", "input": "is Jupiter older than Mars", "expect": {"kind": "refused"}, "source": "tests/test_reasoning.py"}
+{"id": "logic.009", "input": "how many mountains are there", "expect": {"kind": "derived", "contains": ["sample"]}, "source": "tests/test_reasoning.py"}

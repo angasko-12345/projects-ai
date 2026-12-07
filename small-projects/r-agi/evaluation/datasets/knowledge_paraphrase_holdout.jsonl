@@ -1,0 +1,25 @@
+{"id": "kph.001", "query": "how does the body defend itself against germs", "expected": "The immune system"}
+{"id": "kph.002", "query": "how do vaccines protect people", "expected": "Vaccines"}
+{"id": "kph.003", "query": "how does the greenhouse effect trap heat", "expected": "The greenhouse effect"}
+{"id": "kph.004", "query": "why does the ozone layer matter", "expected": "The ozone layer"}
+{"id": "kph.005", "query": "what makes the ground shake during an earthquake", "expected": "Earthquakes"}
+{"id": "kph.006", "query": "what is an atom made of", "expected": "Atoms"}
+{"id": "kph.007", "query": "how do plants turn sunlight into sugar", "expected": "Photosynthesis"}
+{"id": "kph.008", "query": "what does dna carry", "expected": "DNA"}
+{"id": "kph.009", "query": "how does natural selection change species", "expected": "Evolution by natural selection"}
+{"id": "kph.010", "query": "what happens inside a black hole", "expected": "Black holes"}
+{"id": "kph.011", "query": "how fast does light travel", "expected": "The speed of light"}
+{"id": "kph.012", "query": "how does water move through the water cycle", "expected": "The water cycle"}
+{"id": "kph.013", "query": "what makes a number prime", "expected": "Prime numbers"}
+{"id": "kph.014", "query": "what is the golden ratio used for", "expected": "The golden ratio"}
+{"id": "kph.015", "query": "why do prices go up over time", "expected": "Inflation"}
+{"id": "kph.016", "query": "how does compound interest grow savings", "expected": "Compound interest"}
+{"id": "kph.017", "query": "how do people make money from stocks", "expected": "Stocks"}
+{"id": "kph.018", "query": "what is the fibonacci sequence in nature", "expected": "The Fibonacci sequence"}
+{"id": "kph.019", "query": "how do computers use binary numbers", "expected": "Binary"}
+{"id": "kph.020", "query": "how does machine learning find patterns", "expected": "Machine learning"}
+{"id": "kph.021", "query": "how does encryption keep messages secret", "expected": "Encryption"}
+{"id": "kph.022", "query": "what does a vpn hide", "expected": "VPNs"}
+{"id": "kph.023", "query": "what is recursion in programming", "expected": "Recursion"}
+{"id": "kph.024", "query": "why do people need sleep", "expected": "Sleep"}
+{"id": "kph.025", "query": "what are cognitive biases", "expected": "Cognitive biases"}

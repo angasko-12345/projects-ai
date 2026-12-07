@@ -36,6 +36,8 @@ DATA_DIR: Final[Path] = PROJECT_ROOT / "data"
 DATABASE_PATH: Final[Path] = DATA_DIR / "r_agi.sqlite3"
 LOG_DIR: Final[Path] = DATA_DIR / "logs"
 PLOT_DIR: Final[Path] = DATA_DIR / "plots"
+#: Optional user knowledge packs (JSON). Missing directory means "no packs".
+KNOWLEDGE_PACK_DIR: Final[Path] = DATA_DIR / "knowledge"
 THEME_ASSET_DIR: Final[Path] = DATA_DIR / "theme_assets"
 ASSETS_DIR: Final[Path] = PROJECT_ROOT / "assets"
 
@@ -56,6 +58,64 @@ DEFAULT_SETTINGS: Final[dict[str, Any]] = {
     "font_scale": 1.0,
     "active_document_id": 0,
 }
+
+#: Feature flags with their code defaults. Later phases add their own entry here
+#: and gate their code on it, so a phase can be rolled back without a rebuild.
+#:
+#: ``router`` is structural rather than optional: P1 replaced the inline dispatch
+#: chain with :class:`core.router.Router`, and this build contains no second
+#: dispatch path. Turning it off in preferences logs a warning and keeps routing;
+#: rolling back means reverting to the pre-P1 commit.
+FEATURES: Final[dict[str, bool]] = {
+    "router": True,
+    #: U1: prefer a curated specific topic over the broader host that shares its
+    #: vocabulary. Off restores the pre-upgrade ranking exactly.
+    "specificity_tiebreak": True,
+    #: Retrieval: when the top-ranked topic does not explain the question, answer a
+    #: close candidate that covers it instead of refusing. Off restores the strict
+    #: single-candidate guard. Separate from ``specificity_tiebreak`` because this
+    #: is recall, not a preference between two plausible topics.
+    "coverage_rescue": True,
+    #: U2: answer relationship questions from the curated edge table.
+    "relations": True,
+    #: U4: persist bounded conversation context so a restart keeps continuity.
+    "context_persistence": True,
+    #: U5: accept feedback rows (write-only; no answer reads them).
+    "feedback": True,
+    #: U6: bounded forward chaining over typed premises.
+    "reasoning": True,
+}
+
+#: Each effective flag is mirrored to this preference key at startup, so the
+#: settings page and the evaluation report can show what actually ran.
+FEATURE_PREFERENCE_PREFIX: Final[str] = "feature."
+
+#: The persisted preference for every flag, keyed the way the settings payload and
+#: both settings pages read and write it. One namespace everywhere:
+#: ``feature.<name>``. A bare flag name is not a preference key.
+FEATURE_SETTINGS: Final[dict[str, bool]] = {
+    f"{FEATURE_PREFERENCE_PREFIX}{name}": default for name, default in FEATURES.items()
+}
+
+
+def feature_setting(name: str) -> str:
+    """The preference key that stores one flag's value."""
+
+    return f"{FEATURE_PREFERENCE_PREFIX}{name}"
+
+
+def feature_flags(database: Any = None) -> dict[str, bool]:
+    """Resolve every flag and mirror the effective value back to preferences."""
+
+    flags = dict(FEATURES)
+    if database is None:
+        return flags
+    for name, default in FEATURES.items():
+        key = feature_setting(name)
+        effective = bool(database.get_bool(key, default))
+        flags[name] = effective
+        database.set_preference(key, effective)
+    return flags
 
 
 @dataclass(frozen=True, slots=True)

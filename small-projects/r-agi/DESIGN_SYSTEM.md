@@ -15,6 +15,8 @@ interface invents its own colour, spacing or type size.
 | Safe Markdown subset for chat bubbles | `design/richtext.py` |
 | Reusable widgets | `design/components/` |
 | Screens assembled from those widgets | `interface/` |
+| Generated CSS for the web client | `web/src/styles/tokens.css` |
+| Token exporter | `scripts/export_web_tokens.py` |
 
 > Hard-coding a hex value, pixel padding or font size in an interface module is a
 > bug. Add a token or a component property instead.
@@ -38,9 +40,10 @@ interface invents its own colour, spacing or type size.
 
 ## Principles
 
-1. **Calm surfaces, one accent.** Backgrounds are near-black (dark) or cool
-   off-white (light). A single periwinkle/indigo accent marks primary actions and
-   focus. Semantic colour appears only for status.
+1. **Calm surfaces, ink accent.** Backgrounds are warm-tinted neutral: near-black
+   in dark, off-white in light. The accent is ink, not a hue — near-white on dark,
+   near-black on light — and it marks primary actions and focus. Semantic colour
+   appears only for status and is desaturated one step.
 2. **Hierarchy before decoration.** Size, weight, spacing and surface elevation
    establish order; borders and shadows are restrained.
 3. **One source of truth.** Tokens → QSS → components. No local styling.
@@ -54,8 +57,10 @@ interface invents its own colour, spacing or type size.
    path. Nothing is hover-only.
 8. **No emoji as interface icons.** All glyphs are stroke SVGs tinted per theme.
 
-Reference feel: modern developer tools and chat desktop apps (Linear, Raycast,
-Notion, recent ChatGPT desktop), without copying any of their branding.
+Reference feel: the working posture of current chat desktop apps — a quiet
+conversation column, a compact sidebar, little decorative chrome — expressed in a
+monochrome palette of our own. No other product's identity is copied; the
+reasoning is in `DESIGN.md`.
 
 ---
 
@@ -72,51 +77,54 @@ role (`accent`, `surface`, `error`), never a literal.
 
 | Role | Dark | Light | Used for |
 | --- | --- | --- | --- |
-| `bg` | `#0B0D11` | `#F5F6F9` | Window, page background |
-| `bg_elevated` | `#0F1217` | `#FFFFFF` | Sidebar, headers, dialogs |
-| `surface` | `#14181F` | `#FFFFFF` | Cards, bubbles, composer |
-| `surface_hover` | `#1A1F28` | `#F2F4F8` | Hovered rows and ghost buttons |
-| `surface_active` | `#202733` | `#E8ECF4` | Selected rows, pressed states |
-| `surface_sunken` | `#0E1116` | `#EEF1F6` | Code blocks, inset areas |
-| `overlay` | `rgba(5,7,10,55%)` | `rgba(20,26,38,28%)` | Modal scrim |
+| `bg` | `#0B0B0A` | `#F4F3EF` | Window, page background |
+| `bg_elevated` | `#101010` | `#FBFAF7` | Sidebar, headers, dialogs |
+| `surface` | `#141413` | `#FDFCF9` | Cards, bubbles, composer |
+| `surface_hover` | `#1B1B19` | `#F2F0EA` | Hovered rows and ghost buttons |
+| `surface_active` | `#232320` | `#E7E4DC` | Selected rows, pressed states |
+| `surface_sunken` | `#0E0E0D` | `#EDEBE5` | Code blocks, inset areas |
+| `overlay` | `rgba(8,8,7,62%)` | `rgba(24,23,20,26%)` | Modal scrim |
 
 **Lines and text**
 
 | Role | Dark | Light | Used for |
 | --- | --- | --- | --- |
-| `border` | `#212733` | `#E1E5ED` | Default component border |
-| `border_strong` | `#2D3542` | `#CCD3DF` | Hover border, separators |
-| `border_accent` | `rgba(124,152,255,45%)` | `rgba(65,99,255,45%)` | Focus ring, active outline |
-| `divider` | `#1B212B` | `#E8EBF1` | Horizontal rules |
-| `text_primary` | `#E9ECF2` | `#141922` | Headings, body |
-| `text_secondary` | `#A2ACBC` | `#4C5666` | Supporting copy |
-| `text_muted` | `#6D7889` | `#7C8798` | Metadata, placeholders |
-| `text_inverse` | `#0A0D13` | `#FFFFFF` | Text on accent fills |
+| `border` | `#262624` | `#DFDCD3` | Default component border |
+| `border_strong` | `#34342F` | `#C9C5BA` | Hover border, separators |
+| `border_accent` | `rgba(232,230,225,38%)` | `rgba(26,26,24,34%)` | Focus ring, active outline |
+| `divider` | `#1E1E1C` | `#E6E3DA` | Horizontal rules |
+| `text_primary` | `#ECEAE6` | `#1B1A17` | Headings, body |
+| `text_secondary` | `#A9A6A0` | `#56534D` | Supporting copy |
+| `text_muted` | `#8E8B83` | `#69645C` | Metadata, placeholders |
+| `text_inverse` | `#131311` | `#FBFAF7` | Text on accent fills |
 
 **Accent**
 
 | Role | Dark | Light |
 | --- | --- | --- |
-| `accent` | `#7C98FF` | `#4163FF` |
-| `accent_hover` | `#93AAFF` | `#3355F0` |
-| `accent_active` | `#6884F2` | `#2747DB` |
-| `accent_soft` | `rgba(124,152,255,16%)` | `rgba(65,99,255,10%)` |
-| `accent_text` | `#0A0D13` | `#FFFFFF` |
-| `secondary_accent` | `#C3A0FF` | `#8A5CF6` |
-| `secondary_accent_soft` | `rgba(195,160,255,14%)` | `rgba(138,92,246,9%)` |
+| `accent` | `#E8E6E1` | `#1A1A18` |
+| `accent_hover` | `#F5F3EE` | `#2E2D29` |
+| `accent_active` | `#D5D2CB` | `#0C0C0B` |
+| `accent_soft` | `rgba(232,230,225,12%)` | `rgba(26,26,24,7%)` |
+| `accent_text` | `#131311` | `#FBFAF7` |
+| `secondary_accent` | `#8C8A84` | `#6E6A62` |
+| `secondary_accent_soft` | `rgba(140,138,132,12%)` | `rgba(110,106,98,9%)` |
+
+`secondary_accent` is a neutral, kept for the few places that need a second
+weight (charts, the brand mark). It is not a second brand colour.
 
 **Semantic** — each has a solid and a soft variant for tinted backgrounds:
 
 | Role | Dark | Light | Meaning |
 | --- | --- | --- | --- |
-| `success` | `#4FD1A0` | `#108A63` | Saved, healthy, connected |
-| `warning` | `#E8B85C` | `#A8720A` | Optional add-on missing, caution |
-| `error` | `#F07C74` | `#C63B33` | Failed action, invalid expression |
-| `info` | `#61AEF5` | `#1F72C4` | Neutral status, tips |
+| `success` | `#7FA98C` | `#2E6B4F` | Saved, healthy, connected |
+| `warning` | `#C6A86B` | `#8A6614` | Optional add-on missing, caution |
+| `error` | `#C98A85` | `#A33A32` | Failed action, invalid expression |
+| `info` | `#8FA6B8` | `#3E6079` | Neutral status, tips |
 
 **Effects** — `selection`, `shadow`, `scrollbar`, `scrollbar_hover` complete the
-palette. Selection uses the accent at 22–34% alpha; scrollbars have a 10 px hit
-area with a 32 px minimum thumb.
+palette. Selection uses ink at 16–24% alpha; scrollbars have a 10 px hit area
+with a 32 px minimum thumb.
 
 ### Typography
 
@@ -141,7 +149,7 @@ Monospace:  Cascadia Code → JetBrains Mono → Consolas → SF Mono → monosp
 
 Weights: `regular 400`, `medium 500`, `semibold 600`, `bold 700`. Line heights:
 tight `1.2`, normal `1.5`, relaxed `1.65`. Tracking: tight `-0.2`, normal `0`,
-wide `+0.4`, wider `+1.2` px (used for uppercase labels).
+wide `+0.4`, wider `+1.0` px (used for uppercase labels).
 
 ### Spacing
 
@@ -154,29 +162,29 @@ rhythm. Never mix arbitrary values such as 7 or 13.
 
 | Token | px | Use |
 | --- | --- | --- |
-| `xs` | 4 | Badges, tiny chips |
-| `sm` | 6 | Inputs, small buttons |
-| `md` | 8 | Buttons, suggestions |
-| `lg` | 10 | Cards, nav rows |
-| `xl` | 14 | Panels, composer |
-| `2xl` | 18 | Dialogs, hero cards |
-| `pill` | 999 | Toggles, avatars, badges |
+| `xs` | 3 | Badges, tiny chips |
+| `sm` | 4 | Inputs, small buttons |
+| `md` | 6 | Buttons, suggestions |
+| `lg` | 8 | Cards, nav rows |
+| `xl` | 10 | Panels, composer |
+| `2xl` | 12 | Dialogs, hero cards |
+| `pill` | 999 | Switches and status dots only |
 
 ### Layout and sizing
 
 | Token | px |
 | --- | --- |
-| Sidebar expanded / collapsed | 284 / 76 |
+| Sidebar expanded / collapsed | 264 / 68 |
 | Page max width | 1080 |
-| Chat column max width | 860 |
+| Chat column max width | 780 |
 | Bubble max width | 660 |
-| Header height | 66 |
+| Header height | 60 |
 | Page margin | 24 |
 | Card max width | 760 |
-| Button sm / md / lg | 28 / 34 / 40 |
-| Input height | 36 |
-| Icon button / small | 32 / 28 |
-| Avatar | 30 |
+| Button sm / md / lg | 28 / 32 / 38 |
+| Input height | 34 |
+| Icon button / small | 30 / 26 |
+| Avatar | 28 |
 | Composer max height | 168 |
 | Scrollbar | 10 |
 
@@ -193,17 +201,17 @@ Rendered with `QGraphicsDropShadowEffect` only where depth communicates layering
 | Level | Blur | Y offset | Opacity |
 | --- | --- | --- | --- |
 | `none` | 0 | 0 | 0 |
-| `low` | 18 | 2 | 0.20 |
-| `medium` | 30 | 6 | 0.26 |
-| `high` | 48 | 12 | 0.32 |
-| `overlay` | 64 | 18 | 0.38 |
+| `low` | 12 | 2 | 0.16 |
+| `medium` | 22 | 4 | 0.20 |
+| `high` | 34 | 8 | 0.26 |
+| `overlay` | 48 | 12 | 0.30 |
 
 ### Motion
 
-Durations: `70` instant, `130` fast, `180` base, `260` slow, `420` slower (ms).
+Durations: `60` instant, `110` fast, `150` base, `200` slow, `300` slower (ms).
 Easing names map to Qt curves: standard `OutCubic`, emphasized `OutQuint`,
-decelerate `OutQuart`, accelerate `InCubic`, spring `OutBack` (used sparingly).
-Hover and press transitions are fast; page fades and toast slides use base/slow.
+decelerate `OutQuart`, accelerate `InCubic`, spring `OutBack` (toggle knob only).
+Hover and press transitions are fast; page fades use base.
 
 ### Opacity
 
@@ -259,6 +267,10 @@ signal semantics), so no manual teardown is needed.
 3. Custom paint events must connect to `theme_changed` and `update()`.
 4. Icons must be requested through the manager, not loaded from disk directly.
 5. New QSS belongs in `design/stylesheet.py`, next to the other rules.
+6. The web client reads the same tokens through generated CSS. After editing
+   `design/tokens.py`, run
+   `PYTHONPATH=. python scripts/export_web_tokens.py --write`; a test fails while
+   the CSS is stale.
 
 ---
 
@@ -270,7 +282,7 @@ All widgets live in `design/components/` and are re-exported from
 | Group | Components | Notes |
 | --- | --- | --- |
 | Buttons | `BaseButton`, `PrimaryButton`, `SecondaryButton`, `GhostButton`, `DangerButton`, `DangerGhostButton`, `LinkButton`, `ChipButton`, `IconButton`, `SendButton` | Variants, sizes, optional icon, tooltips, pressed/hover/focus states; icon-only buttons require accessible names |
-| Inputs | `TextInput`, `TextArea`, `SearchField`, `Composer` | Height 36, focus ring, placeholder role, search icon + clear, composer grows to 168 px |
+| Inputs | `TextInput`, `TextArea`, `SearchField`, `Composer` | Height 34, focus ring, placeholder role, search icon + clear, composer grows to 168 px |
 | Cards | `Card`, `SectionCard`, `IconTile`, `MetricCard` | Border + surface, optional title/description/action, metric value + trend |
 | Chat | `ChatMessage`, `TypingIndicator` | Role avatars, timestamps, copy/speak actions, Markdown-lite body, max-width bubbles; user bubbles right-aligned |
 | Badges | `Badge` | Neutral/accent/success/warning/error, optional status dot |

@@ -40,6 +40,8 @@ PAGES: tuple[tuple[str, str, str], ...] = (
     ("chat", "Chat", "message"),
     ("documents", "Documents", "book"),
     ("knowledge", "Knowledge", "list"),
+    ("gaps", "Gaps", "alert"),
+    ("code", "Code", "code"),
     ("diagnostics", "Diagnostics", "activity"),
     ("settings", "Settings", "settings"),
 )
@@ -331,7 +333,6 @@ class Sidebar(QWidget):
         self._search_timer.setSingleShot(True)
         self._search_timer.setInterval(180)
         self._search_timer.timeout.connect(lambda: self.search_changed.emit(self.search_field.text()))
-        self.search_field.text_changed.connect(lambda _text: self._search_timer.start())
 
         get_theme_manager().theme_changed.connect(self._apply_theme)
         self._apply_theme()
@@ -374,6 +375,9 @@ class Sidebar(QWidget):
         self._active_id = conversation_id
         for row in self._rows:
             row.set_active(row.conversation.id == conversation_id)
+
+    def conversation_ids(self) -> list[str]:
+        return [row.conversation.id for row in self._rows]
 
     def refresh_conversation(self, conversation: Conversation) -> None:
         for row in self._rows:

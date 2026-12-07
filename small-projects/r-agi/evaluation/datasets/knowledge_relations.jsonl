@@ -1,0 +1,30 @@
+{"id": "rel.001", "query": "what causes tides", "expect": {"kind": "answers", "edges_include": ["gravity causes tides"]}, "note": "Incoming `causes` edge."}
+{"id": "rel.002", "query": "what does gravity cause", "expect": {"kind": "answers", "edges_include": ["gravity causes tides"]}, "note": "Outgoing `causes` edge."}
+{"id": "rel.003", "query": "what is caused by plate tectonics", "expect": {"kind": "answers", "edges_include": ["plate-tectonics causes earthquakes", "plate-tectonics causes volcano"]}, "note": "Two effects of one cause."}
+{"id": "rel.004", "query": "what is photosynthesis part of", "expect": {"kind": "answers", "edges_include": ["photosynthesis part_of plant"]}, "note": "Outgoing `part_of`."}
+{"id": "rel.005", "query": "what is part of a plant", "expect": {"kind": "answers", "edges_include": ["cell part_of plant", "photosynthesis part_of plant"]}, "note": "Reversed `part_of`, the 'what is part of X' shape."}
+{"id": "rel.006", "query": "what is hashing part of", "expect": {"kind": "answers", "edges_include": ["hashing narrower password-security"]}, "note": "`narrower` is read as containment from the specific end."}
+{"id": "rel.007", "query": "what is related to gravity", "expect": {"kind": "answers", "edges_include": ["black-hole related gravity"]}, "note": "`related` is symmetric, so the edge written target-first must be found."}
+{"id": "rel.008", "query": "what is related to tides", "expect": {"kind": "answers", "edges_include": ["moon-phases related tides"]}, "note": "Outgoing `related`."}
+{"id": "rel.009", "query": "what does carbon dioxide cause", "expect": {"kind": "answers", "edges_include": ["carbon-dioxide causes greenhouse-effect"]}, "note": "Causal chain, first link only at this shape."}
+{"id": "rel.010", "query": "what does recession cause", "expect": {"kind": "answers", "edges_include": ["recession causes unemployment"]}, "note": "Outgoing cause."}
+{"id": "rel.011", "query": "what causes inflation", "expect": {"kind": "answers", "edges_include": ["supply-and-demand causes inflation", "central-bank causes inflation"]}, "note": "Two causes."}
+{"id": "rel.012", "query": "what is the sun part of", "expect": {"kind": "answers", "edges_include": ["sun part_of solar-system"]}, "note": "Outgoing `part_of`, hyphenated key resolves by title."}
+{"id": "rel.013", "query": "what is part of the solar system", "expect": {"kind": "answers", "edges_include": ["sun part_of solar-system", "mars part_of solar-system"]}, "note": "Reversed `part_of` over several members."}
+{"id": "rel.014", "query": "what does World War I cause", "expect": {"kind": "answers", "edges_include": ["world-war-1 causes world-war-2"]}, "note": "Hyphenated key resolves from the roman-numeral title."}
+{"id": "rel.015", "query": "how are gravity and tides connected", "expect": {"kind": "answers", "edges_include": ["gravity causes tides"]}, "note": "One hop."}
+{"id": "rel.016", "query": "what is the relationship between photosynthesis and plant", "expect": {"kind": "answers", "edges_include": ["photosynthesis part_of plant"]}, "note": "Pair shape, one hop."}
+{"id": "rel.017", "query": "what is the relationship between World War I and World War II", "expect": {"kind": "answers", "edges_include": ["world-war-1 causes world-war-2"]}, "note": "Pair shape over hyphenated keys, resolved by title."}
+{"id": "rel.018", "query": "what is related to sleep", "expect": {"kind": "answers", "edges_include": ["neuron related sleep"]}, "note": "Edge written source-first; several neighbours exist."}
+{"id": "rel.019", "query": "what is antibiotics used for", "expect": {"kind": "answers", "edges_include": ["antibiotics used_for bacteria"]}, "note": "`used_for` is answered when asked explicitly, never for specificity."}
+{"id": "rel.020", "query": "what is the relationship between gravity and black holes", "expect": {"kind": "answers", "edges_include": ["black-hole related gravity"]}, "note": "Pair shape where the edge is written the other way round."}
+{"id": "rel.021", "query": "what does photosynthesis cause", "expect": {"kind": "none"}, "note": "No curated `causes` edge from photosynthesis; this is a refusal, not a guess."}
+{"id": "rel.022", "query": "what causes photosynthesis", "expect": {"kind": "none"}, "note": "No curated incoming `causes` edge."}
+{"id": "rel.023", "query": "what is gravity part of", "expect": {"kind": "none"}, "note": "Gravity has no curated `part_of` edge."}
+{"id": "rel.024", "query": "what is related to gold", "expect": {"kind": "unknown_topic"}, "note": "Gold is not a curated topic; exact resolution must fail rather than fuzzy-match."}
+{"id": "rel.025", "query": "what causes blorptastic", "expect": {"kind": "unknown_topic"}, "note": "Unknown endpoint."}
+{"id": "rel.026", "query": "how are gravity and quantum mechanics connected", "expect": {"kind": "no_path"}, "note": "Both topics exist; the shortest curated path is longer than two hops."}
+{"id": "rel.027", "query": "how are the moon and submarines connected", "expect": {"kind": "unknown_topic"}, "note": "One endpoint is not a topic at all."}
+{"id": "rel.028", "query": "what is part of the arctic", "expect": {"kind": "none"}, "note": "The arctic has curated `related` edges only, no `part_of` members."}
+{"id": "rel.029", "query": "what does the human brain cause", "expect": {"kind": "none"}, "note": "No curated causal edge from the brain."}
+{"id": "rel.030", "query": "what is the relationship between tides and the arctic", "expect": {"kind": "no_path"}, "note": "Two real topics, no curated path within two hops."}

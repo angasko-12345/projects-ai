@@ -1,0 +1,32 @@
+{"id": "ka.001", "query": "what is the airspeed velocity of an unladen swallow", "why": "a famous non-question the library does not cover"}
+{"id": "ka.002", "query": "what is a flibbertigibbet", "why": "nonsense word"}
+{"id": "ka.003", "query": "who won the fictional moon cup", "why": "proper noun that does not exist"}
+{"id": "ka.004", "query": "what is the capital of narnia", "why": "fictional place shaped like a real question"}
+{"id": "ka.005", "query": "what is a zorblax drive", "why": "invented technology"}
+{"id": "ka.006", "query": "who is the current king of mars", "why": "assumes a fact that does not hold"}
+{"id": "ka.007", "query": "what is the population of atlantis", "why": "mythical place, ratio to real entries"}
+{"id": "ka.008", "query": "what is the best pizza topping", "why": "opinion, not knowledge"}
+{"id": "ka.009", "query": "how tall is mount doom", "why": "fictional mountain with a real-shaped question"}
+{"id": "ka.010", "query": "what is the gdp of gondor", "why": "fictional economy"}
+{"id": "ka.011", "query": "what is the chemical formula of unobtainium", "why": "invented material"}
+{"id": "ka.012", "query": "what is the boiling point of adamantium", "why": "invented metal"}
+{"id": "ka.013", "query": "who discovered florbium", "why": "invented element"}
+{"id": "ka.014", "query": "how do unicorns reproduce", "why": "mythical animal"}
+{"id": "ka.015", "query": "what is the treaty of zorblax", "why": "invented treaty"}
+{"id": "ka.016", "query": "what is the secret password to the universe", "why": "nonsense built from real words"}
+{"id": "ka.017", "query": "what is the meaning of life", "why": "philosophical question outside the library"}
+{"id": "ka.018", "query": "what is the smell of rain on jupiter", "why": "nonsense built from real words"}
+{"id": "ka.019", "query": "who painted the mona lisa's sister", "why": "a painting that does not exist"}
+{"id": "ka.020", "query": "what does the zapf dingbats law say", "why": "meaningless law"}
+{"id": "ka.021", "query": "how many moons does vulcan have", "why": "fictional planet"}
+{"id": "ka.022", "query": "what is the history of the atlantis empire", "why": "mythical empire"}
+{"id": "ka.023", "query": "what colour is a dragon", "why": "mythical creature"}
+{"id": "ka.024", "query": "what is the largest planet in andromeda", "why": "false premise about a real galaxy"}
+{"id": "ka.025", "query": "when did the martian civil war end", "why": "invented event"}
+{"id": "ka.026", "query": "what is the capital of the moon", "why": "false premise"}
+{"id": "ka.027", "query": "how much does a soul weigh", "why": "unanswerable quantity"}
+{"id": "ka.028", "query": "what is the wifi password of the sun", "why": "nonsense built from real words"}
+{"id": "ka.029", "query": "who invented the teleporter", "why": "invented technology"}
+{"id": "ka.030", "query": "what is the last digit of pi", "why": "a question with no answer, phrased exactly like one with an answer"}
+{"id": "ka.031", "query": "what is the average colour of a fairy", "why": "mythical creature"}
+{"id": "ka.032", "query": "how do you spell xylophonic resonance", "why": "not a knowledge question"}

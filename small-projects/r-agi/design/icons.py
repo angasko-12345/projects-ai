@@ -43,6 +43,7 @@ _PATHS: Final[dict[str, str]] = {
         '<circle cx="15" cy="6" r="2.4"/><circle cx="8.5" cy="12" r="2.4"/>'
         '<circle cx="15" cy="18" r="2.4"/>'
     ),
+    "code": '<path d="m9 7-5 5 5 5M15 7l5 5-5 5"/>',
     "file": (
         '<path d="M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/>'
         '<path d="M13.5 3v5.5H19M9 13h6M9 17h4"/>'
@@ -193,8 +194,11 @@ def icon(
     return result
 
 
-def app_icon(color: str = "#7C98FF", background: str = "#0B0D11") -> QIcon:
+def app_icon(color: str | None = None, background: str | None = None) -> QIcon:
     """Build the R-AGI application icon (a rounded badge with an R monogram)."""
+
+    color = color or tokens.DARK.accent
+    background = background or tokens.DARK.bg
 
     result = QIcon()
     for size in (16, 24, 32, 48, 64, 128, 256):
@@ -205,7 +209,8 @@ def app_icon(color: str = "#7C98FF", background: str = "#0B0D11") -> QIcon:
         painter.setBrush(Qt.GlobalColor.transparent)
         gradient = QLinearGradient(0, 0, size, size)
         gradient.setColorAt(0.0, QColor(color))
-        gradient.setColorAt(1.0, QColor("#C3A0FF"))
+        # One hue-less gradient: the ink accent into a deeper shade of itself.
+        gradient.setColorAt(1.0, QColor(color).darker(122))
         path = QPainterPath()
         inset = size * 0.06
         path.addRoundedRect(

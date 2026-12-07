@@ -133,6 +133,7 @@ class ChatPage(QWidget):
     action_requested = Signal(str, object)
     speak_requested = Signal(str)
     stop_speech_requested = Signal()
+    export_requested = Signal()
 
     def __init__(
         self,
@@ -159,6 +160,7 @@ class ChatPage(QWidget):
         self._typing_timer.setInterval(150)
         self._typing_timer.timeout.connect(self._show_typing)
         self._show_timestamps = database.get_bool("show_timestamps", True)
+        self._typing_enabled = database.get_bool("typing_indicator", True)
         self._tts_enabled = database.get_bool("tts_enabled", False)
         self._listening = False
         self._stop_event: threading.Event | None = None
@@ -219,6 +221,17 @@ class ChatPage(QWidget):
         self.stop_speech_button.clicked.connect(self.stop_speech_requested.emit)
         self.stop_speech_button.hide()
         row.addWidget(self.stop_speech_button, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        self.export_button = GhostButton(
+            "Export",
+            header,
+            icon_name="download",
+            icon_size=tokens.ICON_SIZES["sm"],
+            size="sm",
+            tooltip="Save this conversation as Markdown",
+        )
+        self.export_button.clicked.connect(self.export_requested.emit)
+        row.addWidget(self.export_button, 0, Qt.AlignmentFlag.AlignVCenter)
 
         self.clear_button = GhostButton(
             "Clear",
@@ -290,6 +303,7 @@ class ChatPage(QWidget):
         layout.addWidget(self.document_row)
 
         self.composer = Composer(area)
+        self.composer.set_send_on_enter(self.db.get_bool("send_on_enter", True))
         self.composer.submitted.connect(self._submit)
         self.composer.mic_button.clicked.connect(self._toggle_dictation)
         self.composer.speak_button.toggled.connect(self._on_speaker_toggled)
@@ -415,20 +429,34 @@ class ChatPage(QWidget):
         self.append_user_message(clean)
         self._typing_timer.start()
 
+        # Bind the reply to the conversation that asked for it. The window stays
+        # usable while the worker runs, so the user can switch or delete it.
+        conversation_id = self.current_conversation_id
         self.runner.run(
             self.brain.respond,
             clean,
-            self.current_conversation_id,
-            on_result=self._on_reply,
+            conversation_id,
+            on_result=lambda reply: self._on_reply(reply, conversation_id),
             on_error=self._on_task_error,
         )
 
-    def _on_reply(self, reply: object) -> None:
+    def _on_reply(self, reply: object, conversation_id: str | None = None) -> None:
         self._typing_timer.stop()
         self._hide_typing()
         self._set_busy(False)
         if not isinstance(reply, AssistantReply):
             self._on_task_error("The engine returned an unexpected result.")
+            return
+
+        if conversation_id is not None and conversation_id != self.current_conversation_id:
+            # The answer is already persisted for its own conversation; showing
+            # it here would attach it to an unrelated transcript.
+            logger.info(
+                "Reply for conversation %s arrived while %s is open; not rendered",
+                conversation_id,
+                self.current_conversation_id,
+            )
+            self.conversation_updated.emit()
             return
 
         if reply.action == "clear_chat":
@@ -476,7 +504,7 @@ class ChatPage(QWidget):
 
     # -- typing indicator -------------------------------------------------
     def _show_typing(self) -> None:
-        if not self._busy or self._typing is not None:
+        if not self._typing_enabled or not self._busy or self._typing is not None:
             return
         self._typing = TypingIndicator(self.column)
         self._insert_widget(self._typing)
@@ -549,6 +577,15 @@ class ChatPage(QWidget):
         self._show_timestamps = enabled
         for message in self._messages:
             message.time_label.setVisible(enabled)
+
+    def set_send_on_enter(self, enabled: bool) -> None:
+        self.composer.set_send_on_enter(enabled)
+
+    def set_typing_indicator(self, enabled: bool) -> None:
+        self._typing_enabled = bool(enabled)
+        if not self._typing_enabled:
+            self._typing_timer.stop()
+            self._hide_typing()
 
     def set_tts_enabled(self, enabled: bool) -> None:
         self._tts_enabled = enabled

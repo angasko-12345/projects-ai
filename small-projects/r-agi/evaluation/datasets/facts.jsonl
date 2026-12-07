@@ -1,0 +1,46 @@
+{"id": "facts.001", "input": "what is the population of France", "expect": {"contains": ["68,400,000"]}, "source": "tests/test_facts.py"}
+{"id": "facts.002", "input": "what is the capital of Japan", "expect": {"contains": ["Tokyo"]}, "source": "tests/test_facts.py"}
+{"id": "facts.003", "input": "what is the area of France", "expect": {"contains": ["551,695"]}, "source": "tests/test_facts.py"}
+{"id": "facts.004", "input": "what is the currency of Canada", "expect": {"contains": ["Canadian dollar"]}, "source": "tests/test_facts.py"}
+{"id": "facts.005", "input": "how tall is Everest", "expect": {"contains": ["8,848.86 m"]}, "source": "tests/test_facts.py"}
+{"id": "facts.006", "input": "what is the diameter of Mars", "expect": {"contains": ["6,779"]}, "source": "tests/test_facts.py"}
+{"id": "facts.007", "input": "how many moons does Saturn have", "expect": {"contains": ["146"]}, "source": "tests/test_facts.py"}
+{"id": "facts.008", "input": "how far is Mars from the sun", "expect": {"contains": ["227.9 million km"]}, "source": "tests/test_facts.py"}
+{"id": "facts.009", "input": "what's the population of Canada", "expect": {"contains": ["41,000,000"]}, "source": "tests/test_facts.py"}
+{"id": "facts.010", "input": "how many people live in Nigeria", "expect": {"contains": ["223,000,000"]}, "source": "tests/test_facts.py"}
+{"id": "facts.011", "input": "what is the population of China", "expect": {"contains": ["1,410,000,000"]}, "source": "tests/test_facts.py"}
+{"id": "facts.012", "input": "what language is spoken in Brazil", "expect": {"contains": ["Portuguese"]}, "source": "tests/test_facts.py"}
+{"id": "facts.013", "input": "what language does Japan speak", "expect": {"contains": ["Japanese"]}, "source": "tests/test_facts.py"}
+{"id": "facts.014", "input": "what continent is Egypt in", "expect": {"contains": ["Africa"]}, "source": "tests/test_facts.py"}
+{"id": "facts.015", "input": "where is Mount Everest", "expect": {"contains": ["Nepal and China"]}, "source": "tests/test_facts.py"}
+{"id": "facts.016", "input": "where is the Nile", "expect": {"contains": ["Egypt, Sudan"]}, "source": "tests/test_facts.py"}
+{"id": "facts.017", "input": "how deep is the Pacific", "expect": {"contains": ["4,280"]}, "source": "tests/test_facts.py"}
+{"id": "facts.018", "input": "how long is the Nile", "expect": {"contains": ["6,650"]}, "source": "tests/test_facts.py"}
+{"id": "facts.019", "input": "how tall is Manaslu", "expect": {"contains": ["8,163"]}, "source": "tests/test_facts.py"}
+{"id": "facts.020", "input": "what is the mouth of the Danube", "expect": {"contains": ["Black Sea"]}, "source": "tests/test_facts.py"}
+{"id": "facts.021", "input": "what currency is used in Norway", "expect": {"contains": ["Norwegian krone"]}, "source": "tests/test_facts.py"}
+{"id": "facts.022", "input": "what is the depth of the Atlantic", "expect": {"contains": ["3,646"]}, "source": "tests/test_facts.py"}
+{"id": "facts.023", "input": "which is taller, Everest or K2", "expect": {"contains": ["Mount Everest** taller"]}, "source": "tests/test_facts.py"}
+{"id": "facts.024", "input": "which is larger, France or Spain", "expect": {"contains": ["France** larger"]}, "source": "tests/test_facts.py"}
+{"id": "facts.025", "input": "which is smaller, France or Spain", "expect": {"contains": ["Spain** smaller"]}, "source": "tests/test_facts.py"}
+{"id": "facts.026", "input": "which is closer, Mars or Earth", "expect": {"contains": ["Earth** closer"]}, "source": "tests/test_facts.py"}
+{"id": "facts.027", "input": "which is bigger, Jupiter or Saturn", "expect": {"contains": ["Jupiter** larger"]}, "source": "tests/test_facts.py"}
+{"id": "facts.028", "input": "which is longer, the Nile or the Amazon", "expect": {"contains": ["Nile** longer"]}, "source": "tests/test_facts.py"}
+{"id": "facts.029", "input": "which is more populous, China or India", "expect": {"contains": ["India** more populous"]}, "source": "tests/test_facts.py"}
+{"id": "facts.030", "input": "compare France and Japan", "expect": {"contains": ["France vs Japan", "Capital", "Population", "Paris", "Tokyo"]}, "source": "tests/test_facts.py"}
+{"id": "facts.031", "input": "what is the tallest mountain", "expect": {"contains": ["Mount Everest", "fact table"]}, "source": "tests/test_facts.py"}
+{"id": "facts.032", "input": "what is the deepest ocean", "expect": {"contains": ["Pacific Ocean"]}, "source": "tests/test_facts.py"}
+{"id": "facts.033", "input": "which country has the largest population", "expect": {"contains": ["India"]}, "source": "tests/test_facts.py"}
+{"id": "facts.034", "input": "what is the largest country in Europe", "expect": {"contains": ["Russia"]}, "source": "tests/test_facts.py"}
+{"id": "facts.035", "input": "how tall is Everest in feet", "expect": {"contains": ["29,031.7 feet"]}, "source": "tests/test_facts.py"}
+{"id": "facts.036", "input": "what is the height of Everest in metres", "expect": {"contains": ["8,848.9 metres"]}, "source": "tests/test_facts.py"}
+{"id": "facts.037", "input": "how far is Mars from the sun in miles", "expect": {"contains": ["141.6 million miles"]}, "source": "tests/test_facts.py"}
+{"id": "facts.038", "input": "what is the area of France in square miles", "expect": {"contains": ["213,011 square miles"]}, "source": "tests/test_facts.py"}
+{"id": "facts.039", "input": "how long is the Nile in miles", "expect": {"contains": ["4,132.1 miles"]}, "source": "tests/test_facts.py"}
+{"id": "facts.040", "input": "which is taller, Everest or K2 in feet", "expect": {"contains": ["29,031.7 feet vs 28,251.3 feet"]}, "source": "tests/test_facts.py"}
+{"id": "facts.041", "input": "what is the population of France in feet", "expect": {"refused": true}, "source": "tests/test_facts.py"}
+{"id": "facts.042", "input": "how many moons does Saturn have in miles", "expect": {"refused": true}, "source": "tests/test_facts.py"}
+{"id": "facts.043", "input": "how tall is Everest in kilograms", "expect": {"refused": true}, "source": "tests/test_facts.py"}
+{"id": "facts.044", "input": "what is the smallest country", "expect": {"refused": true}, "source": "tests/test_facts.py (sampled table)"}
+{"id": "facts.045", "input": "what is the population of Atlantis", "expect": {"refused": true}, "source": "tests/test_facts.py"}
+{"id": "facts.046", "input": "which is nicer, France or Spain", "expect": {"refused": true}, "source": "tests/test_facts.py"}

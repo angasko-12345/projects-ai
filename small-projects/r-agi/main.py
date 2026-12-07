@@ -2,7 +2,9 @@
 
 Run with::
 
-    python main.py
+    python main.py              # web client, served by the local bridge
+    python main.py --desktop    # the PySide6 desktop client
+    python main.py --port 8765  # pin the bridge port
 
 The application is entirely rule-based: no language model, no neural network,
 no cloud inference. Everything it stores lives under ``data/`` next to this file.
@@ -10,6 +12,7 @@ no cloud inference. Everything it stores lives under ``data/`` next to this file
 
 from __future__ import annotations
 
+import argparse
 import ctypes
 import logging
 import sys
@@ -44,9 +47,9 @@ def _install_excepthook() -> None:
     sys.excepthook = hook
 
 
-def main() -> int:
-    config.configure_logging()
-    _install_excepthook()
+def desktop_main() -> int:
+    """Start the PySide6 desktop client."""
+
     layout = config.ensure_directories()
 
     try:
@@ -55,9 +58,10 @@ def main() -> int:
         from PySide6.QtWidgets import QApplication, QMessageBox
     except ImportError:
         print(
-            "R-AGI needs PySide6.\n\n"
+            "R-AGI's desktop client needs PySide6.\n\n"
             "Install the dependencies first:\n"
-            "    python -m pip install -r requirements.txt\n",
+            "    python -m pip install -r requirements.txt\n\n"
+            "The web client (python main.py) has no Qt requirement.",
             file=sys.stderr,
         )
         return 1
@@ -122,6 +126,46 @@ def main() -> int:
                 logger.debug("Database close failed", exc_info=True)
 
     return exit_code
+
+
+def web_main(*, port: int = 0, open_browser: bool = True) -> int:
+    """Start the local bridge and open the web client."""
+
+    config.ensure_directories()
+    from bridge.server import run
+
+    return run(port=port, open_browser=open_browser)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="r-agi",
+        description="R-AGI: local-first rule-based intelligence. No LLM, no cloud.",
+    )
+    parser.add_argument(
+        "--desktop",
+        action="store_true",
+        help="start the PySide6 desktop client instead of the web client",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=0,
+        help="bridge port (0 picks a free one)",
+    )
+    parser.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="do not open the web client in the default browser",
+    )
+    args, _unknown = parser.parse_known_args(argv)
+
+    config.configure_logging()
+    _install_excepthook()
+
+    if args.desktop:
+        return desktop_main()
+    return web_main(port=args.port, open_browser=not args.no_browser)
 
 
 if __name__ == "__main__":
