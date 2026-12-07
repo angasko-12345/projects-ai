@@ -2,21 +2,21 @@
   "generator": "scripts/docs_index.py",
   "note": "Generated from the working tree by scripts/docs_index.py. Do not hand-edit; run the generator instead.",
   "counts": {
-    "python_files": 170,
-    "python_files_production": 104,
-    "python_files_tests": 52,
+    "python_files": 172,
+    "python_files_production": 105,
+    "python_files_tests": 54,
     "python_files_evaluation": 5,
     "python_files_scripts": 2,
     "python_files_root": 3,
-    "source_lines": 47879,
-    "source_lines_production": 33548,
-    "source_lines_tests": 7669,
+    "source_lines": 46561,
+    "source_lines_production": 33841,
+    "source_lines_tests": 7875,
     "source_lines_evaluation": 2188,
-    "classes": 225,
-    "methods": 1046,
-    "functions": 349,
-    "test_files": 51,
-    "test_functions": 536,
+    "classes": 223,
+    "methods": 1045,
+    "functions": 352,
+    "test_files": 53,
+    "test_functions": 547,
     "knowledge_entries": 200,
     "knowledge_notes": 200,
     "knowledge_tags": 39,
@@ -49,8 +49,8 @@
     ],
     "jokes": 24,
     "riddles": 16,
-    "schema_version": 3,
-    "migrations": 3,
+    "schema_version": 4,
+    "migrations": 4,
     "semantic_modules": 11,
     "semantic_lines": 3696,
     "evaluation_suites": 18
@@ -130,16 +130,17 @@
     {
       "path": "bridge/core_api.py",
       "group": "other",
-      "lines": 749,
+      "lines": 800,
       "docstring": "Routes' other half: plain Python methods over the existing core.",
       "classes": 2,
-      "methods": 46,
+      "methods": 52,
       "functions": 7,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [
         "config",
         "core.answer",
+        "core.archive",
         "core.brain",
         "core.transcript",
         "database.database",
@@ -166,242 +167,272 @@
         "classes": [
           {
             "name": "ApiError",
-            "line": 52,
+            "line": 53,
             "methods": [
               {
                 "name": "__init__",
-                "line": 55,
+                "line": 56,
                 "decorators": []
               }
             ]
           },
           {
             "name": "Core",
-            "line": 140,
+            "line": 141,
             "methods": [
               {
                 "name": "__init__",
-                "line": 143,
+                "line": 144,
                 "decorators": []
               },
               {
                 "name": "close",
-                "line": 168,
+                "line": 169,
                 "decorators": []
               },
               {
                 "name": "bootstrap",
-                "line": 172,
+                "line": 173,
                 "decorators": []
               },
               {
                 "name": "conversations",
-                "line": 201,
+                "line": 202,
                 "decorators": []
               },
               {
                 "name": "create_conversation",
-                "line": 204,
+                "line": 205,
                 "decorators": []
               },
               {
                 "name": "conversation_detail",
-                "line": 208,
+                "line": 209,
                 "decorators": []
               },
               {
                 "name": "rename_conversation",
-                "line": 217,
+                "line": 218,
                 "decorators": []
               },
               {
                 "name": "delete_conversation",
-                "line": 226,
+                "line": 227,
+                "decorators": []
+              },
+              {
+                "name": "trash",
+                "line": 239,
+                "decorators": []
+              },
+              {
+                "name": "restore_conversation",
+                "line": 248,
+                "decorators": []
+              },
+              {
+                "name": "purge_conversation",
+                "line": 258,
+                "decorators": []
+              },
+              {
+                "name": "empty_trash",
+                "line": 263,
+                "decorators": []
+              },
+              {
+                "name": "export_archive",
+                "line": 266,
+                "decorators": []
+              },
+              {
+                "name": "import_archive",
+                "line": 271,
                 "decorators": []
               },
               {
                 "name": "export_conversation",
-                "line": 230,
+                "line": 281,
                 "decorators": []
               },
               {
                 "name": "chat",
-                "line": 244,
+                "line": 295,
                 "decorators": []
               },
               {
                 "name": "_lock_for",
-                "line": 260,
+                "line": 311,
                 "decorators": []
               },
               {
                 "name": "speak",
-                "line": 270,
+                "line": 321,
                 "decorators": []
               },
               {
                 "name": "stop_speaking",
-                "line": 288,
+                "line": 339,
                 "decorators": []
               },
               {
                 "name": "documents",
-                "line": 294,
+                "line": 345,
                 "decorators": []
               },
               {
                 "name": "import_document",
-                "line": 297,
+                "line": 348,
                 "decorators": []
               },
               {
                 "name": "delete_document",
-                "line": 330,
+                "line": 381,
                 "decorators": []
               },
               {
                 "name": "activate_document",
-                "line": 342,
+                "line": 393,
                 "decorators": []
               },
               {
                 "name": "_document_record",
-                "line": 351,
-                "decorators": []
-              },
-              {
-                "name": "search_document",
-                "line": 357,
-                "decorators": []
-              },
-              {
-                "name": "summarize_document",
-                "line": 371,
-                "decorators": []
-              },
-              {
-                "name": "document_text",
-                "line": 376,
-                "decorators": []
-              },
-              {
-                "name": "rename_document",
-                "line": 390,
-                "decorators": []
-              },
-              {
-                "name": "knowledge_summary",
                 "line": 402,
                 "decorators": []
               },
               {
+                "name": "search_document",
+                "line": 408,
+                "decorators": []
+              },
+              {
+                "name": "summarize_document",
+                "line": 422,
+                "decorators": []
+              },
+              {
+                "name": "document_text",
+                "line": 427,
+                "decorators": []
+              },
+              {
+                "name": "rename_document",
+                "line": 441,
+                "decorators": []
+              },
+              {
+                "name": "knowledge_summary",
+                "line": 453,
+                "decorators": []
+              },
+              {
                 "name": "knowledge_topic",
-                "line": 425,
+                "line": 476,
                 "decorators": []
               },
               {
                 "name": "knowledge_packs",
-                "line": 459,
-                "decorators": []
-              },
-              {
-                "name": "import_pack_bytes",
-                "line": 475,
-                "decorators": []
-              },
-              {
-                "name": "set_pack_enabled",
-                "line": 495,
-                "decorators": []
-              },
-              {
-                "name": "delete_pack",
-                "line": 501,
-                "decorators": []
-              },
-              {
-                "name": "save_override",
                 "line": 510,
                 "decorators": []
               },
               {
+                "name": "import_pack_bytes",
+                "line": 526,
+                "decorators": []
+              },
+              {
+                "name": "set_pack_enabled",
+                "line": 546,
+                "decorators": []
+              },
+              {
+                "name": "delete_pack",
+                "line": 552,
+                "decorators": []
+              },
+              {
+                "name": "save_override",
+                "line": 561,
+                "decorators": []
+              },
+              {
                 "name": "delete_override",
-                "line": 529,
+                "line": 580,
                 "decorators": []
               },
               {
                 "name": "analyze_code",
-                "line": 535,
+                "line": 586,
                 "decorators": []
               },
               {
                 "name": "code_impact",
-                "line": 565,
+                "line": 616,
                 "decorators": []
               },
               {
                 "name": "code_proposals",
-                "line": 577,
+                "line": 628,
                 "decorators": []
               },
               {
                 "name": "save_code_report",
-                "line": 584,
+                "line": 635,
                 "decorators": []
               },
               {
                 "name": "diagnostics",
-                "line": 591,
+                "line": 642,
                 "decorators": []
               },
               {
                 "name": "settings",
-                "line": 599,
+                "line": 650,
                 "decorators": []
               },
               {
                 "name": "settings_schema",
-                "line": 612,
+                "line": 663,
                 "decorators": []
               },
               {
                 "name": "update_settings",
-                "line": 617,
+                "line": 668,
                 "decorators": []
               },
               {
                 "name": "_apply_feature_changes",
-                "line": 653,
+                "line": 704,
                 "decorators": []
               },
               {
                 "name": "data_action",
-                "line": 670,
+                "line": 721,
                 "decorators": []
               },
               {
                 "name": "answer_gaps",
-                "line": 686,
+                "line": 737,
                 "decorators": []
               },
               {
                 "name": "clear_answer_gaps",
-                "line": 703,
+                "line": 754,
                 "decorators": []
               },
               {
                 "name": "memories",
-                "line": 707,
+                "line": 758,
                 "decorators": []
               },
               {
                 "name": "delete_memory",
-                "line": 720,
+                "line": 771,
                 "decorators": []
               },
               {
                 "name": "plot_path",
-                "line": 726,
+                "line": 777,
                 "decorators": []
               }
             ]
@@ -410,37 +441,37 @@
         "functions": [
           {
             "name": "_now",
-            "line": 61,
+            "line": 62,
             "decorators": []
           },
           {
             "name": "_jsonable",
-            "line": 65,
+            "line": 66,
             "decorators": []
           },
           {
             "name": "_conversation",
-            "line": 77,
+            "line": 78,
             "decorators": []
           },
           {
             "name": "_message",
-            "line": 88,
+            "line": 89,
             "decorators": []
           },
           {
             "name": "_document",
-            "line": 100,
+            "line": 101,
             "decorators": []
           },
           {
             "name": "reply_payload",
-            "line": 117,
+            "line": 118,
             "decorators": []
           },
           {
             "name": "decode_upload",
-            "line": 738,
+            "line": 789,
             "decorators": []
           }
         ]
@@ -449,7 +480,7 @@
     {
       "path": "bridge/server.py",
       "group": "other",
-      "lines": 564,
+      "lines": 578,
       "docstring": "The local HTTP bridge.",
       "classes": 2,
       "methods": 18,
@@ -549,32 +580,32 @@
               },
               {
                 "name": "_read_json",
-                "line": 356,
+                "line": 370,
                 "decorators": []
               },
               {
                 "name": "_json",
-                "line": 375,
+                "line": 389,
                 "decorators": []
               },
               {
                 "name": "_send",
-                "line": 379,
+                "line": 393,
                 "decorators": []
               },
               {
                 "name": "_static",
-                "line": 398,
+                "line": 412,
                 "decorators": []
               },
               {
                 "name": "_index",
-                "line": 441,
+                "line": 455,
                 "decorators": []
               },
               {
                 "name": "_plot",
-                "line": 448,
+                "line": 462,
                 "decorators": []
               }
             ]
@@ -583,22 +614,22 @@
         "functions": [
           {
             "name": "_split_host",
-            "line": 466,
+            "line": 480,
             "decorators": []
           },
           {
             "name": "_cookie",
-            "line": 508,
+            "line": 522,
             "decorators": []
           },
           {
             "name": "_int",
-            "line": 516,
+            "line": 530,
             "decorators": []
           },
           {
             "name": "run",
-            "line": 523,
+            "line": 537,
             "decorators": []
           }
         ]
@@ -746,6 +777,72 @@
           }
         ],
         "functions": []
+      }
+    },
+    {
+      "path": "core/archive.py",
+      "group": "production",
+      "lines": 215,
+      "docstring": "A portable JSON backup of everything this app stores.",
+      "classes": 1,
+      "methods": 0,
+      "functions": 6,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [
+        "config",
+        "database.database"
+      ],
+      "external_imports": [
+        "settings_registry"
+      ],
+      "stdlib_imports": [
+        "__future__",
+        "datetime",
+        "pathlib",
+        "re",
+        "typing"
+      ],
+      "symbols": {
+        "classes": [
+          {
+            "name": "ArchiveError",
+            "line": 31,
+            "methods": []
+          }
+        ],
+        "functions": [
+          {
+            "name": "_now",
+            "line": 35,
+            "decorators": []
+          },
+          {
+            "name": "_conversation_payload",
+            "line": 39,
+            "decorators": []
+          },
+          {
+            "name": "export_archive",
+            "line": 57,
+            "decorators": []
+          },
+          {
+            "name": "_text",
+            "line": 101,
+            "decorators": []
+          },
+          {
+            "name": "_require_list",
+            "line": 105,
+            "decorators": []
+          },
+          {
+            "name": "import_archive",
+            "line": 114,
+            "decorators": []
+          }
+        ]
       }
     },
     {
@@ -3365,131 +3462,6 @@
       }
     },
     {
-      "path": "data/scratch/old_knowledge.py",
-      "group": "other",
-      "lines": 1882,
-      "docstring": "Curated, offline knowledge base.",
-      "classes": 3,
-      "methods": 11,
-      "functions": 4,
-      "test_functions": 0,
-      "fixtures": 0,
-      "project_imports": [
-        "engines.knowledge_more"
-      ],
-      "external_imports": [],
-      "stdlib_imports": [
-        "__future__",
-        "dataclasses",
-        "difflib",
-        "random",
-        "re"
-      ],
-      "symbols": {
-        "classes": [
-          {
-            "name": "KnowledgeEntry",
-            "line": 62,
-            "methods": [
-              {
-                "name": "all_terms",
-                "line": 71,
-                "decorators": []
-              }
-            ]
-          },
-          {
-            "name": "LookupResult",
-            "line": 78,
-            "methods": [
-              {
-                "name": "ambiguous",
-                "line": 87,
-                "decorators": [
-                  "property"
-                ]
-              }
-            ]
-          },
-          {
-            "name": "KnowledgeEngine",
-            "line": 1708,
-            "methods": [
-              {
-                "name": "__post_init__",
-                "line": 1714,
-                "decorators": []
-              },
-              {
-                "name": "lookup",
-                "line": 1719,
-                "decorators": []
-              },
-              {
-                "name": "resolve",
-                "line": 1722,
-                "decorators": []
-              },
-              {
-                "name": "_score",
-                "line": 1769,
-                "decorators": []
-              },
-              {
-                "name": "suggestions",
-                "line": 1803,
-                "decorators": []
-              },
-              {
-                "name": "random_fact",
-                "line": 1816,
-                "decorators": []
-              },
-              {
-                "name": "count",
-                "line": 1819,
-                "decorators": []
-              },
-              {
-                "name": "topics",
-                "line": 1822,
-                "decorators": []
-              },
-              {
-                "name": "normalise",
-                "line": 1827,
-                "decorators": [
-                  "staticmethod"
-                ]
-              }
-            ]
-          }
-        ],
-        "functions": [
-          {
-            "name": "_entry",
-            "line": 91,
-            "decorators": []
-          },
-          {
-            "name": "_tokens",
-            "line": 1845,
-            "decorators": []
-          },
-          {
-            "name": "_coverage",
-            "line": 1850,
-            "decorators": []
-          },
-          {
-            "name": "_best_ratio",
-            "line": 1873,
-            "decorators": []
-          }
-        ]
-      }
-    },
-    {
       "path": "database/__init__.py",
       "group": "production",
       "lines": 35,
@@ -3513,10 +3485,10 @@
     {
       "path": "database/database.py",
       "group": "production",
-      "lines": 966,
+      "lines": 1023,
       "docstring": "SQLite persistence for R-AGI.",
       "classes": 9,
-      "methods": 59,
+      "methods": 63,
       "functions": 8,
       "test_functions": 0,
       "fixtures": 0,
@@ -3546,336 +3518,356 @@
           },
           {
             "name": "StoredMessage",
-            "line": 42,
+            "line": 44,
             "methods": []
           },
           {
             "name": "MemoryFact",
-            "line": 53,
+            "line": 55,
             "methods": []
           },
           {
             "name": "AnswerGap",
-            "line": 63,
+            "line": 65,
             "methods": []
           },
           {
             "name": "KnowledgeOverride",
-            "line": 74,
+            "line": 76,
             "methods": []
           },
           {
             "name": "PackFile",
-            "line": 89,
+            "line": 91,
             "methods": []
           },
           {
             "name": "FeedbackRecord",
-            "line": 101,
+            "line": 103,
             "methods": []
           },
           {
             "name": "DocumentRecord",
-            "line": 117,
+            "line": 119,
             "methods": []
           },
           {
             "name": "Database",
-            "line": 129,
+            "line": 131,
             "methods": [
               {
                 "name": "__init__",
-                "line": 132,
+                "line": 134,
                 "decorators": []
               },
               {
                 "name": "_initialise",
-                "line": 147,
+                "line": 149,
                 "decorators": []
               },
               {
                 "name": "close",
-                "line": 160,
+                "line": 162,
                 "decorators": []
               },
               {
                 "name": "create_conversation",
-                "line": 173,
+                "line": 175,
                 "decorators": []
               },
               {
                 "name": "get_conversation",
-                "line": 190,
+                "line": 192,
                 "decorators": []
               },
               {
                 "name": "list_conversations",
-                "line": 202,
+                "line": 204,
                 "decorators": []
               },
               {
                 "name": "search_conversations",
-                "line": 214,
+                "line": 217,
                 "decorators": []
               },
               {
                 "name": "rename_conversation",
-                "line": 229,
+                "line": 233,
                 "decorators": []
               },
               {
                 "name": "touch_conversation",
-                "line": 238,
+                "line": 242,
                 "decorators": []
               },
               {
                 "name": "delete_conversation",
-                "line": 246,
+                "line": 250,
+                "decorators": []
+              },
+              {
+                "name": "restore_conversation",
+                "line": 262,
+                "decorators": []
+              },
+              {
+                "name": "trash_conversations",
+                "line": 272,
+                "decorators": []
+              },
+              {
+                "name": "purge_conversation",
+                "line": 285,
+                "decorators": []
+              },
+              {
+                "name": "empty_trash",
+                "line": 296,
                 "decorators": []
               },
               {
                 "name": "clear_conversations",
-                "line": 254,
+                "line": 304,
                 "decorators": []
               },
               {
                 "name": "conversation_count",
-                "line": 260,
+                "line": 310,
                 "decorators": []
               },
               {
                 "name": "add_message",
-                "line": 266,
+                "line": 318,
                 "decorators": []
               },
               {
                 "name": "messages_for",
-                "line": 303,
+                "line": 355,
                 "decorators": []
               },
               {
                 "name": "clear_messages",
-                "line": 319,
+                "line": 371,
                 "decorators": []
               },
               {
                 "name": "message_count",
-                "line": 331,
+                "line": 383,
                 "decorators": []
               },
               {
                 "name": "last_conversation",
-                "line": 342,
+                "line": 394,
                 "decorators": []
               },
               {
                 "name": "set_preference",
-                "line": 347,
+                "line": 399,
                 "decorators": []
               },
               {
                 "name": "get_preference",
-                "line": 360,
+                "line": 412,
                 "decorators": []
               },
               {
                 "name": "get_bool",
-                "line": 367,
+                "line": 419,
                 "decorators": []
               },
               {
                 "name": "get_int",
-                "line": 372,
-                "decorators": []
-              },
-              {
-                "name": "get_float",
-                "line": 378,
-                "decorators": []
-              },
-              {
-                "name": "all_preferences",
-                "line": 384,
-                "decorators": []
-              },
-              {
-                "name": "delete_preference",
-                "line": 389,
-                "decorators": []
-              },
-              {
-                "name": "add_memory",
-                "line": 395,
-                "decorators": []
-              },
-              {
-                "name": "list_memories",
                 "line": 424,
                 "decorators": []
               },
               {
-                "name": "search_memories",
-                "line": 432,
+                "name": "get_float",
+                "line": 430,
                 "decorators": []
               },
               {
-                "name": "find_memory",
-                "line": 442,
+                "name": "all_preferences",
+                "line": 436,
                 "decorators": []
               },
               {
-                "name": "get_memory",
-                "line": 449,
+                "name": "delete_preference",
+                "line": 441,
                 "decorators": []
               },
               {
-                "name": "delete_memory",
-                "line": 456,
+                "name": "add_memory",
+                "line": 447,
                 "decorators": []
               },
               {
-                "name": "delete_memories_matching",
-                "line": 464,
-                "decorators": []
-              },
-              {
-                "name": "clear_memories",
+                "name": "list_memories",
                 "line": 476,
                 "decorators": []
               },
               {
-                "name": "memory_count",
-                "line": 482,
+                "name": "search_memories",
+                "line": 484,
                 "decorators": []
               },
               {
-                "name": "save_document",
-                "line": 488,
+                "name": "find_memory",
+                "line": 494,
                 "decorators": []
               },
               {
-                "name": "list_documents",
+                "name": "get_memory",
+                "line": 501,
+                "decorators": []
+              },
+              {
+                "name": "delete_memory",
+                "line": 508,
+                "decorators": []
+              },
+              {
+                "name": "delete_memories_matching",
                 "line": 516,
                 "decorators": []
               },
               {
+                "name": "clear_memories",
+                "line": 528,
+                "decorators": []
+              },
+              {
+                "name": "memory_count",
+                "line": 534,
+                "decorators": []
+              },
+              {
+                "name": "save_document",
+                "line": 540,
+                "decorators": []
+              },
+              {
+                "name": "list_documents",
+                "line": 568,
+                "decorators": []
+              },
+              {
                 "name": "get_document",
-                "line": 524,
+                "line": 576,
                 "decorators": []
               },
               {
                 "name": "delete_document",
-                "line": 531,
+                "line": 583,
                 "decorators": []
               },
               {
                 "name": "rename_document",
-                "line": 539,
+                "line": 591,
                 "decorators": []
               },
               {
                 "name": "document_count",
-                "line": 548,
+                "line": 600,
                 "decorators": []
               },
               {
                 "name": "save_override",
-                "line": 554,
+                "line": 606,
                 "decorators": []
               },
               {
                 "name": "list_overrides",
-                "line": 603,
+                "line": 655,
                 "decorators": []
               },
               {
                 "name": "get_override",
-                "line": 612,
+                "line": 664,
                 "decorators": []
               },
               {
                 "name": "set_override_active",
-                "line": 620,
+                "line": 672,
                 "decorators": []
               },
               {
                 "name": "delete_override",
-                "line": 629,
+                "line": 681,
                 "decorators": []
               },
               {
                 "name": "record_pack_file",
-                "line": 638,
+                "line": 690,
                 "decorators": []
               },
               {
                 "name": "list_pack_files",
-                "line": 660,
+                "line": 712,
                 "decorators": []
               },
               {
                 "name": "set_pack_enabled",
-                "line": 667,
+                "line": 719,
                 "decorators": []
               },
               {
                 "name": "delete_pack_file",
-                "line": 676,
+                "line": 728,
                 "decorators": []
               },
               {
                 "name": "save_context_state",
-                "line": 685,
+                "line": 737,
                 "decorators": []
               },
               {
                 "name": "load_context_state",
-                "line": 698,
+                "line": 750,
                 "decorators": []
               },
               {
                 "name": "delete_context_state",
-                "line": 708,
+                "line": 760,
                 "decorators": []
               },
               {
                 "name": "add_feedback",
-                "line": 718,
+                "line": 770,
                 "decorators": []
               },
               {
                 "name": "list_feedback",
-                "line": 763,
+                "line": 815,
                 "decorators": []
               },
               {
                 "name": "feedback_counts",
-                "line": 771,
+                "line": 823,
                 "decorators": []
               },
               {
                 "name": "add_answer_gap",
-                "line": 782,
+                "line": 834,
                 "decorators": []
               },
               {
                 "name": "answer_gap_groups",
-                "line": 802,
+                "line": 854,
                 "decorators": []
               },
               {
                 "name": "clear_answer_gaps",
-                "line": 822,
+                "line": 874,
                 "decorators": []
               },
               {
                 "name": "delete_feedback",
-                "line": 828,
+                "line": 880,
                 "decorators": []
               },
               {
                 "name": "stats",
-                "line": 837,
+                "line": 889,
                 "decorators": []
               }
             ]
@@ -3889,37 +3881,37 @@
           },
           {
             "name": "_conversation_from_row",
-            "line": 860,
+            "line": 912,
             "decorators": []
           },
           {
             "name": "_message_from_row",
-            "line": 873,
+            "line": 930,
             "decorators": []
           },
           {
             "name": "_memory_from_row",
-            "line": 889,
+            "line": 946,
             "decorators": []
           },
           {
             "name": "_override_from_row",
-            "line": 900,
+            "line": 957,
             "decorators": []
           },
           {
             "name": "_pack_from_row",
-            "line": 914,
+            "line": 971,
             "decorators": []
           },
           {
             "name": "_feedback_from_row",
-            "line": 925,
+            "line": 982,
             "decorators": []
           },
           {
             "name": "_document_from_row",
-            "line": 941,
+            "line": 998,
             "decorators": []
           }
         ]
@@ -3928,11 +3920,11 @@
     {
       "path": "database/migrations.py",
       "group": "production",
-      "lines": 597,
+      "lines": 618,
       "docstring": "Versioned, transactional migrations for R-AGI's SQLite database.",
       "classes": 2,
       "methods": 0,
-      "functions": 18,
+      "functions": 19,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [],
@@ -3978,78 +3970,83 @@
             "decorators": []
           },
           {
+            "name": "_v4_conversation_trash",
+            "line": 263,
+            "decorators": []
+          },
+          {
             "name": "registry",
-            "line": 287,
+            "line": 308,
             "decorators": []
           },
           {
             "name": "validate_registry",
-            "line": 293,
+            "line": 314,
             "decorators": []
           },
           {
             "name": "checksum",
-            "line": 321,
+            "line": 342,
             "decorators": []
           },
           {
             "name": "_utc_now",
-            "line": 330,
+            "line": 351,
             "decorators": []
           },
           {
             "name": "_has_table",
-            "line": 334,
+            "line": 355,
             "decorators": []
           },
           {
             "name": "ensure_history",
-            "line": 341,
+            "line": 362,
             "decorators": []
           },
           {
             "name": "history",
-            "line": 354,
+            "line": 375,
             "decorators": []
           },
           {
             "name": "current_version",
-            "line": 365,
+            "line": 386,
             "decorators": []
           },
           {
             "name": "pending",
-            "line": 377,
+            "line": 398,
             "decorators": []
           },
           {
             "name": "_table_counts",
-            "line": 394,
+            "line": 415,
             "decorators": []
           },
           {
             "name": "backup",
-            "line": 407,
+            "line": 428,
             "decorators": []
           },
           {
             "name": "_begin",
-            "line": 444,
+            "line": 465,
             "decorators": []
           },
           {
             "name": "_apply_one",
-            "line": 460,
+            "line": 481,
             "decorators": []
           },
           {
             "name": "migrate",
-            "line": 504,
+            "line": 525,
             "decorators": []
           },
           {
             "name": "verify_history",
-            "line": 556,
+            "line": 577,
             "decorators": []
           }
         ]
@@ -12006,6 +12003,45 @@
       }
     },
     {
+      "path": "tests/test_archive.py",
+      "group": "tests",
+      "lines": 63,
+      "docstring": "A backup carries conversations, messages, documents, memories and settings.",
+      "classes": 0,
+      "methods": 0,
+      "functions": 2,
+      "test_functions": 2,
+      "fixtures": 0,
+      "project_imports": [
+        "core.archive",
+        "database.database"
+      ],
+      "external_imports": [
+        "pytest"
+      ],
+      "stdlib_imports": [
+        "__future__",
+        "pathlib"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "test_export_then_import_rebuilds_the_same_data",
+            "line": 13,
+            "decorators": []
+          },
+          {
+            "name": "test_an_unusable_file_is_refused",
+            "line": 61,
+            "decorators": [
+              "pytest.mark.parametrize('payload', [[], {}, {'format': 'something-else', 'version': 1}, {'format': ARCHIVE_FORMAT, 'version': 99}])"
+            ]
+          }
+        ]
+      }
+    },
+    {
       "path": "tests/test_brain.py",
       "group": "tests",
       "lines": 343,
@@ -12145,12 +12181,12 @@
     {
       "path": "tests/test_bridge_api.py",
       "group": "tests",
-      "lines": 737,
+      "lines": 800,
       "docstring": "The bridge is tested against a real server on port 0, not a mock.",
       "classes": 0,
       "methods": 0,
-      "functions": 35,
-      "test_functions": 33,
+      "functions": 38,
+      "test_functions": 36,
       "fixtures": 1,
       "project_imports": [
         "core.answer"
@@ -12351,8 +12387,23 @@
             "decorators": []
           },
           {
-            "name": "test_diagnostics_snapshot_is_json_ready",
+            "name": "test_trash_restore_and_purge_round_trip",
             "line": 732,
+            "decorators": []
+          },
+          {
+            "name": "test_emptying_the_trash_only_touches_trashed_rows",
+            "line": 761,
+            "decorators": []
+          },
+          {
+            "name": "test_a_backup_can_be_exported_and_imported",
+            "line": 771,
+            "decorators": []
+          },
+          {
+            "name": "test_diagnostics_snapshot_is_json_ready",
+            "line": 795,
             "decorators": []
           }
         ]
@@ -12626,7 +12677,7 @@
     {
       "path": "tests/test_context_persist.py",
       "group": "tests",
-      "lines": 110,
+      "lines": 114,
       "docstring": "U4: conversation context survives a restart.",
       "classes": 0,
       "methods": 0,
@@ -12673,7 +12724,7 @@
             "decorators": []
           },
           {
-            "name": "test_deleting_a_conversation_deletes_its_snapshot",
+            "name": "test_purging_a_conversation_deletes_its_snapshot",
             "line": 102,
             "decorators": []
           }
@@ -16423,6 +16474,59 @@
           {
             "name": "test_every_feature_switch_has_a_web_control",
             "line": 61,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "tests/test_trash.py",
+      "group": "tests",
+      "lines": 76,
+      "docstring": "Deleted conversations go to a trash and can come back until they are purged.",
+      "classes": 0,
+      "methods": 0,
+      "functions": 6,
+      "test_functions": 6,
+      "fixtures": 0,
+      "project_imports": [
+        "database.database"
+      ],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "test_a_deleted_conversation_leaves_the_list_but_keeps_its_turns",
+            "line": 8,
+            "decorators": []
+          },
+          {
+            "name": "test_search_skips_the_trash",
+            "line": 23,
+            "decorators": []
+          },
+          {
+            "name": "test_restore_returns_the_conversation_and_its_messages",
+            "line": 32,
+            "decorators": []
+          },
+          {
+            "name": "test_purge_is_only_for_trashed_rows",
+            "line": 47,
+            "decorators": []
+          },
+          {
+            "name": "test_emptying_the_trash_erases_every_trashed_conversation",
+            "line": 60,
+            "decorators": []
+          },
+          {
+            "name": "test_clearing_every_conversation_also_clears_the_trash",
+            "line": 69,
             "decorators": []
           }
         ]

@@ -7,11 +7,11 @@ in the working tree; regenerate after moving code.
 
 | Kind | Count |
 | --- | --- |
-| Python files | 170 |
-| Classes | 225 |
-| Methods | 1046 |
-| Top-level functions (non-test) | 349 |
-| Test functions | 536 |
+| Python files | 172 |
+| Classes | 223 |
+| Methods | 1045 |
+| Top-level functions (non-test) | 352 |
+| Test functions | 547 |
 
 ## How to read an entry
 
@@ -62,6 +62,17 @@ _The canonical answer contract for R-AGI._
 - `SourceRef` (line 59)
 - `TraceStep` (line 75)
 - `AssistantReply` (line 89)
+
+### `core/archive.py` (215 lines)
+_A portable JSON backup of everything this app stores._
+
+- `ArchiveError` (line 31)
+- `_now()` (line 35)
+- `_conversation_payload()` (line 39)
+- `export_archive()` (line 57)
+- `_text()` (line 101)
+- `_require_list()` (line 105)
+- `import_archive()` (line 114)
 
 ### `core/brain.py` (362 lines)
 _The R-AGI brain: turn orchestration, persistence and configuration._
@@ -524,87 +535,91 @@ _A conversation as Markdown, for the export button in both clients._
 _Database package for R-AGI._
 
 
-### `database/database.py` (966 lines)
+### `database/database.py` (1023 lines)
 _SQLite persistence for R-AGI._
 
 - `Conversation` (line 31)
-- `StoredMessage` (line 42)
-- `MemoryFact` (line 53)
-- `AnswerGap` (line 63)
-- `KnowledgeOverride` (line 74)
-- `PackFile` (line 89)
-- `FeedbackRecord` (line 101)
-- `DocumentRecord` (line 117)
-- `Database` (line 129)
-  - `__init__` (line 132)
-  - `_initialise` (line 147)
-  - `close` (line 160)
-  - `create_conversation` (line 173)
-  - `get_conversation` (line 190)
-  - `list_conversations` (line 202)
-  - `search_conversations` (line 214)
-  - `rename_conversation` (line 229)
-  - `touch_conversation` (line 238)
-  - `delete_conversation` (line 246)
-  - `clear_conversations` (line 254)
-  - `conversation_count` (line 260)
-  - `add_message` (line 266)
-  - `messages_for` (line 303)
-  - `clear_messages` (line 319)
-  - `message_count` (line 331)
-  - `last_conversation` (line 342)
-  - `set_preference` (line 347)
-  - `get_preference` (line 360)
-  - `get_bool` (line 367)
-  - `get_int` (line 372)
-  - `get_float` (line 378)
-  - `all_preferences` (line 384)
-  - `delete_preference` (line 389)
-  - `add_memory` (line 395)
-  - `list_memories` (line 424)
-  - `search_memories` (line 432)
-  - `find_memory` (line 442)
-  - `get_memory` (line 449)
-  - `delete_memory` (line 456)
-  - `delete_memories_matching` (line 464)
-  - `clear_memories` (line 476)
-  - `memory_count` (line 482)
-  - `save_document` (line 488)
-  - `list_documents` (line 516)
-  - `get_document` (line 524)
-  - `delete_document` (line 531)
-  - `rename_document` (line 539)
-  - `document_count` (line 548)
-  - `save_override` (line 554)
-  - `list_overrides` (line 603)
-  - `get_override` (line 612)
-  - `set_override_active` (line 620)
-  - `delete_override` (line 629)
-  - `record_pack_file` (line 638)
-  - `list_pack_files` (line 660)
-  - `set_pack_enabled` (line 667)
-  - `delete_pack_file` (line 676)
-  - `save_context_state` (line 685)
-  - `load_context_state` (line 698)
-  - `delete_context_state` (line 708)
-  - `add_feedback` (line 718)
-  - `list_feedback` (line 763)
-  - `feedback_counts` (line 771)
-  - `add_answer_gap` (line 782)
-  - `answer_gap_groups` (line 802)
-  - `clear_answer_gaps` (line 822)
-  - `delete_feedback` (line 828)
-  - `stats` (line 837)
+- `StoredMessage` (line 44)
+- `MemoryFact` (line 55)
+- `AnswerGap` (line 65)
+- `KnowledgeOverride` (line 76)
+- `PackFile` (line 91)
+- `FeedbackRecord` (line 103)
+- `DocumentRecord` (line 119)
+- `Database` (line 131)
+  - `__init__` (line 134)
+  - `_initialise` (line 149)
+  - `close` (line 162)
+  - `create_conversation` (line 175)
+  - `get_conversation` (line 192)
+  - `list_conversations` (line 204)
+  - `search_conversations` (line 217)
+  - `rename_conversation` (line 233)
+  - `touch_conversation` (line 242)
+  - `delete_conversation` (line 250)
+  - `restore_conversation` (line 262)
+  - `trash_conversations` (line 272)
+  - `purge_conversation` (line 285)
+  - `empty_trash` (line 296)
+  - `clear_conversations` (line 304)
+  - `conversation_count` (line 310)
+  - `add_message` (line 318)
+  - `messages_for` (line 355)
+  - `clear_messages` (line 371)
+  - `message_count` (line 383)
+  - `last_conversation` (line 394)
+  - `set_preference` (line 399)
+  - `get_preference` (line 412)
+  - `get_bool` (line 419)
+  - `get_int` (line 424)
+  - `get_float` (line 430)
+  - `all_preferences` (line 436)
+  - `delete_preference` (line 441)
+  - `add_memory` (line 447)
+  - `list_memories` (line 476)
+  - `search_memories` (line 484)
+  - `find_memory` (line 494)
+  - `get_memory` (line 501)
+  - `delete_memory` (line 508)
+  - `delete_memories_matching` (line 516)
+  - `clear_memories` (line 528)
+  - `memory_count` (line 534)
+  - `save_document` (line 540)
+  - `list_documents` (line 568)
+  - `get_document` (line 576)
+  - `delete_document` (line 583)
+  - `rename_document` (line 591)
+  - `document_count` (line 600)
+  - `save_override` (line 606)
+  - `list_overrides` (line 655)
+  - `get_override` (line 664)
+  - `set_override_active` (line 672)
+  - `delete_override` (line 681)
+  - `record_pack_file` (line 690)
+  - `list_pack_files` (line 712)
+  - `set_pack_enabled` (line 719)
+  - `delete_pack_file` (line 728)
+  - `save_context_state` (line 737)
+  - `load_context_state` (line 750)
+  - `delete_context_state` (line 760)
+  - `add_feedback` (line 770)
+  - `list_feedback` (line 815)
+  - `feedback_counts` (line 823)
+  - `add_answer_gap` (line 834)
+  - `answer_gap_groups` (line 854)
+  - `clear_answer_gaps` (line 874)
+  - `delete_feedback` (line 880)
+  - `stats` (line 889)
 - `utc_now()` (line 24)
-- `_conversation_from_row()` (line 860)
-- `_message_from_row()` (line 873)
-- `_memory_from_row()` (line 889)
-- `_override_from_row()` (line 900)
-- `_pack_from_row()` (line 914)
-- `_feedback_from_row()` (line 925)
-- `_document_from_row()` (line 941)
+- `_conversation_from_row()` (line 912)
+- `_message_from_row()` (line 930)
+- `_memory_from_row()` (line 946)
+- `_override_from_row()` (line 957)
+- `_pack_from_row()` (line 971)
+- `_feedback_from_row()` (line 982)
+- `_document_from_row()` (line 998)
 
-### `database/migrations.py` (597 lines)
+### `database/migrations.py` (618 lines)
 _Versioned, transactional migrations for R-AGI's SQLite database._
 
 - `MigrationError` (line 63)
@@ -612,21 +627,22 @@ _Versioned, transactional migrations for R-AGI's SQLite database._
 - `_v1_baseline()` (line 85)
 - `_v2_upgrade_group()` (line 160)
 - `_v3_answer_gaps()` (line 235)
-- `registry()` (line 287)
-- `validate_registry()` (line 293)
-- `checksum()` (line 321)
-- `_utc_now()` (line 330)
-- `_has_table()` (line 334)
-- `ensure_history()` (line 341)
-- `history()` (line 354)
-- `current_version()` (line 365)
-- `pending()` (line 377)
-- `_table_counts()` (line 394)
-- `backup()` (line 407)
-- `_begin()` (line 444)
-- `_apply_one()` (line 460)
-- `migrate()` (line 504)
-- `verify_history()` (line 556)
+- `_v4_conversation_trash()` (line 263)
+- `registry()` (line 308)
+- `validate_registry()` (line 314)
+- `checksum()` (line 342)
+- `_utc_now()` (line 351)
+- `_has_table()` (line 355)
+- `ensure_history()` (line 362)
+- `history()` (line 375)
+- `current_version()` (line 386)
+- `pending()` (line 398)
+- `_table_counts()` (line 415)
+- `backup()` (line 428)
+- `_begin()` (line 465)
+- `_apply_one()` (line 481)
+- `migrate()` (line 525)
+- `verify_history()` (line 577)
 
 ### `design/__init__.py` (9 lines)
 _R-AGI design system: tokens, theming, icons and reusable components._
@@ -2010,8 +2026,9 @@ _Export design tokens to CSS for the web client._
 | --- | --- | --- |
 | `tests/conftest.py` | 0 | 2 |
 | `tests/test_answer_contract.py` | 6 | 0 |
+| `tests/test_archive.py` | 2 | 0 |
 | `tests/test_brain.py` | 22 | 0 |
-| `tests/test_bridge_api.py` | 33 | 1 |
+| `tests/test_bridge_api.py` | 36 | 1 |
 | `tests/test_codeintel.py` | 42 | 0 |
 | `tests/test_context_persist.py` | 6 | 0 |
 | `tests/test_conversation.py` | 6 | 1 |
@@ -2059,4 +2076,5 @@ _Export design tokens to CSS for the web client._
 | `tests/test_semantics_parser.py` | 18 | 2 |
 | `tests/test_services.py` | 6 | 0 |
 | `tests/test_settings_registry.py` | 6 | 0 |
+| `tests/test_trash.py` | 6 | 0 |
 | `tests/test_voice.py` | 2 | 0 |

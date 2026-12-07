@@ -8,10 +8,10 @@ case count is higher than the function count.
 
 | Metric | Value |
 | --- | --- |
-| Test files | 51 |
-| Test functions | 536 |
-| Parametrized functions | 33 |
-| Production modules | 104 |
+| Test files | 53 |
+| Test functions | 547 |
+| Parametrized functions | 34 |
+| Production modules | 105 |
 
 ## 2. Collection by file
 
@@ -19,8 +19,9 @@ case count is higher than the function count.
 | --- | --- | --- |
 | `tests/conftest.py` | 0 | 2 |
 | `tests/test_answer_contract.py` | 6 | 0 |
+| `tests/test_archive.py` | 2 | 0 |
 | `tests/test_brain.py` | 22 | 0 |
-| `tests/test_bridge_api.py` | 33 | 1 |
+| `tests/test_bridge_api.py` | 36 | 1 |
 | `tests/test_codeintel.py` | 42 | 0 |
 | `tests/test_context_persist.py` | 6 | 0 |
 | `tests/test_conversation.py` | 6 | 1 |
@@ -68,6 +69,7 @@ case count is higher than the function count.
 | `tests/test_semantics_parser.py` | 18 | 2 |
 | `tests/test_services.py` | 6 | 0 |
 | `tests/test_settings_registry.py` | 6 | 0 |
+| `tests/test_trash.py` | 6 | 0 |
 | `tests/test_voice.py` | 2 | 0 |
 
 ## 3. What each file covers
@@ -85,6 +87,12 @@ _Contract tests for the canonical answer types in `core/answer.py` (P0, R3)._
 - `test_trace_step_data_is_not_shared_between_instances`
 - `test_every_source_kind_used_by_the_engines_is_declared`
 - `test_brain_returns_the_canonical_type`
+
+### `tests/test_archive.py`
+_A backup carries conversations, messages, documents, memories and settings._
+
+- `test_export_then_import_rebuilds_the_same_data`
+- `test_an_unusable_file_is_refused`
 
 ### `tests/test_brain.py`
 _Integration tests for the brain: routing, persistence and guardrails._
@@ -147,6 +155,9 @@ _The bridge is tested against a real server on port 0, not a mock._
 - `test_feature_flag_uses_one_key_and_resets`
 - `test_one_slow_conversation_does_not_block_another`
 - `test_an_unanswered_question_reaches_the_gaps_route`
+- `test_trash_restore_and_purge_round_trip`
+- `test_emptying_the_trash_only_touches_trashed_rows`
+- `test_a_backup_can_be_exported_and_imported`
 - `test_diagnostics_snapshot_is_json_ready`
 
 ### `tests/test_codeintel.py`
@@ -203,7 +214,7 @@ _U4: conversation context survives a restart._
 - `test_a_sensitive_snapshot_writes_nothing`
 - `test_a_snapshot_from_a_newer_build_is_discarded`
 - `test_snapshots_are_bounded`
-- `test_deleting_a_conversation_deletes_its_snapshot`
+- `test_purging_a_conversation_deletes_its_snapshot`
 
 ### `tests/test_conversation.py`
 _Tests for the static conversational content and its selection rules._
@@ -809,6 +820,16 @@ _The settings registry is the one list every client renders and the API accepts.
 - `test_desktop_feature_card_matches_the_registry`
 - `test_web_settings_type_names_every_web_setting`
 - `test_every_feature_switch_has_a_web_control`
+
+### `tests/test_trash.py`
+_Deleted conversations go to a trash and can come back until they are purged._
+
+- `test_a_deleted_conversation_leaves_the_list_but_keeps_its_turns`
+- `test_search_skips_the_trash`
+- `test_restore_returns_the_conversation_and_its_messages`
+- `test_purge_is_only_for_trashed_rows`
+- `test_emptying_the_trash_erases_every_trashed_conversation`
+- `test_clearing_every_conversation_also_clears_the_trash`
 
 ### `tests/test_voice.py`
 _Tests for the optional voice layer (no real audio devices involved)._
