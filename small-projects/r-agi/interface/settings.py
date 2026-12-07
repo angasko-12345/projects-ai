@@ -41,8 +41,24 @@ from design.theme_manager import ThemeManager
 from features.diagnostics import format_bytes
 from features.voice import VoiceService
 from interface.workers import TaskRunner
+from settings_registry import FEATURE_SETTINGS_LIST
 
 logger = logging.getLogger(__name__)
+
+#: Feature flags safe to expose as preferences, with the sentence the row shows.
+#: Derived from the one registry, so the card cannot offer a switch the bridge
+#: rejects or miss one it accepts. ``router`` has no row: this build has one
+#: dispatch path, so a switch for it would control nothing.
+FEATURE_ROWS: tuple[tuple[str, str, str], ...] = tuple(
+    (
+        row.key.removeprefix(config.FEATURE_PREFERENCE_PREFIX),
+        row.label,
+        row.description,
+    )
+    for row in FEATURE_SETTINGS_LIST
+)
+
+_FEATURE_TITLES: dict[str, str] = {name: title for name, title, _text in FEATURE_ROWS}
 
 
 def _format_saved(value: str) -> str:
@@ -134,6 +150,8 @@ class SettingsPage(QWidget):
     theme_requested = Signal(str)
     sarcasm_changed = Signal(int)
     timestamps_changed = Signal(bool)
+    send_on_enter_changed = Signal(bool)
+    typing_indicator_changed = Signal(bool)
     tts_changed = Signal(bool)
     memory_changed = Signal()
 
@@ -185,6 +203,8 @@ class SettingsPage(QWidget):
         self.column.add(self._build_personality())
         self.column.add(self._build_voice())
         self.column.add(self._build_documents())
+        self.column.add(self._build_chat())
+        self.column.add(self._build_features())
         self.column.add(self._build_memory())
         self.column.add(self._build_data())
         self.column.add_stretch()
@@ -381,6 +401,68 @@ class SettingsPage(QWidget):
         self._update_citations_help()
         return card
 
+    # -- chat -------------------------------------------------------------
+    def _build_chat(self) -> QWidget:
+        card = SectionCard(
+            "Chat",
+            "Composer and transcript behaviour, stored with the rest of the preferences.",
+        )
+
+        self.send_on_enter_toggle = ToggleSwitch(
+            card, checked=self.db.get_bool("send_on_enter", True)
+        )
+        self.send_on_enter_toggle.toggled.connect(self._on_send_on_enter_toggled)
+        card.content.addWidget(
+            SettingRow(
+                "Send on Enter",
+                "Enter sends the message and Shift+Enter starts a new line. Switched off, Enter adds a line and Ctrl+Enter sends.",
+                self.send_on_enter_toggle,
+                card,
+            )
+        )
+
+        self.typing_indicator_toggle = ToggleSwitch(
+            card, checked=self.db.get_bool("typing_indicator", True)
+        )
+        self.typing_indicator_toggle.toggled.connect(self._on_typing_indicator_toggled)
+        card.content.addWidget(
+            SettingRow(
+                "Typing indicator",
+                "Show an animated placeholder while an answer is being computed.",
+                self.typing_indicator_toggle,
+                card,
+            )
+        )
+        return card
+
+    # -- features ---------------------------------------------------------
+    def _build_features(self) -> QWidget:
+        card = SectionCard(
+            "Features",
+            "Rollout flags from config.FEATURES. Each switch writes its persisted preference and applies to the running engines at once.",
+        )
+
+        self.feature_toggles: dict[str, ToggleSwitch] = {}
+        for name, title, description in FEATURE_ROWS:
+            key = f"{config.FEATURE_PREFERENCE_PREFIX}{name}"
+            toggle = ToggleSwitch(
+                card, checked=self.db.get_bool(key, config.FEATURES[name])
+            )
+            toggle.toggled.connect(
+                lambda checked, flag=name: self._on_feature_toggled(flag, checked)
+            )
+            self.feature_toggles[name] = toggle
+            card.content.addWidget(SettingRow(title, description, toggle, card))
+
+        card.content.addWidget(
+            InfoRow(
+                "Router",
+                "Always on · structural in this build",
+                card,
+            )
+        )
+        return card
+
     # -- memory -----------------------------------------------------------
     def _build_memory(self) -> QWidget:
         card = SectionCard(
@@ -465,6 +547,8 @@ class SettingsPage(QWidget):
         self._refresh_voice_status()
         self._refresh_data_rows()
         self._update_citations_help()
+        self._sync_chat_toggles()
+        self._sync_feature_toggles()
 
     def _refresh_data_rows(self) -> None:
         try:
@@ -482,7 +566,9 @@ class SettingsPage(QWidget):
             row.delete_requested.connect(self._delete_memory)
             self.memory_layout.addWidget(row)
             self._memory_widgets.append(row)
-        count = len(facts)
+        # `facts` is capped for display; the label and the "and N more" hint
+        # must reflect the real stored total.
+        count = self.brain.memory.count()
         self.memory_count_label.setText(
             f"{count} saved {'fact' if count == 1 else 'facts'}"
         )
@@ -494,6 +580,24 @@ class SettingsPage(QWidget):
             self.memory_layout.addWidget(more)
             self._memory_widgets.append(more)
 
+    def _sync_chat_toggles(self) -> None:
+        """Re-read chat preferences, so a change made in the web client shows here."""
+
+        for toggle, key in (
+            (self.send_on_enter_toggle, "send_on_enter"),
+            (self.typing_indicator_toggle, "typing_indicator"),
+        ):
+            toggle.blockSignals(True)
+            toggle.setChecked(self.db.get_bool(key, True))
+            toggle.blockSignals(False)
+
+    def _sync_feature_toggles(self) -> None:
+        for name, toggle in self.feature_toggles.items():
+            key = f"{config.FEATURE_PREFERENCE_PREFIX}{name}"
+            toggle.blockSignals(True)
+            toggle.setChecked(self.db.get_bool(key, config.FEATURES[name]))
+            toggle.blockSignals(False)
+
     def _refresh_voice_status(self) -> None:
         model_path = str(self.db.get_preference("vosk_model_path", "") or "")
         capabilities = self.voice.capabilities(model_path=model_path)
@@ -504,8 +608,9 @@ class SettingsPage(QWidget):
             stt = "optional add-ons not installed"
         self.voice_status.setText(
             f"Text-to-speech: {tts} · Microphone: {stt}\n"
-            "Install extras with `python -m pip install pyttsx3` and "
-            "`python -m pip install vosk sounddevice`. Nothing is sent online."
+            "Install extras with <span style='font-family: Consolas'>"
+            "python -m pip install pyttsx3</span>, or vosk and sounddevice. "
+            "Nothing is sent online."
         )
         self.test_voice_button.setEnabled(capabilities.tts)
 
@@ -525,6 +630,21 @@ class SettingsPage(QWidget):
         self.db.set_preference("show_timestamps", bool(checked))
         self.timestamps_changed.emit(bool(checked))
 
+    def _on_send_on_enter_toggled(self, checked: bool) -> None:
+        self.db.set_preference("send_on_enter", bool(checked))
+        self.send_on_enter_changed.emit(bool(checked))
+
+    def _on_typing_indicator_toggled(self, checked: bool) -> None:
+        self.db.set_preference("typing_indicator", bool(checked))
+        self.typing_indicator_changed.emit(bool(checked))
+
+    def _on_feature_toggled(self, name: str, checked: bool) -> None:
+        enabled = bool(checked)
+        self.db.set_preference(f"{config.FEATURE_PREFERENCE_PREFIX}{name}", enabled)
+        self.brain.apply_feature_flags({name: enabled})
+        title = _FEATURE_TITLES.get(name, name)
+        self.toasts.info(f"{title} {'enabled' if enabled else 'disabled'}.")
+
     def _on_sarcasm_selected(self, _index: int = 0) -> None:
         level = int(self.sarcasm_select.value() or 3)
         self.db.set_preference("sarcasm_level", level)
@@ -536,7 +656,8 @@ class SettingsPage(QWidget):
     def _update_sarcasm_help(self) -> None:
         level = self.brain.personality.level
         self.sarcasm_help.setText(
-            f"Currently **{LEVEL_NAMES.get(level, 'Balanced')}** — {LEVEL_DESCRIPTIONS.get(level, '')}"
+            f"Currently <b>{LEVEL_NAMES.get(level, 'Balanced')}</b> — "
+            f"{LEVEL_DESCRIPTIONS.get(level, '')}"
         )
 
     def _on_citations_toggled(self, checked: bool) -> None:
@@ -551,13 +672,13 @@ class SettingsPage(QWidget):
         if self.brain.document_citations:
             documents = self.db.list_documents(limit=30)
             self.citations_help.setText(
-                f"Currently **on** — {len(documents)} "
+                f"Currently <b>on</b> — {len(documents)} "
                 f"{'file' if len(documents) == 1 else 'files'} available. "
-                "Ask `what do my documents say about …` in chat."
+                "Ask “what do my documents say about …” in chat."
             )
         else:
             self.citations_help.setText(
-                "Currently **off** — questions about your documents get a pointer back here "
+                "Currently <b>off</b> — questions about your documents get a pointer back here "
                 "instead of an answer."
             )
 
@@ -565,7 +686,7 @@ class SettingsPage(QWidget):
         self.db.set_preference("tts_enabled", bool(checked))
         self.tts_changed.emit(bool(checked))
         if checked and not self.voice.tts.available():
-            self.toasts.warning("Text-to-speech needs `pyttsx3`. Install it, then restart R-AGI.")
+            self.toasts.warning("Text-to-speech needs pyttsx3. Install it, then restart R-AGI.")
 
     def _on_rate_selected(self, _index: int = 0) -> None:
         rate = int(self.tts_rate_select.value() or 175)
@@ -590,7 +711,7 @@ class SettingsPage(QWidget):
 
     def _test_voice(self) -> None:
         if not self.voice.tts.available():
-            self.toasts.warning("Text-to-speech is not installed (`pyttsx3`).")
+            self.toasts.warning("Text-to-speech is not installed (pyttsx3).")
             return
         self.test_voice_button.setEnabled(False)
         rate = self.db.get_int("tts_rate", 175)
@@ -627,7 +748,7 @@ class SettingsPage(QWidget):
             self.toasts.success("Offline speech model found.")
         else:
             self.toasts.warning(
-                "That folder doesn't look like a Vosk model (missing a `conf` folder)."
+                "That folder doesn't look like a Vosk model (missing a conf folder)."
             )
         self._refresh_voice_status()
 
@@ -662,7 +783,7 @@ class SettingsPage(QWidget):
         confirmed = ConfirmDialog.ask(
             self,
             "Reset preferences?",
-            "Appearance, personality and voice settings return to their defaults. "
+            "Appearance, personality, voice, chat and feature settings return to their defaults. "
             "Conversations, memories and documents are untouched.",
             confirm_text="Reset",
             tone="warning",
@@ -692,6 +813,23 @@ class SettingsPage(QWidget):
         self.voice_input_toggle.blockSignals(True)
         self.voice_input_toggle.setChecked(False)
         self.voice_input_toggle.blockSignals(False)
+        self.send_on_enter_toggle.blockSignals(True)
+        self.send_on_enter_toggle.setChecked(bool(config.DEFAULT_SETTINGS["send_on_enter"]))
+        self.send_on_enter_toggle.blockSignals(False)
+        self.typing_indicator_toggle.blockSignals(True)
+        self.typing_indicator_toggle.setChecked(
+            bool(config.DEFAULT_SETTINGS["typing_indicator"])
+        )
+        self.typing_indicator_toggle.blockSignals(False)
+        self.send_on_enter_changed.emit(bool(config.DEFAULT_SETTINGS["send_on_enter"]))
+        self.typing_indicator_changed.emit(bool(config.DEFAULT_SETTINGS["typing_indicator"]))
+        for name, toggle in self.feature_toggles.items():
+            default = config.FEATURES[name]
+            self.db.set_preference(f"{config.FEATURE_PREFERENCE_PREFIX}{name}", default)
+            toggle.blockSignals(True)
+            toggle.setChecked(default)
+            toggle.blockSignals(False)
+        self.brain.apply_feature_flags(dict(config.FEATURES))
         self.citations_toggle.blockSignals(True)
         self.citations_toggle.setChecked(True)
         self.citations_toggle.blockSignals(False)

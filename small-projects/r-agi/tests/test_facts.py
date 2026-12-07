@@ -99,6 +99,14 @@ def test_extended_question_forms(facts: FactEngine, query: str, fragment: str) -
         ("which country has the largest population", "India"),
         ("which country has the biggest area", "Russia"),
         ("what is the largest country in Europe", "Russia"),
+        # "which <kind> is the <superlative>" must work for every kind, not only
+        # the "has" word order that happened to be implemented first.
+        ("which planet is the largest", "Jupiter"),
+        ("which planet is the biggest", "Jupiter"),
+        ("which mountain is the highest", "Mount Everest"),
+        ("which ocean is the deepest", "Pacific Ocean"),
+        ("which river is the longest", "Nile"),
+        ("which country is the largest", "Russia"),
     ],
 )
 def test_superlative_queries(facts: FactEngine, query: str, fragment: str) -> None:
@@ -183,7 +191,33 @@ def test_table_breadth(facts: FactEngine) -> None:
     assert facts.count("mountain") == 10
     assert facts.count("ocean") == 5
     assert facts.count("river") == 6
-    assert facts.count() == 49
+    assert facts.count("star") == 1
+    assert facts.count() == 50
+
+
+@pytest.mark.parametrize("kind", ["country", "planet", "mountain", "ocean", "river"])
+def test_every_kind_in_the_table_can_be_ranked(facts: FactEngine, kind: str) -> None:
+    """Adding a kind of entity does not need a parser change."""
+
+    answer = facts.answer(f"which {kind} is the largest")
+    assert answer is not None, kind
+    assert "fact table" in answer
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # No temperature attribute exists, so the ranking must fail honestly.
+        "which planet is the coldest",
+        "which planet is the hottest",
+        # Neither kind is in the table; naming them must not invent entities.
+        "which organism is the oldest",
+        "which religion is the largest",
+        "which continent is the largest",
+    ],
+)
+def test_an_untracked_metric_or_kind_is_refused(facts: FactEngine, query: str) -> None:
+    assert facts.answer(query) is None
 
 
 def test_rankings_stay_honest_about_a_sampled_table(facts: FactEngine) -> None:

@@ -97,6 +97,20 @@ def test_math_does_not_swallow_knowledge(classifier: IntentClassifier) -> None:
     assert classifier.classify("what is a prime number").intent is Intent.KNOWLEDGE
 
 
+@pytest.mark.parametrize(
+    "text",
+    ["what is 5G", "what is COVID-19", "what is a 10-year bond"],
+)
+def test_names_with_digits_are_not_arithmetic(
+    classifier: IntentClassifier, text: str
+) -> None:
+    assert classifier.classify(text).intent is not Intent.MATH
+
+
+def test_plain_arithmetic_still_reaches_math(classifier: IntentClassifier) -> None:
+    assert classifier.classify("what is 2+2").intent is Intent.MATH
+
+
 def test_empty_input(classifier: IntentClassifier) -> None:
     match = classifier.classify("   ")
     assert match.intent is Intent.UNKNOWN

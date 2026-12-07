@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtCore import QEvent, QTimer, Qt, Signal
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -154,6 +154,8 @@ class Composer(QWidget):
         self.setObjectName("ComposerShellWidget")
         self._min_height = 42
         self._max_height = tokens.COMPONENT_SIZES["composer_max_height"]
+        self._autosize_pending = False
+        self._send_on_enter = True
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -248,6 +250,17 @@ class Composer(QWidget):
         self.edit.setReadOnly(busy)
         self.mic_button.setEnabled(not busy)
 
+    def set_send_on_enter(self, enabled: bool) -> None:
+        """Enter sends when on; when off, Enter adds a line and Ctrl+Enter sends."""
+
+        self._send_on_enter = bool(enabled)
+        if self._send_on_enter:
+            self.hint.setText("Enter to send · Shift+Enter for a new line")
+            self.send_button.setToolTip("Send message  (Enter)")
+        else:
+            self.hint.setText("Ctrl+Enter to send · Enter for a new line")
+            self.send_button.setToolTip("Send message  (Ctrl+Enter)")
+
     def _submit(self) -> None:
         text = self.text().strip()
         if not text:
@@ -258,16 +271,56 @@ class Composer(QWidget):
         self.send_button.setEnabled(bool(self.text().strip()) and not self.edit.isReadOnly())
         self._autosize()
 
-    def _autosize(self) -> None:
+    def _content_height(self) -> int:
+        """Height of the laid-out text, independent of the viewport.
+
+        ``QPlainTextDocumentLayout.documentSize()`` reports the number of lines
+        rather than pixels, which made an empty composer clamp to the maximum
+        height on first show. Summing the block rectangles gives the wrapped
+        height instead.
+        """
+
         document = self.edit.document()
-        document.setTextWidth(self.edit.viewport().width())
-        height = int(document.size().height()) + tokens.SPACING["lg"]
-        clamped = max(self._min_height, min(self._max_height, height))
-        if self.edit.height() != clamped:
-            self.edit.setFixedHeight(clamped)
+        layout = document.documentLayout()
+        total = 0.0
+        block = document.begin()
+        while block.isValid():
+            total += layout.blockBoundingRect(block).height()
+            block = block.next()
+        if total <= 0:
+            return self._min_height
+        return int(total) + tokens.SPACING["lg"]
+
+    def _autosize(self) -> None:
+        if self.edit.viewport().width() > 0:
+            self.edit.document().setTextWidth(self.edit.viewport().width())
+        height = max(self._min_height, min(self._max_height, self._content_height()))
+        if self.edit.height() != height:
+            self.edit.setFixedHeight(height)
 
     def resizeEvent(self, event) -> None:  # noqa: N802 (Qt API)
         super().resizeEvent(event)
+        self._schedule_autosize()
+
+    def showEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        super().showEvent(event)
+        self._schedule_autosize()
+
+    def _schedule_autosize(self) -> None:
+        """Re-measure once the layout has given the viewport its real width.
+
+        Before the first show the block rectangles are still laid out at the
+        document's default page size, so measuring inside ``resizeEvent`` can
+        leave an empty composer at its maximum height.
+        """
+
+        if self._autosize_pending:
+            return
+        self._autosize_pending = True
+        QTimer.singleShot(0, self._autosize_after_layout)
+
+    def _autosize_after_layout(self) -> None:
+        self._autosize_pending = False
         self._autosize()
 
     def eventFilter(self, watched: object, event: QEvent) -> bool:  # noqa: N802
@@ -281,7 +334,11 @@ class Composer(QWidget):
             elif event.type() == QEvent.Type.KeyPress:
                 key_event = event  # type: ignore[assignment]
                 if key_event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-                    if key_event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+                    if self._send_on_enter:
+                        if key_event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+                            return False
+                    elif not key_event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                        # Enter is a newline; only Ctrl+Enter sends.
                         return False
                     self._submit()
                     return True

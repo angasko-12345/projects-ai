@@ -8,8 +8,10 @@ Design constraints:
   substitution checks), not by a language model.
 
 Supported: arithmetic, fractions, exponents, roots, logs, trigonometry,
-factorials, equations, simplification, expansion, factorisation, derivatives,
-integrals and single-variable plotting.
+factorials, equations and inequalities, linear systems, simplification,
+expansion, factorisation, limits, derivatives, definite and indefinite
+integrals, domains, ranges, number theory, descriptive statistics, matrices and
+single-variable plotting.
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 import sympy
+from sympy.calculus.util import continuous_domain, function_range
 from sympy.parsing.sympy_parser import (
     convert_xor,
     implicit_multiplication_application,
@@ -31,11 +34,16 @@ from sympy.parsing.sympy_parser import (
 )
 
 from design.tokens import DARK, LIGHT, Palette
+from engines.math_notation import MathNotationError, parse_request
 
 logger = logging.getLogger(__name__)
 
 MAX_EXPRESSION_LENGTH = 240
 MAX_OPERATIONS = 220
+# SymPy evaluates eagerly, so these caps are checked on the unevaluated syntax
+# tree before anything is computed. 1000! is already 2568 digits.
+MAX_POWER_EXPONENT = 1_000
+MAX_FACTORIAL_ARGUMENT = 1_000
 DEFAULT_PLOT_RANGE = (-10.0, 10.0)
 PLOT_SAMPLES = 900
 
@@ -66,6 +74,29 @@ class MathResult:
 
 
 # -- safe parsing ------------------------------------------------------------
+def _round_value(value: Any, digits: Any = None) -> Any:
+    """Round to the nearest whole number (or to `digits` decimal places)."""
+
+    candidate = sympy.sympify(value)
+    if not candidate.is_number:
+        args = [candidate] if digits is None else [candidate, sympy.sympify(digits)]
+        return sympy.Function("round")(*args)
+    try:
+        number = float(candidate.evalf())
+    except (TypeError, ValueError, OverflowError):
+        return sympy.Function("round")(candidate)
+    if not math.isfinite(number):
+        raise MathError("That number can't be rounded.")
+    places = 0 if digits is None else int(sympy.sympify(digits))
+    scale = 10**places
+    rounded = round(number * scale)
+    if places == 0:
+        return sympy.Integer(rounded)
+    # An exact rational keeps `round(2.567, 2)` honest; the formatter also shows
+    # the decimal form (2.57) alongside it.
+    return sympy.Rational(int(rounded), int(scale))
+
+
 _FUNCTIONS: dict[str, Any] = {
     "sqrt": sympy.sqrt,
     "cbrt": lambda value: sympy.Pow(value, sympy.Rational(1, 3)),
@@ -90,7 +121,8 @@ _FUNCTIONS: dict[str, Any] = {
     "gamma": sympy.gamma,
     "floor": sympy.floor,
     "ceil": sympy.ceiling,
-    "round": sympy.nsimplify,
+    "round": _round_value,
+    "Matrix": sympy.Matrix,
     "pi": sympy.pi,
     "E": sympy.E,
     "I": sympy.I,
@@ -112,7 +144,9 @@ _TRANSFORMS = standard_transformations + (
     convert_xor,
 )
 
-_ALLOWED_CHARS = re.compile(r"^[A-Za-z0-9_+\-*/^().,!=%\s]+$")
+# Relations, absolute-value bars and matrix/collective brackets are ordinary
+# mathematical notation; refusing them was the defect this layer replaces.
+_ALLOWED_CHARS = re.compile(r"^[A-Za-z0-9_+\-*/^().,!=%<>|\[\]{};\s]+$")
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _ALLOWED_IDENTIFIERS = set(_FUNCTIONS) | set(
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -153,23 +187,6 @@ _FORBIDDEN_IDENTIFIERS = {
     "nonlocal",
 }
 
-_UNICODE_REPLACEMENTS = {
-    "×": "*",
-    "·": "*",
-    "÷": "/",
-    "−": "-",
-    "–": "-",
-    "—": "-",
-    "√": "sqrt",
-    "π": "pi",
-    "∞": "oo",
-    "²": "^2",
-    "³": "^3",
-    "¼": "(1/4)",
-    "½": "(1/2)",
-    "¾": "(3/4)",
-}
-
 _SPOKEN_OPERATORS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bto the power of\b", re.IGNORECASE), "^"),
     (re.compile(r"\bmultiplied by\b", re.IGNORECASE), "*"),
@@ -179,27 +196,6 @@ _SPOKEN_OPERATORS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bplus\b", re.IGNORECASE), "+"),
     (re.compile(r"\bminus\b", re.IGNORECASE), "-"),
     (re.compile(r"\btimes\b", re.IGNORECASE), "*"),
-)
-
-_PERCENT_RE = re.compile(
-    r"(-?\d+(?:\.\d+)?)\s*(?:%|percent(?:age)?)\s*(?:of|off)\s*(-?\d+(?:\.\d+)?)",
-    re.IGNORECASE,
-)
-
-_PREFIXES: tuple[re.Pattern[str], ...] = tuple(
-    re.compile(pattern, re.IGNORECASE)
-    for pattern in (
-        r"^(?:please\s+)",
-        r"^(?:can|could)\s+you\s+(?:please\s+)?",
-        r"^(?:what(?:'s| is)|whats|how much is)\s+",
-        r"^(?:calculate|compute|evaluate|work out)\s+",
-        r"^(?:solve|simplify|factorise|factorize|factor|expand)\s+",
-        r"^(?:find|get|show me|give me)\s+",
-        r"^(?:the\s+)?(?:derivative|integral|antiderivative)\s+(?:of\s+)?",
-        r"^(?:differentiate|integrate)\s+",
-        r"^d\s*/\s*d[a-zA-Z]\s*(?:of\s+)?",
-        r"^(?:equation|expression|value)\s+(?:for\s+|of\s+)?",
-    )
 )
 
 _RANGE_RE = re.compile(
@@ -219,25 +215,58 @@ class MathEngine:
     def calculate(self, request: str) -> MathResult:
         """Evaluate, solve or transform a mathematical request."""
 
-        operation, expression, symbol_hint, note = self._prepare(request)
-        if not expression:
+        try:
+            typed = parse_request(request)
+        except MathNotationError as exc:
+            raise MathError(str(exc)) from exc
+
+        operation = typed.operation
+        note = typed.note
+
+        if operation == "plot":
+            raise MathError("Use the plotting path for graphs.")
+        if operation == "solve":
+            return self._solve(typed.expression, request, typed.symbol, note)
+        if operation == "solve_system":
+            return self._solve_system(typed.equations, request, note)
+        if operation == "substitute":
+            return self._substitute(typed.expression, request, typed.substitutions, note)
+        if operation == "derivative":
+            return self._derivative(typed.expression, request, typed.symbol, note)
+        if operation == "integral":
+            return self._integral(
+                typed.expression,
+                request,
+                typed.symbol,
+                note,
+                lower=typed.lower,
+                upper=typed.upper,
+            )
+        if operation in {"simplify", "factor", "expand"}:
+            return self._transform(operation, typed.expression, request, note)
+        if operation == "limit":
+            return self._limit(typed.expression, request, typed.symbol, typed.point, note)
+        if operation in {"domain", "range"}:
+            return self._domain_or_range(operation, typed.expression, request, note)
+        if operation in {"gcd", "lcm", "divisors", "factorint", "isprime", "mod"}:
+            return self._number_theory(operation, typed.values, request, note)
+        if operation in {"mean", "median", "mode", "variance", "stdev"}:
+            return self._statistics(operation, typed.values, request, note)
+        if operation in {"determinant", "inverse", "eigenvalues", "transpose", "rank"}:
+            return self._matrix(operation, typed.expression, request, note)
+        if operation == "compare":
+            return self._compare(typed.values, request, note)
+        if operation == "approximate":
+            return self._approximate_expression(
+                typed.expression, request, typed.digits, note
+            )
+
+        if not typed.expression:
             raise MathError(
                 "There's no expression in that request. Try something like "
                 "`2 + 2`, `solve 2x + 3 = 7` or `derivative of x^3`."
             )
-
-        if operation == "solve" or ("=" in expression and operation == "evaluate"):
-            return self._solve(expression, request, symbol_hint, note)
-        if operation == "derivative":
-            return self._derivative(expression, request, symbol_hint, note)
-        if operation == "integral":
-            return self._integral(expression, request, symbol_hint, note)
-        if operation in {"simplify", "factor", "expand"}:
-            return self._transform(operation, expression, request, note)
-        if operation == "plot":
-            raise MathError("Use the plotting path for graphs.")
-
-        return self._evaluate(expression, request, note)
+        return self._evaluate(typed.expression, request, note)
 
     def plot(
         self,
@@ -281,86 +310,6 @@ class MathEngine:
         )
 
     # -- request preparation ---------------------------------------------
-    def _prepare(self, request: str) -> tuple[str, str, str, str]:
-        raw = (request or "").strip()
-        if not raw:
-            raise MathError("There's nothing to calculate.")
-
-        cleaned = raw
-        for source, target in _UNICODE_REPLACEMENTS.items():
-            cleaned = cleaned.replace(source, target)
-        for pattern, replacement in _SPOKEN_OPERATORS:
-            cleaned = pattern.sub(replacement, cleaned)
-
-        note = ""
-        percent_match = _PERCENT_RE.search(cleaned)
-        if percent_match:
-            percentage = percent_match.group(1)
-            value = percent_match.group(2)
-            cleaned = _PERCENT_RE.sub(f"(({percentage})/100)*({value})", cleaned, count=1)
-            note = f"Converted {percentage}% of {value} to a fraction multiplication."
-
-        lowered = cleaned.lower()
-        operation = "evaluate"
-        if re.search(r"\b(?:plot|graph|draw|sketch)\b", lowered):
-            operation = "plot"
-        elif re.search(r"\b(?:derivative|differentiate|d\s*/\s*d[a-z])\b", lowered):
-            operation = "derivative"
-        elif re.search(r"\b(?:integral|integrate|antiderivative)\b", lowered):
-            operation = "integral"
-        elif re.search(r"\bsimplify\b", lowered):
-            operation = "simplify"
-        elif re.search(r"\bfactor(?:ise|ize)?\b", lowered):
-            operation = "factor"
-        elif re.search(r"\bexpand\b", lowered):
-            operation = "expand"
-        elif re.search(r"\bsolve\b", lowered) or "=" in cleaned:
-            operation = "solve"
-
-        expression = cleaned
-        for _ in range(4):
-            before = expression
-            for pattern in _PREFIXES:
-                expression = pattern.sub("", expression, count=1).strip()
-            if expression == before:
-                break
-
-        expression, symbol_hint = self._extract_symbol(expression)
-        expression = expression.strip()
-        expression = expression.strip(" :")
-        if expression.endswith("?"):
-            expression = expression[:-1].strip()
-
-        if len(expression) > MAX_EXPRESSION_LENGTH:
-            raise MathError("That expression is too long. Keep it under 240 characters.")
-        if not expression:
-            raise MathError("I couldn't find an expression in that request.")
-        if note:
-            note = note[0].upper() + note[1:]
-        return operation, expression, symbol_hint, note
-
-    @staticmethod
-    def _extract_symbol(expression: str) -> tuple[str, str]:
-        hint = ""
-        patterns: tuple[tuple[re.Pattern[str], str], ...] = (
-            (re.compile(r"\bwith respect to\s+([a-zA-Z])\b", re.IGNORECASE), ""),
-            (re.compile(r"\bw\.?r\.?t\.?\s+([a-zA-Z])\b", re.IGNORECASE), ""),
-            (re.compile(r"\bsolve\s+for\s+([a-zA-Z])\b", re.IGNORECASE), ""),
-            (re.compile(r"\bfor\s+([a-zA-Z])\b", re.IGNORECASE), ""),
-            (re.compile(r"\bd\s*/\s*d([a-zA-Z])\b", re.IGNORECASE), ""),
-        )
-        for pattern, replacement in patterns:
-            match = pattern.search(expression)
-            if match:
-                hint = match.group(1)
-                expression = pattern.sub(replacement, expression, count=1)
-                break
-        trailing = re.search(r"\bd([a-zA-Z])\s*$", expression)
-        if trailing and not hint:
-            hint = trailing.group(1)
-            expression = expression[: trailing.start()].strip()
-        return expression, hint
-
     def _prepare_plot(self, request: str) -> tuple[str, float, float]:
         cleaned = request.strip()
         for pattern, replacement in _SPOKEN_OPERATORS:
@@ -453,6 +402,10 @@ class MathEngine:
         symbol_hint: str,
         note: str,
     ) -> MathResult:
+        if "==" in expression:
+            expression = expression.replace("==", "=")
+        if re.search(r"[<>]|!=", expression):
+            return self._solve_inequality(expression, request, symbol_hint, note)
         if expression.count("=") > 1:
             raise MathError("I can solve one equation at a time. Use a single `=` sign.")
         if "=" in expression:
@@ -598,9 +551,14 @@ class MathEngine:
         request: str,
         symbol_hint: str,
         note: str,
+        *,
+        lower: str = "",
+        upper: str = "",
     ) -> MathResult:
         parsed = self._parse(expression)
         symbol = self._symbol_for(parsed, symbol_hint, "x")
+        if lower and upper:
+            return self._integral_definite(parsed, symbol, request, note, lower, upper)
         result = sympy.integrate(parsed, symbol)
 
         if result.has(sympy.Integral):
@@ -688,6 +646,650 @@ class MathEngine:
             note=note,
         )
 
+    # -- typed operations -------------------------------------------------
+    def _substitute(
+        self,
+        expression: str,
+        request: str,
+        substitutions: tuple[tuple[str, str], ...],
+        note: str,
+    ) -> MathResult:
+        """Apply `at x = 3`-style substitutions to an expression."""
+
+        parsed = self._parse(expression)
+        original = _format(parsed)
+        applied: list[str] = []
+        for name, value in substitutions:
+            replacement = self._parse(value)
+            symbol = next(
+                (item for item in parsed.free_symbols if item.name == name),
+                sympy.Symbol(name, real=True),
+            )
+            parsed = parsed.subs(symbol, replacement)
+            applied.append(f"{name} = {_format(replacement)}")
+
+        evaluated = sympy.simplify(parsed)
+        display = _format(evaluated)
+        steps = [
+            MathStep("Expression", original),
+            MathStep("Substitute", ", ".join(applied) or "No values given"),
+            MathStep("Result", display),
+        ]
+        approximate = _approximate(evaluated)
+        if approximate and approximate != display:
+            steps.append(MathStep("Decimal", approximate))
+            display = f"{display} = {approximate}"
+        return MathResult(
+            kind="substitute",
+            input_text=request,
+            answer=display,
+            steps=steps,
+            expression=original,
+            note=note,
+        )
+
+    @staticmethod
+    def _pick_symbol(symbols: list[sympy.Symbol], hint: str) -> sympy.Symbol:
+        if hint:
+            match = next((item for item in symbols if item.name == hint), None)
+            if match is None:
+                raise MathError(f"The request doesn't contain `{hint}`.")
+            return match
+        if len(symbols) == 1:
+            return symbols[0]
+        match = next((item for item in symbols if item.name == "x"), None)
+        if match is not None:
+            return match
+        names = ", ".join(item.name for item in symbols)
+        raise MathError(
+            f"Several variables are present ({names}). Tell me which one to "
+            "solve for, e.g. `solve ... for x`."
+        )
+
+    def _solve_inequality(
+        self,
+        expression: str,
+        request: str,
+        symbol_hint: str,
+        note: str,
+    ) -> MathResult:
+        """Solve `<`, `<=`, `>` and `>=` conditions, including chains."""
+
+        relations = _parse_relations(self._parse, expression)
+        symbols: set[sympy.Symbol] = set()
+        for relation in relations:
+            if isinstance(relation, sympy.Basic):
+                symbols |= relation.free_symbols
+        condition = _format_relations(relations)
+
+        if not symbols:
+            truth = all(bool(relation) for relation in relations)
+            return MathResult(
+                kind="solve",
+                input_text=request,
+                answer="That statement is true." if truth else "That statement is false.",
+                steps=[
+                    MathStep("Condition", condition),
+                    MathStep(
+                        "Check",
+                        "Every part holds" if truth else "At least one part fails",
+                    ),
+                ],
+                expression=condition,
+                note=note,
+            )
+
+        symbol = self._pick_symbol(sorted(symbols, key=lambda item: item.name), symbol_hint)
+        sets = []
+        for relation in relations:
+            try:
+                sets.append(
+                    sympy.solve_univariate_inequality(relation, symbol, relational=False)
+                )
+            except (NotImplementedError, ValueError, TypeError) as exc:
+                raise MathError(
+                    "SymPy couldn't solve that inequality in closed form. "
+                    "Try rearranging it first."
+                ) from exc
+
+        solution = sets[0]
+        for extra in sets[1:]:
+            solution = solution.intersect(extra)
+
+        answer = _solution_text(solution, str(symbol))
+        steps = [
+            MathStep("Condition", condition),
+            MathStep("Solution set", _format_set(solution, symbol)),
+            MathStep("Answer", answer),
+        ]
+        return MathResult(
+            kind="solve",
+            input_text=request,
+            answer=answer,
+            steps=steps,
+            expression=condition,
+            note=note,
+        )
+
+    def _solve_system(
+        self,
+        equations: tuple[str, ...],
+        request: str,
+        note: str,
+    ) -> MathResult:
+        """Solve simultaneous equations, e.g. `x + y = 3, x - y = 1`."""
+
+        relations = []
+        symbols: set[sympy.Symbol] = set()
+        for piece in equations:
+            parsed = _parse_relations(self._parse, piece)
+            if len(parsed) != 1 or not isinstance(parsed[0], sympy.Eq):
+                raise MathError("Each equation in a system needs one `=` relation.")
+            relations.append(parsed[0])
+            symbols |= parsed[0].free_symbols
+
+        ordered = sorted(symbols, key=lambda item: item.name)
+        if not ordered:
+            raise MathError("Those equations have no unknowns to solve for.")
+        system_text = _format_relations(relations)
+        unknowns = ", ".join(str(item) for item in ordered)
+
+        try:
+            found = sympy.solve(relations, list(ordered), dict=True)
+        except (NotImplementedError, ValueError, TypeError) as exc:
+            raise MathError("SymPy couldn't solve that system in closed form.") from exc
+
+        if not found:
+            return MathResult(
+                kind="solve_system",
+                input_text=request,
+                answer="No solution.",
+                steps=[
+                    MathStep("System", system_text),
+                    MathStep("Unknowns", unknowns),
+                    MathStep("Solve", "The equations are inconsistent"),
+                ],
+                expression=system_text,
+                note=note,
+            )
+
+        lines = []
+        for solution in found:
+            parts = [
+                f"{item} = {_format(solution[item])}"
+                if item in solution
+                else f"{item} is free"
+                for item in ordered
+            ]
+            lines.append(", ".join(parts))
+        answer = "; ".join(lines)
+        steps = [
+            MathStep("System", system_text),
+            MathStep("Unknowns", unknowns),
+            MathStep("Solution" if len(found) == 1 else "Solutions", answer),
+        ]
+        return MathResult(
+            kind="solve_system",
+            input_text=request,
+            answer=answer,
+            steps=steps,
+            expression=system_text,
+            note=note,
+        )
+
+    def _limit(
+        self,
+        expression: str,
+        request: str,
+        symbol_hint: str,
+        point: str,
+        note: str,
+    ) -> MathResult:
+        if not point:
+            raise MathError(
+                "Say where the limit is taken, e.g. `limit of sin(x)/x as x -> 0`."
+            )
+        parsed = self._parse(expression)
+        symbol = self._symbol_for(parsed, symbol_hint, "x")
+        target = _limit_point(self._parse, point)
+        try:
+            value = sympy.limit(parsed, symbol, target)
+        except (NotImplementedError, ValueError, TypeError) as exc:
+            raise MathError("SymPy couldn't evaluate that limit.") from exc
+
+        display = _format(value)
+        steps = [MathStep("Limit", f"{symbol} → {_format(target)} of {_format(parsed)}")]
+        direct = parsed.subs(symbol, target)
+        if direct.is_number and direct.is_finite:
+            steps.append(MathStep("Direct substitution", _format(direct)))
+        else:
+            steps.append(
+                MathStep(
+                    "Indeterminate",
+                    "Direct substitution gives no value, so the limit is computed "
+                    "from the function",
+                )
+            )
+        steps.append(MathStep("Result", display))
+        return MathResult(
+            kind="limit",
+            input_text=request,
+            answer=display,
+            steps=steps,
+            expression=_format(parsed),
+            note=note,
+        )
+
+    def _domain_or_range(
+        self,
+        operation: str,
+        expression: str,
+        request: str,
+        note: str,
+    ) -> MathResult:
+        parsed = self._parse(expression)
+        symbol = self._symbol_for(parsed, "", "x")
+        label = "Domain" if operation == "domain" else "Range"
+        try:
+            if operation == "domain":
+                value = continuous_domain(parsed, symbol, sympy.S.Reals)
+            else:
+                value = function_range(parsed, symbol, sympy.S.Reals)
+        except (NotImplementedError, ValueError, TypeError) as exc:
+            raise MathError(
+                f"SymPy couldn't find a {label.lower()} for that function."
+            ) from exc
+
+        display = _format_set(value, symbol)
+        steps = [
+            MathStep("Function", f"f({symbol}) = {_format(parsed)}"),
+            MathStep(label, display),
+        ]
+        return MathResult(
+            kind=operation,
+            input_text=request,
+            answer=display,
+            steps=steps,
+            expression=_format(parsed),
+            note=note,
+        )
+
+    def _number_theory(
+        self,
+        operation: str,
+        values: tuple[str, ...],
+        request: str,
+        note: str,
+    ) -> MathResult:
+        numbers: list[int] = []
+        for piece in values:
+            parsed = self._parse(piece)
+            if not parsed.is_Integer:
+                raise MathError(f"`{piece}` isn't a whole number.")
+            numbers.append(int(parsed))
+        if not numbers:
+            raise MathError("Give me at least one whole number, e.g. `gcd of 12, 18`.")
+
+        if operation == "isprime":
+            number = numbers[0]
+            prime = sympy.isprime(number)
+            answer = f"{number} is {'prime' if prime else 'not prime'}."
+            steps = [MathStep("Check", f"Testing {number} for prime factors")]
+            if not prime:
+                steps.append(
+                    MathStep("Factorization", _format_factorint(sympy.factorint(number)))
+                )
+            steps.append(MathStep("Result", answer))
+            return MathResult(
+                kind="isprime",
+                input_text=request,
+                answer=answer,
+                steps=steps,
+                expression=str(number),
+                note=note,
+            )
+
+        if operation == "mod":
+            if len(numbers) != 2:
+                raise MathError("Write a remainder as `17 mod 5`.")
+            if numbers[1] == 0:
+                raise MathError("Division by zero has no remainder.")
+            answer = _format(sympy.Mod(numbers[0], numbers[1]))
+            steps = [
+                MathStep("Divide", f"{numbers[0]} ÷ {numbers[1]}"),
+                MathStep("Remainder", answer),
+            ]
+            return MathResult(
+                kind="mod",
+                input_text=request,
+                answer=answer,
+                steps=steps,
+                expression=answer,
+                note=note,
+            )
+
+        if operation == "factorint":
+            number = numbers[0]
+            answer = _format_factorint(sympy.factorint(number))
+            steps = [MathStep("Number", str(number)), MathStep("Prime factors", answer)]
+            return MathResult(
+                kind="factorint",
+                input_text=request,
+                answer=answer,
+                steps=steps,
+                expression=str(number),
+                note=note,
+            )
+
+        if operation == "divisors":
+            number = numbers[0]
+            divisors = sympy.divisors(number)
+            answer = ", ".join(str(value) for value in divisors)
+            steps = [
+                MathStep("Number", str(number)),
+                MathStep("Divisors", answer),
+                MathStep("Count", f"{len(divisors)} divisors"),
+            ]
+            return MathResult(
+                kind="divisors",
+                input_text=request,
+                answer=answer,
+                steps=steps,
+                expression=str(number),
+                note=note,
+            )
+
+        result = numbers[0]
+        combine = sympy.gcd if operation == "gcd" else sympy.lcm
+        for value in numbers[1:]:
+            result = combine(result, value)
+        label = "Greatest common divisor" if operation == "gcd" else "Least common multiple"
+        answer = str(result)
+        steps = [
+            MathStep("Numbers", ", ".join(str(number) for number in numbers)),
+            MathStep(label, answer),
+        ]
+        return MathResult(
+            kind=operation,
+            input_text=request,
+            answer=answer,
+            steps=steps,
+            expression=", ".join(str(number) for number in numbers),
+            note=note,
+        )
+
+    def _statistics(
+        self,
+        operation: str,
+        values: tuple[str, ...],
+        request: str,
+        note: str,
+    ) -> MathResult:
+        numbers = [self._parse(piece) for piece in values]
+        if any(not number.is_number or not number.is_real for number in numbers):
+            raise MathError("Statistics works on a list of real numbers.")
+        ordered = sorted(numbers, key=lambda item: float(item))
+        count = len(ordered)
+        total = sympy.simplify(sympy.Add(*ordered))
+        mean = sympy.simplify(total / count)
+        middle = count // 2
+        median = (
+            ordered[middle]
+            if count % 2
+            else sympy.simplify((ordered[middle - 1] + ordered[middle]) / 2)
+        )
+
+        seen: dict[str, tuple[Any, int]] = {}
+        for number in ordered:
+            key = _format(number)
+            previous = seen.get(key)
+            seen[key] = (number, previous[1] + 1 if previous else 1)
+        repeated = [item for item in seen.values() if item[1] > 1]
+
+        data = ", ".join(_format(number) for number in ordered)
+        steps = [
+            MathStep("Data", data),
+            MathStep("Count", f"{count} values"),
+        ]
+
+        if operation == "mode":
+            if repeated:
+                answer = ", ".join(_format(number) for number, _ in repeated)
+                steps.append(MathStep("Mode", f"Each appears {repeated[0][1]} times"))
+            else:
+                answer = "No value repeats."
+                steps.append(MathStep("Mode", "Every value appears once"))
+            return MathResult(
+                kind="mode",
+                input_text=request,
+                answer=answer,
+                steps=steps,
+                expression=data,
+                note=note,
+            )
+
+        if operation == "mean":
+            value, label = mean, "Mean"
+            detail = f"({_format(total)}) / {count} = {_format(mean)}"
+        elif operation == "median":
+            value, label = median, "Median"
+            detail = (
+                "Middle value of the sorted list"
+                if count % 2
+                else "Average of the two middle values"
+            )
+        elif operation == "variance":
+            value = sympy.simplify(
+                sympy.Add(*[(number - mean) ** 2 for number in ordered]) / count
+            )
+            label, detail = "Population variance", f"Σ(x - mean)² / {count}"
+            steps.append(MathStep("Mean", _format(mean)))
+        else:
+            variance = sympy.simplify(
+                sympy.Add(*[(number - mean) ** 2 for number in ordered]) / count
+            )
+            value = sympy.sqrt(variance)
+            label, detail = "Standard deviation", f"√{_format(variance)}"
+            steps.append(MathStep("Population variance", _format(variance)))
+
+        display = _format(value)
+        approximate = _approximate(value)
+        if approximate and approximate != display:
+            display = f"{display} = {approximate}"
+        steps.append(MathStep(label, detail))
+        return MathResult(
+            kind=operation,
+            input_text=request,
+            answer=display,
+            steps=steps,
+            expression=data,
+            note=note,
+        )
+
+    def _parse_matrix(self, expression: str) -> Any:
+        cleaned = self._sanitise(expression)
+        if not cleaned.startswith("["):
+            raise MathError("Write a matrix as rows, e.g. `[[1, 2], [3, 4]]`.")
+        try:
+            data = sympy.sympify(cleaned, locals=dict(_NAMESPACE))
+        except Exception as exc:  # noqa: BLE001 - sympify raises many types
+            raise MathError("I couldn't read that matrix.") from exc
+        if not isinstance(data, (list, tuple)):
+            raise MathError("Write a matrix as rows, e.g. `[[1, 2], [3, 4]]`.")
+        try:
+            return sympy.Matrix(data)
+        except (TypeError, ValueError) as exc:
+            raise MathError("That isn't a rectangular matrix of numbers.") from exc
+
+    def _matrix(
+        self,
+        operation: str,
+        expression: str,
+        request: str,
+        note: str,
+    ) -> MathResult:
+        matrix = self._parse_matrix(expression)
+        steps = [
+            MathStep("Matrix", _format_matrix(matrix)),
+            MathStep("Size", f"{matrix.rows}×{matrix.cols}"),
+        ]
+        try:
+            if operation == "determinant":
+                answer = _format(matrix.det())
+                steps.append(MathStep("Determinant", answer))
+            elif operation == "inverse":
+                if matrix.det() == 0:
+                    raise MathError("That matrix has no inverse: its determinant is 0.")
+                answer = _format_matrix(matrix.inv())
+                steps.append(MathStep("Inverse", answer))
+            elif operation == "transpose":
+                answer = _format_matrix(matrix.T)
+                steps.append(MathStep("Transpose", answer))
+            elif operation == "rank":
+                answer = str(matrix.rank())
+                steps.append(MathStep("Rank", answer))
+            else:
+                parts = []
+                for eigenvalue, multiplicity in matrix.eigenvals().items():
+                    text = _format(eigenvalue)
+                    parts.append(
+                        text
+                        if multiplicity == 1
+                        else f"{text} (multiplicity {multiplicity})"
+                    )
+                answer = ", ".join(parts)
+                steps.append(MathStep("Eigenvalues", answer))
+        except MathError:
+            raise
+        except (ValueError, TypeError, NotImplementedError) as exc:
+            raise MathError(f"That matrix doesn't have a {operation}.") from exc
+
+        return MathResult(
+            kind=operation,
+            input_text=request,
+            answer=answer,
+            steps=steps,
+            expression=_format_matrix(matrix),
+            note=note,
+        )
+
+    def _compare(
+        self,
+        values: tuple[str, ...],
+        request: str,
+        note: str,
+    ) -> MathResult:
+        if len(values) != 2:
+            raise MathError(
+                "Give two expressions to compare, e.g. `compare 2^10 and 1000`."
+            )
+        left = self._parse(values[0])
+        right = self._parse(values[1])
+        difference = sympy.simplify(left - right)
+        steps = [
+            MathStep("Left", _format(left)),
+            MathStep("Right", _format(right)),
+            MathStep("Difference", f"left - right = {_format(difference)}"),
+        ]
+
+        if difference == 0:
+            answer = f"{_format(left)} = {_format(right)}"
+            verdict = "The two sides are equal."
+        elif difference.is_number and difference.is_real:
+            positive = bool(difference > 0)
+            answer = f"{_format(left)} {'>' if positive else '<'} {_format(right)}"
+            size = _format(sympy.Abs(difference))
+            verdict = (
+                f"The left side is larger by {size}."
+                if positive
+                else f"The left side is smaller by {size}."
+            )
+        else:
+            numeric = sympy.N(difference, 15)
+            if not numeric.is_number or not numeric.is_real:
+                raise MathError("That comparison depends on unknown values.")
+            positive = bool(numeric > 0)
+            answer = f"{_format(left)} {'>' if positive else '<'} {_format(right)}"
+            verdict = "Compared numerically."
+
+        steps.append(MathStep("Verdict", verdict))
+        return MathResult(
+            kind="compare",
+            input_text=request,
+            answer=answer,
+            steps=steps,
+            expression=f"{_format(left)} ? {_format(right)}",
+            note=note,
+        )
+
+    def _approximate_expression(
+        self,
+        expression: str,
+        request: str,
+        digits: int,
+        note: str,
+    ) -> MathResult:
+        parsed = self._parse(expression)
+        places = digits or 10
+        display = _format(parsed.evalf(places))
+        steps = [
+            MathStep("Exact", _format(parsed)),
+            MathStep("Decimal", f"evaluated to {places} significant digits"),
+        ]
+        return MathResult(
+            kind="approximate",
+            input_text=request,
+            answer=display,
+            steps=steps,
+            expression=_format(parsed),
+            note=note,
+        )
+
+    def _integral_definite(
+        self,
+        parsed: Any,
+        symbol: sympy.Symbol,
+        request: str,
+        note: str,
+        lower: str,
+        upper: str,
+    ) -> MathResult:
+        start = self._parse(lower)
+        end = self._parse(upper)
+        antiderivative = sympy.integrate(parsed, symbol)
+        if antiderivative.has(sympy.Integral):
+            raise MathError(
+                "That integrand has no closed-form antiderivative, so the definite "
+                "integral can't be evaluated exactly."
+            )
+        value = sympy.simplify(
+            antiderivative.subs(symbol, end) - antiderivative.subs(symbol, start)
+        )
+        display = _format(value)
+        steps = [
+            MathStep(
+                "Integrand",
+                f"∫ {_format(parsed)} d{symbol} from {_format(start)} to {_format(end)}",
+            ),
+            MathStep("Antiderivative", f"F({symbol}) = {_format(antiderivative)}"),
+            MathStep(
+                "Evaluate",
+                f"F({_format(end)}) - F({_format(start)}) = {display}",
+            ),
+        ]
+        approximate = _approximate(value)
+        if approximate and approximate != display:
+            steps.append(MathStep("Decimal", approximate))
+            display = f"{display} = {approximate}"
+        return MathResult(
+            kind="integral",
+            input_text=request,
+            answer=display,
+            steps=steps,
+            expression=_format(parsed),
+            note=note,
+        )
+
     # -- parsing helpers --------------------------------------------------
     def _sanitise(self, expression: str) -> str:
         cleaned = expression.strip()
@@ -697,20 +1299,42 @@ class MathEngine:
             raise MathError("That expression is too long.")
         if "__" in cleaned:
             raise MathError("Double underscores aren't allowed in expressions.")
-        # Refuse cheap denial-of-service shapes: exponent towers and enormous
-        # factorials would otherwise consume all memory inside SymPy.
-        if re.search(r"(?:\^|\*\*)\s*\d+", cleaned) and re.search(
-            r"(?:\^|\*\*)\s*\d+\s*(?:\^|\*\*)", cleaned
-        ):
+        # Cheap refusals before SymPy sees anything. Parentheses are transparent
+        # here: `2^(9^9)` and `2^(999999)` must trip the same guards as their
+        # unparenthesised forms.
+        if re.search(r"(?:\^|\*\*)\s*\(?[^()]{0,40}?(?:\^|\*\*)", cleaned):
             raise MathError("Chained exponents are too large to evaluate safely.")
-        if re.search(r"(?:\^|\*\*)\s*\d{6,}", cleaned):
-            raise MathError("That exponent is too large for me to compute.")
-        if re.search(r"factorial\s*\(\s*\d{5,}", cleaned):
-            raise MathError("That factorial is too large to compute.")
+        for match in re.finditer(r"(?:\^|\*\*)\s*\(?\s*(\d{1,15})", cleaned):
+            if int(match.group(1)) > MAX_POWER_EXPONENT:
+                raise MathError(
+                    f"Exponents above {MAX_POWER_EXPONENT:,} would take a long time to "
+                    "expand, so I stop there."
+                )
+        if _has_nested_factorial(cleaned):
+            raise MathError(
+                "Nested factorial or gamma terms are too large to evaluate."
+            )
+        if re.search(r"!\s*!", cleaned):
+            raise MathError("Multiple factorials in a row aren't supported.")
+        for match in re.finditer(
+            r"(?:factorial|gamma)\s*\(\s*([^()]*?)\s*\)|(\d+)\s*!", cleaned
+        ):
+            argument = (match.group(1) or match.group(2) or "").strip()
+            if not argument.isdigit():
+                raise MathError(
+                    "Only plain whole numbers are supported inside factorial, "
+                    f"up to {MAX_FACTORIAL_ARGUMENT:,}."
+                )
+            if int(argument) > MAX_FACTORIAL_ARGUMENT:
+                raise MathError(
+                    f"That factorial or gamma is too large; stay at or below "
+                    f"{MAX_FACTORIAL_ARGUMENT:,}."
+                )
         if not _ALLOWED_CHARS.match(cleaned):
             raise MathError(
-                "I only understand numbers, variables, brackets and the operators "
-                "`+ - * / ^ ! =`. No code, no imports, no clever tricks."
+                "That contains a character I can't read as mathematics. Ordinary "
+                "notation such as `2x + 1 > 2`, `|x - 1|`, `sqrt(2)`, matrices "
+                "`[[1, 2], [3, 4]]` and functions are supported."
             )
         for identifier in _IDENTIFIER.findall(cleaned):
             if identifier in _FORBIDDEN_IDENTIFIERS:
@@ -720,12 +1344,26 @@ class MathEngine:
                     f"I don't recognise `{identifier}`. Use single-letter variables "
                     "and standard functions such as sqrt, sin, cos, log or factorial."
                 )
-        if cleaned.count("=") > 1:
-            raise MathError("Use at most one `=` sign.")
+        if len(re.findall(r"(?<![<>=!])=(?!=)", cleaned)) > 1:
+            raise MathError("Use at most one `=` sign per equation.")
         return cleaned
 
     def _parse(self, expression: str) -> Any:
         cleaned = self._sanitise(expression)
+        # Build the syntax tree without evaluating it first. This is the guard
+        # that actually protects memory: `2^(9^9)` is harmless unevaluated and
+        # catastrophic once SymPy computes it, so the size checks run here.
+        try:
+            preview = parse_expr(
+                cleaned,
+                global_dict=dict(_NAMESPACE),
+                transformations=_TRANSFORMS,
+                evaluate=False,
+            )
+        except Exception:  # noqa: BLE001 - the real parse below reports the error
+            preview = None
+        if isinstance(preview, sympy.Basic):
+            _guard_expression(preview)
         try:
             parsed = parse_expr(
                 cleaned,
@@ -807,7 +1445,7 @@ class MathEngine:
                 continue
             xs.append(x_value)
             ys.append(y_value)
-        return xs, ys
+        return _break_discontinuities(xs, ys)
 
     def _render_figure(
         self,
@@ -843,6 +1481,9 @@ class MathEngine:
         axes.plot(xs, ys, color=palette.accent, linewidth=2.0, solid_capstyle="round")
 
         axes.set_xlim(x_min, x_max)
+        limits = _robust_ylim(ys)
+        if limits is not None:
+            axes.set_ylim(*limits)
         axes.set_xlabel(str(symbol), color=palette.text_secondary, fontsize=9)
         axes.set_ylabel("y", color=palette.text_secondary, fontsize=9)
         axes.set_title(
@@ -877,13 +1518,146 @@ def _format(value: Any) -> str:
     try:
         text = sympy.sstr(value)
     except Exception:  # pragma: no cover - defensive
-        text = str(value)
+        try:
+            text = str(value)
+        except (ValueError, MemoryError):
+            # Python refuses to stringify integers beyond its digit limit; say so
+            # instead of leaking a ValueError out of the formatter.
+            return "a number too large to print"
     text = text.replace("**", "^")
+    # Only a standalone `I` is the imaginary unit; `Integral` must stay intact.
+    text = re.sub(r"(?<![A-Za-z0-9_])I(?![A-Za-z0-9_])", "i", text)
     if text == "E":
         return "e"
-    if text == "I":
-        return "i"
+    if "e" not in text and "." in text and set(text) <= set("0123456789.-"):
+        # SymPy prints `0.33` as `0.330000000000000`; trailing zeros are noise.
+        text = text.rstrip("0").rstrip(".")
     return text.replace("oo", "∞")
+
+
+_RELATION_SPLIT = re.compile(r"(<=|>=|!=|==|<|>|=)")
+_RELATION_TYPES = {
+    "<": sympy.Lt,
+    ">": sympy.Gt,
+    "<=": sympy.Le,
+    ">=": sympy.Ge,
+    "!=": sympy.Ne,
+    "=": sympy.Eq,
+    "==": sympy.Eq,
+}
+
+
+def _parse_relations(parse: Any, text: str) -> list[Any]:
+    """Turn `2x + 1 > 2` or `1 < x < 3` into SymPy relationals.
+
+    `parse_expr` cannot build a chained comparison (`1 < x < 3` raises) and
+    evaluates `x != 2` to Python's `True`, so relations are assembled from their
+    operands instead of being handed to the parser whole.
+    """
+
+    pieces = _RELATION_SPLIT.split(text)
+    if len(pieces) < 3 or len(pieces) % 2 == 0:
+        raise MathError("I couldn't read that condition.")
+    operands = [piece.strip() for piece in pieces[0::2]]
+    operators = pieces[1::2]
+    if any(not operand for operand in operands):
+        raise MathError("One side of that condition is empty.")
+
+    relations = []
+    for index, operator in enumerate(operators):
+        left = parse(operands[index])
+        right = parse(operands[index + 1])
+        relations.append(_RELATION_TYPES[operator](left, right))
+    return relations
+
+
+def _format_relations(relations: list[Any]) -> str:
+    return " and ".join(_format(relation) for relation in relations)
+
+
+def _limit_point(parse: Any, text: str) -> Any:
+    cleaned = text.strip().lower().replace("∞", "oo")
+    if cleaned.startswith("+"):
+        cleaned = cleaned[1:]
+    if cleaned in {"oo", "inf", "infinity"}:
+        return sympy.oo
+    if cleaned in {"-oo", "-inf", "-infinity"}:
+        return -sympy.oo
+    return parse(cleaned)
+
+
+def _format_set(value: Any, symbol: Any = None) -> str:
+    """Render a SymPy set as interval notation a reader can parse."""
+
+    if value is sympy.S.Reals:
+        return "all real numbers"
+    if value is sympy.EmptySet:
+        return "no real values"
+    if isinstance(value, sympy.FiniteSet):
+        items = sorted(
+            value.args, key=lambda item: float(item) if item.is_number else 0.0
+        )
+        return "{" + ", ".join(_format(item) for item in items) + "}"
+    if isinstance(value, sympy.Interval):
+        left = "-∞" if value.start == -sympy.oo else _format(value.start)
+        right = "∞" if value.end == sympy.oo else _format(value.end)
+        opening = "(" if value.left_open else "["
+        closing = ")" if value.right_open else "]"
+        return f"{opening}{left}, {right}{closing}"
+    if isinstance(value, sympy.Union):
+        return " ∪ ".join(sorted(_format_set(item, symbol) for item in value.args))
+    if isinstance(value, sympy.Complement):
+        return (
+            f"{_format_set(value.args[0], symbol)} except "
+            f"{_format_set(value.args[1], symbol)}"
+        )
+    if isinstance(value, sympy.ConditionSet):
+        return "a set SymPy could not describe in closed form"
+    return _format(value)
+
+
+def _solution_text(value: Any, symbol: str) -> str:
+    """Prefer `x > 1/2` when a solution set has a one-line reading."""
+
+    if value is sympy.S.Reals:
+        return "any real number"
+    if value is sympy.EmptySet:
+        return "no real solution"
+    if isinstance(value, sympy.Interval):
+        start, end = value.start, value.end
+        if start == -sympy.oo and end == sympy.oo:
+            return "any real number"
+        if end == sympy.oo:
+            return f"{symbol} {'>' if value.left_open else '≥'} {_format(start)}"
+        if start == -sympy.oo:
+            return f"{symbol} {'<' if value.right_open else '≤'} {_format(end)}"
+        left = "<" if value.left_open else "≤"
+        right = "<" if value.right_open else "≤"
+        return f"{_format(start)} {left} {symbol} {right} {_format(end)}"
+    if isinstance(value, sympy.FiniteSet):
+        return ", ".join(f"{symbol} = {_format(item)}" for item in value.args)
+    return f"{symbol} ∈ {_format_set(value)}"
+
+
+def _format_matrix(matrix: Any) -> str:
+    rows = [
+        "[" + ", ".join(_format(value) for value in row) + "]"
+        for row in matrix.tolist()
+    ]
+    return "[" + ", ".join(rows) + "]"
+
+
+def _format_factorint(factors: dict[Any, int]) -> str:
+    parts = []
+    for prime in sorted(factors, key=lambda item: (item < 0, abs(int(item)))):
+        exponent = factors[prime]
+        if prime < 0:
+            parts.append(f"({prime})")
+        elif exponent == 1:
+            parts.append(str(prime))
+        else:
+            parts.append(f"{prime}^{exponent}")
+    return " * ".join(parts) or "1"
 
 
 def _approximate(value: Any) -> str:
@@ -906,6 +1680,124 @@ def _num(value: float) -> str:
     return f"{value:.4g}"
 
 
+def _has_nested_factorial(expression: str) -> bool:
+    """True when a factorial or gamma call contains another one.
+
+    SymPy evaluates on construction, so `factorial(factorial(10))` explodes while
+    the expression is still being parsed. It has to be rejected textually.
+    """
+
+    text = re.sub(r"\s+", "", expression).lower()
+    for name in ("factorial", "gamma"):
+        marker = f"{name}("
+        start = 0
+        while True:
+            index = text.find(marker, start)
+            if index < 0:
+                break
+            depth = 0
+            for position in range(index + len(name), len(text)):
+                character = text[position]
+                if character == "(":
+                    depth += 1
+                elif character == ")":
+                    depth -= 1
+                    if depth == 0:
+                        inner = text[index + len(marker) : position]
+                        if "factorial(" in inner or "gamma(" in inner:
+                            return True
+                        break
+            start = index + 1
+    return False
+
+
+def _guard_expression(node: Any) -> None:
+    """Refuse expressions whose evaluation would explode, before evaluating."""
+
+    try:
+        powers = node.atoms(sympy.Pow)
+        calls = node.atoms(sympy.factorial, sympy.gamma)
+    except (AttributeError, TypeError):  # pragma: no cover - defensive
+        return
+    for power in powers:
+        exponent = power.exp
+        if exponent.has(sympy.Pow):
+            raise MathError("Chained exponents are too large to evaluate safely.")
+        if exponent.is_Number and exponent.is_real:
+            try:
+                magnitude = abs(float(exponent))
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if magnitude > MAX_POWER_EXPONENT:
+                raise MathError(
+                    f"Exponents above {MAX_POWER_EXPONENT:,} would take a long time "
+                    "to expand, so I stop there."
+                )
+    for call in calls:
+        argument = call.args[0] if call.args else None
+        if argument is not None and argument.atoms(sympy.factorial, sympy.gamma):
+            raise MathError(
+                "Nested factorial or gamma terms are too large to evaluate."
+            )
+        if argument is not None and argument.is_Integer:
+            if abs(int(argument)) > MAX_FACTORIAL_ARGUMENT:
+                raise MathError(
+                    "That factorial or gamma is too large; stay at or below "
+                    f"{MAX_FACTORIAL_ARGUMENT:,}."
+                )
+
+
+def _break_discontinuities(
+    xs: list[float], ys: list[float]
+) -> tuple[list[float], list[float]]:
+    """Insert NaN breaks where a function jumps across an asymptote.
+
+    Without this, `plot 1/x` joins the last sample before zero to the first one
+    after it and draws a vertical line that the function never takes.
+    """
+
+    if len(xs) < 3:
+        return xs, ys
+    ordered = sorted(abs(value) for value in ys)
+    median = ordered[len(ordered) // 2] or 1.0
+    # A jump is an asymptote when both samples are far outside the normal range
+    # of this curve and the value flips sign across the gap (`1/x`, `tan(x)`).
+    # A steep but continuous curve such as `x^3` grows without flipping, so it
+    # keeps its single unbroken line.
+    limit = max(median * 8.0, 1e-9)
+
+    out_xs: list[float] = [xs[0]]
+    out_ys: list[float] = [ys[0]]
+    for index in range(1, len(xs)):
+        previous, current = ys[index - 1], ys[index]
+        crosses_asymptote = (
+            previous * current < 0
+            and min(abs(previous), abs(current)) > limit
+            and abs(current - previous) > limit
+        )
+        if crosses_asymptote:
+            out_xs.append(xs[index])
+            out_ys.append(float("nan"))
+        out_xs.append(xs[index])
+        out_ys.append(current)
+    return out_xs, out_ys
+
+
+def _robust_ylim(ys: list[float]) -> tuple[float, float] | None:
+    """Trim the y view when one spike would flatten everything else."""
+
+    finite = sorted(value for value in ys if math.isfinite(value))
+    if len(finite) < 12:
+        return None
+    low = finite[len(finite) // 4]
+    high = finite[(len(finite) * 3) // 4]
+    span = high - low
+    if span <= 0 or (finite[-1] - finite[0]) <= 20 * span:
+        return None
+    pad = span * 0.2
+    return finite[len(finite) // 20] - pad, finite[(len(finite) * 19) // 20] + pad
+
+
 def _rule_name(term: Any, symbol: sympy.Symbol, *, derivative: bool) -> str:
     try:
         coefficient, exponent = term.as_coeff_exponent(symbol)
@@ -916,7 +1808,7 @@ def _rule_name(term: Any, symbol: sympy.Symbol, *, derivative: bool) -> str:
     if is_monomial and exponent != 0:
         if derivative:
             return "Power rule"
-        return "Power rule"
+        return "Power rule for integration"
     if term == symbol:
         return "Linear term"
     if term.is_constant():

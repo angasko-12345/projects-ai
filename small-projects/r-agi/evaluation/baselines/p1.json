@@ -1,0 +1,86 @@
+{
+  "baseline_version": 1,
+  "phase": "P1",
+  "dataset_version": "2.0.p1",
+  "generated_at_utc": "2026-12-03T05:23:40Z",
+  "gates": {
+    "intent": {
+      "top1": {
+        "min": 0.95
+      }
+    },
+    "knowledge": {
+      "top1": {
+        "min": 0.95
+      },
+      "unknown_rejection": {
+        "min": 1.0
+      },
+      "leaks": {
+        "max": 0
+      }
+    },
+    "facts": {
+      "answer_correctness": {
+        "min": 1.0
+      },
+      "refusal_correctness": {
+        "min": 1.0
+      }
+    },
+    "math": {
+      "correctness": {
+        "min": 1.0
+      },
+      "unsafe_accepted": {
+        "max": 0
+      }
+    },
+    "semantics": {
+      "expectation_match": {
+        "min": 1.0
+      }
+    },
+    "determinism": {
+      "identical": {
+        "min": 1.0
+      }
+    },
+    "parity": {
+      "identical": {
+        "min": 1.0
+      },
+      "utterances": {
+        "min": 120
+      }
+    }
+  },
+  "metrics": {
+    "intent": {
+      "top1": 1.0
+    },
+    "knowledge": {
+      "top1": 1.0,
+      "unknown_rejection": 1.0,
+      "leaks": 0
+    },
+    "facts": {
+      "answer_correctness": 1.0,
+      "refusal_correctness": 1.0
+    },
+    "math": {
+      "correctness": 1.0,
+      "unsafe_accepted": 0
+    },
+    "semantics": {
+      "expectation_match": 1.0
+    },
+    "determinism": {
+      "identical": 1.0
+    },
+    "parity": {
+      "utterances": 177,
+      "identical": 1.0
+    }
+  }
+}

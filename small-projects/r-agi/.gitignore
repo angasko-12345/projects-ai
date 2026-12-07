@@ -1,5 +1,10 @@
-# Local runtime data (database, logs, rendered plots, generated theme assets)
+# Local runtime data (database, logs, rendered plots, generated theme assets).
+# Anchored to the product root: an unanchored `data/` also matched
+# tests/data/, so tests/data/knowledge_eval.json was never committed and
+# test_knowledge_eval failed at setup on every fresh clone.
 data/
+!tests/data/
+!tests/data/**
 
 # Python
 __pycache__/
@@ -8,6 +13,9 @@ __pycache__/
 .venv/
 venv/
 env/
+
+# Web client dependencies (web/dist is committed deliberately)
+web/node_modules/
 
 # Test / tool caches
 .pytest_cache/

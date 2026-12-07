@@ -16,6 +16,42 @@ logger = logging.getLogger(__name__)
 
 MAX_FACT_LENGTH = 500
 
+# Words too generic to identify a single memory. Forgetting is a LIKE match, so
+# "forget it" would otherwise delete "metric unITs" and "my favourite edITor".
+AMBIGUOUS_FORGET_TERMS = frozenset(
+    {
+        "it",
+        "this",
+        "that",
+        "these",
+        "those",
+        "them",
+        "they",
+        "one",
+        "ones",
+        "a",
+        "an",
+        "the",
+        "all",
+        "any",
+        "everything",
+        "anything",
+        "something",
+        "nothing",
+        "stuff",
+        "thing",
+        "things",
+        "fact",
+        "facts",
+        "memory",
+        "memories",
+        "info",
+        "information",
+        "data",
+    }
+)
+MIN_FORGET_CHARS = 3
+
 _SENSITIVE_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
@@ -31,6 +67,20 @@ _SENSITIVE_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b(bank account|routing number|iban|swift)\b", re.IGNORECASE), "bank details"),
     (re.compile(r"\bpin\s*(?:code|number|is|:)\b", re.IGNORECASE), "a PIN"),
 )
+
+
+def is_sensitive_text(text: str) -> str | None:
+    """Describe the sensitive content in ``text``, or return ``None``.
+
+    One definition shared by memory, feedback notes and context snapshots, so
+    "looks like a credential" cannot mean three different things in three
+    modules.
+    """
+
+    for pattern, label in _SENSITIVE_RULES:
+        if pattern.search(text or ""):
+            return label
+    return None
 
 
 class MemoryError(ValueError):
@@ -53,10 +103,7 @@ class MemoryManager:
     def is_sensitive(self, text: str) -> str | None:
         """Return a description of the sensitive content, if any."""
 
-        for pattern, label in _SENSITIVE_RULES:
-            if pattern.search(text or ""):
-                return label
-        return None
+        return is_sensitive_text(text)
 
     def save(
         self,
@@ -82,6 +129,15 @@ class MemoryManager:
         logger.info("Stored memory #%s", stored.id)
         return SaveResult(stored, True)
 
+    def is_ambiguous(self, query: str) -> bool:
+        """True when a forget target is too generic to delete safely."""
+
+        term = (query or "").strip()
+        if term.isdigit():
+            return False
+        cleaned = re.sub(r"[^a-z0-9]+", " ", term.lower()).strip()
+        return not cleaned or cleaned in AMBIGUOUS_FORGET_TERMS or len(cleaned) < MIN_FORGET_CHARS
+
     def forget(self, query: str) -> list[MemoryFact]:
         term = (query or "").strip()
         if not term:
@@ -90,6 +146,9 @@ class MemoryManager:
             fact = self._db.get_memory(int(term))
             if fact and self._db.delete_memory(fact.id):
                 return [fact]
+            return []
+        if self.is_ambiguous(term):
+            logger.info("Refused ambiguous forget target %r", term)
             return []
         deleted = self._db.delete_memories_matching(term)
         logger.info("Forgot %d memory item(s) matching %r", len(deleted), term)
@@ -128,4 +187,11 @@ class MemoryManager:
         return cleaned
 
 
-__all__ = ["MemoryManager", "MemoryError", "SaveResult", "MAX_FACT_LENGTH"]
+__all__ = [
+    "MemoryManager",
+    "MemoryError",
+    "is_sensitive_text",
+    "SaveResult",
+    "MAX_FACT_LENGTH",
+    "AMBIGUOUS_FORGET_TERMS",
+]

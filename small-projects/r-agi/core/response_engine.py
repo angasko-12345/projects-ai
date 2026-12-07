@@ -127,6 +127,14 @@ class ResponseEngine:
     # -- knowledge --------------------------------------------------------
     def knowledge_text(self, entry: KnowledgeEntry) -> str:
         tags = " · ".join(entry.tags) if entry.tags else "curated"
+        if entry.verification != "curated":
+            # An imported topic is not curated fact, and saying so is part of the
+            # provenance contract (P3 §5.6).
+            return (
+                f"**{entry.title}**\n\n{entry.body}\n\n"
+                f"_{entry.verification} · {entry.source} · updated {entry.updated}. "
+                "Imported, not independently checked._"
+            )
         return (
             f"**{entry.title}**\n\n{entry.body}\n\n"
             f"_Offline knowledge base · {tags}. Curated by hand, so it is limited._"

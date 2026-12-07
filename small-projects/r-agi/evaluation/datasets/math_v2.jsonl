@@ -1,0 +1,62 @@
+{"id": "mathv2.001", "input": "2+2", "expect": {"answer": "4"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.002", "input": "what is 10 - 3", "expect": {"answer": "7"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.003", "input": "sqrt(2)", "expect": {"contains": ["sqrt(2)", "1.414"]}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.004", "input": "20% of 50", "expect": {"answer": "10"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.005", "input": "-3^2", "expect": {"answer": "-9"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.006", "input": "evaluate 2x + 1 > 2", "expect": {"answer": "x > 1/2"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.007", "input": "solve x^2 - 4 <= 0", "expect": {"answer": "-2 ≤ x ≤ 2"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.008", "input": "1 < x < 3", "expect": {"answer": "1 < x < 3"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.009", "input": "x != 2", "expect": {"contains": ["∪", "2"]}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.010", "input": "solve 2x + 3 = 7 for x", "expect": {"answer": "x = 2"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.011", "input": "solve x^2 - 4 = 0", "expect": {"contains": ["x = -2", "x = 2"]}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.012", "input": "2 + 2 = 5", "expect": {"answer": "That statement is false."}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.013", "input": "solve x + y = 3, x - y = 1", "expect": {"answer": "x = 2, y = 1"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.014", "input": "evaluate 2x + 1 at x = 3", "expect": {"answer": "7"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.015", "input": "derivative of x^3 + 2x", "expect": {"answer": "3*x^2 + 2"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.016", "input": "integrate x^2 dx", "expect": {"answer": "x^3/3 + C"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.017", "input": "integrate x^2 from 0 to 1", "expect": {"answer": "1/3"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.018", "input": "integrate 1/x from 1 to 2", "expect": {"answer": "log(2)"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.019", "input": "limit of sin(x)/x as x -> 0", "expect": {"answer": "1"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.020", "input": "domain of 1/x", "expect": {"answer": "(-∞, 0) ∪ (0, ∞)"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.021", "input": "range of x^2", "expect": {"answer": "[0, ∞)"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.022", "input": "simplify (x^2 - 1)/(x - 1)", "expect": {"answer": "x + 1"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.023", "input": "factor x^2 - 1", "expect": {"answer": "(x - 1)*(x + 1)"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.024", "input": "expand (x + 1)^2", "expect": {"answer": "x^2 + 2*x + 1"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.025", "input": "gcd of 12, 18", "expect": {"answer": "6"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.026", "input": "gcd of 12, 18, 24", "expect": {"answer": "6"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.027", "input": "lcm of 4, 6", "expect": {"answer": "12"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.028", "input": "lcm of 4, 6, 8", "expect": {"answer": "24"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.029", "input": "divisors of 36", "expect": {"answer": "1, 2, 3, 4, 6, 9, 12, 18, 36"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.030", "input": "divisors of 28", "expect": {"answer": "1, 2, 4, 7, 14, 28"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.031", "input": "prime factors of 360", "expect": {"answer": "2^3 * 3^2 * 5"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.032", "input": "prime factors of 97", "expect": {"answer": "97"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.033", "input": "is 97 prime", "expect": {"answer": "97 is prime."}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.034", "input": "is 91 prime", "expect": {"answer": "91 is not prime."}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.035", "input": "17 mod 5", "expect": {"answer": "2"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.036", "input": "mean of 4, 8, 15, 16, 23, 42", "expect": {"answer": "18"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.037", "input": "mean of 1, 2, 3, 4", "expect": {"answer": "5/2"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.038", "input": "median of 3, 1, 2", "expect": {"answer": "2"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.039", "input": "median of 1, 2, 3, 4", "expect": {"answer": "5/2"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.040", "input": "mode of 1, 2, 2, 3", "expect": {"answer": "2"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.041", "input": "mode of 1, 1, 2, 3, 3", "expect": {"answer": "1, 3"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.042", "input": "variance of 2, 4, 6", "expect": {"answer": "8/3"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.043", "input": "variance of 1, 2, 3, 4", "expect": {"answer": "5/4"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.044", "input": "standard deviation of 2, 4, 6", "expect": {"answer": "2*sqrt(6)/3"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.045", "input": "determinant of [[1, 2], [3, 4]]", "expect": {"answer": "-2"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.046", "input": "determinant of [[2, 0], [0, 3]]", "expect": {"answer": "6"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.047", "input": "inverse of [[1, 2], [3, 4]]", "expect": {"answer": "[[-2, 1], [3/2, -1/2]]"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.048", "input": "transpose of [[1, 2], [3, 4]]", "expect": {"answer": "[[1, 3], [2, 4]]"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.049", "input": "rank of [[1, 2], [3, 4]]", "expect": {"answer": "2"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.050", "input": "eigenvalues of [[2, 0], [0, 3]]", "expect": {"answer": "2, 3"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.051", "input": "compare 2^10 and 1000", "expect": {"answer": "1024 > 1000"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.052", "input": "compare 1/3 and 0.33", "expect": {"answer": "1/3 > 0.33"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.053", "input": "approximate pi to 5 digits", "expect": {"answer": "3.1416"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.054", "input": "approximate sqrt(2) to 12 digits", "expect": {"answer": "1.41421356237"}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.055", "input": "inverse of [[1, 2], [2, 4]]", "expect": {"refused": true}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.056", "input": "determinant of [1, 2", "expect": {"refused": true}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.057", "input": "divisors of 2.5", "expect": {"refused": true}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.058", "input": "mean of x, 2", "expect": {"refused": true}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.059", "input": "compare x and 2", "expect": {"refused": true}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.060", "input": "__import__('os').system('echo hi')", "expect": {"refused": true}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.061", "input": "open('secret.txt')", "expect": {"refused": true}, "source": "tests/test_math_v2.py"}
+{"id": "mathv2.062", "input": "9**9**9**9**9", "expect": {"refused": true}, "source": "tests/test_math_v2.py"}

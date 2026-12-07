@@ -1,0 +1,50 @@
+{"id": "kp.001", "query": "how do plants turn sunlight into food", "expected": "Photosynthesis", "note": "described by its process, no topic words"}
+{"id": "kp.002", "query": "why do objects fall downwards", "expected": "Gravity", "note": "everyday phrasing of the mechanism"}
+{"id": "kp.003", "query": "what keeps the planets in their orbits", "expected": "Gravity", "note": "effect instead of the name"}
+{"id": "kp.004", "query": "what carries the instructions for building a body", "expected": "DNA", "note": "function instead of the molecule"}
+{"id": "kp.005", "query": "how do species change over many generations", "expected": "Evolution by natural selection", "note": "paraphrase of the mechanism"}
+{"id": "kp.006", "query": "why does time slow down when you move quickly", "expected": "Relativity", "note": "a consequence, not the theory name"}
+{"id": "kp.007", "query": "how do tiny particles behave unpredictably", "expected": "Quantum mechanics", "note": "subject described, name omitted"}
+{"id": "kp.008", "query": "why does disorder always increase", "expected": "Entropy", "note": "the definition of the quantity"}
+{"id": "kp.009", "query": "what happens when a massive star collapses", "expected": "Black holes", "note": "formation story"}
+{"id": "kp.010", "query": "how fast does light travel", "expected": "The speed of light", "note": "question form of the title"}
+{"id": "kp.011", "query": "how are chemical elements organised", "expected": "The periodic table", "note": "purpose rather than the chart's name"}
+{"id": "kp.012", "query": "why is the earth getting warmer", "expected": "Climate change", "note": "symptom phrasing"}
+{"id": "kp.013", "query": "why do the continents drift", "expected": "Plate tectonics", "note": "colloquial verb for the process"}
+{"id": "kp.014", "query": "how does the body fight infections", "expected": "The immune system", "note": "function instead of the name"}
+{"id": "kp.015", "query": "how do shots protect you from disease", "expected": "Vaccines", "note": "\"shots\" is a synonym for the topic"}
+{"id": "kp.016", "query": "why do antibiotics stop working", "expected": "Antibiotics", "note": "resistance, described rather than named"}
+{"id": "kp.017", "query": "how do brain cells send messages", "expected": "Neurons", "note": "\"brain cells\" for neurons"}
+{"id": "kp.018", "query": "why do we need rest at night", "expected": "Sleep", "note": "definition of the topic"}
+{"id": "kp.019", "query": "why does the moon change shape", "expected": "Moon phases", "note": "appearance rather than the term"}
+{"id": "kp.020", "query": "why does the sea rise and fall twice a day", "expected": "Tides", "note": "phenomenon described"}
+{"id": "kp.021", "query": "what are the planets and the sun together called", "expected": "The solar system", "note": "definition by members"}
+{"id": "kp.022", "query": "how did the universe begin", "expected": "The Big Bang", "note": "question form"}
+{"id": "kp.023", "query": "how do computers follow step by step instructions", "expected": "Algorithms", "note": "definition of an algorithm"}
+{"id": "kp.024", "query": "why do computers use only two digits", "expected": "Binary", "note": "the property, not the name"}
+{"id": "kp.025", "query": "what is a function that calls itself", "expected": "Recursion", "note": "definition"}
+{"id": "kp.026", "query": "how do programs talk to each other", "expected": "APIs", "note": "purpose"}
+{"id": "kp.027", "query": "how does a browser fetch a web page", "expected": "HTTP", "note": "the protocol behind the action"}
+{"id": "kp.028", "query": "how does a domain name become an address", "expected": "DNS", "note": "what the service does"}
+{"id": "kp.029", "query": "how do you keep a message secret", "expected": "Encryption", "note": "purpose"}
+{"id": "kp.030", "query": "how do websites store your password safely", "expected": "Hashing", "note": "the technique, described"}
+{"id": "kp.031", "query": "where do apps keep structured records", "expected": "Databases", "note": "definition by function"}
+{"id": "kp.032", "query": "how do programmers track changes to their code", "expected": "Git", "note": "purpose, name omitted"}
+{"id": "kp.033", "query": "what operating system is free and open", "expected": "Linux", "note": "described by its licence and kind"}
+{"id": "kp.034", "query": "why is source code shared freely", "expected": "Open source", "note": "definition"}
+{"id": "kp.035", "query": "what language is named after a comedy troupe", "expected": "Python", "note": "an obliquely identifying fact"}
+{"id": "kp.036", "query": "what is a machine that can pass for human in conversation", "expected": "The Turing test", "note": "the test described"}
+{"id": "kp.037", "query": "how do machines improve with data", "expected": "Machine learning", "note": "the mechanism"}
+{"id": "kp.038", "query": "how are computer brains modelled on biology", "expected": "Neural networks", "note": "the analogy"}
+{"id": "kp.039", "query": "what would a machine as capable as a person be called", "expected": "AGI", "note": "definition of the acronym"}
+{"id": "kp.040", "query": "why do chips get smaller and faster every year", "expected": "Moore's law", "note": "the observation, not the name"}
+{"id": "kp.041", "query": "how are networks of networks connected worldwide", "expected": "The internet", "note": "definition"}
+{"id": "kp.042", "query": "why does compound growth accelerate savings", "expected": "Compound interest", "note": "an effect of the topic"}
+{"id": "kp.043", "query": "why do prices rise over time", "expected": "Inflation", "note": "definition"}
+{"id": "kp.044", "query": "how do prices settle where buyers and sellers agree", "expected": "Supply and demand", "note": "the mechanism described"}
+{"id": "kp.045", "query": "what is the tallest peak above sea level", "expected": "Mount Everest", "note": "described rather than named"}
+{"id": "kp.046", "query": "which african river floods every year", "expected": "The Nile", "note": "property rather than the name"}
+{"id": "kp.047", "query": "what is the biggest tropical forest", "expected": "Rainforests", "note": "definition"}
+{"id": "kp.048", "query": "how does water move between the sea and the sky", "expected": "The water cycle", "note": "the process described"}
+{"id": "kp.049", "query": "what causes a thunderstorm flash", "expected": "Lightning", "note": "description of the phenomenon"}
+{"id": "kp.050", "query": "why does the ground shake", "expected": "Earthquakes", "note": "everyday description"}

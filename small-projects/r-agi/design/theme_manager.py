@@ -18,7 +18,7 @@ import logging
 from typing import Any
 
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QColor, QIcon, QPalette
 from PySide6.QtWidgets import QApplication
 
 from design import icons, tokens
@@ -84,9 +84,45 @@ class ThemeManager(QObject):
 
         palette = self.palette
         if self._app is not None:
+            self._app.setPalette(self._qpalette(palette))
             self._app.setStyleSheet(build_stylesheet(palette, self._scale))
         self.theme_changed.emit(palette)
         logger.debug("Applied theme %s (scale %.2f)", palette.id, self._scale)
+
+    @staticmethod
+    def _qpalette(palette: Palette) -> QPalette:
+        """Mirror the tokens into the Qt palette for what QSS cannot reach.
+
+        Placeholder text is the load-bearing one: a stylesheet can set ``color``
+        but not the placeholder, so without this it inherits full-strength body
+        text and stops reading as a hint.
+        """
+
+        result = QPalette()
+        role = QPalette.ColorRole
+        group = QPalette.ColorGroup
+        assignments = {
+            role.Window: palette.bg,
+            role.WindowText: palette.text_primary,
+            role.Base: palette.surface,
+            role.AlternateBase: palette.surface_sunken,
+            role.Text: palette.text_primary,
+            role.Button: palette.surface,
+            role.ButtonText: palette.text_primary,
+            role.BrightText: palette.text_inverse,
+            role.Highlight: palette.accent,
+            role.HighlightedText: palette.accent_text,
+            role.ToolTipBase: palette.surface,
+            role.ToolTipText: palette.text_primary,
+            role.PlaceholderText: palette.text_muted,
+            role.Link: palette.accent,
+            role.LinkVisited: palette.accent_hover,
+        }
+        for target, value in assignments.items():
+            result.setColor(target, QColor(value))
+        for target in (role.Text, role.ButtonText, role.WindowText):
+            result.setColor(group.Disabled, target, QColor(palette.text_muted))
+        return result
 
     def set_mode(self, mode: str) -> None:
         """Switch between ``dark`` and ``light`` at runtime."""

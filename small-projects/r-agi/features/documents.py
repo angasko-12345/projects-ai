@@ -3,7 +3,8 @@
 Imported documents are treated strictly as data: R-AGI reads bytes, extracts
 text and never executes or renders active content from them.
 
-Supported: plain text formats and PDFs (via the optional ``pypdf`` package).
+Supported: plain text formats, HTML, Word ``.docx`` (read as a zip of
+WordprocessingML) and PDFs (via the optional ``pypdf`` package).
 """
 
 from __future__ import annotations
@@ -12,6 +13,9 @@ import logging
 import math
 import re
 import threading
+import zipfile
+from html.parser import HTMLParser
+from xml.etree import ElementTree
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
@@ -21,11 +25,17 @@ logger = logging.getLogger(__name__)
 
 TEXT_SUFFIXES = {".txt", ".md", ".markdown", ".log", ".csv", ".tsv", ".json", ".rst"}
 PDF_SUFFIXES = {".pdf"}
+HTML_SUFFIXES = {".html", ".htm"}
+DOCX_SUFFIXES = {".docx"}
 MAX_FILE_BYTES = 20 * 1024 * 1024
 
 # Page boundaries are stored as a form feed so that a passage can report the
 # page it came from without a second table of page offsets.
 PAGE_BREAK = "\f"
+
+#: Characters in one preview page. The desktop and web clients page a long
+#: document by the same amount so the same page number means the same text.
+TEXT_PAGE_CHARS = 12_000
 
 _PASSAGE_MAX_CHARS = 420
 _PASSAGE_MIN_WORDS = 4
@@ -159,7 +169,9 @@ class Passage:
 
     @property
     def citation(self) -> str:
-        if self.document_kind == "pdf" and self.page > 1:
+        # PDF line numbers restart per page, so a page number is the only useful
+        # anchor there -- including page 1.
+        if self.document_kind == "pdf":
             return f"`{self.document_name}`, page {self.page}"
         return f"`{self.document_name}`, line {self.line}"
 
@@ -203,13 +215,19 @@ class DocumentReader:
         if suffix in PDF_SUFFIXES:
             text, pages = self._read_pdf(candidate)
             kind = "pdf"
+        elif suffix in DOCX_SUFFIXES:
+            text, pages = self._read_docx(candidate)
+            kind = "docx"
+        elif suffix in HTML_SUFFIXES:
+            text, pages = self._read_html(candidate)
+            kind = "html"
         elif suffix in TEXT_SUFFIXES or suffix == "":
             text, pages = self._read_text(candidate)
             kind = "text"
         else:
             raise DocumentError(
                 f"`{suffix or 'no extension'}` isn't supported. I can read "
-                "TXT, Markdown, CSV, JSON, LOG, RST and PDF files."
+                "TXT, Markdown, CSV, JSON, LOG, RST, HTML, DOCX and PDF files."
             )
 
         normalised = _normalise_text(text)
@@ -236,12 +254,59 @@ class DocumentReader:
             raw = path.read_bytes()
         except OSError as exc:
             raise DocumentError("I couldn't open that file for reading.") from exc
-        for encoding in ("utf-8-sig", "utf-8", "cp1252", "latin-1"):
-            try:
-                return raw.decode(encoding), 1
-            except UnicodeDecodeError:
-                continue
-        return raw.decode("utf-8", errors="replace"), 1
+        return _decode(raw), 1
+
+    @staticmethod
+    def _read_html(path: Path) -> tuple[str, int]:
+        """Extract visible text. Scripts, styles and markup never become content."""
+
+        try:
+            raw = path.read_bytes()
+        except OSError as exc:
+            raise DocumentError("I couldn't open that file for reading.") from exc
+        parser = _TextExtractor()
+        try:
+            parser.feed(_decode(raw))
+            parser.close()
+        except Exception as exc:  # noqa: BLE001 - malformed markup must not crash
+            raise DocumentError("That HTML couldn't be parsed.") from exc
+        parser.flush()
+        return "\n".join(parser.blocks), 1
+
+    @staticmethod
+    def _read_docx(path: Path) -> tuple[str, int]:
+        """Read the WordprocessingML body without a word-processor dependency."""
+
+        try:
+            with zipfile.ZipFile(path) as archive:
+                try:
+                    info = archive.getinfo("word/document.xml")
+                except KeyError as exc:
+                    raise DocumentError(
+                        "That .docx has no readable document body."
+                    ) from exc
+                if info.file_size > MAX_FILE_BYTES:
+                    raise DocumentError("The body inside that .docx is too large to read.")
+                body = archive.read(info)
+        except DocumentError:
+            raise
+        except (OSError, zipfile.BadZipFile) as exc:
+            raise DocumentError(
+                "That file isn't a readable .docx (it may be a .doc renamed)."
+            ) from exc
+
+        try:
+            root = ElementTree.fromstring(body)
+        except ElementTree.ParseError as exc:
+            raise DocumentError("That .docx is corrupted.") from exc
+        namespace = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+        paragraphs: list[str] = []
+        for paragraph in root.iter(f"{namespace}p"):
+            joined = "".join(node.text or "" for node in paragraph.iter(f"{namespace}t"))
+            clean = joined.strip()
+            if clean:
+                paragraphs.append(clean)
+        return "\n".join(paragraphs), 1
 
     @staticmethod
     def _read_pdf(path: Path) -> tuple[str, int]:
@@ -344,7 +409,7 @@ class DocumentReader:
     def passages(self, document: CorpusDocument) -> list[Passage]:
         """Cached, page-aware sentences for one document."""
 
-        signature = len(document.text)
+        signature = hash(document.text)
         with self._cache_lock:
             cached = self._passage_cache.get(document.id)
             if cached is not None and cached[0] == signature:
@@ -374,6 +439,19 @@ class DocumentReader:
 
 
 # -- retrieval helpers -------------------------------------------------------
+def page_text(text: str, page: int = 1) -> tuple[str, int, int]:
+    """One page of ``text``, clamped to the available range.
+
+    Returns ``(chunk, current_page, total_pages)``. An empty document still has
+    one page, which keeps the pager from showing "page 1 of 0".
+    """
+
+    total = max(1, (len(text) + TEXT_PAGE_CHARS - 1) // TEXT_PAGE_CHARS)
+    current = min(max(1, int(page)), total)
+    start = (current - 1) * TEXT_PAGE_CHARS
+    return text[start : start + TEXT_PAGE_CHARS], current, total
+
+
 def split_passages(document: CorpusDocument) -> list[Passage]:
     """Split a document into citable sentences, keeping page and line numbers."""
 
@@ -512,6 +590,56 @@ def _chunk(text: str, limit: int) -> list[tuple[str, int]]:
 
 
 # -- helpers -----------------------------------------------------------------
+def _decode(raw: bytes) -> str:
+    for encoding in ("utf-8-sig", "utf-8", "cp1252", "latin-1"):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", errors="replace")
+
+
+_SKIPPED_TAGS = frozenset({"script", "style", "noscript", "template", "svg"})
+_BLOCK_TAGS = frozenset(
+    {
+        "address", "article", "aside", "blockquote", "br", "dd", "div", "dl", "dt",
+        "figcaption", "figure", "footer", "h1", "h2", "h3", "h4", "h5", "h6",
+        "header", "hr", "li", "main", "nav", "ol", "p", "pre", "section", "table",
+        "td", "th", "tr", "ul",
+    }
+)
+
+
+class _TextExtractor(HTMLParser):
+    """Collect visible text, one block per paragraph-like element."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.blocks: list[str] = []
+        self._current: list[str] = []
+        self._skipping = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in _SKIPPED_TAGS:
+            self._skipping += 1
+        elif tag in _BLOCK_TAGS:
+            self.flush()
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in _SKIPPED_TAGS:
+            self._skipping = max(0, self._skipping - 1)
+        elif tag in _BLOCK_TAGS:
+            self.flush()
+
+    def handle_data(self, data: str) -> None:
+        if not self._skipping:
+            self._current.append(data)
+
+    def flush(self) -> None:
+        clean = re.sub(r"\s+", " ", "".join(self._current)).strip()
+        if clean:
+            self.blocks.append(clean)
+        self._current = []
 def _normalise_text(text: str) -> str:
     cleaned = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "")
     cleaned = re.sub(r"[ \t]+\n", "\n", cleaned)
@@ -538,7 +666,9 @@ def _split_sentences(text: str) -> list[str]:
 
 
 def _words(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9']+", (text or "").lower())
+    # Unicode-aware so accented and non-Latin words survive retrieval instead of
+    # being shredded into fragments.
+    return re.findall(r"\w+(?:['\u2019]\w+)*", (text or "").lower(), re.UNICODE)
 
 
 __all__ = [
@@ -552,4 +682,6 @@ __all__ = [
     "rank_passages",
     "PAGE_BREAK",
     "TEXT_SUFFIXES",
+    "HTML_SUFFIXES",
+    "DOCX_SUFFIXES",
 ]

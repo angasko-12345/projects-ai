@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import logging
 import re
+from pathlib import Path
 
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
+    QFileDialog,
     QHBoxLayout,
     QMainWindow,
     QStackedWidget,
@@ -15,6 +17,7 @@ from PySide6.QtWidgets import (
 
 import config
 from core.brain import Brain
+from core.transcript import conversation_markdown
 from database.database import Database
 from design import icons
 from design.components import ConfirmDialog, PromptDialog, ToastManager
@@ -22,8 +25,10 @@ from design.richtext import strip_markdown
 from design.theme_manager import ThemeManager
 from features.voice import VoiceService
 from interface.chat import ChatPage
+from interface.code import CodePage
 from interface.diagnostics import DiagnosticsPage
 from interface.documents import DocumentsPage
+from interface.gaps import GapsPage
 from interface.knowledge import KnowledgePage
 from interface.palette import CommandPalette, PaletteItem
 from interface.settings import SettingsPage
@@ -79,7 +84,15 @@ class MainWindow(QMainWindow):
         self.documents_page = DocumentsPage(
             self.db, self.brain, self.runner, self.toasts, self
         )
-        self.knowledge_page = KnowledgePage(self.brain.knowledge, self)
+        self.knowledge_page = KnowledgePage(
+            self.brain.knowledge,
+            self,
+            graph=self.brain.services.graph,
+            database=self.db,
+            reload_callback=self._reload_knowledge,
+        )
+        self.gaps_page = GapsPage(self.brain, self)
+        self.code_page = CodePage(self, runner=self.runner)
         self.diagnostics_page = DiagnosticsPage(
             self.db, self.brain, self.voice, self.toasts, self
         )
@@ -97,6 +110,8 @@ class MainWindow(QMainWindow):
             "chat": self.chat_page,
             "documents": self.documents_page,
             "knowledge": self.knowledge_page,
+            "gaps": self.gaps_page,
+            "code": self.code_page,
             "diagnostics": self.diagnostics_page,
             "settings": self.settings_page,
         }
@@ -120,6 +135,18 @@ class MainWindow(QMainWindow):
         logger.info("Main window ready; %d conversation(s)", self.db.conversation_count())
 
     # -- wiring -----------------------------------------------------------
+    def _reload_knowledge(self):
+        """Rebuild the engines after a knowledge change and return the new one.
+
+        Called by the Knowledge page after a pack import, a pack toggle or an
+        override edit. Rebuilding through the brain is what keeps the chat and the
+        page on the same library.
+        """
+
+        self.brain.reload_knowledge()
+        self.knowledge_page.graph = self.brain.services.graph
+        return self.brain.knowledge
+
     def _connect_signals(self) -> None:
         self.sidebar.new_chat_requested.connect(self.new_conversation)
         self.sidebar.conversation_selected.connect(self._activate_conversation)
@@ -133,6 +160,7 @@ class MainWindow(QMainWindow):
         self.chat_page.action_requested.connect(self._handle_action)
         self.chat_page.speak_requested.connect(self._speak)
         self.chat_page.stop_speech_requested.connect(self._stop_speaking)
+        self.chat_page.export_requested.connect(self._export_conversation)
 
         self.documents_page.use_document.connect(self._use_document)
         self.documents_page.document_removed.connect(self._on_document_removed)
@@ -141,6 +169,8 @@ class MainWindow(QMainWindow):
         self.settings_page.theme_requested.connect(self.set_theme)
         self.settings_page.sarcasm_changed.connect(self.brain.set_sarcasm_level)
         self.settings_page.timestamps_changed.connect(self.chat_page.set_show_timestamps)
+        self.settings_page.send_on_enter_changed.connect(self.chat_page.set_send_on_enter)
+        self.settings_page.typing_indicator_changed.connect(self.chat_page.set_typing_indicator)
         self.settings_page.tts_changed.connect(self._on_tts_changed)
 
         self.theme_manager.theme_changed.connect(self._on_theme_changed)
@@ -164,6 +194,8 @@ class MainWindow(QMainWindow):
     def _apply_startup_preferences(self) -> None:
         self.brain.set_theme(self.theme_manager.mode)
         self.chat_page.set_show_timestamps(self.db.get_bool("show_timestamps", True))
+        self.chat_page.set_send_on_enter(self.db.get_bool("send_on_enter", True))
+        self.chat_page.set_typing_indicator(self.db.get_bool("typing_indicator", True))
         tts_enabled = self.db.get_bool("tts_enabled", False)
         self.chat_page.set_tts_enabled(tts_enabled)
         self.settings_page.sync_tts(tts_enabled)
@@ -283,7 +315,23 @@ class MainWindow(QMainWindow):
         self.toasts.success("Conversation renamed.")
 
     def _on_conversation_updated(self) -> None:
-        self._refresh_conversations()
+        conversation = (
+            self.db.get_conversation(self.current_conversation_id)
+            if self.current_conversation_id
+            else None
+        )
+        ids = self.sidebar.conversation_ids()
+        # While chatting, the active conversation is already the first row, so
+        # only that row needs refreshing; anything else can reorder the list.
+        if (
+            conversation is not None
+            and not self._search_query
+            and ids
+            and ids[0] == conversation.id
+        ):
+            self.sidebar.refresh_conversation(conversation)
+        else:
+            self._refresh_conversations()
         self._update_window_title()
 
     def _update_window_title(self) -> None:
@@ -297,6 +345,30 @@ class MainWindow(QMainWindow):
         else:
             self.setWindowTitle(f"{conversation.title} · {config.APP_NAME}")
 
+    def _export_conversation(self) -> None:
+        """Save the open conversation as Markdown (web: GET /export)."""
+
+        if not self.current_conversation_id:
+            return
+        conversation = self.db.get_conversation(self.current_conversation_id)
+        if conversation is None:
+            return
+        filename, markdown = conversation_markdown(self.db, conversation)
+        path, _selected = QFileDialog.getSaveFileName(
+            self,
+            "Export conversation",
+            str(config.DATA_DIR / filename),
+            "Markdown (*.md);;Text (*.txt)",
+        )
+        if not path:
+            return
+        try:
+            Path(path).write_text(markdown, encoding="utf-8")
+        except OSError as error:
+            self.toasts.error(f"Could not save the export: {error}")
+            return
+        self.toasts.success(f"Exported {conversation.title} to {path}.")
+
     # -- command palette -------------------------------------------------
     def open_palette(self) -> None:
         """Search actions, pages, commands, conversations and topics."""
@@ -306,6 +378,7 @@ class MainWindow(QMainWindow):
             PaletteItem("Page", "Chat", "Open the conversation view", lambda: self.show_page("chat")),
             PaletteItem("Page", "Documents", "Open the document library", lambda: self.show_page("documents")),
             PaletteItem("Page", "Knowledge", "Browse all curated topics", lambda: self.show_page("knowledge")),
+            PaletteItem("Page", "Gaps", "Curate questions no rule answered", lambda: self.show_page("gaps")),
             PaletteItem("Page", "Diagnostics", "Open system vitals", lambda: self.show_page("diagnostics")),
             PaletteItem("Page", "Settings", "Open preferences", lambda: self.show_page("settings")),
             PaletteItem("Action", "Toggle theme", "Switch between dark and light", self._toggle_theme),
@@ -364,6 +437,8 @@ class MainWindow(QMainWindow):
         self.sidebar.set_active_page(name)
         if name == "diagnostics":
             self.diagnostics_page.refresh_now()
+        elif name == "gaps":
+            self.gaps_page.refresh()
 
     def toggle_sidebar(self) -> None:
         self.sidebar.set_collapsed(not self.sidebar.collapsed)
@@ -503,7 +578,17 @@ class MainWindow(QMainWindow):
         except Exception:  # noqa: BLE001 - shutdown best effort
             logger.debug("Could not stop speech cleanly", exc_info=True)
         self.chat_page.cancel_pending_microphone()
-        self.runner.wait_for_done(2500)
+        # `wait_for_done` returns False when a worker is still running. Ignoring
+        # that used to let main() close the database underneath an active
+        # thread, so give stragglers a second, longer grace period.
+        if not self.runner.wait_for_done(2500):
+            logger.warning("Background tasks still running; waiting up to 10s more")
+            if not self.runner.wait_for_done(10000):
+                logger.error(
+                    "Shutting down with background tasks still running (speech or "
+                    "mathematics outstayed the wait); late database writes are "
+                    "dropped rather than crashing"
+                )
         # The database is closed by main() after the event loop exits, so a
         # queued worker callback can never touch a closed connection.
         event.accept()

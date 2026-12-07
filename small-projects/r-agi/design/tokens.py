@@ -10,6 +10,11 @@ Rules of the design system:
 * Every radius comes from :data:`RADIUS`.
 * Every type size comes from :data:`FONT_SIZES`.
 * No component may hard-code a hex value, pixel padding or font size.
+
+The palette is monochrome: a warm-tinted neutral base with an ink accent
+(near-white on dark, near-black on light). There is no brand hue. Status colours
+are muted one step so a warning reads as information, not decoration. The
+reasoning is in ``DESIGN.md``; the mechanics are in ``DESIGN_SYSTEM.md``.
 """
 
 from __future__ import annotations
@@ -46,7 +51,7 @@ class Palette:
     text_muted: str
     text_inverse: str
 
-    # Brand accent
+    # Brand accent (ink, not hue)
     accent: str
     accent_hover: str
     accent_active: str
@@ -76,80 +81,80 @@ DARK: Palette = Palette(
     id="dark",
     label="Dark",
     is_dark=True,
-    bg="#0B0D11",
-    bg_elevated="#0F1217",
-    surface="#14181F",
-    surface_hover="#1A1F28",
-    surface_active="#202733",
-    surface_sunken="#0E1116",
-    overlay="rgba(5, 7, 10, 55%)",
-    border="#212733",
-    border_strong="#2D3542",
-    border_accent="rgba(124, 152, 255, 45%)",
-    divider="#1B212B",
-    text_primary="#E9ECF2",
-    text_secondary="#A2ACBC",
-    text_muted="#6D7889",
-    text_inverse="#0A0D13",
-    accent="#7C98FF",
-    accent_hover="#93AAFF",
-    accent_active="#6884F2",
-    accent_soft="rgba(124, 152, 255, 16%)",
-    accent_text="#0A0D13",
-    secondary_accent="#C3A0FF",
-    secondary_accent_soft="rgba(195, 160, 255, 14%)",
-    success="#4FD1A0",
-    success_soft="rgba(79, 209, 160, 14%)",
-    warning="#E8B85C",
-    warning_soft="rgba(232, 184, 92, 14%)",
-    error="#F07C74",
-    error_soft="rgba(240, 124, 116, 14%)",
-    info="#61AEF5",
-    info_soft="rgba(97, 174, 245, 14%)",
-    selection="rgba(124, 152, 255, 34%)",
-    shadow="rgba(0, 0, 0, 65%)",
-    scrollbar="#2A3240",
-    scrollbar_hover="#3A4556",
+    bg="#0B0B0A",
+    bg_elevated="#101010",
+    surface="#141413",
+    surface_hover="#1B1B19",
+    surface_active="#232320",
+    surface_sunken="#0E0E0D",
+    overlay="rgba(8, 8, 7, 62%)",
+    border="#262624",
+    border_strong="#34342F",
+    border_accent="rgba(232, 230, 225, 38%)",
+    divider="#1E1E1C",
+    text_primary="#ECEAE6",
+    text_secondary="#A9A6A0",
+    text_muted="#8E8B83",
+    text_inverse="#131311",
+    accent="#E8E6E1",
+    accent_hover="#F5F3EE",
+    accent_active="#D5D2CB",
+    accent_soft="rgba(232, 230, 225, 12%)",
+    accent_text="#131311",
+    secondary_accent="#8C8A84",
+    secondary_accent_soft="rgba(140, 138, 132, 12%)",
+    success="#7FA98C",
+    success_soft="rgba(127, 169, 140, 13%)",
+    warning="#C6A86B",
+    warning_soft="rgba(198, 168, 107, 13%)",
+    error="#C98A85",
+    error_soft="rgba(201, 138, 133, 13%)",
+    info="#8FA6B8",
+    info_soft="rgba(143, 166, 184, 13%)",
+    selection="rgba(232, 230, 225, 24%)",
+    shadow="rgba(0, 0, 0, 70%)",
+    scrollbar="#66665F",
+    scrollbar_hover="#78786D",
 )
 
 LIGHT: Palette = Palette(
     id="light",
     label="Light",
     is_dark=False,
-    bg="#F5F6F9",
-    bg_elevated="#FFFFFF",
-    surface="#FFFFFF",
-    surface_hover="#F2F4F8",
-    surface_active="#E8ECF4",
-    surface_sunken="#EEF1F6",
-    overlay="rgba(20, 26, 38, 28%)",
-    border="#E1E5ED",
-    border_strong="#CCD3DF",
-    border_accent="rgba(65, 99, 255, 45%)",
-    divider="#E8EBF1",
-    text_primary="#141922",
-    text_secondary="#4C5666",
-    text_muted="#7C8798",
-    text_inverse="#FFFFFF",
-    accent="#4163FF",
-    accent_hover="#3355F0",
-    accent_active="#2747DB",
-    accent_soft="rgba(65, 99, 255, 10%)",
-    accent_text="#FFFFFF",
-    secondary_accent="#8A5CF6",
-    secondary_accent_soft="rgba(138, 92, 246, 9%)",
-    success="#108A63",
-    success_soft="rgba(16, 138, 99, 9%)",
-    warning="#A8720A",
-    warning_soft="rgba(168, 114, 10, 10%)",
-    error="#C63B33",
-    error_soft="rgba(198, 59, 51, 9%)",
-    info="#1F72C4",
-    info_soft="rgba(31, 114, 196, 9%)",
-    selection="rgba(65, 99, 255, 22%)",
-    shadow="rgba(24, 32, 48, 24%)",
-    scrollbar="#CBD2DE",
-    scrollbar_hover="#B2BDCD",
+    bg="#F4F3EF",
+    bg_elevated="#FBFAF7",
+    surface="#FDFCF9",
+    surface_hover="#F2F0EA",
+    surface_active="#E7E4DC",
+    surface_sunken="#EDEBE5",
+    overlay="rgba(24, 23, 20, 26%)",
+    border="#DFDCD3",
+    border_strong="#C9C5BA",
+    border_accent="rgba(26, 26, 24, 34%)",
+    divider="#E6E3DA",
+    text_primary="#1B1A17",
+    text_secondary="#56534D",
+    text_muted="#69645C",
+    text_inverse="#FBFAF7",
+    accent="#1A1A18",
+    accent_hover="#2E2D29",
+    accent_active="#0C0C0B",
+    accent_soft="rgba(26, 26, 24, 7%)",
+    accent_text="#FBFAF7",
+    secondary_accent="#6E6A62",
+    secondary_accent_soft="rgba(110, 106, 98, 9%)",
+    success="#2E6B4F",
+    success_soft="rgba(46, 107, 79, 9%)",
+    warning="#8A6614",
+    warning_soft="rgba(138, 102, 20, 10%)",
+    error="#A33A32",
+    error_soft="rgba(163, 58, 50, 9%)",
+    info="#3E6079",
+    info_soft="rgba(62, 96, 121, 9%)",
+    selection="rgba(26, 26, 24, 16%)",
+    shadow="rgba(32, 30, 26, 20%)",
+    scrollbar="#8A877F",
+    scrollbar_hover="#7D7A72",
 )
 
 PALETTES: dict[str, Palette] = {DARK.id: DARK, LIGHT.id: LIGHT}
@@ -215,7 +220,7 @@ TRACKING: dict[str, float] = {
     "tight": -0.2,
     "normal": 0.0,
     "wide": 0.4,
-    "wider": 1.2,
+    "wider": 1.0,
 }
 
 # ---------------------------------------------------------------------------
@@ -236,13 +241,15 @@ SPACING: dict[str, int] = {
     "6xl": 56,
 }
 
+#: One tight family: small controls, surfaces, then overlays. Nothing pill-shaped
+#: except status dots and switches, which are round by function.
 RADIUS: dict[str, int] = {
-    "xs": 4,
-    "sm": 6,
-    "md": 8,
-    "lg": 10,
-    "xl": 14,
-    "2xl": 18,
+    "xs": 3,
+    "sm": 4,
+    "md": 6,
+    "lg": 8,
+    "xl": 10,
+    "2xl": 12,
     "pill": 999,
 }
 
@@ -252,29 +259,29 @@ BORDER_WIDTH: dict[str, int] = {
 }
 
 LAYOUT: dict[str, int] = {
-    "sidebar_width": 284,
-    "sidebar_collapsed": 76,
+    "sidebar_width": 264,
+    "sidebar_collapsed": 68,
     "page_max_width": 1080,
-    "chat_max_width": 860,
+    "chat_max_width": 780,
     "bubble_max_width": 660,
     "bubble_min_width": 90,
-    "header_height": 66,
+    "header_height": 60,
     "content_margin": 24,
     "card_max_width": 760,
 }
 
 COMPONENT_SIZES: dict[str, int] = {
     "button_sm": 28,
-    "button_md": 34,
-    "button_lg": 40,
-    "input": 36,
-    "icon_button": 32,
-    "icon_button_sm": 28,
-    "avatar": 30,
-    "badge": 22,
-    "toggle_width": 40,
-    "toggle_height": 22,
-    "toggle_knob": 16,
+    "button_md": 32,
+    "button_lg": 38,
+    "input": 34,
+    "icon_button": 30,
+    "icon_button_sm": 26,
+    "avatar": 28,
+    "badge": 20,
+    "toggle_width": 38,
+    "toggle_height": 20,
+    "toggle_knob": 14,
     "scrollbar": 10,
     "scrollbar_min": 32,
     "composer_max_height": 168,
@@ -306,20 +313,22 @@ class Elevation:
     opacity: float
 
 
+#: Depth is reserved for things that float above the window (dialogs, menus,
+#: toasts). Cards and the composer use a hairline border instead.
 ELEVATION: dict[str, Elevation] = {
     "none": Elevation(0, 0, 0, 0.0),
-    "low": Elevation(1, 18, 2, 0.20),
-    "medium": Elevation(2, 30, 6, 0.26),
-    "high": Elevation(3, 48, 12, 0.32),
-    "overlay": Elevation(4, 64, 18, 0.38),
+    "low": Elevation(1, 12, 2, 0.16),
+    "medium": Elevation(2, 22, 4, 0.20),
+    "high": Elevation(3, 34, 8, 0.26),
+    "overlay": Elevation(4, 48, 12, 0.30),
 }
 
 MOTION_MS: dict[str, int] = {
-    "instant": 70,
-    "fast": 130,
-    "base": 180,
-    "slow": 260,
-    "slower": 420,
+    "instant": 60,
+    "fast": 110,
+    "base": 150,
+    "slow": 200,
+    "slower": 300,
 }
 
 #: Names of Qt easing curves (kept as strings so tokens stay Qt-free).

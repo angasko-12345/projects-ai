@@ -322,7 +322,7 @@ class IntentClassifier:
         if re.search(r"\bpercent(?:age)?\b", lowered) or re.search(
             r"\b(?:what|how much) is \d", lowered
         ):
-            if re.search(r"\d", lowered):
+            if re.search(r"\d", lowered) and not _math_noise(original):
                 return IntentMatch(
                     Intent.MATH,
                     0.88,
@@ -552,15 +552,114 @@ class IntentClassifier:
 # -- heuristics --------------------------------------------------------------
 _MATH_HINT = re.compile(
     r"\d\s*[+\-*/^%]|[+\-*/^%]\s*\d|\d\s*!|[a-z]\s*\^\s*\d|"
+    r"[a-zA-Z0-9)]\s*(?:<=|>=|<|>)\s*[a-zA-Z0-9(]|"
     r"\b(?:sqrt|cbrt|sin|cos|tan|cot|sec|csc|log|ln|exp|factorial|"
     r"derivative|integral|percent|percentage)\b",
     re.IGNORECASE,
 )
 _BARE_NUMBER = re.compile(r"^-?\d+(?:\.\d+)?$")
+# Operation-first phrasings ("gcd of 12, 18", "mean of 4, 8"). A digit is
+# required, so prose such as "the range of products we sell" stays out.
+_TYPED_MATH = re.compile(
+    r"^\s*(?:please\s+)?(?:find\s+)?(?:the\s+)?"
+    r"(?:gcd|hcf|lcm|mean|average|median|mode|variance|standard\s+deviation|stdev|"
+    r"determinant|inverse|transpose|rank|eigenvalues?|prime\s+factorization|"
+    r"prime\s+factors?|divisors|limit|domain|range|compare)\b.*\d",
+    re.IGNORECASE | re.DOTALL,
+)
+_PRIME_OR_MOD = re.compile(
+    r"^\s*(?:is\s+)?-?\d+\s+(?:a\s+)?prime(?: number)?\s*$|"
+    r"\b-?\d+\s+(?:mod|modulo)\s+-?\d+\s*$",
+    re.IGNORECASE,
+)
+
+# Words that belong to a maths request even though they are letters. Anything
+# else with two or more letters means the input is prose, not arithmetic.
+_MATH_WORDS: tuple[str, ...] = (
+    "sqrt",
+    "cbrt",
+    "sin",
+    "cos",
+    "tan",
+    "cot",
+    "sec",
+    "csc",
+    "asin",
+    "acos",
+    "atan",
+    "sinh",
+    "cosh",
+    "tanh",
+    "log",
+    "ln",
+    "exp",
+    "abs",
+    "floor",
+    "ceil",
+    "round",
+    "factorial",
+    "gamma",
+    "pi",
+    "percent",
+    "percentage",
+    "plus",
+    "minus",
+    "times",
+    "divided",
+    "squared",
+    "cubed",
+    "power",
+    "derivative",
+    "integral",
+    "integrate",
+    "differentiate",
+)
+_MATH_FILLER: frozenset[str] = frozenset(
+    {
+        "of",
+        "the",
+        "a",
+        "an",
+        "is",
+        "are",
+        "equals",
+        "equal",
+        "to",
+        "by",
+        "and",
+        "please",
+        "value",
+        "result",
+        "much",
+        "many",
+        "work",
+        "out",
+    }
+)
+_MATH_LEAD = re.compile(
+    r"^(?:please\s+)?(?:(?:what|whats|how\s+much)\s+(?:is|are|does|do)\s+|"
+    r"(?:can\s+you\s+)?(?:calculate|compute|evaluate|work\s+out|solve)\s+)?",
+    re.IGNORECASE,
+)
+
+
+def _math_noise(text: str) -> bool:
+    """True when a would-be calculation is really a word such as `5G` or `COVID-19`."""
+
+    if re.search(r"\d\s*[A-Z]", text or ""):
+        return True
+    stripped = _MATH_LEAD.sub("", (text or "").strip().lower())
+    for word in _MATH_WORDS:
+        stripped = re.sub(rf"\b{re.escape(word)}\b", " ", stripped)
+    return any(
+        token not in _MATH_FILLER for token in re.findall(r"[a-z]{2,}", stripped)
+    )
+
+
 _EQUATION = re.compile(r"^[a-z0-9\s()+\-*/^.,]+=[a-z0-9\s()+\-*/^.,]+$", re.IGNORECASE)
 _QUESTION_START = re.compile(
     r"^(?:what|who|when|where|why|which|how|is|are|does|do|did|can|could|"
-    r"tell me about|explain|define)\b",
+    r"tell me|explain|define)\b",
     re.IGNORECASE,
 )
 
@@ -571,8 +670,12 @@ def _looks_like_math(text: str) -> bool:
         return True
     if "=" in text and _EQUATION.match(text.strip()):
         return True
-    if _MATH_HINT.search(text):
+    if _TYPED_MATH.match(text) or _PRIME_OR_MOD.match(text):
         return True
+    if _MATH_HINT.search(text):
+        # Symbols alone are not enough: `COVID-19`, `10-year bond` and `5G` all
+        # contain digits and operators but are names, not arithmetic.
+        return not _math_noise(text)
     if re.match(r"^(?:calculate|compute|evaluate|solve|simplify|factor|expand)\b", lowered):
         return True
     return False

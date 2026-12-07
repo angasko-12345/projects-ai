@@ -29,10 +29,12 @@ from design.components import (
     DangerGhostButton,
     Divider,
     EmptyState,
+    GhostButton,
     IconTile,
     IconButton,
     PageHeader,
     PrimaryButton,
+    PromptDialog,
     ScrollArea,
     ScrollColumn,
     SearchField,
@@ -40,12 +42,11 @@ from design.components import (
 )
 from design.components.base import repolish
 from design.theme_manager import get_theme_manager
-from features.documents import PAGE_BREAK
+from features.documents import PAGE_BREAK, page_text
 from interface.workers import TaskRunner
 
 logger = logging.getLogger(__name__)
 
-PREVIEW_CHAR_LIMIT = 40_000
 
 
 class DocumentListItem(QFrame):
@@ -148,6 +149,7 @@ class DocumentsPage(QWidget):
         self._rows: list[DocumentListItem] = []
         self._active: DocumentRecord | None = None
         self._importing = False
+        self._page = 1
 
         root = QVBoxLayout(self)
         root.setContentsMargins(
@@ -239,7 +241,7 @@ class DocumentsPage(QWidget):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
         self.empty_state = EmptyState(
-            "book",
+            "file",
             "No document selected",
             "Import a file, then search it, summarise it, or hand it to the chat engine.",
             page,
@@ -278,6 +280,14 @@ class DocumentsPage(QWidget):
         )
         self.summarise_button.clicked.connect(self._summarise)
         header.addWidget(self.summarise_button, 0, Qt.AlignmentFlag.AlignTop)
+        self.rename_button = GhostButton("Rename", page, icon_name="edit", size="sm")
+        self.rename_button.clicked.connect(self._rename_active)
+        header.addWidget(self.rename_button, 0, Qt.AlignmentFlag.AlignTop)
+        self.export_button = GhostButton(
+            "Export", page, icon_name="download", size="sm"
+        )
+        self.export_button.clicked.connect(self._export_active)
+        header.addWidget(self.export_button, 0, Qt.AlignmentFlag.AlignTop)
         self.remove_button = DangerGhostButton("Remove", page, icon_name="trash", size="sm")
         self.remove_button.clicked.connect(self._remove_active)
         header.addWidget(self.remove_button, 0, Qt.AlignmentFlag.AlignTop)
@@ -329,6 +339,24 @@ class DocumentsPage(QWidget):
         self.preview.setMinimumHeight(260)
         self.preview.setPlaceholderText("Document text appears here.")
         layout.addWidget(self.preview, 1)
+
+        pager = QHBoxLayout()
+        pager.setContentsMargins(0, 0, 0, 0)
+        pager.setSpacing(tokens.SPACING["sm"])
+        self.prev_page_button = GhostButton(
+            "Previous", page, icon_name="chevron-left", size="sm"
+        )
+        self.prev_page_button.clicked.connect(self._previous_page)
+        pager.addWidget(self.prev_page_button)
+        self.page_label = QLabel("", page)
+        self.page_label.setObjectName("HintLabel")
+        pager.addWidget(self.page_label, 1, Qt.AlignmentFlag.AlignCenter)
+        self.next_page_button = GhostButton(
+            "Next", page, icon_name="chevron-right", size="sm"
+        )
+        self.next_page_button.clicked.connect(self._next_page)
+        pager.addWidget(self.next_page_button)
+        layout.addLayout(pager)
 
         self.preview_note = QLabel("", page)
         self.preview_note.setObjectName("HintLabel")
@@ -389,16 +417,8 @@ class DocumentsPage(QWidget):
         parts.append(Path(record.path).name)
         self.document_meta.setText(" · ".join(parts))
 
-        text = record.text.replace(PAGE_BREAK, "\n\n")
-        if len(text) > PREVIEW_CHAR_LIMIT:
-            self.preview.setPlainText(text[:PREVIEW_CHAR_LIMIT])
-            self.preview_note.setText(
-                f"Preview limited to the first {PREVIEW_CHAR_LIMIT:,} characters. "
-                "Search and summaries still cover the whole document."
-            )
-        else:
-            self.preview.setPlainText(text)
-            self.preview_note.setText(f"{len(text):,} characters · read locally")
+        self._page = 1
+        self._render_page()
 
         self.search_field.blockSignals(True)
         self.search_field.clear()
@@ -410,6 +430,35 @@ class DocumentsPage(QWidget):
         self.summarise_button.setEnabled(True)
         self.summarise_button.setText("Summarise")
         self.use_button.setEnabled(True)
+
+    def _render_page(self) -> None:
+        if self._active is None:
+            return
+        text = self._active.text.replace(PAGE_BREAK, "\n\n")
+        chunk, current, total = page_text(text, self._page)
+        self._page = current
+        self.preview.setPlainText(chunk)
+        self.preview.verticalScrollBar().setValue(0)
+        self.page_label.setText(
+            f"Page {current} of {total}" if total > 1 else ""
+        )
+        self.prev_page_button.setEnabled(current > 1)
+        self.next_page_button.setEnabled(current < total)
+        self.prev_page_button.setVisible(total > 1)
+        self.next_page_button.setVisible(total > 1)
+        self.preview_note.setText(
+            f"{len(text):,} characters · read locally · search and summaries "
+            "cover the whole document"
+        )
+
+    def _previous_page(self) -> None:
+        if self._page > 1:
+            self._page -= 1
+            self._render_page()
+
+    def _next_page(self) -> None:
+        self._page += 1
+        self._render_page()
 
     def _refresh_preview_theme(self) -> None:
         self.summary_box.update()
@@ -462,6 +511,51 @@ class DocumentsPage(QWidget):
         self._active = record
         self.refresh_library(select_id=record.id)
         self.toasts.success(f"Imported {record.name} ({record.words:,} words).")
+
+    def _rename_active(self) -> None:
+        if self._active is None:
+            return
+        name = PromptDialog.get_text(
+            self,
+            "Rename document",
+            "Document name",
+            value=self._active.name,
+            confirm_text="Rename",
+            icon_name="edit",
+        )
+        if not name:
+            return
+        clean = " ".join(name.split())[:160]
+        if not clean:
+            self.toasts.warning("A document needs a name.")
+            return
+        self.db.rename_document(self._active.id, clean)
+        self.refresh_library(select_id=self._active.id)
+        self.toasts.success(f"Renamed to {clean}.")
+
+    def _export_active(self) -> None:
+        """Save the whole document as plain text, not only the visible page."""
+
+        if self._active is None:
+            return
+        record = self._active
+        suggested = config.DATA_DIR / f"{Path(record.name).stem or 'document'}.txt"
+        path, _selected = QFileDialog.getSaveFileName(
+            self,
+            "Export document text",
+            str(suggested),
+            "Text (*.txt);;Markdown (*.md);;All files (*)",
+        )
+        if not path:
+            return
+        try:
+            Path(path).write_text(
+                record.text.replace(PAGE_BREAK, "\n\n"), encoding="utf-8"
+            )
+        except OSError as error:
+            self.toasts.error(f"Could not save the document: {error}")
+            return
+        self.toasts.success(f"Exported {record.name} to {path}.")
 
     def _on_import_error(self, message: str) -> None:
         self._importing = False
