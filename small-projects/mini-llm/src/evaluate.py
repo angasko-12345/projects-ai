@@ -50,6 +50,34 @@ SAMPLE_TEMPERATURE = 0.8
 SAMPLE_TOP_K = 40
 
 
+def _harden_stdout() -> None:
+    """Point stdout at UTF-8 with replacement, whatever the console code page.
+
+    Sampled generations routinely contain U+FFFD (undecodable byte sequences
+    decoded with replacement); on a cp1252 Windows console a plain print of
+    that raises UnicodeEncodeError and kills the run after the scoring work
+    is done. Reconfiguring to UTF-8/errors=replace makes the worst case a '?'
+    in the terminal, never a crash. Streams without reconfigure (e.g.
+    io.StringIO under test capture) are left alone.
+    """
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, OSError, ValueError):
+        pass
+
+
+def _print_samples(rows: list[dict]) -> None:
+    """Print a sample sheet; generated text is not safe for legacy consoles."""
+    _harden_stdout()
+    for row in rows:
+        print(
+            f"\n## {row['prompt']}\n"
+            f"[greedy]  {row['greedy']}  (rep={row['greedy_repetition']:.2f})\n"
+            f"[sampled] {row['sampled']}  (rep={row['sampled_repetition']:.2f}, "
+            f"eos={row['sampled_ended_with_eos']})"
+        )
+
+
 def _byte_decoder() -> dict[str, int]:
     """GPT-2 byte-level map, unicode symbol -> byte value (the inverse of bytes_to_unicode).
 
@@ -242,6 +270,7 @@ def sample_sheet(model, tok, device: torch.device, autocast=None) -> list[dict]:
 
 
 def main(argv: list[str] | None = None) -> dict:
+    _harden_stdout()
     from src.config import Config
     from src.dataset import build_dataloader
     from src.generate import check_tokenizer_provenance
@@ -364,8 +393,11 @@ def main(argv: list[str] | None = None) -> dict:
         try:
             ids_arr.tofile(tmp_path)
             ho_loader = build_dataloader(
-                tmp_path, cfg.context_length, args.batch_size or cfg.batch_size,
-                shuffle=False, stride=cfg.context_length,
+                tmp_path,
+                cfg.context_length,
+                args.batch_size or cfg.batch_size,
+                shuffle=False,
+                stride=cfg.context_length,
             )
             ho_stats = evaluate_stats(
                 model,
@@ -398,13 +430,7 @@ def main(argv: list[str] | None = None) -> dict:
     )
     if args.samples:
         result["samples"] = sample_sheet(model, tok, device, autocast)
-        for row in result["samples"]:
-            print(
-                f"\n## {row['prompt']}\n"
-                f"[greedy]  {row['greedy']}  (rep={row['greedy_repetition']:.2f})\n"
-                f"[sampled] {row['sampled']}  (rep={row['sampled_repetition']:.2f}, "
-                f"eos={row['sampled_ended_with_eos']})"
-            )
+        _print_samples(result["samples"])
     if args.json_out:
         with open(args.json_out, "w", encoding="utf-8") as f:
             json.dump(result, f, indent=2, ensure_ascii=False)
