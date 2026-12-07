@@ -73,3 +73,16 @@ youtube-niche-scan/.env
 youtube-niche-scan/.env.*
 youtube-niche-scan/venv/
 youtube-niche-scan/.venv/
+
+# Rokit/Rojo toolchain install: contains downloaded executables and a per-machine
+# auth.toml with GitHub tokens. The project pins its tools in rojo/rokit.toml.
+rojo/Rokit/
+
+# ride-a-noob is a nested Git repository with its own history; it is not a
+# submodule of this repo, so its files must not be flattened in here.
+rojo/ride-a-noob/
+
+# Local agent chat transcripts and throwaway probe files.
+freebuff-chat-*.md
+/small-projects/mini-llm/test.txt
+/small-projects/mini-llm/testfile.txt

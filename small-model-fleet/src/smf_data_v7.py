@@ -2166,6 +2166,11 @@ def tokenizer_info_v7(tokenizer_path: str) -> dict:
             add_generation_prompt=True, enable_thinking=False)
     except TypeError as exc:
         raise V7GateError([f"tokenizer_missing_enable_thinking:{path}:{exc}"]) from exc
+    except ValueError as exc:
+        # A tokenizer saved without any chat template (e.g. a bare
+        # tokenizer.json adapter dir) cannot render prompts; that is a gate
+        # failure with a reason, not a raw transformers traceback.
+        raise V7GateError([f"tokenizer_no_chat_template:{path}:{exc}"]) from exc
     return {
         "path": path,
         "sha256": _sha256_text(_json(files)),

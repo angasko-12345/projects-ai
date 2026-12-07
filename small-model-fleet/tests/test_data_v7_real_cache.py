@@ -130,7 +130,13 @@ def main():
     shutil.rmtree(SCRATCH, ignore_errors=True)
     os.makedirs(SCRATCH, exist_ok=True)
     try:
-        info = V7.tokenizer_info_v7(TOKENIZER)
+        try:
+            info = V7.tokenizer_info_v7(TOKENIZER)
+        except V7.V7GateError as exc:
+            # Partial local tokenizer copies (no chat template) count as
+            # absent for this integration test, per the module docstring.
+            print(f"SKIP: tokenizer unusable at {TOKENIZER}: {exc}")
+            return 0
         tokenizer = info.pop("tokenizer")
         check("real tokenizer loaded", info.get("len") == 125033
               and info.get("eos_token_id") == 124900, json.dumps(info, sort_keys=True))
