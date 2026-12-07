@@ -15,6 +15,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -40,6 +41,43 @@ def tinystories_text(n_stories: int, marker: str = "<|endoftext|>") -> str:
         a, b = STORY_LINES[i % 4], STORY_LINES[(i + 1) % 4]
         out.append(f"{a}\n\n{b} Story {i}.\n{marker}\n")
     return "".join(out)
+
+
+def _run_recipe_or_error(argv: list[str]) -> str:
+    """Run the recipe, converting SystemExit into a diagnosable test error.
+
+    run_recipe signals stage failures with ``raise SystemExit(...)``. Inside
+    a test method unittest only catches Exception, and from setUpClass a
+    BaseException escapes the runner entirely -- the whole suite used to die
+    with exit 1 and no summary. Converting to RuntimeError with the captured
+    log tail makes the failure an ordinary class/test ERROR with context.
+    Returns everything the recipe printed to stdout.
+    """
+    log = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(log):
+            run_recipe.main(argv)
+    except SystemExit as error:
+        tail = log.getvalue()[-2000:]
+        raise RuntimeError(
+            f"recipe exited via SystemExit({error.code!r}); argv={argv!r}\n"
+            f"--- captured recipe output (tail) ---\n{tail}"
+        ) from error
+    return log.getvalue()
+
+
+class TestRecipeFailureBecomesTestError(unittest.TestCase):
+    def test_system_exit_becomes_runtime_error_with_log_tail(self):
+        def fake_main(argv):
+            print("partial recipe output")
+            raise SystemExit("command failed with exit code 1: fake")
+
+        with mock.patch.object(run_recipe, "main", fake_main):
+            with self.assertRaises(RuntimeError) as ctx:
+                _run_recipe_or_error(["--stage", "all"])
+        message = str(ctx.exception)
+        self.assertIn("SystemExit", message)
+        self.assertIn("partial recipe output", message)
 
 
 class TestNotebook(unittest.TestCase):
@@ -200,9 +238,7 @@ class TestCpuEndToEnd(unittest.TestCase):
         ]
         for item in cls.TINY:
             cls.args += ["--override", item]
-        with contextlib.redirect_stdout(io.StringIO()) as log:
-            run_recipe.main(["--stage", "all", *cls.args])
-        cls.log = log.getvalue()
+        cls.log = _run_recipe_or_error(["--stage", "all", *cls.args])
         with open(os.path.join(cls.out, "run.json"), encoding="utf-8") as f:
             cls.state = json.load(f)
         with open(os.path.join(cls.out, "results.md"), encoding="utf-8") as f:
@@ -255,10 +291,9 @@ class TestCpuEndToEnd(unittest.TestCase):
         self.assertIn(f"{bpb:.4f}", self.results)
 
     def test_rerunning_full_skips_finished_seeds(self):
-        with contextlib.redirect_stdout(io.StringIO()) as log:
-            run_recipe.main(["--stage", "full", *self.args])
-        self.assertIn("prepared data already in", log.getvalue())
-        self.assertEqual(log.getvalue().count("already done, skipping"), 2)
+        log_text = _run_recipe_or_error(["--stage", "full", *self.args])
+        self.assertIn("prepared data already in", log_text)
+        self.assertEqual(log_text.count("already done, skipping"), 2)
 
 
 if __name__ == "__main__":
