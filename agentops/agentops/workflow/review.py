@@ -65,6 +65,38 @@ class ReviewRepairMixin:
             context = context[:HANDOFF_RESULT_CHARS].rstrip() + "\n[truncated]"
         return context
 
+    def _verification_failure_context(self, verification: Task) -> str:
+        """Actionable text describing why a verification task failed.
+
+        The verification-side twin of `_review_failure_context`: the task
+        result alone is not enough when a failure row carries the failing
+        output, so collect both (deduplicated, bounded) for the next
+        debugging prompt. Used when a review repair breaks verification
+        and a later review round must repair that instead of re-sending
+        the original review findings.
+        """
+        parts: list[str] = []
+        seen: set[str] = set()
+
+        def add(text: str | None) -> None:
+            value = (text or "").strip()
+            if value and value not in seen:
+                seen.add(value)
+                parts.append(value)
+
+        try:
+            failures = self.state.list_failures(verification.workflow_id, verification.id, limit=20)
+        except Exception:
+            failures = []
+        for failure in failures:
+            add(failure.primary_error or failure.evidence)
+            add(failure.evidence)
+        add(verification.result)
+        context = "\n\n".join(parts)
+        if len(context) > HANDOFF_RESULT_CHARS:
+            context = context[:HANDOFF_RESULT_CHARS].rstrip() + "\n[truncated]"
+        return context
+
     def _record_review_verdict(self, task: Task, verdict: object | None) -> None:
         """Persist the review/security verdict as a redacted timeline event."""
         try:
@@ -205,6 +237,7 @@ class ReviewRepairMixin:
         cancel_event: threading.Event | None,
         implementation_id: str,
         review: Task,
+        debugging_tasks_used: int = 0,
     ) -> WorkflowResult:
         """Repair a demonstrated review rejection, then re-verify and re-review.
 
@@ -215,6 +248,19 @@ class ReviewRepairMixin:
         context. READY is still decided only by `assert_tasks_ready`, so an
         exhausted budget returns not READY with the last verdict preserved.
         Rejected or unreviewed changes are never merged.
+
+        Budget accounting (shared across both repair seams in one
+        `run_high_level` invocation): `workflows.max_repair_cycles` bounds
+        verification-origin debugging tasks and `workflows.max_review_rounds`
+        bounds review-origin ones, and the two knobs stay distinct -- but a
+        single invocation never creates more debugging tasks in total than
+        ``max_repair_cycles + max_review_rounds``. ``debugging_tasks_used``
+        is how many debugging tasks the verification-repair seam already
+        created before handing off here; the rounds spent here are capped
+        at both the configured review budget and the remaining total.
+        A repair round whose re-verification fails spends the next round
+        (when one remains) carrying the verification-failure context into
+        its debugging prompt, instead of abandoning the remaining rounds.
         """
         if review.status is not TaskStatus.FAILED:
             # Only a FAILED review demonstrated a problem. BLOCKED means the
@@ -226,16 +272,30 @@ class ReviewRepairMixin:
                 f"Review was {review.status.value}; no review failure was "
                 f"demonstrated, so no repair was attempted.",
             )
-        max_rounds = getattr(self.config, "max_review_rounds", 2)
+        configured_rounds = getattr(self.config, "max_review_rounds", 2)
         try:
-            max_rounds = max(0, int(max_rounds))
+            configured_rounds = max(0, int(configured_rounds))
         except (TypeError, ValueError):
-            max_rounds = 2
+            configured_rounds = 2
+        try:
+            configured_repair_cycles = max(0, int(getattr(self.config, "max_repair_cycles", 1)))
+        except (TypeError, ValueError):
+            configured_repair_cycles = 1
+        try:
+            already_used = max(0, int(debugging_tasks_used))
+        except (TypeError, ValueError):
+            already_used = 0
+        # Distinct knobs, one shared ceiling: review-origin rounds are
+        # capped by max_review_rounds and by what is left of the total
+        # max_repair_cycles + max_review_rounds debugging-task budget.
+        remaining_total = max(0, configured_repair_cycles + configured_rounds - already_used)
+        max_rounds = min(configured_rounds, remaining_total)
         review_context = self._review_failure_context(review)
-        for _ in range(max_rounds):
+        repair_prompt = "Repair the review findings.\n" + review_context
+        for round_index in range(max_rounds):
             repair = self.state.add_task(
                 Task(
-                    "Repair the review findings.\n" + review_context,
+                    repair_prompt,
                     "debugging",
                     workflow_id,
                     dependencies=(implementation_id,),
@@ -263,17 +323,34 @@ class ReviewRepairMixin:
             await self.execute(workflow_id, working_directory, cancel_event)
             verification = self.state.get_task(reverify.id)
             review = self.state.get_task(re_review.id)
-            review_context = self._review_failure_context(review)
             if verification.status is not TaskStatus.PASSED or not verification.verified:
-                # The repair broke verification. That is a different defect than
-                # the rejection this cycle was opened for, and re-sending the
-                # same findings would not address it.
+                # The repair broke verification. That is a different defect
+                # than the rejection this cycle was opened for, and
+                # re-sending the same findings would not address it -- but a
+                # remaining round can: carry the verification-failure
+                # context (the twin of `_review_failure_context`) into the
+                # next debugging prompt instead of abandoning the budget.
+                # On the last round the budget is exhausted, so this keeps
+                # today's not-ready verdict.
+                if round_index < max_rounds - 1:
+                    verification_context = self._verification_failure_context(verification)
+                    repair_prompt = (
+                        "Repair the verification failure after the review repair.\n"
+                        + verification_context
+                    )
+                    if review_context:
+                        repair_prompt += (
+                            "\n\nReview findings from the rejected review:\n" + review_context
+                        )
+                    continue
                 return WorkflowResult(
                     workflow_id,
                     False,
                     f"Verification was {verification.status.value} after the "
                     f"review repair; the repaired change does not verify.",
                 )
+            review_context = self._review_failure_context(review)
+            repair_prompt = "Repair the review findings.\n" + review_context
             if review.status is TaskStatus.PASSED:
                 if getattr(self.config, "security_review", False):
                     security = await self._gate_repair_security(
