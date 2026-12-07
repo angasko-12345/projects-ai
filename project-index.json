@@ -112,17 +112,17 @@
     {
       "name": "Small Model Fleet",
       "slug": "small-model-fleet",
-      "description": "Fleet of small specialised language models for planning and PC-agent work. Holds frozen benchmark suites, a scoring harness, Kaggle experiment kernels, model registry and experiment log. Milestone 1 is done; baselines are queued and no benchmark numbers exist yet.",
+      "description": "Fleet of small specialised language models for planning and PC-agent work, with data pipelines (v3-v8), a V7 human-demonstration studio, Kaggle experiment kernels and offline harness tests. Measured on frozen suites: LFM3-1.7B baseline 50.0% case success.",
       "status": "research",
       "category": "ai-machine-learning",
       "path": "small-model-fleet",
       "github_url": "https://github.com/angasko-12345/projects-ai/tree/main/small-model-fleet",
       "repository_type": "monorepo",
       "technologies": ["Python", "PyTorch", "Hugging Face", "Kaggle"],
-      "entry_points": ["src/smf_bench.py", "src/smf_runner.py", "experiments/*/kernel/run.py"],
+      "entry_points": ["src/smf_bench.py", "src/smf_runner.py", "experiments/*/kernel/run.py", "tools/run_local_tests.py", "tools/v7_studio.py"],
       "documentation": ["small-model-fleet/README.md", "small-model-fleet/PROJECT_STATUS.md", "small-model-fleet/MODEL_REGISTRY.md", "small-model-fleet/EXPERIMENT_LOG.md"],
-      "tests": "python -m pytest tests -q",
-      "last_indexed": "2026-11-18"
+      "tests": "python tools/run_local_tests.py",
+      "last_indexed": "2026-12-07"
     },
     {
       "name": "mini-llm",
@@ -136,7 +136,7 @@
       "technologies": ["Python", "PyTorch", "tokenizers"],
       "entry_points": ["python prepare_data.py", "python -m src.train"],
       "documentation": ["small-projects/mini-llm/README.md", "small-projects/mini-llm/AGENTS.md"],
-      "tests": "python -m pytest tests -q",
+      "tests": "python -m unittest discover -s tests",
       "last_indexed": "2026-11-18"
     },
     {
@@ -170,6 +170,21 @@
       "last_indexed": "2026-11-18"
     },
     {
+      "name": "R-AGI",
+      "slug": "r-agi",
+      "description": "Local offline assistant with cited document Q&A: rule-based Python core, loopback-only bridge server, and React web + PySide6 desktop clients. No network calls, model weights or AI APIs.",
+      "status": "active",
+      "category": "ai-machine-learning",
+      "path": "small-projects/r-agi",
+      "github_url": "https://github.com/angasko-12345/projects-ai/tree/main/small-projects/r-agi",
+      "repository_type": "monorepo",
+      "technologies": ["Python", "SQLite", "React", "TypeScript", "PySide6"],
+      "entry_points": ["python main.py", "bridge/", "web/"],
+      "documentation": ["small-projects/r-agi/README.md", "small-projects/r-agi/DESIGN.md", "small-projects/r-agi/docs/index/CODEBASE_INDEX.md"],
+      "tests": "python -m pytest tests -q",
+      "last_indexed": "2026-12-07"
+    },
+    {
       "name": "Privacy Audit Tool",
       "slug": "privacy-audit-tool",
       "description": "Read-only local Windows tool that finds forgotten online accounts from Google Takeout mail exports, browser history and usernames. Deletes nothing; offline by default.",
@@ -181,7 +196,7 @@
       "technologies": ["Python"],
       "entry_points": ["run_audit.ps1", "privacy-audit"],
       "documentation": ["small-projects/privacy_audit_tool/README.md", "small-projects/privacy_audit_tool/AGENTS.md"],
-      "tests": "python -m pytest tests -q",
+      "tests": "python -m unittest discover -s tests",
       "last_indexed": "2026-11-18"
     },
     {
@@ -196,7 +211,7 @@
       "technologies": ["Python"],
       "entry_points": ["python tools/evidence/check.py", "python tools/evidence/generate.py"],
       "documentation": ["README.md"],
-      "tests": "python -m pytest tools/evidence -q",
+      "tests": "python -m unittest discover -s tools/evidence -t tools/evidence",
       "last_indexed": "2026-11-18"
     },
     {
@@ -211,7 +226,7 @@
       "technologies": ["PowerShell", "Python"],
       "entry_points": ["sync-agent-memory.ps1", "install-hook.ps1"],
       "documentation": ["tools/obsidian-sync/README.md"],
-      "tests": "python -m pytest tools/obsidian-sync -q",
+      "tests": "python -m unittest discover -s tools/obsidian-sync -t tools/obsidian-sync",
       "last_indexed": "2026-11-18"
     },
     {

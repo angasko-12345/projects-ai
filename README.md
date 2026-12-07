@@ -3,7 +3,7 @@
 Local-first AI tools and experiments by [@angasko-12345](https://github.com/angasko-12345).
 Each folder is a self-contained project with its own README, dependencies and tests.
 
-AgentOps, Universal Game Agent, mini-llm and AI Token Tracker are the four Python products measured in `.agents/evidence/verification.json`. Every product here has a CI test suite; TikTok Slop Factory is deliberately left out of the evidence file (its real FFmpeg renders make re-measuring expensive), and QR Generator is a Node app outside that file.
+AgentOps, Universal Game Agent, mini-llm and AI Token Tracker are the four Python products measured in `.agents/evidence/verification.json`. Every product with a test suite has a CI workflow; TikTok Slop Factory is deliberately left out of the evidence file (its real FFmpeg renders make re-measuring expensive), and QR Generator is a Node app outside that file.
 
 Everything here runs on your own machine: no accounts, no hosted backend, and no telemetry unless a project says otherwise.
 
@@ -30,6 +30,7 @@ experiments are listed there too.
 | [histyt](history-yt/) | The history YouTube pipeline: topic → research → script → approval gates → voice, visuals, QA and private upload. |
 | [YouTube niche-scan](youtube-niche-scan/) | Read-only YouTube Data API v3 tool that ranks niches by RPM tier and small-channel win rate. |
 | [Small Model Fleet](small-model-fleet/) | Benchmark harness and Kaggle experiment kernels for a fleet of small specialised language models. |
+| [R-AGI](small-projects/r-agi/) | Local offline assistant with cited document Q&A: rule-based Python core, a local bridge server, and web/Qt clients. |
 | [verytinyllm](small-projects/verytinyllm/), [tinyllm.py](small-projects/tinyllm.py) | Minimal from-scratch character-level PyTorch language models. |
 | [quickscripts](archive/quickscripts/), [Cube Timer](archive/Cube%20Timer.html) | Small utilities, archived (not maintained). |
 
@@ -68,7 +69,7 @@ python tasks.py format-check mini-llm   # ruff format --check on one product
 python tasks.py evidence ai-token-tracker   # regenerate + check verification evidence
 ```
 
-Product names: `agentops`, `ai-token-tracker` (`tracker`), `mini-llm`, `universal-game-agent` (`uga`), `privacy-audit`, `tiktok-slop-factory`.
+Product names: `agentops`, `ai-token-tracker` (`tracker`), `mini-llm`, `universal-game-agent` (`uga`), `privacy-audit`, `tiktok-slop-factory`, `history-yt` (`histyt`), `youtube-niche-scan` (`niche`), `r-agi` (`ragi`), `small-model-fleet` (`smf`).
 
 ## Repository layout
 
@@ -81,7 +82,7 @@ history-yt/             History YouTube video pipeline
 youtube-niche-scan/     YouTube niche research tool
 tiktok-slop-factory/    Video generation experiment
 small-model-fleet/      Small-model benchmark harness and Kaggle kernels
-small-projects/         mini-llm, privacy audit tool, verytinyllm, tinyllm.py
+small-projects/         mini-llm, privacy audit tool, r-agi, verytinyllm, tinyllm.py
 archive/                Unmaintained standalone files (Cube Timer, quickscripts)
 tools/evidence/         Verification-evidence tooling used by CI
 tools/obsidian-sync/    One-way agent-memory mirror to Obsidian
@@ -92,12 +93,12 @@ tasks/                  Active-task slot (or pointer) + after-task procedure; li
 AGENTS.md, pi_AGENTS.md Root instruction shims (canonical copies live in .agents/)
 acceptance_test.py      AgentOps acceptance tests from Issue #4
 tasks.py                Dev entrypoint: test / lint / evidence per product
-.github/workflows/      Nine CI workflows: a test suite for every product, plus repo-wide ruff and the evidence checker
+.github/workflows/      Thirteen CI workflows: a test suite for every product, plus repo-wide ruff and the evidence checker
 ```
 
 ## How work gets verified
 
-Changes are developed with coding agents, then checked before they're trusted. Test suites for every product run in CI — AgentOps, Universal Game Agent, mini-llm and AI Token Tracker on Python 3.11, plus TikTok Slop Factory, QR Generator and the Privacy Audit Tool in their own jobs — and `tools/evidence/` records which commands ran and whether they passed in `.agents/evidence/verification.json` for the four measured products. A change isn't done until its tests pass and the evidence is regenerated. Test counts are not quoted in this README — they live in the evidence file.
+Changes are developed with coding agents, then checked before they're trusted. Test suites for every product run in CI — AgentOps, Universal Game Agent, mini-llm and AI Token Tracker on Python 3.11, plus TikTok Slop Factory, QR Generator, the Privacy Audit Tool, history-yt, YouTube niche-scan, R-AGI and Small Model Fleet in their own jobs — and `tools/evidence/` records which commands ran and whether they passed in `.agents/evidence/verification.json` for the four measured products. A change isn't done until its tests pass and the evidence is regenerated. Test counts are not quoted in this README — they live in the evidence file.
 
 ## Roadmap
 
