@@ -1,4 +1,5 @@
 """Tests for the YouTube niche-scan tool. No live API calls; HTTP is mocked."""
+
 import json
 from datetime import datetime, timezone
 
@@ -77,7 +78,9 @@ def test_format_duration_normalizes_minutes():
 
 
 def test_outlier_ratio_excludes_scored_video_from_baseline():
-    baselines = {"chA": [("v-scored", 1000), ("v1", 100), ("v2", 200), ("v3", 300), ("v4", 400), ("v5", 500)]}
+    baselines = {
+        "chA": [("v-scored", 1000), ("v1", 100), ("v2", 200), ("v3", 300), ("v4", 400), ("v5", 500)]
+    }
     channels = {"chA": {"statistics": {"subscriberCount": "5000"}}}
     records = [dict(video_id="v-scored", channel_id="chA", views=2000, duration_s=600)]
     scored = scan.score_records(records, channels, baselines, outlier_min=5.0, small_sub_max=10_000)
@@ -137,7 +140,9 @@ def test_low_confidence_at_n_19_and_ok_at_n_20():
             channels[cid] = {"statistics": {"subscriberCount": "5000"}}
             baselines[cid] = [("other", 100)]
             records.append(dict(video_id=f"v{i}", channel_id=cid, views=1000, duration_s=600))
-        scored = scan.score_records(records, channels, baselines, outlier_min=5.0, small_sub_max=10_000)
+        scored = scan.score_records(
+            records, channels, baselines, outlier_min=5.0, small_sub_max=10_000
+        )
         return scan.aggregate([r for r in scored if r["format"] == "long-form"])
 
     assert mk(19)["low_confidence"] is True
@@ -165,7 +170,9 @@ def test_hidden_subscriber_channel_excluded():
 
 def test_hidden_subscriber_flag_excluded():
     records = [dict(video_id="v1", channel_id="ch-hidden", views=100, duration_s=600)]
-    channels = {"ch-hidden": {"statistics": {"hiddenSubscriberCount": True, "subscriberCount": "50"}}}
+    channels = {
+        "ch-hidden": {"statistics": {"hiddenSubscriberCount": True, "subscriberCount": "50"}}
+    }
     baselines = {}
     scored = scan.score_records(records, channels, baselines, outlier_min=5.0, small_sub_max=10_000)
     assert scored == []
@@ -189,7 +196,15 @@ def test_min_age_exclusion(monkeypatch):
             ids = [i.strip() for i in params["id"].split(",")]
             return {"items": [videos_by_id[i] for i in ids if i in videos_by_id]}
         if path == "/channels":
-            return {"items": [{"id": "ch", "statistics": {"subscriberCount": "5000"}, "contentDetails": {"relatedPlaylists": {"uploads": "pl"}}}]}
+            return {
+                "items": [
+                    {
+                        "id": "ch",
+                        "statistics": {"subscriberCount": "5000"},
+                        "contentDetails": {"relatedPlaylists": {"uploads": "pl"}},
+                    }
+                ]
+            }
         if path == "/playlistItems":
             return {"items": []}
         raise AssertionError(f"unexpected {path}")
@@ -266,7 +281,12 @@ def test_purge_cache_removes_old_entries(tmp_path):
         json.dumps({"fetched_at": "2020-01-01T00:00:00Z", "response": {}}), encoding="utf-8"
     )
     (tmp_path / "new.json").write_text(
-        json.dumps({"fetched_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "response": {}}),
+        json.dumps(
+            {
+                "fetched_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "response": {},
+            }
+        ),
         encoding="utf-8",
     )
     removed = scan.purge_cache(tmp_path, days=30)
@@ -431,9 +451,7 @@ def test_scan_keyword_defaults_single_search(monkeypatch):
 
     monkeypatch.setattr(YouTubeClient, "fetch", fake_fetch)
     client = YouTubeClient(KEY, unit_cap=10_000)
-    scan.scan_keyword(
-        client, "kw", "2025-06-01T00:00:00Z", min_age_days=14
-    )
+    scan.scan_keyword(client, "kw", "2025-06-01T00:00:00Z", min_age_days=14)
     search_calls = [c for c in calls if c[1] == "/search"]
     assert len(search_calls) == 1
     _, _, params = search_calls[0]
@@ -452,8 +470,13 @@ def test_scan_keyword_multiple_sorts(monkeypatch):
     monkeypatch.setattr(YouTubeClient, "fetch", fake_fetch)
     client = YouTubeClient(KEY, unit_cap=10_000)
     scan.scan_keyword(
-        client, "kw", "2025-06-01T00:00:00Z", min_age_days=14,
-        sorts=("relevance", "viewCount"), regions=("US",), pages=1
+        client,
+        "kw",
+        "2025-06-01T00:00:00Z",
+        min_age_days=14,
+        sorts=("relevance", "viewCount"),
+        regions=("US",),
+        pages=1,
     )
     search_calls = [c for c in calls if "order" in c]
     assert len(search_calls) == 2
@@ -475,8 +498,13 @@ def test_scan_keyword_multiple_pages_uses_page_token(monkeypatch):
     monkeypatch.setattr(YouTubeClient, "fetch", fake_fetch)
     client = YouTubeClient(KEY, unit_cap=10_000)
     scan.scan_keyword(
-        client, "kw", "2025-06-01T00:00:00Z", min_age_days=14,
-        sorts=("relevance",), regions=("US",), pages=2
+        client,
+        "kw",
+        "2025-06-01T00:00:00Z",
+        min_age_days=14,
+        sorts=("relevance",),
+        regions=("US",),
+        pages=2,
     )
     search_calls = [c for c in calls if "order" in c]
     assert len(search_calls) == 2
@@ -494,8 +522,13 @@ def test_scan_keyword_stops_pagination_without_next_page_token(monkeypatch):
     monkeypatch.setattr(YouTubeClient, "fetch", fake_fetch)
     client = YouTubeClient(KEY, unit_cap=10_000)
     scan.scan_keyword(
-        client, "kw", "2025-06-01T00:00:00Z", min_age_days=14,
-        sorts=("relevance",), regions=("US",), pages=5
+        client,
+        "kw",
+        "2025-06-01T00:00:00Z",
+        min_age_days=14,
+        sorts=("relevance",),
+        regions=("US",),
+        pages=5,
     )
     search_calls = [c for c in calls if "order" in c]
     assert len(search_calls) == 1  # stops after first page when no nextPageToken
@@ -511,8 +544,13 @@ def test_scan_keyword_multiple_regions(monkeypatch):
     monkeypatch.setattr(YouTubeClient, "fetch", fake_fetch)
     client = YouTubeClient(KEY, unit_cap=10_000)
     scan.scan_keyword(
-        client, "kw", "2025-06-01T00:00:00Z", min_age_days=14,
-        sorts=("relevance",), regions=("US", "UK"), pages=1
+        client,
+        "kw",
+        "2025-06-01T00:00:00Z",
+        min_age_days=14,
+        sorts=("relevance",),
+        regions=("US", "UK"),
+        pages=1,
     )
     search_calls = [c for c in calls if "order" in c]
     assert len(search_calls) == 2
@@ -521,9 +559,7 @@ def test_scan_keyword_multiple_regions(monkeypatch):
 
 
 def test_estimate_units_multiplier():
-    est = scan.estimate_units(
-        30, sorts=("relevance", "viewCount"), pages=2, regions=("US", "UK")
-    )
+    est = scan.estimate_units(30, sorts=("relevance", "viewCount"), pages=2, regions=("US", "UK"))
     assert est["combination_multiplier"] == 8  # 2 sorts x 2 pages x 2 regions
     assert est["per_keyword"]["search.list (N calls x 100 units)"] == 800
     assert est["estimated_total"] == 30 * (800 + 1 + 1 + 100)

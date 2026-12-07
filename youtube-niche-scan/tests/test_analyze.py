@@ -1,4 +1,5 @@
 """Tests for analyze.py. No live API calls; standard library only."""
+
 import csv
 
 import pytest
@@ -10,8 +11,11 @@ KEYWORDS = {
     "niches": {
         "niche_1": {"name": "AI workflows for specific jobs", "rpm_low": 8, "rpm_high": 15},
         "niche_2": {"name": "B2B software for one industry", "rpm_low": 10, "rpm_high": 20},
-        "niche_3": {"name": "narrow-domain education (history, science, literary analysis)",
-                    "rpm_low": 7, "rpm_high": 11},
+        "niche_3": {
+            "name": "narrow-domain education (history, science, literary analysis)",
+            "rpm_low": 7,
+            "rpm_high": 11,
+        },
         "niche_4": {"name": "career and professional development", "rpm_low": 5, "rpm_high": 12},
     }
 }
@@ -49,6 +53,7 @@ def _row(keyword, niche_key, fmt, n, win_rate, low_conf=True):
 
 # --- Wilson interval ----------------------------------------------------------
 
+
 def test_wilson_interval_center_and_bounds():
     lo, hi = analyze.wilson_interval(0.5, 100)
     assert 0.0 <= lo <= 0.5 <= hi <= 1.0
@@ -73,6 +78,7 @@ def test_intervals_overlap():
 
 # --- rank stability -----------------------------------------------------------
 
+
 def test_rank_stability_always_top3_and_never_top3():
     rows = []
     for i, wr in enumerate((0.9, 0.7, 0.5, 0.3)):
@@ -88,6 +94,7 @@ def test_rank_stability_always_top3_and_never_top3():
 
 
 # --- fit filter ---------------------------------------------------------------
+
 
 def test_fit_filter_excludes_advice_categories():
     excluded, reason, feas, *_ = analyze.fit_filter("AI workflow for lawyers", "niche_1")
@@ -126,6 +133,7 @@ def test_fit_filter_templated_risk_not_auto_excluded():
 
 # --- arithmetic ---------------------------------------------------------------
 
+
 def test_views_for_watch_hours():
     assert analyze.views_for_watch_hours(4000, 4) == 60000.0
     assert analyze.views_for_watch_hours(4000, 6) == 40000.0
@@ -142,11 +150,22 @@ def test_revenue_per_100k_views():
 
 # --- coerce -------------------------------------------------------------------
 
+
 def test_coerce():
-    row = analyze.coerce({"n": "10", "small_wins": "8", "big_channels": "0",
-                          "small_win_rate": "0.8", "big_channel_share": "0.0",
-                          "rpm_low": "8", "rpm_high": "15", "rpm_mid": "11.5", "score": "9.2",
-                          "low_confidence": "false"})
+    row = analyze.coerce(
+        {
+            "n": "10",
+            "small_wins": "8",
+            "big_channels": "0",
+            "small_win_rate": "0.8",
+            "big_channel_share": "0.0",
+            "rpm_low": "8",
+            "rpm_high": "15",
+            "rpm_mid": "11.5",
+            "score": "9.2",
+            "low_confidence": "false",
+        }
+    )
     assert row["n"] == 10
     assert row["small_win_rate"] == 0.8
     assert row["score"] == 9.2
@@ -154,6 +173,7 @@ def test_coerce():
 
 
 # --- insufficient data handling ----------------------------------------------
+
 
 def test_empty_input_insufficient_data(tmp_path, monkeypatch):
     _tmp_paths(tmp_path, monkeypatch)
@@ -170,8 +190,10 @@ def test_empty_input_insufficient_data(tmp_path, monkeypatch):
 
 def test_all_low_confidence_insufficient_data(tmp_path, monkeypatch):
     _tmp_paths(tmp_path, monkeypatch)
-    rows = [_row("kw-a", "niche_1", "long-form", 5, 0.8, low_conf=True),
-            _row("kw-b", "niche_2", "short-form", 10, 0.6, low_conf=True)]
+    rows = [
+        _row("kw-a", "niche_1", "long-form", 5, 0.8, low_conf=True),
+        _row("kw-b", "niche_2", "short-form", 10, 0.6, low_conf=True),
+    ]
     result = analyze.build_recommendation(rows, KEYWORDS, EXCLUDED, None)
     assert result is None
     md = (tmp_path / "recommendation.md").read_text(encoding="utf-8")
@@ -183,9 +205,11 @@ def test_all_low_confidence_insufficient_data(tmp_path, monkeypatch):
 
 def test_full_path_writes_outputs(tmp_path, monkeypatch):
     _tmp_paths(tmp_path, monkeypatch)
-    rows = [_row("kw-a", "niche_1", "long-form", 50, 0.8, low_conf=False),
-            _row("kw-b", "niche_2", "long-form", 50, 0.5, low_conf=False),
-            _row("kw-c", "niche_3", "short-form", 50, 0.4, low_conf=False)]
+    rows = [
+        _row("kw-a", "niche_1", "long-form", 50, 0.8, low_conf=False),
+        _row("kw-b", "niche_2", "long-form", 50, 0.5, low_conf=False),
+        _row("kw-c", "niche_3", "short-form", 50, 0.4, low_conf=False),
+    ]
     analyze.build_recommendation(rows, KEYWORDS, EXCLUDED, 5.0)
     md = (tmp_path / "recommendation.md").read_text(encoding="utf-8")
     assert "## Data quality" in md

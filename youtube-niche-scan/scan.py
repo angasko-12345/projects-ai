@@ -216,7 +216,9 @@ def purge_cache(cache_dir, days: int) -> int:
         fetched_at = None
         try:
             entry = json.loads(path.read_text(encoding="utf-8"))
-            fetched_at = parse_rfc3339(entry.get("fetched_at", "")) if entry.get("fetched_at") else None
+            fetched_at = (
+                parse_rfc3339(entry.get("fetched_at", "")) if entry.get("fetched_at") else None
+            )
         except (OSError, json.JSONDecodeError, ValueError):
             fetched_at = None
         if fetched_at is None:
@@ -243,7 +245,16 @@ def video_fields(item: dict) -> dict:
     }
 
 
-def scan_keyword(client: YouTubeClient, keyword: str, published_after: str, min_age_days: int, now=None, sorts=("relevance",), pages: int = 1, regions=("US",)):
+def scan_keyword(
+    client: YouTubeClient,
+    keyword: str,
+    published_after: str,
+    min_age_days: int,
+    now=None,
+    sorts=("relevance",),
+    pages: int = 1,
+    regions=("US",),
+):
     """Fetch one keyword's search results plus channel baselines.
 
     Runs the search pipeline once per (sort, region, page) combination,
@@ -461,7 +472,9 @@ def dry_run(args) -> int:
 
     print("YouTube niche-scan --dry-run (no API calls made)")
     print(f"Keywords to scan: {n} (of {len(keywords)})")
-    print(f"Search combos: {len(sorts)} sort(s) x {pages} page(s) x {len(regions)} region(s) = {multiplier} combos/keyword")
+    print(
+        f"Search combos: {len(sorts)} sort(s) x {pages} page(s) x {len(regions)} region(s) = {multiplier} combos/keyword"
+    )
     print(f"Unit cap: {args.unit_cap}")
     print()
     print("Estimated unit cost per stage (worst case per keyword):")
@@ -472,7 +485,9 @@ def dry_run(args) -> int:
         print(f"  {stage}: {units} units/keyword x {n} = {stage_total} units")
     print(f"  Estimated total: ~{est['estimated_total']} units (cap {args.unit_cap})")
     if est["estimated_total"] > args.unit_cap:
-        print("  NOTE: estimate exceeds --unit-cap; the run will stop early and report partial results.")
+        print(
+            "  NOTE: estimate exceeds --unit-cap; the run will stop early and report partial results."
+        )
     print()
     print("Notes:")
     print("  - Estimate assumes up to 50 unique channels per keyword; actual usage")
@@ -487,9 +502,9 @@ def dry_run(args) -> int:
 
 
 def run_scan(client: YouTubeClient, niches: dict, args) -> dict:
-    published_after = (
-        datetime.now(timezone.utc) - timedelta(days=SEARCH_WINDOW_DAYS)
-    ).strftime("%Y-%m-%dT%H:%M:%SZ")
+    published_after = (datetime.now(timezone.utc) - timedelta(days=SEARCH_WINDOW_DAYS)).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
 
     rows = []
     totals = {"excluded_young": 0, "excluded_hidden_channels": 0, "ignored_mid_length": 0}
@@ -510,8 +525,13 @@ def run_scan(client: YouTubeClient, niches: dict, args) -> dict:
         for keyword in keywords:
             try:
                 records, channels, baselines, stats = scan_keyword(
-                    client, keyword, published_after, args.min_age_days,
-                    sorts=sorts, pages=pages, regions=regions
+                    client,
+                    keyword,
+                    published_after,
+                    args.min_age_days,
+                    sorts=sorts,
+                    pages=pages,
+                    regions=regions,
                 )
             except QuotaExceeded as exc:
                 stopped_early = True
@@ -521,7 +541,9 @@ def run_scan(client: YouTubeClient, niches: dict, args) -> dict:
             for key in ("excluded_young", "excluded_hidden_channels", "ignored_mid_length"):
                 totals[key] += stats[key]
             # mid-length ignored = records fetched but not classifiable
-            scored = score_records(records, channels, baselines, args.outlier_min, args.small_sub_max)
+            scored = score_records(
+                records, channels, baselines, args.outlier_min, args.small_sub_max
+            )
             scanned += 1
 
             rpm_mid = (niche["rpm_low"] + niche["rpm_high"]) / 2
@@ -558,9 +580,19 @@ def run_scan(client: YouTubeClient, niches: dict, args) -> dict:
 
 def write_csv(rows, path: Path) -> None:
     columns = [
-        "keyword", "niche", "format", "n", "small_wins", "small_win_rate",
-        "big_channels", "big_channel_share", "rpm_low", "rpm_high", "rpm_mid",
-        "score", "low_confidence",
+        "keyword",
+        "niche",
+        "format",
+        "n",
+        "small_wins",
+        "small_win_rate",
+        "big_channels",
+        "big_channel_share",
+        "rpm_low",
+        "rpm_high",
+        "rpm_mid",
+        "score",
+        "low_confidence",
     ]
     with path.open("w", encoding="utf-8", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=columns)
@@ -586,11 +618,15 @@ def write_markdown(result: dict, niches: dict, args, path: Path) -> None:
     lines.append(f"- Keywords scanned: {result['scanned']}")
     lines.append(f"- Unit cap: {args.unit_cap}; units used: {result['units_used']}")
     lines.append(f"- API cache hits: {result['cache_hits']} (warm-cache reruns cost 0 units)")
-    lines.append(f"- Search: sort={', '.join(args.sort)}, pages={args.pages}, region={', '.join(args.region)}")
+    lines.append(
+        f"- Search: sort={', '.join(args.sort)}, pages={args.pages}, region={', '.join(args.region)}"
+    )
     lines.append("- RPM ranges: vendor claims, unverified (see keywords.json)")
     lines.append("")
     if result["stopped_early"]:
-        lines.append("> The run hit --unit-cap before all keywords were scanned; results are partial.")
+        lines.append(
+            "> The run hit --unit-cap before all keywords were scanned; results are partial."
+        )
         lines.append("")
 
     lines.append("## Ranking by keyword")
@@ -670,9 +706,15 @@ def write_markdown(result: dict, niches: dict, args, path: Path) -> None:
     lines.append("")
 
     lines.append("## Excluded counts")
-    lines.append(f"- Videos skipped (younger than {args.min_age_days} days): {totals['excluded_young']}")
-    lines.append(f"- Channels skipped (hidden subscriber count): {totals['excluded_hidden_channels']}")
-    lines.append(f"- Videos ignored (mid-length, {SHORT_MAX_SECONDS + 1}-{LONG_MIN_SECONDS - 1}s): {totals['ignored_mid_length']}")
+    lines.append(
+        f"- Videos skipped (younger than {args.min_age_days} days): {totals['excluded_young']}"
+    )
+    lines.append(
+        f"- Channels skipped (hidden subscriber count): {totals['excluded_hidden_channels']}"
+    )
+    lines.append(
+        f"- Videos ignored (mid-length, {SHORT_MAX_SECONDS + 1}-{LONG_MIN_SECONDS - 1}s): {totals['ignored_mid_length']}"
+    )
     lines.append("")
 
     lines.append("## Units used")
@@ -691,11 +733,19 @@ def write_markdown(result: dict, niches: dict, args, path: Path) -> None:
     lines.append("")
 
     lines.append("## Known limits")
-    lines.append("- `search.list(order=relevance)` is relevance-ordered, not a random sample; results are biased toward established channels.")
-    lines.append("- Shorts are not exposed by the API; `<= 180s` duration is used as a proxy for short-form.")
+    lines.append(
+        "- `search.list(order=relevance)` is relevance-ordered, not a random sample; results are biased toward established channels."
+    )
+    lines.append(
+        "- Shorts are not exposed by the API; `<= 180s` duration is used as a proxy for short-form."
+    )
     lines.append("- The API cannot show audience country; RPM is treated as niche-level only.")
-    lines.append("- Score = rpm_mid x small_win_rate is an unvalidated heuristic, not a revenue forecast.")
-    lines.append("- Cache entries are raw API responses; subscriber/view counts are refreshed at most every 30 days per policy.")
+    lines.append(
+        "- Score = rpm_mid x small_win_rate is an unvalidated heuristic, not a revenue forecast."
+    )
+    lines.append(
+        "- Cache entries are raw API responses; subscriber/view counts are refreshed at most every 30 days per policy."
+    )
     lines.append("")
 
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -705,16 +755,51 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="YouTube niche-scan tool (read-only, API-key only)."
     )
-    parser.add_argument("--dry-run", action="store_true", help="print estimated unit cost, make no API calls")
-    parser.add_argument("--limit-keywords", type=int, default=None, help="scan only the first N keywords")
-    parser.add_argument("--unit-cap", type=int, default=UNIT_CAP_DEFAULT, help="hard unit cap (default 9000)")
-    parser.add_argument("--small-sub-max", type=int, default=SMALL_SUB_MAX_DEFAULT, help="channel is small below this subscriber count (default 10000)")
-    parser.add_argument("--outlier-min", type=float, default=OUTLIER_MIN_DEFAULT, help="outlier ratio threshold (default 5)")
-    parser.add_argument("--min-age-days", type=int, default=MIN_AGE_DAYS_DEFAULT, help="skip videos younger than N days (default 14)")
-    parser.add_argument("--purge-cache-older-than", type=int, default=PURGE_DEFAULT_DAYS, help="purge cache entries older than N days (default 30; set 0 to disable)")
-    parser.add_argument("--sort", action="append", default=None, help=f"search order (default: relevance); options: {', '.join(SORT_OPTIONS)}; repeatable")
-    parser.add_argument("--pages", type=int, default=1, help="number of search result pages per keyword (default 1)")
-    parser.add_argument("--region", action="append", default=None, help="regionCode (default US); repeatable")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="print estimated unit cost, make no API calls"
+    )
+    parser.add_argument(
+        "--limit-keywords", type=int, default=None, help="scan only the first N keywords"
+    )
+    parser.add_argument(
+        "--unit-cap", type=int, default=UNIT_CAP_DEFAULT, help="hard unit cap (default 9000)"
+    )
+    parser.add_argument(
+        "--small-sub-max",
+        type=int,
+        default=SMALL_SUB_MAX_DEFAULT,
+        help="channel is small below this subscriber count (default 10000)",
+    )
+    parser.add_argument(
+        "--outlier-min",
+        type=float,
+        default=OUTLIER_MIN_DEFAULT,
+        help="outlier ratio threshold (default 5)",
+    )
+    parser.add_argument(
+        "--min-age-days",
+        type=int,
+        default=MIN_AGE_DAYS_DEFAULT,
+        help="skip videos younger than N days (default 14)",
+    )
+    parser.add_argument(
+        "--purge-cache-older-than",
+        type=int,
+        default=PURGE_DEFAULT_DAYS,
+        help="purge cache entries older than N days (default 30; set 0 to disable)",
+    )
+    parser.add_argument(
+        "--sort",
+        action="append",
+        default=None,
+        help=f"search order (default: relevance); options: {', '.join(SORT_OPTIONS)}; repeatable",
+    )
+    parser.add_argument(
+        "--pages", type=int, default=1, help="number of search result pages per keyword (default 1)"
+    )
+    parser.add_argument(
+        "--region", action="append", default=None, help="regionCode (default US); repeatable"
+    )
     return parser.parse_args(argv)
 
 
@@ -727,7 +812,9 @@ def main(argv=None) -> int:
     api_key = os.getenv(API_KEY_ENV)
     if not api_key:
         print(f"ERROR: {API_KEY_ENV} environment variable is not set.", file=sys.stderr)
-        print("Example (current PowerShell session only): $env:YOUTUBE_API_KEY='...'", file=sys.stderr)
+        print(
+            "Example (current PowerShell session only): $env:YOUTUBE_API_KEY='...'", file=sys.stderr
+        )
         return 2
 
     project_root = Path(__file__).resolve().parent
@@ -737,7 +824,9 @@ def main(argv=None) -> int:
 
     if args.purge_cache_older_than and args.purge_cache_older_than > 0:
         removed = purge_cache(cache_dir, args.purge_cache_older_than)
-        print(f"Purged {removed} cache entry/entries older than {args.purge_cache_older_than} days.")
+        print(
+            f"Purged {removed} cache entry/entries older than {args.purge_cache_older_than} days."
+        )
 
     client = YouTubeClient(api_key, args.unit_cap, cache_dir)
     data = load_keywords(project_root / "keywords.json")
