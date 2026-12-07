@@ -1,0 +1,41 @@
+# CI for small-projects/r-agi. See ../CI.md for what CI does and does not validate.
+# Tests are offline and deterministic, but the interface smoke test imports
+# PySide6: on Ubuntu it needs the Qt runtime libraries (same set agentops.yml
+# installs for its GUI job) and runs with the offscreen platform, so no
+# display is required.
+name: r-agi
+
+on:
+  push:
+    paths:
+      - "small-projects/r-agi/**"
+      - ".github/workflows/r-agi.yml"
+      - ".github/CI.md"
+  pull_request:
+    paths:
+      - "small-projects/r-agi/**"
+      - ".github/workflows/r-agi.yml"
+      - ".github/CI.md"
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: small-projects/r-agi
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install Qt runtime libraries
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+      - name: Install runtime dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run r-agi test suite
+        env:
+          QT_QPA_PLATFORM: "offscreen"
+        run: python -m pytest tests -q

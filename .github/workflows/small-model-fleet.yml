@@ -1,0 +1,40 @@
+# CI for small-model-fleet. See ../CI.md for what CI does and does not validate.
+#
+# The offline tests are script-style harnesses (they run checks at import and
+# sys.exit with the verdict), so pytest collection cannot run them; the
+# product's canonical entrypoint is tools/run_local_tests.py, which
+# subprocess-runs each harness. The harness is written for the Windows host
+# (D:-only cache policy in src/smf_paths.py), so this job runs on
+# windows-latest. The offline tests use only the standard library:
+# requirements.txt pins the Kaggle kernel runtime and is deliberately not
+# installed here.
+name: small-model-fleet
+
+on:
+  push:
+    paths:
+      - "small-model-fleet/**"
+      - ".github/workflows/small-model-fleet.yml"
+      - ".github/CI.md"
+  pull_request:
+    paths:
+      - "small-model-fleet/**"
+      - ".github/workflows/small-model-fleet.yml"
+      - ".github/CI.md"
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: small-model-fleet
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Run offline test harnesses
+        run: python tools/run_local_tests.py
