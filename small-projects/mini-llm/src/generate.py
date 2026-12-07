@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.config import file_sha256
 from src.tokenizer import decode, load_tokenizer
-from src.train import load_model, read_checkpoint
+from src.train import check_tokenizer_vocab, load_model, read_checkpoint
 
 MIN_TEMPERATURE = 1e-3  # below this, logits/temperature overflow to inf/nan
 
@@ -26,33 +26,44 @@ def generate_tokens(
     temperature: float = 1.0,
     top_k: int | None = None,
     eos_id: int | None = None,
+    use_kv_cache: bool = True,
 ) -> torch.Tensor:
     """Append up to n_tokens samples. Truncates conditioning to model context length.
 
     temperature 0 is greedy sampling. Stops early if eos_id is sampled.
+    When use_kv_cache is True, keys/values are cached across steps so each new
+    token only requires one forward pass over the new token (O(T) total) instead
+    of recomputing the full context every step (O(T^2) total).
     """
     if not math.isfinite(temperature) or temperature < 0:
         raise ValueError(f"temperature must be a finite value >= 0, got {temperature}")
     if top_k is not None and top_k < 1:
         raise ValueError(f"top_k must be >= 1, got {top_k}")
     model.eval()
+    use_incremental = use_kv_cache and hasattr(model, "incremental_forward")
+    ctx_len = model.context_length
+    past_kv = None
     for _ in range(n_tokens):
-        cond = idx[:, -model.context_length :]
-        logits, _ = model(cond)
-        logits = logits[:, -1, :]
-        if temperature == 0:
-            next_id = logits.argmax(dim=-1, keepdim=True)
+        if use_incremental:
+            cond = idx[:, -ctx_len:] if past_kv is None else idx[:, -1:]
+            logits, past_kv = model.incremental_forward(cond, past_kv=past_kv)
         else:
-            logits = logits / max(temperature, MIN_TEMPERATURE)
+            cond = idx[:, -ctx_len:]
+            logits, _ = model(cond)
+        step_logits = logits[:, -1, :]
+        if temperature == 0:
+            next_id = step_logits.argmax(dim=-1, keepdim=True)
+        else:
+            step_logits = step_logits / max(temperature, MIN_TEMPERATURE)
             if top_k is not None:
-                k = min(top_k, logits.size(-1))
-                cutoff = torch.topk(logits, k).values[:, -1:]
-                logits = torch.where(
-                    logits < cutoff,
-                    torch.tensor(float("-inf"), device=logits.device),
-                    logits,
+                k = min(top_k, step_logits.size(-1))
+                cutoff = torch.topk(step_logits, k).values[:, -1:]
+                step_logits = torch.where(
+                    step_logits < cutoff,
+                    torch.tensor(float("-inf"), device=step_logits.device),
+                    step_logits,
                 )
-            probs = torch.softmax(logits, dim=-1)
+            probs = torch.softmax(step_logits, dim=-1)
             next_id = torch.multinomial(probs, num_samples=1)
         done = eos_id is not None and bool((next_id == eos_id).all())
         idx = torch.cat([idx, next_id], dim=1)
@@ -103,6 +114,11 @@ def main() -> None:
     )
     parser.add_argument("--no-eos-stop", action="store_true", help="keep sampling past <eos>")
     parser.add_argument(
+        "--no-kv-cache",
+        action="store_true",
+        help="disable KV cache (recompute full context each step; slower, for comparison)",
+    )
+    parser.add_argument(
         "--seed",
         type=int,
         default=None,
@@ -120,6 +136,12 @@ def main() -> None:
     tokenizer_path = args.tokenizer or cfg.tokenizer_path
     check_tokenizer_provenance(ckpt, tokenizer_path)
     tok = load_tokenizer(tokenizer_path)
+    if (
+        ckpt.get("data_provenance")
+        or args.tokenizer is not None
+        or tok.get_vocab_size() < cfg.vocab_size
+    ):
+        check_tokenizer_vocab(cfg, tok)
     prompt_ids = tok.encode(args.prompt).ids if args.prompt else [tok.token_to_id("<bos>")]
     idx = torch.tensor([prompt_ids], dtype=torch.long)
     out = generate_tokens(
@@ -129,6 +151,7 @@ def main() -> None:
         args.temperature,
         args.top_k,
         eos_id=None if args.no_eos_stop else tok.token_to_id("<eos>"),
+        use_kv_cache=not args.no_kv_cache,
     )
     print(decode(tok, out[0].tolist()))
 

@@ -731,6 +731,23 @@ def load_checkpoint(checkpoint: str | dict, model, optimizer=None) -> dict:
     return ckpt
 
 
+def check_tokenizer_vocab(cfg: Config, tok) -> None:
+    """Refuse to proceed when the tokenizer's vocab size doesn't match the model's.
+
+    A model built for vocab_size N cannot safely decode ids produced by a
+    tokenizer with fewer (or more) ids: sampling can land on ids that have no
+    tokenizer entry, producing undecodable garbage instead of a clear error.
+    """
+    tok_size = tok.get_vocab_size()
+    if tok_size != cfg.vocab_size:
+        raise SystemExit(
+            f"refusing to proceed: tokenizer at {cfg.tokenizer_path} has "
+            f"{tok_size} ids but the model was built for vocab_size "
+            f"{cfg.vocab_size}. Point --tokenizer at the tokenizer this run "
+            "used, or rebuild the model for this tokenizer's vocab."
+        )
+
+
 def load_model(checkpoint: str | dict):
     """Rebuild the model a checkpoint describes and load its weights. Returns (model, cfg)."""
     ckpt = validated_checkpoint(checkpoint)
@@ -927,11 +944,15 @@ def train(
     last_train_loss = last_val_loss = last_val_bpb = float("nan")
     total_tokens = 0
     skipped_updates = 0  # fp16 only: updates GradScaler skipped for inf/nan grads
+    best_val_bpb = float("inf")  # best val_bpb seen so far, for early stopping
+    steps_since_improvement = 0  # consecutive evaluations without val_bpb improvement
+    actual_max_step = start_step - 1  # last step actually run (may be < max_steps on early stop)
     t_start = time.perf_counter()
     # Each loss is scaled by 1/accum before backward, so the accumulated gradient
     # is the mean over batch_size * accum examples; steps count optimizer updates.
     accum = cfg.grad_accum_steps
     for step in range(start_step, cfg.max_steps + 1):
+        actual_max_step = step
         lr = lr_at_step(step, cfg)
         for group in optimizer.param_groups:
             group["lr"] = lr
@@ -990,6 +1011,36 @@ def train(
                 f"val_loss {val_loss:.4f} lr {lr:.6f} val_bpb {val_bpb:.4f}",
                 flush=True,
             )
+            # Track the best val_bpb and save best.pt when early stopping is enabled.
+            if cfg.early_stop_patience is not None:
+                if val_bpb < best_val_bpb:
+                    best_val_bpb = val_bpb
+                    steps_since_improvement = 0
+                    best_path = os.path.join(cfg.checkpoint_dir, "best.pt")
+                    save_checkpoint(
+                        best_path,
+                        model,
+                        optimizer,
+                        step,
+                        cfg,
+                        lr=lr,
+                        progress=progress_snapshot(),
+                        extra={
+                            "train_loss": group_loss,
+                            "val_loss": val_loss,
+                            "val_bpb": val_bpb,
+                        },
+                        scaler=scaler,
+                    )
+                    print(f"step {step} new best val_bpb {val_bpb:.4f}, saved best.pt")
+                else:
+                    steps_since_improvement += 1
+                    if steps_since_improvement >= cfg.early_stop_patience:
+                        print(
+                            f"step {step} early stopping: no val_bpb improvement "
+                            f"for {steps_since_improvement} evaluations"
+                        )
+                        break
             checkpoint_path = os.path.join(cfg.checkpoint_dir, f"step_{step}.pt")
             save_checkpoint(
                 checkpoint_path,
@@ -1013,9 +1064,9 @@ def train(
         os.path.join(cfg.checkpoint_dir, "final.pt"),
         model,
         optimizer,
-        cfg.max_steps,
+        actual_max_step,
         cfg,
-        lr=lr_at_step(cfg.max_steps, cfg),
+        lr=lr_at_step(actual_max_step, cfg),
         progress=progress_snapshot(),
         extra={"train_loss": last_train_loss, "val_loss": last_val_loss, "val_bpb": last_val_bpb},
         scaler=scaler,
@@ -1063,6 +1114,7 @@ CLI_CONFIG_FIELDS = (
     ("seed", "seed"),
     ("checkpoint_dir", "checkpoint_dir"),
     ("keep_last", "keep_last"),
+    ("early_stop_patience", "early_stop_patience"),
     ("train_bin", "train_bin"),
     ("val_bin", "val_bin"),
     ("tokenizer", "tokenizer_path"),
@@ -1100,6 +1152,15 @@ def make_parser() -> argparse.ArgumentParser:
         help="numbered step_*.pt checkpoints to retain (default 3); "
         "older ones are deleted after each new one is saved. "
         "final.pt is always kept. Must be >= 1",
+    )
+    parser.add_argument(
+        "--early-stop-patience",
+        dest="early_stop_patience",
+        type=int,
+        default=None,
+        help="stop training if val_bpb does not improve for this many "
+        "consecutive evaluations. None (default) disables. best.pt is saved "
+        "whenever val_bpb improves and is never rotated away.",
     )
     parser.add_argument("--train-bin", default=None)
     parser.add_argument("--val-bin", default=None)

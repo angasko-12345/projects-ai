@@ -138,6 +138,11 @@ class Config:
     # LR schedule
     min_lr_ratio: float = 0.1  # cosine decays to learning_rate * min_lr_ratio
 
+    # Early stopping: None disables. Otherwise stop if val_bpb does not improve
+    # for this many consecutive evaluations. best.pt is saved whenever val_bpb
+    # improves and is never rotated away.
+    early_stop_patience: int | None = None
+
     # AdamW betas (fixed by spec)
     beta1: float = 0.9
     beta2: float = 0.95
@@ -187,6 +192,11 @@ class Config:
         assert self.amp in AMP_MODES, f"amp must be one of {', '.join(AMP_MODES)}, got {self.amp!r}"
         assert isinstance(self.keep_last, int) and self.keep_last >= 1, (
             f"keep_last must be a positive int (>= 1), got {self.keep_last!r}"
+        )
+        assert self.early_stop_patience is None or (
+            isinstance(self.early_stop_patience, int) and self.early_stop_patience >= 1
+        ), (
+            f"early_stop_patience must be None or a positive int (>= 1), got {self.early_stop_patience!r}"
         )
 
     def validate_against_data(self) -> dict | None:
