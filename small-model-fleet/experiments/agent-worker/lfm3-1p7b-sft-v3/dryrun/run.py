@@ -15,7 +15,6 @@ import json
 import os
 import sys
 import time
-import traceback
 
 def bench_src():
     """Locate the mounted bench dataset regardless of Kaggle's input layout."""

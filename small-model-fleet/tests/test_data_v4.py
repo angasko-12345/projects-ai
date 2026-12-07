@@ -15,7 +15,6 @@ import smf_paths as paths
 paths.configure_local_env()
 import smf_data as D
 import smf_data_v4 as V4
-import smf_data_v3 as V3
 
 FAILS = []
 TMP = paths.temp_path("test-data-v4")

@@ -23,7 +23,12 @@ target-version = "py310"
 # Agent scratch trees hold full repo checkouts, venvs and evidence copies that
 # are not repository source. Everything else (node_modules, dist, .git) is in
 # Ruff's default exclude list.
-extend-exclude = [".agents"]
+extend-exclude = [
+    ".agents",
+    # Frozen Kaggle kernel copies kept as run evidence (with source hashes):
+    # historical records, not live source — do not lint-fix them.
+    "small-model-fleet/experiments/**/evidence/**",
+]
 
 # Most files are already written to ~100 columns; formatting to 100 rather than
 # the 88 default keeps the one-time `ruff format` commit (listed in

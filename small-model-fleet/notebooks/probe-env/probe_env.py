@@ -109,7 +109,7 @@ except Exception as e:
 # Does the installed transformers know our architectures?
 try:
     import transformers
-    from transformers import AutoConfig, CONFIG_MAPPING
+    from transformers import CONFIG_MAPPING
 
     report["transformers_version_full"] = transformers.__version__
     for arch in ["qwen3_5", "qwen3_5_text", "lfm3", "lfm2", "qwen3"]:

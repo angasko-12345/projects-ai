@@ -24,7 +24,8 @@ import json
 import os
 import re
 from collections import Counter, defaultdict
-from typing import Any, Iterable
+from typing import Any
+from collections.abc import Iterable
 
 import smf_data as D
 import smf_data_v7 as V7
@@ -588,7 +589,7 @@ def _validate_call_strict(call: dict) -> list[str]:
         fn = spec.get("function") if isinstance(spec.get("function"), dict) else spec
         params = fn.get("parameters") or {}
         props = params.get("properties") or {}
-        extra = set((call.get("arguments") or {})) - set(props)
+        extra = set(call.get("arguments") or {}) - set(props)
         if extra:
             problems.append("unknown args: " + ",".join(sorted(extra)))
     return problems
@@ -1123,7 +1124,7 @@ def find_duplicates(demos: list[dict]) -> list[dict]:
 def family_split(family: str, seed: int = 7, val_ratio: float = 0.06) -> str:
     """Match V7.split_v7 for a controlled record grouped by scenario family."""
     group_uid = V7._uid("v7g_", V7.CONTROLLED_DATASET_ID, family)
-    digest = hashlib.sha256(f"{seed}|{group_uid}".encode("utf-8")).hexdigest()[:16]
+    digest = hashlib.sha256(f"{seed}|{group_uid}".encode()).hexdigest()[:16]
     return "val" if int(digest, 16) / float(0xFFFFFFFFFFFFFFFF) < val_ratio else "train"
 
 

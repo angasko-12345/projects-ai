@@ -22,7 +22,6 @@ import smf_paths  # noqa: E402
 smf_paths.configure_local_env()
 
 import smf_controlled_v7 as C  # noqa: E402
-import smf_data_v7 as V7  # noqa: E402
 import v7_studio as S  # noqa: E402
 
 BENCH = os.path.join(ROOT, "bench")

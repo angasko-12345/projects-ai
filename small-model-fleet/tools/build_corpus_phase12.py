@@ -567,7 +567,7 @@ def _token_analysis(examples: list[dict], preflight: dict) -> dict:
     terminal = sum(1 for e in examples if e.get("target_is_terminal"))
     finish = sum(1 for e in examples
                  if (e.get("target_message") or {}).get("tool_calls")
-                 and D.tool_name(((e["target_message"]["tool_calls"])[0])) == "finish")
+                 and D.tool_name((e["target_message"]["tool_calls"])[0]) == "finish")
     action_only = sum(1 for e in examples if e.get("action_only"))
     return {
         **preflight,

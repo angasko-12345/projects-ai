@@ -802,7 +802,7 @@ def test_family_split():
 
     def manual(family):
         group = V7._uid("v7g_", V7.CONTROLLED_DATASET_ID, family)
-        digest = __import__("hashlib").sha256(f"{7}|{group}".encode("utf-8")).hexdigest()[:16]
+        digest = __import__("hashlib").sha256(f"{7}|{group}".encode()).hexdigest()[:16]
         return "val" if int(digest, 16) / float(0xFFFFFFFFFFFFFFFF) < 0.06 else "train"
 
     expected = {f: manual(f) for f in families}
@@ -811,7 +811,7 @@ def test_family_split():
 
         def fraction(f):
             import hashlib
-            h = hashlib.sha256(f"{7}|{group[f]}".encode("utf-8")).hexdigest()[:16]
+            h = hashlib.sha256(f"{7}|{group[f]}".encode()).hexdigest()[:16]
             return int(h, 16) / float(0xFFFFFFFFFFFFFFFF)
 
         expected[min(families, key=fraction)] = "val"

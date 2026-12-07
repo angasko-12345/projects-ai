@@ -80,13 +80,8 @@ completion targets.
 This module is used only by SFT v3; SFT v2 functions in ``smf_data`` remain
 unchanged.
 """
-import json
 import random
-import re
-from collections import Counter
-from typing import Iterable
 
-import smf_data as D
 
 
 def _json_flexible(s: str):
@@ -376,9 +371,6 @@ print("EXPERIMENT", CONFIG["experiment_id"], "transformation", CONFIG["transform
 print("=" * 78)
 
 import torch
-import transformers
-import trl
-import peft
 
 # Fail here, before the model loads, if the visibility pin stops working. The
 # alternative is spending a model load and a full data prep to be told again

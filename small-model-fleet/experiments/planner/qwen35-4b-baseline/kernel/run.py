@@ -8,7 +8,6 @@ The suite is executed with resume support: `SKIP_CASES` lets a slow or interrupt
 run continue in a later session without redoing paid work.
 """
 
-import glob
 import json
 import os
 import sys
@@ -66,7 +65,6 @@ print("=" * 78)
 print("EXPERIMENT", CONFIG["experiment_id"])
 print("=" * 78)
 
-import torch
 
 env = K.record_environment()
 print(json.dumps(env, indent=2))

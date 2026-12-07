@@ -1,7 +1,7 @@
 """Build the V5 corpus for Phase 8 (CPU-only).
 
 Usage:
-    py -3.12 tools/build_corpus_v5.py [--maxdevv-files N] [--out D:\tmp\small-model-fleet\phase-8-v4-distillation]
+    py -3.12 tools/build_corpus_v5.py [--maxdevv-files N] [--out D:\tmp\\small-model-fleet\\phase-8-v4-distillation]
 
 Writes (all under the phase-8 dir):
     v5_manifest.json, v5_corpus.jsonl (train+val, canonical V5 records),

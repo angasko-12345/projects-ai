@@ -142,7 +142,6 @@ def dtype_for(env):
 
 
 def load_model(model_id, revision=None, trust_remote_code=True, quant="none", adapter_dir=None, env=None):
-    import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     env = env or record_environment()

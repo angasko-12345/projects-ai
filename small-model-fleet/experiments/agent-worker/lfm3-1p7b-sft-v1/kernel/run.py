@@ -114,9 +114,6 @@ print("EXPERIMENT", CONFIG["experiment_id"])
 print("=" * 78)
 
 import torch
-import transformers
-import trl
-import peft
 
 # Fail here, before the model loads, if the visibility pin stops working. The
 # alternative is spending a model load and a full data prep to be told again

@@ -3,7 +3,6 @@
 Writes sha256 hashes of the deliverable files (engine, corpus, docs) relative to
 the phase-8 dir. Excludes `discovery/hf_cache` (cache, not artifact) and __pycache__.
 """
-import glob
 import hashlib
 import os
 import sys

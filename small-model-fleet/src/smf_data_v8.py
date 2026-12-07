@@ -34,7 +34,6 @@ import smf_data_v4 as V4
 import smf_data_v5 as V5
 import smf_data_v6 as V6
 import smf_data_v7 as V7
-import smf_license as LIC
 
 OPEN_SWE_DS = V7.OPEN_SWE_DS
 SWE_HERO_DS = V7.SWE_HERO_DS

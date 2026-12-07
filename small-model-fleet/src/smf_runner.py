@@ -86,7 +86,7 @@ def run_specialist_suite(gen, cases, cases_meta, system_prompt, tools, tools_kwa
             expect = step["expect"]
             try:
                 raw, rec = gen.chat(messages, max_new_tokens=max_new_tokens, tools=tools if tools_kwarg else None)
-            except Exception as exc:  # generation failure must not abort the suite
+            except Exception:  # generation failure must not abort the suite
                 raw, rec = "", {"latency_s": None, "completion_tokens": 0, "tokens_per_s": None, "peak_vram_gb": None}
                 traceback.print_exc()
 

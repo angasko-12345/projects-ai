@@ -31,7 +31,6 @@ import smf_paths  # noqa: E402
 paths = smf_paths
 paths.configure_local_env()
 
-import smf_data as D  # noqa: E402
 import smf_data_v5 as V5  # noqa: E402
 import smf_data_v6 as V6  # noqa: E402
 import smf_data_v7 as V7  # noqa: E402

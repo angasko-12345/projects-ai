@@ -31,7 +31,7 @@ import json
 import os
 import random
 from collections import Counter
-from typing import Any, Iterable
+from typing import Any
 from datetime import datetime, timezone
 
 import smf_data as D

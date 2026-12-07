@@ -36,7 +36,7 @@ def check(name, cond, detail=""):
 def expect_raises(name, fn, exc):
     try:
         fn()
-    except exc as e:
+    except exc:
         check(name, True)
         return
     except Exception as e:  # noqa: BLE001

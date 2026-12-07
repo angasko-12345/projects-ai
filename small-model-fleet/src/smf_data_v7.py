@@ -33,7 +33,8 @@ import json
 import os
 import re
 from collections import Counter, defaultdict
-from typing import Any, Iterable
+from typing import Any
+from collections.abc import Iterable
 
 import smf_data as D
 import smf_data_v4 as V4
@@ -1351,7 +1352,7 @@ def split_v7(examples: list[dict], seed: int = 7, val_ratio: float = 0.06,
         return [], []
 
     def fraction(gid: str) -> float:
-        h = hashlib.sha256(f"{seed}|{gid}".encode("utf-8")).hexdigest()[:16]
+        h = hashlib.sha256(f"{seed}|{gid}".encode()).hexdigest()[:16]
         return int(h, 16) / float(0xFFFFFFFFFFFFFFFF)
 
     val_keys = {gid for gid in keys if fraction(gid) < val_ratio}
