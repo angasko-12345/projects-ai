@@ -195,7 +195,9 @@ class Config:
         )
         assert self.early_stop_patience is None or (
             isinstance(self.early_stop_patience, int) and self.early_stop_patience >= 1
-        ), f"early_stop_patience must be None or a positive int (>= 1), got {self.early_stop_patience!r}"
+        ), (
+            f"early_stop_patience must be None or a positive int (>= 1), got {self.early_stop_patience!r}"
+        )
 
     def validate_against_data(self) -> dict | None:
         """Fail unless the model, data and tokenizer are one consistent set.
