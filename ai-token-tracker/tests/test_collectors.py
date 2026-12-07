@@ -1294,6 +1294,8 @@ class DataDirConfigurationTest(unittest.TestCase):
         self.assertIn(config.ENV_VAR, results["codex"]["error"])
 
     def test_misconfigured_data_dir_is_recorded_as_a_sync_error(self):
+        empty_home = self.root / "empty-home"
+        empty_home.mkdir()
         conn = db.connect(self.root / "test.db")
         self.addCleanup(conn.close)
         registry = [
@@ -1301,9 +1303,13 @@ class DataDirConfigurationTest(unittest.TestCase):
                 "kilo", "Kilo", "exact", "agent", collectors.find_kilo, collectors.collect_kilo
             ),
         ]
-        with mock.patch.dict(os.environ, {config.ENV_VAR: str(self.root / "gone")}):
-            with mock.patch.object(collectors, "REGISTRY", registry):
-                results = collectors.sync_all(conn)
+        with (
+            mock.patch.dict(os.environ, {config.ENV_VAR: str(self.root / "gone")}),
+            mock.patch.object(collectors, "_user_home", lambda: empty_home),
+            mock.patch.object(collectors, "REGISTRY", registry),
+        ):
+            os.environ.pop("KILO_DB", None)
+            results = collectors.sync_all(conn)
         self.assertEqual(results["kilo"]["status"], "error")
         self.assertIn(config.ENV_VAR, results["kilo"]["error"])
 
