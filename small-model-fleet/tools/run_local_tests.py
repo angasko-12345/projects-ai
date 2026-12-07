@@ -25,6 +25,7 @@ import smf_paths as paths  # noqa: E402
 
 
 def main() -> int:
+    sys.stdout.reconfigure(line_buffering=True)
     ap = argparse.ArgumentParser()
     ap.add_argument("filters", nargs="*", help="substring filters on the test filename")
     args = ap.parse_args()
@@ -32,6 +33,7 @@ def main() -> int:
     env = dict(os.environ)
     env.update(paths.configure_local_env())
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["PYTHONUNBUFFERED"] = "1"
 
     tests = sorted(glob.glob(os.path.join(ROOT, "tests", "test_*.py")))
     if args.filters:
