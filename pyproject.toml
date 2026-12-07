@@ -69,13 +69,19 @@ select = ["E4", "E7", "E9", "W", "F", "B", "UP"]
 # the root .py files. Not formatted yet, on purpose: universal-game-agent has a
 # draft PR stack in flight that a reformat would conflict with; qr-generator
 # and tiktok-slop-factory await a decision on where they live; the privacy
-# audit tool is out of this pass. Remove an entry here when that product is
+# audit tool is out of this pass; history-yt, small-model-fleet and r-agi are
+# written in compact script style (smf kernels are also hash-pinned to run
+# evidence), so formatting them is a deliberate per-product pass, not a
+# repo-wide reformat. Remove an entry here when that product is
 # formatted (as its own formatting-only commit, added to .git-blame-ignore-revs).
 exclude = [
     "universal-game-agent/**",
     "qr-generator/**",
     "tiktok-slop-factory/**",
     "small-projects/privacy_audit_tool/**",
+    "history-yt/**",
+    "small-model-fleet/**",
+    "small-projects/r-agi/**",
     # Python files only: leave code blocks in Markdown and the Kaggle
     # notebook's JSON exactly as written.
     "*.md",
