@@ -66,6 +66,29 @@ PRODUCTS: dict[str, dict] = {
         "tests": [("tiktok-slop-factory", ["-m", "pytest", "tests", "-q"])],
         "evidence": None,
     },
+    "history-yt": {
+        "directory": "history-yt",
+        "tests": [("history-yt", ["-m", "pytest", "tests", "-q"])],
+        "evidence": None,
+    },
+    "youtube-niche-scan": {
+        "directory": "youtube-niche-scan",
+        "tests": [("youtube-niche-scan", ["-m", "pytest", "tests", "-q"])],
+        "evidence": None,
+    },
+    "r-agi": {
+        "directory": "small-projects/r-agi",
+        "tests": [("small-projects/r-agi", ["-m", "pytest", "tests", "-q"])],
+        "evidence": None,
+    },
+    # small-model-fleet's tests are script-style harnesses (sys.exit at import),
+    # so pytest collection cannot run them; tools/run_local_tests.py is the
+    # product's documented runner and subprocess-runs each test file.
+    "small-model-fleet": {
+        "directory": "small-model-fleet",
+        "tests": [("small-model-fleet", ["tools/run_local_tests.py"])],
+        "evidence": None,
+    },
 }
 
 ALIASES = {
@@ -75,6 +98,10 @@ ALIASES = {
     "privacy_audit_tool": "privacy-audit",
     "slop": "tiktok-slop-factory",
     "small-projects/mini-llm": "mini-llm",
+    "histyt": "history-yt",
+    "niche": "youtube-niche-scan",
+    "ragi": "r-agi",
+    "smf": "small-model-fleet",
 }
 
 
