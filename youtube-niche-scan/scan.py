@@ -608,6 +608,8 @@ def fmt_pct(value: float) -> str:
 def write_markdown(result: dict, niches: dict, args, path: Path) -> None:
     rows = result["rows"]
     totals = result["totals"]
+    sorts = tuple(args.sort) if args.sort else ("relevance",)
+    regions = tuple(args.region) if args.region else ("US",)
 
     lines = []
     lines.append("# YouTube niche-scan report")
@@ -619,7 +621,7 @@ def write_markdown(result: dict, niches: dict, args, path: Path) -> None:
     lines.append(f"- Unit cap: {args.unit_cap}; units used: {result['units_used']}")
     lines.append(f"- API cache hits: {result['cache_hits']} (warm-cache reruns cost 0 units)")
     lines.append(
-        f"- Search: sort={', '.join(args.sort)}, pages={args.pages}, region={', '.join(args.region)}"
+        f"- Search: sort={', '.join(sorts)}, pages={args.pages}, region={', '.join(regions)}"
     )
     lines.append("- RPM ranges: vendor claims, unverified (see keywords.json)")
     lines.append("")
@@ -734,7 +736,17 @@ def write_markdown(result: dict, niches: dict, args, path: Path) -> None:
 
     lines.append("## Known limits")
     lines.append(
-        "- `search.list(order=relevance)` is relevance-ordered, not a random sample; results are biased toward established channels."
+        f"- Search results use order={', '.join(sorts)}, region={', '.join(regions)}, "
+        f"and at most {args.pages} page(s) per keyword. This is a bounded, non-random sample."
+    )
+    if len(sorts) > 1 or len(regions) > 1 or args.pages > 1:
+        lines.append(
+            "- Results from query combinations are deduplicated by video ID before scoring; "
+            "this expands coverage but does not create independent or representative samples."
+        )
+    lines.append(
+        "- Search ordering and pagination favor some videos/channels over others; rankings can "
+        "change with a different order, region, or page depth."
     )
     lines.append(
         "- Shorts are not exposed by the API; `<= 180s` duration is used as a proxy for short-form."
@@ -791,8 +803,9 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument(
         "--sort",
         action="append",
+        choices=SORT_OPTIONS,
         default=None,
-        help=f"search order (default: relevance); options: {', '.join(SORT_OPTIONS)}; repeatable",
+        help="search order (default: relevance); repeatable",
     )
     parser.add_argument(
         "--pages", type=int, default=1, help="number of search result pages per keyword (default 1)"
