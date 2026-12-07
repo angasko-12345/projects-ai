@@ -993,13 +993,13 @@ def window_record_v7(rec: dict, tokenizer, max_prompt: int = MAX_PROMPT_TOKENS,
         units = _prefix_units_v7(msgs, i, first_user_index)
         cache: dict[int, tuple[list[dict], int]] = {}
 
-        def _prompt_for(k: int) -> tuple[list[dict], int]:
-            if k not in cache:
-                kept = units[len(units) - k:] if k else []
-                prefix = [first_user] + [m for unit in kept for m in unit]
+        def _prompt_for(k: int, _cache=cache, _units=units, _first_user=first_user) -> tuple[list[dict], int]:
+            if k not in _cache:
+                kept = _units[len(_units) - k:] if k else []
+                prefix = [_first_user] + [m for unit in kept for m in unit]
                 prompt_messages = [{"role": "system", "content": D.TRAIN_SYSTEM_PROMPT}] + prefix
-                cache[k] = (prefix, _prompt_tokens_v7(prompt_messages, tokenizer)[1])
-            return cache[k]
+                _cache[k] = (prefix, _prompt_tokens_v7(prompt_messages, tokenizer)[1])
+            return _cache[k]
 
         n_units = len(units)
         if _prompt_for(n_units)[1] <= max_prompt:
@@ -2165,7 +2165,7 @@ def tokenizer_info_v7(tokenizer_path: str) -> dict:
             [{"role": "user", "content": "probe"}], tools=TOOLS, tokenize=False,
             add_generation_prompt=True, enable_thinking=False)
     except TypeError as exc:
-        raise V7GateError([f"tokenizer_missing_enable_thinking:{path}:{exc}"])
+        raise V7GateError([f"tokenizer_missing_enable_thinking:{path}:{exc}"]) from exc
     return {
         "path": path,
         "sha256": _sha256_text(_json(files)),

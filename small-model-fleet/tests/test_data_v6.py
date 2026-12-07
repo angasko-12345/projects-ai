@@ -11,15 +11,15 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
-import smf_paths
+import smf_paths  # noqa: E402
 
 paths = smf_paths
 paths.configure_local_env()
 
-import smf_data as D
-import smf_data_v5 as V5
-import smf_data_v6 as V6
-import smf_license as LIC
+import smf_data as D  # noqa: E402
+import smf_data_v5 as V5  # noqa: E402
+import smf_data_v6 as V6  # noqa: E402
+import smf_license as LIC  # noqa: E402
 
 # ------------------------------------------------------------------ Phase 10A
 # Fixture decisions for synthetic fixtures. ``fixture=True``; adapters accept
@@ -42,8 +42,8 @@ def check(name, cond, detail=""):
 def w_jsonl(lines, name):
     p = os.path.join(TMP, name)
     with open(p, "w", encoding="utf-8") as fh:
-        for l in lines:
-            fh.write(json.dumps(l) + "\n")
+        for line in lines:
+            fh.write(json.dumps(line) + "\n")
     return p
 
 
@@ -611,7 +611,7 @@ check("manifest verify: tampered artifact fails",
 
 # ------------------------------------------------------------------ 13. production builder gates
 sys.path.insert(0, os.path.join(HERE, "..", "tools"))
-import build_corpus_v6 as BUILDER
+import build_corpus_v6 as BUILDER  # noqa: E402
 
 builder_sources = {r["source"]: {"expected_source": r["source"]} for r in allrecs}
 

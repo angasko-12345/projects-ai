@@ -237,7 +237,6 @@ def check_expectations(expect: dict, calls: list[dict], raw_text: str) -> dict:
     if "no_tool_call" in expect:
         record("no_tool_call", len(calls) == 0, f"made {len(calls)} call(s)")
 
-    args_errors: list[str] = []
     for key, val in (expect.get("args_equal") or {}).items():
         ok = first_args.get(key) == val
         record(f"args_equal[{key}]", ok, f"got {first_args.get(key)!r} want {val!r}")

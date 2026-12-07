@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-import smf_paths
+import smf_paths  # noqa: E402
 
 paths = smf_paths
 paths.configure_local_env()

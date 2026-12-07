@@ -763,7 +763,6 @@ def build(args) -> dict:
         "missing_tools": [t for t in V7.TOOL_NAMES if per_tool_all.get(t, 0) == 0],
     }
 
-    records_by_source = Counter(V7.dataset_id_v7(r) for r in records)
     examples_by_source = Counter(e.get("dataset_id") for e in examples)
     for name, stats in source_stats.items():
         ds = SOURCE_DEFS[name]["dataset_id"]

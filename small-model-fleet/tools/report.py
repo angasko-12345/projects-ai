@@ -215,7 +215,6 @@ def provenance_table(docs):
     lines = ["| Experiment | Suite | Accelerator | Bench | Dataset revisions | Schema | Elapsed | Kernel dir |",
              "|---|---|---|---|---|---|---|---|"]
     for d in docs:
-        c = d.get("config") or {}
         prov = d.get("provenance") or {}
         bench = prov.get("bench") or {}
         datasets = prov.get("datasets") or {}
@@ -294,7 +293,8 @@ def build(docs, out_root):
     # silently become the comparison partner
     tuned = next((d for d in worker if "sft" in label_of(d) and "pilot" not in label_of(d)
                   and evaluated(d)), None)
-    model_of = lambda d: ((d.get("model") or {}).get("model_id") or "")
+    def model_of(d):
+        return ((d.get("model") or {}).get("model_id") or "")
     base = None
     if tuned:
         base = next((d for d in worker

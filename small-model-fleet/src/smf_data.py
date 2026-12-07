@@ -566,7 +566,7 @@ def build_dataset(sources, xlam_limit=2600, hermes_limit=None, seed=7):
     for r in deduped:
         by_src.setdefault(r["source"], []).append(r)
     train, val = [], []
-    for src, rows in sorted(by_src.items()):
+    for _src, rows in sorted(by_src.items()):
         rng.shuffle(rows)
         n_val = max(1, int(0.06 * len(rows)))
         val += rows[:n_val]

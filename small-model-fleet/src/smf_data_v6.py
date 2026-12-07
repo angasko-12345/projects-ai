@@ -1447,7 +1447,7 @@ def evaluate_recovery_v6(rec: dict) -> dict:
         if cls["error"]:
             errors.append((i, cls))
     events = []
-    for err_idx, err_cls in errors:
+    for err_idx, _err_cls in errors:
         action_idx = None
         diagnosis = False
         for j in range(err_idx + 1, len(msgs)):
@@ -2037,7 +2037,7 @@ def build_v6(sources: dict[str, Any], seed: int = 7, val_ratio: float = 0.06,
     # source that produced them, then close each source's accounting identity.
     build_rej_by_source = Counter(x.get("source") for x in rejected[n_adapter_rejected:])
     accepted_by_source = Counter(r["source"] for r in records)
-    for name, st in source_stats.items():
+    for _name, st in source_stats.items():
         rec_source = st["source"]
         st["rejected_build"] = int(build_rej_by_source.get(rec_source, 0))
         st["rejected_total"] = int(st["rejected_adapter"]) + st["rejected_build"]

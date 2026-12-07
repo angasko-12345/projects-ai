@@ -13,14 +13,14 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
-import smf_paths
+import smf_paths  # noqa: E402
 
 paths = smf_paths
 paths.configure_local_env()
 
-import smf_license as LIC
-import smf_data_v5 as V5
-import smf_data_v6 as V6
+import smf_license as LIC  # noqa: E402
+import smf_data_v5 as V5  # noqa: E402
+import smf_data_v6 as V6  # noqa: E402
 
 FAILS = []
 TMP = paths.temp_path("test-license-integrity")

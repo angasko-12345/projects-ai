@@ -216,7 +216,7 @@ def size_hint(row: dict) -> str:
     if sizes and isinstance(sizes[0], dict):
         sizes = sizes[0].get("tags") or []
     if sizes:
-        for name, (lo, hi) in SIZE_HINTS.items():
+        for name, (_lo, _hi) in SIZE_HINTS.items():
             if any(s == name or s.lower().startswith(name[:3]) for s in sizes):
                 return name
     return "unknown"
@@ -228,7 +228,6 @@ def catalog_row(ds_id: str, search_row: dict | None = None, first_rows: int = 5)
     # the declared licence exists, so use it instead of silently classifying an
     # empty dict as UNKNOWN.
     row = search_row or meta or {}
-    card = row.get("cardData") or {}
     if not meta:
         meta = {"_id": row.get("_id", "")}
     lic = classify_license(row, dataset_readme(ds_id), {})

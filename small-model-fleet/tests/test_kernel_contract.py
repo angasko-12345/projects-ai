@@ -102,10 +102,10 @@ for path in kernels:
     if "lfm3-1p7b-sft-v1" in name:
         src_text = open(path, encoding="utf-8").read()
         src_lines = src_text.splitlines()
-        pin = [i for i, l in enumerate(src_lines) if 'os.environ["CUDA_VISIBLE_DEVICES"] = "0"' in l]
-        first_smf = [i for i, l in enumerate(src_lines)
-                     if l.startswith("import smf_") or l.startswith("from smf_")]
-        load_idx = next((i for i, l in enumerate(src_lines) if "K.load_model(" in l), None)
+        pin = [i for i, line in enumerate(src_lines) if 'os.environ["CUDA_VISIBLE_DEVICES"] = "0"' in line]
+        first_smf = [i for i, line in enumerate(src_lines)
+                     if line.startswith("import smf_") or line.startswith("from smf_")]
+        load_idx = next((i for i, line in enumerate(src_lines) if "K.load_model(" in line), None)
         check(f"{name}: visibility pinned before any smf import",
               bool(pin and first_smf) and min(pin) < min(first_smf),
               f"pin={min(pin) if pin else None} first_smf_import={min(first_smf) if first_smf else None}")

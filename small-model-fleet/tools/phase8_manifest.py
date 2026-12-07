@@ -10,7 +10,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
-import smf_paths
+import smf_paths  # noqa: E402
 
 phases_root = smf_paths.temp_path("phase-8-v4-distillation")
 doc_dir = os.path.join(phases_root, "doc")

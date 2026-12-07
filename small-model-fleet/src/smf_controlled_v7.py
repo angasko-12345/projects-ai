@@ -229,8 +229,8 @@ def _write_json_default(path: str, obj: Any) -> bool:
         return _write_json_new(path, obj)
     try:
         existing = _read_json(path)
-    except Exception:
-        raise ControlledError([f"immutable_conflict:{path}"])
+    except Exception as exc:
+        raise ControlledError([f"immutable_conflict:{path}"]) from exc
     if _canonical(existing) == _canonical(obj):
         return False
     raise ControlledError([f"immutable_conflict:{path}"])
@@ -1304,7 +1304,7 @@ class ControlledStore:
                 try:
                     entries.append(json.loads(line))
                 except Exception as exc:
-                    raise ControlledError([f"audit_malformed:{line_no}:{exc}"])
+                    raise ControlledError([f"audit_malformed:{line_no}:{exc}"]) from exc
         return entries
 
     def audit_append(self, event: str, *, actor: str,

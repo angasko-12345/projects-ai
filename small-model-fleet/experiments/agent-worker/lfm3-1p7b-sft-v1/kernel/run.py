@@ -204,7 +204,7 @@ try:
     D.assert_no_leakage(leak)
 except D.LeakageError as exc:
     K.save(OUT, "leakage_failure.json", {"error": str(exc), "leakage_check": leak, "config": CONFIG})
-    raise SystemExit(f"leakage gate blocked training: {exc}")
+    raise SystemExit(f"leakage gate blocked training: {exc}") from exc
 
 man = D.manifest(
     train_recs, val_recs, prep_stats, sources_meta,
@@ -238,8 +238,8 @@ for i in [0, len(train_recs) // 3, len(train_recs) // 2]:
         "render_status": why,
         "rendered_prompt": audit_render(rec),
         "completion": rec["messages"][-1]["content"],
-        "n_prompt_tokens": sum(1 for l in ex["labels"] if l == -100) if ex else None,
-        "n_supervised_tokens": sum(1 for l in ex["labels"] if l != -100) if ex else None,
+        "n_prompt_tokens": sum(1 for label in ex["labels"] if label == -100) if ex else None,
+        "n_supervised_tokens": sum(1 for label in ex["labels"] if label != -100) if ex else None,
     })
 K.save(OUT, "audit_samples.json", audit)
 
@@ -547,7 +547,7 @@ for r in result["records"]:
 
 K.print_summary(CONFIG["experiment_id"], result["metrics"])
 print("\nARTIFACTS:")
-for root, dirs, files in os.walk(OUT):
+for root, _dirs, files in os.walk(OUT):
     for f in files:
         p = os.path.join(root, f)
         print(f"  {p}  {os.path.getsize(p)} bytes")

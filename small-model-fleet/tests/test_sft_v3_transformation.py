@@ -12,8 +12,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
-import smf_data as D
-import smf_data_v3 as V3
+import smf_data as D  # noqa: E402
+import smf_data_v3 as V3  # noqa: E402
 
 FAILS = []
 TEST_TMP = r"D:\tmp\small-model-fleet\test-sft-v3"

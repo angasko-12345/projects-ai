@@ -11,10 +11,10 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
-import smf_paths as paths
+import smf_paths as paths  # noqa: E402
 paths.configure_local_env()
-import smf_data as D
-import smf_data_v4 as V4
+import smf_data as D  # noqa: E402
+import smf_data_v4 as V4  # noqa: E402
 
 FAILS = []
 TMP = paths.temp_path("test-data-v4")

@@ -117,8 +117,8 @@ def _parse_kv(text: str, allowed: set[str], kind: str) -> dict[str, int]:
             raise BuildError(f"unknown --{kind} key {key!r}")
         try:
             parsed = int(value)
-        except ValueError:
-            raise BuildError(f"bad --{kind} value {value!r} for {key}")
+        except ValueError as exc:
+            raise BuildError(f"bad --{kind} value {value!r} for {key}") from exc
         if parsed < 0:
             raise BuildError(f"--{kind} {key} must be non-negative")
         out[key] = parsed

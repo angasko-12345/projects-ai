@@ -282,7 +282,7 @@ def adapt_pi_sessions(paths: list[str], revision: str, license: dict,
         cur_events: list[dict] = []
         cur_start_line = 0
 
-        def flush():
+        def flush(_path=path):
             nonlocal cur_user, cur_events, cur_start_line
             if cur_user is None:
                 cur_events = []
@@ -291,8 +291,8 @@ def adapt_pi_sessions(paths: list[str], revision: str, license: dict,
             # A Pi file contains many sessions. A per-file raw_id collides
             # across every session and overwrites V5 quality-score keys; use
             # the user-turn line number to identify the session.
-            session_raw = (f"{os.path.basename(path)}:{cur_start_line}"
-                           if cur_start_line else os.path.basename(path))
+            session_raw = (f"{os.path.basename(_path)}:{cur_start_line}"
+                           if cur_start_line else os.path.basename(_path))
             msgs, obs = _assemble_trajectory(cur_user, cur_events)
             bad = _check_calls([c for e in cur_events if e["type"] == "assistant" for c in e["calls"]], source)
             if bad:
@@ -388,7 +388,6 @@ def adapt_fable5(paths: list[str], revision: str, license: dict,
                 rejected.append({"source": source, "reason": "malformed_json", "raw_id": f"{os.path.basename(path)}:{i}"})
                 continue
             msgs = obj.get("messages") or []
-            tool_msgs = [m for m in msgs if m.get("role") in ("tool", "tool_result")]
             calls = []
             for m in msgs:
                 if m.get("role") == "assistant":
@@ -453,7 +452,6 @@ def behavior_coverage_v5(recs: list[dict]) -> dict:
     """Behavior counts for a corpus of V5 records."""
     n = len(recs)
     names = [D.tool_name(t) for r in recs for m in r["messages"] for t in m.get("tool_calls", [])]
-    obs = [m for r in recs for m in r["messages"] if m["role"] == "tool"]
     final = Counter(classify_final_target(r) for r in recs)
     recovery = permission = verification = error_obs = 0
     multi = 0

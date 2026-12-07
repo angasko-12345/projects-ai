@@ -30,7 +30,7 @@ def main() -> int:
     rng = random.Random(seed)
     accepted_sample = []
     per_source = max(1, 100 // max(1, len(by_src)))
-    for src, recs in sorted(by_src.items()):
+    for _src, recs in sorted(by_src.items()):
         recs = sorted(recs, key=lambda r: str((r.get("meta") or {}).get("raw_id")))
         pool = list(recs)
         rng.shuffle(pool)

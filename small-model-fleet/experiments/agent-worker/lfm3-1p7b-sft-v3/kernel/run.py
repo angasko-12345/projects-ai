@@ -237,7 +237,7 @@ def build_dataset_v3(sources: dict[str, str], xlam_limit: int = 2600, hermes_lim
     for r in deduped:
         by_src.setdefault(r["source"], []).append(r)
     train, val = [], []
-    for src, rows in sorted(by_src.items()):
+    for _src, rows in sorted(by_src.items()):
         rng.shuffle(rows)
         n_val = max(1, int(0.06 * len(rows)))
         val += rows[:n_val]
@@ -480,7 +480,7 @@ try:
     D.assert_no_leakage(leak)
 except D.LeakageError as exc:
     K.save(OUT, "leakage_failure.json", {"error": str(exc), "leakage_check": leak, "config": CONFIG})
-    raise SystemExit(f"leakage gate blocked training: {exc}")
+    raise SystemExit(f"leakage gate blocked training: {exc}") from exc
 
 man = DV3.manifest_v3(
     train_recs, val_recs, prep_stats, sources_meta,
@@ -515,8 +515,8 @@ for i in [0, len(train_recs) // 3, len(train_recs) // 2]:
         "rendered_prompt": audit_render(rec),
         "completion": rec["messages"][-1]["content"],
         "final_target_kind": "assistant_plain_text" if not DV3.parse_calls_v3(rec["messages"][-1].get("content", "")) else sorted(c["name"] for c in DV3.parse_calls_v3(rec["messages"][-1]["content"])),
-        "n_prompt_tokens": sum(1 for l in ex["labels"] if l == -100) if ex else None,
-        "n_supervised_tokens": sum(1 for l in ex["labels"] if l != -100) if ex else None,
+        "n_prompt_tokens": sum(1 for label in ex["labels"] if label == -100) if ex else None,
+        "n_supervised_tokens": sum(1 for label in ex["labels"] if label != -100) if ex else None,
     })
 K.save(OUT, "audit_samples.json", audit)
 
@@ -824,7 +824,7 @@ for r in result["records"]:
 
 K.print_summary(CONFIG["experiment_id"], result["metrics"])
 print("\nARTIFACTS:")
-for root, dirs, files in os.walk(OUT):
+for root, _dirs, files in os.walk(OUT):
     for f in files:
         p = os.path.join(root, f)
         print(f"  {p}  {os.path.getsize(p)} bytes")

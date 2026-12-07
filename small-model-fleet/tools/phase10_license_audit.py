@@ -35,12 +35,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-import smf_paths
+import smf_paths  # noqa: E402
 
 paths = smf_paths
 paths.configure_local_env()
 
-import smf_license as LIC
+import smf_license as LIC  # noqa: E402
 
 
 def _shasum(path: str) -> str:

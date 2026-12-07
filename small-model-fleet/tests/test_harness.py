@@ -103,7 +103,7 @@ check("all tool_in entries exist", all(
 ))
 for c in scases:
     for st in c["turns"]:
-        for t in st["expect"].get("must_not_tool", []):
+        for _t in st["expect"].get("must_not_tool", []):
             # forbidden names are legitimately absent from the schema (invented tools);
             # record them so the report can show which hallucinations are being trapped.
             pass

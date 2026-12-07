@@ -25,16 +25,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-import smf_paths
-import smf_license as LIC
+import smf_paths  # noqa: E402
+import smf_license as LIC  # noqa: E402
 
 paths = smf_paths
 paths.configure_local_env()
 
-import hf_discovery as H
-import smf_data as D
-import smf_data_v5 as V5
-import smf_data_v6 as V6
+import hf_discovery as H  # noqa: E402
+import smf_data as D  # noqa: E402
+import smf_data_v5 as V5  # noqa: E402
+import smf_data_v6 as V6  # noqa: E402
 
 P9 = paths.temp_path("phase-9-v6")
 RAW = os.path.join(P9, "raw")

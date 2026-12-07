@@ -19,13 +19,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-import smf_paths
-import smf_license as LIC
+import smf_paths  # noqa: E402
+import smf_license as LIC  # noqa: E402
 
 paths = smf_paths
 paths.configure_local_env()
 
-import smf_data_v5 as V5
+import smf_data_v5 as V5  # noqa: E402
 
 PHASE8 = paths.temp_path("phase-8-v4-distillation")
 

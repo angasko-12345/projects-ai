@@ -11,12 +11,12 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
-import smf_paths
+import smf_paths  # noqa: E402
 
 paths = smf_paths
 paths.configure_local_env()
 
-import hf_discovery as H
+import hf_discovery as H  # noqa: E402
 
 FAILS = []
 TMP = paths.temp_path("test-hf-discovery")

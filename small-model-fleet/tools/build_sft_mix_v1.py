@@ -34,16 +34,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-import smf_paths
+import smf_paths  # noqa: E402
 
 paths = smf_paths
 paths.configure_local_env()
 
-import smf_license as LIC
-import smf_data_v6 as V6
-import smf_data_v8 as V8
-import smf_data_v7 as V7
-from transformers import AutoTokenizer
+import smf_license as LIC  # noqa: E402
+import smf_data_v6 as V6  # noqa: E402
+import smf_data_v8 as V8  # noqa: E402
+import smf_data_v7 as V7  # noqa: E402
+from transformers import AutoTokenizer  # noqa: E402
 
 PHASE12 = r"D:\tmp\small-model-fleet\phase-12-approved-corpus-2026-11-29\v6_corpus.jsonl"
 STAGING = r"D:\tmp\small-model-fleet\dataset-staging-2026-11-28"
@@ -139,8 +139,7 @@ def sample_to_target(records: list[dict], n_train: int, n_val: int, seed: int,
     rng = random.Random(seed)
     rng.shuffle(keys)
     # interleave groups to fill train then val pools, whole groups at a time
-    train_pool, val_pool, seen_groups = [], [], set()
-    n_train_target = n_train
+    train_pool, val_pool = [], []
     for k in keys:
         # rough reservation for val: 1/(n_train+n_val) of total in this source
         groups[k].sort(key=lambda r: str((r.get("meta") or {}).get("raw_id")))
@@ -339,7 +338,8 @@ def main() -> int:
                 window_rejections.append({**rej, "split": split})
             for ex in examples:
                 sink.append(ex)
-                pt = ex.get("n_prompt_tokens"); ct = ex.get("n_completion_tokens")
+                pt = ex.get("n_prompt_tokens")
+                ct = ex.get("n_completion_tokens")
                 if isinstance(pt, int):
                     token_lengths["prompt"].append(pt)
                 if isinstance(ct, int):

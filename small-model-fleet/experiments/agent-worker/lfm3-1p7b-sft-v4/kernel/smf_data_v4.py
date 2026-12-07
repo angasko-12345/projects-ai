@@ -217,7 +217,6 @@ def adapt_xlam(path: str, revision: str, license: str = "CC-BY-4.0", source: str
                limit: int | None = 2600) -> tuple[list[dict], list[dict]]:
     raw = json.load(open(path, encoding="utf-8"))
     records, rejected = [], []
-    tools_by_key = {}
     for row in raw:
         try:
             tools = json.loads(row["tools"]) if isinstance(row.get("tools"), str) else row.get("tools")
@@ -417,7 +416,7 @@ def split_v4(records: list[dict], seed: int = 7, val_ratio: float = 0.06):
         by_src.setdefault(r["source"], []).append(r)
     rng = random.Random(seed)
     train, val = [], []
-    for src, rows in sorted(by_src.items()):
+    for _src, rows in sorted(by_src.items()):
         rng.shuffle(rows)
         n_val = max(1, int(val_ratio * len(rows)))
         val.extend(rows[:n_val])

@@ -170,8 +170,7 @@ def _iter_parquet(path: str, columns: list[str], batch_size: int = 64):
         raise AdapterError(f"parquet source missing: {path}")
     pf = pq.ParquetFile(path)
     for batch in pf.iter_batches(batch_size=batch_size, columns=columns):
-        for row in batch.to_pylist():
-            yield row
+        yield from batch.to_pylist()
 
 
 def _parquet_rows(path: str) -> int:
