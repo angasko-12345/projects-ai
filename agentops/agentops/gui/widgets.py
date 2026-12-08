@@ -856,23 +856,39 @@ class TablePanel(QWidget):
         # the semibold header-font advance plus that padding and room
         # for the sort indicator.  Before this, declared widths below
         # the hint (e.g. 80px for "Timeout") clipped the title.
+        #
+        # The hint is only meaningful at the size the section actually
+        # paints (the QSS section font in tokens, 12px semibold): pin the
+        # header widget font to it, or the inherited 13px app font
+        # inflates every hint.  Likewise the header's global minimum
+        # section size must stay at the smallest hint floor, never at
+        # the smallest column minimum: anything larger is fed back into
+        # every sectionSizeHint and inflates the small columns.
         header_font = qfont(DARK, DARK.size_small)
         header_font.setWeight(QFont.Weight.DemiBold)
+        header.setFont(header_font)
         header_metrics = QFontMetrics(header_font)
-        header_padding = 2 * (DARK.space_sm + 2) + 2
+        header_padding = 2 * (DARK.space_sm - 2) + 2
         minimums: list[int] = []
+        painted_minimums: list[int] = []
+        hint_floors: list[int] = []
         for index, column in enumerate(columns):
             text_width = header_metrics.horizontalAdvance(column.title) + header_padding + 12
-            minimum = max(column.width, int(header.sectionSizeHint(index)), text_width)
+            hint_floor = int(header.sectionSizeHint(index))
+            painted_minimums.append(text_width)
+            hint_floors.append(hint_floor)
+            minimum = max(column.width, hint_floor, text_width)
             minimums.append(minimum)
             self._view.setColumnWidth(index, minimum)
             if column.stretch:
                 header.setSectionResizeMode(index, QHeaderView.ResizeMode.Stretch)
             if column.key in PILL_COLUMNS:
                 self._view.setItemDelegateForColumn(index, StatusPillDelegate(parent=self._view))
-        if minimums:
-            header.setMinimumSectionSize(min(minimums))
+        if hint_floors:
+            header.setMinimumSectionSize(min(hint_floors))
         self._column_minimums = tuple(minimums)
+        self._painted_minimums = tuple(painted_minimums)
+        self._column_stretch = tuple(column.stretch for column in columns)
         self._view.setWordWrap(False)
         self._view.setMinimumHeight(140)
 
@@ -917,6 +933,62 @@ class TablePanel(QWidget):
     def column_minimum_width(self) -> int:
         """Sum of the per-column minimum widths."""
         return sum(self._column_minimums)
+
+    @property
+    def column_floors(self) -> tuple[int, ...]:
+        """Per-column hard floors: never narrower, or the header clips.
+
+        The larger of the live styled section hint and the semibold
+        painted-text width (advance + QSS padding + sort-indicator
+        room), recomputed from the hints Qt reports right now, so a
+        wider fallback font raises the floors with it.
+        """
+        header = self._view.horizontalHeader()
+        return tuple(
+            max(int(header.sectionSizeHint(index)), painted)
+            for index, painted in enumerate(self._painted_minimums)
+        )
+
+    def fit_columns(self, available_width: int) -> None:
+        """Shrink column widths so their sum fits ``available_width``.
+
+        Desired widths may be lowered, but only toward the header
+        floors above (declared-width slack first: fixed columns by
+        widest slack, then stretch columns).  Header text therefore
+        never clips; if even the floors sum past the available width
+        the columns stay at their floors and the table scrolls
+        horizontally instead.
+        """
+        if available_width <= 0 or not self._column_minimums:
+            return
+        header = self._view.horizontalHeader()
+        if header.count() != len(self._column_minimums):
+            return
+        floors = self.column_floors
+        widths = [
+            max(desired, floor)
+            for desired, floor in zip(self._column_minimums, floors, strict=True)
+        ]
+        excess = sum(widths) - available_width
+        if excess > 0:
+            order = sorted(
+                range(len(widths)),
+                key=lambda index: (
+                    self._column_stretch[index],
+                    -(widths[index] - floors[index]),
+                    -widths[index],
+                    index,
+                ),
+            )
+            for index in order:
+                if excess <= 0:
+                    break
+                take = min(excess, widths[index] - floors[index])
+                widths[index] -= take
+                excess -= take
+        for index, width in enumerate(widths):
+            if header.sectionSize(index) != width:
+                self._view.setColumnWidth(index, width)
 
     def set_filter(self, text: str) -> None:
         self._proxy.set_search(text)

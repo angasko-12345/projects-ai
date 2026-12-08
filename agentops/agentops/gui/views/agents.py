@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QHBoxLayout
 
 from ..detail import AgentDetailPanel
@@ -111,6 +112,14 @@ class AgentsView(ListDetailView):
         column, absorbs the squeeze and scrolls if pressed) and the
         inspector returns as soon as the view widens enough.  Above that
         width the pane is always present.
+
+        The threshold uses the table's actual per-column minimums (the
+        larger of declared width and live header hint), never the
+        declared widths alone: under a wider fallback font the hints
+        grow, and a declared-only sum would show the inspector over a
+        Timeout column that no longer fits.  Column widths are then
+        fitted to the table viewport that actually remains (see
+        ``_fit_columns``), on the next tick so the splitter has settled.
         """
         detail = getattr(self, "_detail", None)
         splitter = getattr(self, "_splitter", None)
@@ -121,12 +130,42 @@ class AgentsView(ListDetailView):
             return
         fixed = sum(self._table.minimum_section_widths[:-1])
         show = available >= fixed + 176
-        if show == detail.isVisible():
+        if show != detail.isVisible():
+            detail.setVisible(show)
+            if show:
+                table_width = min(self._table.column_minimum_width, max(0, available - 176))
+                splitter.setSizes([table_width, available - table_width])
+        self._schedule_column_fit()
+
+    def _schedule_column_fit(self) -> None:
+        if getattr(self, "_column_fit_pending", False):
             return
-        detail.setVisible(show)
-        if show:
-            table_width = min(self._table.column_minimum_width, max(0, available - 176))
-            splitter.setSizes([table_width, available - table_width])
+        self._column_fit_pending = True
+
+        def run() -> None:
+            self._column_fit_pending = False
+            self._fit_columns()
+
+        QTimer.singleShot(0, run)
+
+    def _fit_columns(self) -> None:
+        """Fit the nine fixed columns inside the viewport Timeout must fit.
+
+        When the summed desired widths exceed the viewport, fixed
+        columns shrink toward their header floors (widest slack
+        first) and the stretch column then gives up the rest, so
+        Timeout stays on-screen at widths where every column at its
+        declared width would not fit — under any font metrics.  At
+        widths with room to spare the desired widths are restored
+        unchanged.
+        """
+        table = getattr(self, "_table", None)
+        if table is None:
+            return
+        viewport_width = table.view.viewport().width()
+        if viewport_width <= 0:
+            return
+        table.fit_columns(viewport_width)
 
     def fill_detail(self, row: dict | None) -> None:
         self._detail.set_agent(row)

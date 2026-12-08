@@ -221,6 +221,78 @@ class AgentsGeometryTest(unittest.TestCase):
                 finally:
                     destroy(view)
 
+    def test_timeout_visible_under_wider_font_metrics(self):
+        # Regression for the Ubuntu gui-tests failure (Timeout right edge
+        # 965 > 918px viewport at width 960): the column minimums sum
+        # past the viewport when the fallback font (DejaVu Sans on
+        # Linux) is wider than Segoe UI.  Simulate those wider metrics
+        # with the widest installed family and require the same fit:
+        # Timeout on-screen at 960 and no header below its hint.
+        from dataclasses import replace
+
+        from PySide6.QtGui import QFontDatabase
+
+        from agentops.gui import widgets as widgets_module
+        from agentops.gui.tokens import DARK, build_stylesheet, qfont
+
+        families = set(QFontDatabase.families())
+        wider = next(
+            (name for name in ("DejaVu Sans", "Verdana", "Tahoma") if name in families),
+            None,
+        )
+        if wider is None:
+            self.skipTest("no wider stand-in font family installed")
+        wide_theme = replace(DARK, font_families=(wider,))
+        original_dark = widgets_module.DARK
+        widgets_module.DARK = wide_theme
+        self.addCleanup(setattr, widgets_module, "DARK", original_dark)
+        self._app.setFont(qfont(wide_theme))
+        self._app.setStyleSheet(build_stylesheet(wide_theme))
+
+        view = self._view_at(960)
+        try:
+            header = view._table.view.horizontalHeader()
+            self.assertTrue(
+                wait_until(
+                    lambda: (
+                        header.sectionPosition(8) + header.sectionSize(8)
+                        <= view._table.view.viewport().width()
+                    )
+                ),
+                "Timeout off-screen at width 960 under wider font metrics",
+            )
+            for index in range(header.count()):
+                self.assertGreaterEqual(
+                    header.sectionSize(index),
+                    header.sectionSizeHint(index),
+                    f"column {index} header clips under wider font metrics",
+                )
+            # The guarantee behind the fit: the fixed columns' header
+            # floors themselves fit the viewport, with headroom.
+            self.assertLessEqual(
+                sum(view._table.column_floors[:9]),
+                view._table.view.viewport().width(),
+            )
+        finally:
+            destroy(view)
+
+    def test_fit_columns_never_shrinks_below_header_floors(self):
+        from agentops.gui.views.agents import _COLUMNS
+        from agentops.gui.widgets import TablePanel
+
+        panel = TablePanel(_COLUMNS, "No agents", "")
+        self.addCleanup(destroy, panel)
+        panel.resize(640, 400)
+        panel.show()
+        wait(100)
+        # Far narrower than the summed floors: every column must stop
+        # at its floor (headers never clip) and the table scrolls.
+        panel.fit_columns(panel.view.viewport().width())
+        header = panel.view.horizontalHeader()
+        for index, floor in enumerate(panel.column_floors):
+            self.assertGreaterEqual(header.sectionSize(index), floor)
+            self.assertEqual(header.sectionSize(index), floor)
+
     def test_inspector_gap_and_grid_sizing(self):
         from agentops.gui.tokens import DARK
 
