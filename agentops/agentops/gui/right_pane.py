@@ -38,7 +38,7 @@ from .icons import qicon
 from .tokens import DARK as _T
 from .tokens import css_font_list
 from .transcript import TextLabel
-from .widgets import EmptyState, LogText
+from .widgets import EmptyState, LogText, danger_button, ghost_button
 
 PANE_WIDE, PANE_NARROW, NARROW_BELOW = 480, 420, 1280
 TABS = (
@@ -111,6 +111,8 @@ class RightPane(QFrame, AsyncMixin):
     """Toggleable third pane of the workspace; ``closed`` fires from its X."""
 
     closed = Signal()
+    merge_requested = Signal()
+    discard_requested = Signal()
 
     def __init__(self, context: ViewContext, records: QWidget, parent: QWidget | None = None):
         super().__init__(parent)
@@ -159,14 +161,33 @@ class RightPane(QFrame, AsyncMixin):
         self._diff_stack = QStackedWidget()
         self._diff_stack.addWidget(self._diff)
         self._diff_stack.addWidget(self._empty)
-        self._attempt, row = self._page("Attempt", self._diff_stack)
+        self._attempt, row, diff_page = self._page("Attempt", self._diff_stack)
         self._added = TextLabel("", _T.size_caption, _T.success)
         self._removed = TextLabel("", _T.size_caption, _T.danger)
         for label in (self._added, self._removed):
             label.setWordWrap(False)
             row.addWidget(label)
+        # Diff actions: the human decision under the diff.  Both route to
+        # the Workflows view's confirm-guarded merge/cleanup paths; they
+        # stay disabled until a live worktree/branch diff is on screen.
+        actions = QHBoxLayout()
+        actions.setContentsMargins(_T.space_md, _T.space_sm, _T.space_md, _T.space_md)
+        self._apply_merge = ghost_button("Apply && Merge")
+        self._apply_merge.setObjectName("ApplyMergeButton")
+        self._apply_merge.setToolTip("Merge this worktree branch into its base branch")
+        self._apply_merge.setEnabled(False)
+        self._apply_merge.clicked.connect(lambda _c=False: self.merge_requested.emit())
+        self._discard = danger_button("Discard")
+        self._discard.setObjectName("DiscardButton")
+        self._discard.setToolTip("Remove this worktree (its branch is preserved)")
+        self._discard.setEnabled(False)
+        self._discard.clicked.connect(lambda _c=False: self.discard_requested.emit())
+        actions.addWidget(self._apply_merge)
+        actions.addWidget(self._discard)
+        actions.addStretch(1)
+        diff_page.layout().addLayout(actions)
         self._log = LogText()
-        self._log_pick, _row = self._page("Log file", self._log)
+        self._log_pick, _row, _log_page = self._page("Log file", self._log)
         self._attempt.activated.connect(lambda _i: self._load(force=True))
         self._log_pick.activated.connect(lambda _i: self._read_log())
         scroll = QScrollArea()
@@ -176,7 +197,7 @@ class RightPane(QFrame, AsyncMixin):
         self._stack.addWidget(scroll)
         self.set_tab("diff")
 
-    def _page(self, name: str, body: QWidget) -> tuple[QComboBox, QHBoxLayout]:
+    def _page(self, name: str, body: QWidget) -> tuple[QComboBox, QHBoxLayout, QWidget]:
         """A stack page: a picker row over ``body``."""
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -192,7 +213,7 @@ class RightPane(QFrame, AsyncMixin):
         layout.addLayout(row)
         layout.addWidget(body, 1)
         self._stack.addWidget(page)
-        return picker, row
+        return picker, row, page
 
     # -- state in ----------------------------------------------------------
     def tab(self) -> str:
@@ -332,6 +353,9 @@ class RightPane(QFrame, AsyncMixin):
         self._diff_stack.setCurrentWidget(self._diff if files or text else self._empty)
         self._added.setText(f"+{sum(f.added for f in files)}" if files else "")
         self._removed.setText(f"\u2212{sum(f.removed for f in files)}" if files else "")
+        actionable = payload.get("source") in ("worktree", "branch") and bool(files or text)
+        self._apply_merge.setEnabled(actionable)
+        self._discard.setEnabled(actionable)
 
     def _load_logs(self, repository: str, picked: dict, force: bool = False) -> None:
         run = picked.get("run") or {}

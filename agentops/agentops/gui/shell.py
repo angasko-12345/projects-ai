@@ -38,6 +38,7 @@ from .format import format_duration
 from .new_task import NewTaskDialog
 from .palette import Command, CommandPalette
 from .settings import AppSettings, RECENT_REPOSITORY_LIMIT, load_settings, save_settings
+from .slots import SlotStrip
 from .toast import ToastHost
 from .tokens import DARK, status_colors
 from .views import VIEW_SPECS, create_views
@@ -231,7 +232,11 @@ class MainWindow(QMainWindow, AsyncMixin):
         self._repo_combo.activated.connect(self._on_repo_combo)
         scope.addWidget(self._repo_combo, stretch=1)
         side.addLayout(scope)
+        # Live Slot Strip: worker status pills pinned above the palette
+        # hint; the spacer/thread list fills the space above it.
         side.addStretch(1)
+        self._slot_strip = SlotStrip(self._bridge, lambda: self._repository, self._sidebar)
+        side.addWidget(self._slot_strip)
         side.addWidget(faint("Ctrl+K  command palette"))
         root.addWidget(self._sidebar)
 
@@ -358,6 +363,7 @@ class MainWindow(QMainWindow, AsyncMixin):
             update_settings=self.update_settings,
             new_task=self.open_new_task,
             start_task=self.start_task,
+            slot_strip=getattr(self, "_slot_strip", None),
         )
         self._views_ctx = context
         self._views = create_views(context)
@@ -570,6 +576,9 @@ class MainWindow(QMainWindow, AsyncMixin):
         refresh = getattr(active, "refresh", None)
         if callable(refresh):
             refresh()
+        strip_refresh = getattr(getattr(self, "_slot_strip", None), "refresh", None)
+        if callable(strip_refresh):
+            strip_refresh()
         self._check_interrupted_work()
 
     def choose_repository(self) -> None:

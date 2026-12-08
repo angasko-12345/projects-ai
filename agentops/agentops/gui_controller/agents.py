@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import threading
+import time
 from pathlib import Path
 
 from ..state import StateStore
@@ -37,6 +39,81 @@ class AgentsMixin:
         with self._registry_lock:
             profiles = self._cached_registry().profiles()
         return [profile.to_dict() for profile in profiles.values()]
+
+    def worker_statuses(self, directory: str | Path | None = None) -> list[dict[str, object]]:
+        """Free-tier slot states for every configured worker (GUI slot strip).
+
+        Detection reuses the cached registry for the controller's target
+        repository, so the strip's poll costs one probe round per config,
+        not one per tick.  A persisted usage-limit cooldown (the
+        ``agent_cooldowns`` table) renders as ``cooldown`` with its reset
+        time.  The mock-echo worker appears when ``AGENTOPS_MOCK_ECHO`` is
+        set or when no real CLI is available, so the strip, cooldown
+        pill, and handoff flow stay testable with zero installed agents.
+        """
+        target = self._target_directory
+        same_target = directory is None or target is None
+        if not same_target:
+            try:
+                same_target = Path(directory).resolve() == Path(target).resolve()
+            except OSError:
+                same_target = False
+        if same_target:
+            registry = self._cached_registry()
+            config = registry.config
+            root_directory = directory if directory is not None else target
+        else:
+            config = self._load_config(directory)
+            registry = _ns.AgentRegistry(config)
+            root_directory = directory
+        with self._registry_lock:
+            detected = registry.detect()
+        cooldowns: dict[str, dict[str, object]] = {}
+        if root_directory is not None:
+            state_path = Path(self._state_path(root_directory))
+            if state_path.is_file():
+                state = self._state_checkout(state_path)
+                try:
+                    cooldowns = state.active_agent_cooldowns(time.time())
+                except Exception:
+                    cooldowns = {}
+                finally:
+                    self._state_checkin(state)
+
+        def cooldown_lookup(name: str):
+            row = cooldowns.get(name)
+            if not row:
+                return None
+            until = row.get("until_epoch")
+            return _ns.WorkerStatus(
+                name,
+                _ns.WorkerState.COOLDOWN,
+                reason=str(row.get("reason") or "usage limit cooldown"),
+                reset_at=float(until) if isinstance(until, (int, float)) else None,
+            )
+
+        usage_patterns = config.usage_limits.patterns_for(None) if config.usage_limits else ()
+        rows: list[dict[str, object]] = []
+        any_ready = False
+        for _name, agent in detected.items():
+            adapter = _ns.CliWorkerAdapter(
+                agent,
+                runner=None,
+                cooldown_lookup=cooldown_lookup,
+                usage_limit_patterns=usage_patterns or (),
+            )
+            status = adapter.get_status()
+            any_ready = any_ready or status.is_ready
+            rows.append({**status.to_dict(), "mock": False})
+        mock_wanted = os.environ.get("AGENTOPS_MOCK_ECHO", "").strip().lower() in {
+            "1",
+            "true",
+            "yes",
+        }
+        if mock_wanted or not any_ready:
+            mock_status = _ns.EchoWorkerAdapter().get_status()
+            rows.append({**mock_status.to_dict(), "mock": True})
+        return rows
 
     def task_options(self) -> dict[str, object]:
         """Config-derived choices offered by the New Task flow."""

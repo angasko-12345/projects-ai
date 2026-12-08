@@ -226,6 +226,8 @@ class WorkflowsView(BaseView):
         # user toggles it, it follows the window: open from 1280px wide.
         self._records = RightPane(self.ctx, self._records_page)
         self._records.closed.connect(lambda: self._pane_toggle.setChecked(False))
+        self._records.merge_requested.connect(self._retry_merge)
+        self._records.discard_requested.connect(self._cleanup_worktree)
         outer.addWidget(self._records)
         self._pane_auto = True
 
@@ -264,6 +266,23 @@ class WorkflowsView(BaseView):
         self._cancel = danger_button("Cancel run")
         self._cancel.clicked.connect(self._cancel_operation)
         self._page_header.add_action(self._cancel)
+        self._handoff = ghost_button("Handoff")
+        self._handoff.setToolTip(
+            "Pack this workflow's context and hand one turn to the worker "
+            "selected in the sidebar slot strip (or the next ready worker)"
+        )
+        self._handoff.setAccessibleName("Handoff to another worker")
+        self._handoff.clicked.connect(self._handoff_workflow)
+        self._handoff.setEnabled(False)
+        self._page_header.add_action(self._handoff)
+        self._continue_turn = ghost_button("Continue")
+        self._continue_turn.setToolTip(
+            "Run the next single turn of this workflow, then wait for review"
+        )
+        self._continue_turn.setAccessibleName("Continue one turn")
+        self._continue_turn.clicked.connect(self._continue_workflow)
+        self._continue_turn.setEnabled(False)
+        self._page_header.add_action(self._continue_turn)
         self._more_menu = QMenu(self)
         self._rename_action = self._more_menu.addAction("Rename...", self._rename_workflow)
         self._rename_action.setToolTip("Edit the selected workflow's description")
@@ -569,6 +588,12 @@ class WorkflowsView(BaseView):
     def _reset_overview(self) -> None:
         """Hide the live overview and blank it (nothing is current)."""
         self._live.clear()
+        handoff = getattr(self, "_handoff", None)
+        if handoff is not None:
+            handoff.setEnabled(False)
+        continue_turn = getattr(self, "_continue_turn", None)
+        if continue_turn is not None:
+            continue_turn.setEnabled(False)
         self._flow.set_stages([])
         self._overview.setVisible(False)
 
@@ -796,6 +821,8 @@ class WorkflowsView(BaseView):
         self._cancel.setEnabled(bool(state.get("cancellable")))
         self._cancel.setText("Cancelling" if state.get("cancel_requested") else "Cancel run")
         self._recover_action.setVisible(not state.get("running"))
+        self._handoff.setEnabled(bool(self._current_id) and not state.get("running"))
+        self._continue_turn.setEnabled(bool(self._current_id) and not state.get("running"))
 
     def _apply_worktree(self, readiness: object) -> None:
         worktree = projection.worktree_summary(
@@ -1064,6 +1091,62 @@ class WorkflowsView(BaseView):
 
     def _worktree_path(self) -> str:
         return str((self._payload.get("worktree_ref") or {}).get("path") or "")
+
+    def _continue_workflow(self) -> None:
+        """Run one more single turn of the open workflow in the background."""
+        workflow_id = self._current_id
+        if not workflow_id:
+            return
+        try:
+            self.ctx.controller.continue_workflow(
+                self.repository(),
+                workflow_id,
+                self.ctx.bridge.operation_callback(),
+            )
+        except Exception as error:
+            self.ctx.toast("Could not start the next turn", str(error), "error")
+
+    def _handoff_workflow(self) -> None:
+        """Hand one turn of the open workflow to the strip's selected worker."""
+        workflow_id = self._current_id
+        if not workflow_id:
+            return
+        strip = getattr(self.ctx, "slot_strip", None)
+        selected = getattr(strip, "selected_worker", lambda: "")() if strip else ""
+        target = str(selected or "") or None
+        repository = self.repository()
+
+        def done(result: object) -> None:
+            payload = result if isinstance(result, dict) else {}
+            turn = payload.get("turn") if isinstance(payload.get("turn"), dict) else {}
+            status = turn.get("status") if isinstance(turn.get("status"), dict) else {}
+            target_name = str(payload.get("target") or target or "worker")
+            if turn.get("succeeded"):
+                self.ctx.toast(
+                    f"Handed off to {target_name}",
+                    str(status.get("label") or "Ready"),
+                    "success",
+                )
+            else:
+                detail = str(
+                    turn.get("error") or status.get("reason") or "the worker did not run"
+                )
+                self.ctx.toast(
+                    f"Handoff to {target_name}: {status.get('label') or 'Error'}",
+                    detail,
+                    "error",
+                )
+            strip_refresh = getattr(strip, "refresh", None)
+            if callable(strip_refresh):
+                strip_refresh()
+            self.refresh()
+
+        self.submit(
+            "handoff",
+            lambda: self.ctx.controller.handoff_workflow(repository, workflow_id, target),
+            done,
+            lambda message: self.ctx.toast("Handoff failed", message, "error"),
+        )
 
     def _retry_merge(self) -> None:
         path = self._worktree_path()

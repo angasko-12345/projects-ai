@@ -325,6 +325,60 @@ class FakeController:
         self._rec("list_recent_agent_runs", directory, limit=limit)
         return RUNS
 
+    def worker_statuses(self, directory=None):
+        self._rec("worker_statuses", directory)
+        return [
+            {
+                "name": "fake-ready",
+                "state": "ready",
+                "label": "Ready",
+                "reason": None,
+                "reset_at": None,
+                "reset_label": "",
+                "mock": False,
+            },
+            {
+                "name": "slow",
+                "state": "cooldown",
+                "label": "Cooldown",
+                "reason": "usage limit reached",
+                "reset_at": 4102444800,
+                "reset_label": "00:00 UTC",
+                "mock": False,
+            },
+            {
+                "name": "mock-echo",
+                "state": "ready",
+                "label": "Ready",
+                "reason": None,
+                "reset_at": None,
+                "reset_label": "",
+                "mock": True,
+            },
+        ]
+
+    def handoff_workflow(self, directory, workflow_id, to_agent=None):
+        self._rec("handoff_workflow", directory, workflow_id, to_agent)
+        return {
+            "workflow_id": workflow_id,
+            "target": to_agent or "fake-ready",
+            "pack": {"goal": "work wf-1", "prompt": "# Handoff context"},
+            "turn": {"succeeded": True, "status": {"label": "Ready"}},
+            "statuses": [],
+        }
+
+    def continue_workflow(self, directory, workflow_id, callback):
+        self._rec("continue_workflow", directory, workflow_id)
+        callback(
+            {
+                "kind": "workflow-result",
+                "ready": False,
+                "workflow_id": workflow_id,
+                "merged": False,
+            }
+        )
+        callback({"kind": "thread-finished"})
+
     def get_agent_run(self, directory, run_id):
         self._rec("get_agent_run", directory, run_id)
         return next((row for row in RUNS if row["id"] == run_id), None)

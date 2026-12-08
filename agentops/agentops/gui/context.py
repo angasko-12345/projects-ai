@@ -34,6 +34,7 @@ class ViewContext:
     update_settings: Callable[[dict], None]  # partial settings update + persist
     new_task: Callable[..., None] | None = None  # (description, agent?) -> task dialog
     start_task: Callable[..., bool] | None = None  # shell.start_task (the composer)
+    slot_strip: object | None = None  # sidebar worker pills (gui/slots.py)
 
     @property
     def controller(self) -> object:

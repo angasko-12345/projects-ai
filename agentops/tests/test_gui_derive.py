@@ -102,6 +102,7 @@ class ThreadItemsTest(unittest.TestCase):
                 "role": "Implement",
                 "age": "17m",
                 "progress": "1/4",
+                "badge": {"label": "Running", "key": "running"},
             },
         )
         self.assertEqual((second["branch"], second["agent"], second["role"]), ("", "", ""))

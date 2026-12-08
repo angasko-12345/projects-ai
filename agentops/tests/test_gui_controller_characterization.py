@@ -289,6 +289,7 @@ CONTROLLER_PUBLIC_METHODS = [
     "config",
     "config_info",
     "config_path",
+    "continue_workflow",
     "dashboard_summary",
     "delete_agent_run",
     "delete_artifact",
@@ -301,6 +302,7 @@ CONTROLLER_PUBLIC_METHODS = [
     "get_verification_run",
     "get_workflow",
     "get_worktree_ref",
+    "handoff_workflow",
     "inspect_worktree",
     "interrupted_work",
     "join_operation",
@@ -333,6 +335,7 @@ CONTROLLER_PUBLIC_METHODS = [
     "set_target_directory",
     "state_path",
     "task_options",
+    "worker_statuses",
     "workflow_diff",
     "workflow_readiness",
 ]

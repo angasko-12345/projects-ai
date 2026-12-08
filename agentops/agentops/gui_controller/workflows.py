@@ -266,6 +266,155 @@ class WorkflowsMixin:
             self._end_operation(cancel_event)
             callback({"kind": "thread-finished"})
 
+    def continue_workflow(
+        self,
+        directory: str | Path,
+        workflow_id: str,
+        callback: EventCallback,
+    ) -> None:
+        """Advance a single-turn workflow by exactly one turn on a thread.
+
+        Mirrors :meth:`_run_task_operation`'s finalize contract for an
+        existing workflow: READY merges, a passed implementation commits
+        and preserves, anything else simply waits for the next reviewed
+        turn.  The worktree comes from stored provenance, never guessed.
+        """
+        event = self._begin_operation()
+        thread = threading.Thread(
+            target=self._continue_workflow_operation,
+            args=(Path(directory), str(workflow_id), event, callback),
+            daemon=True,
+            name="agentops-continue-run",
+        )
+        self._operation_thread = thread
+        thread.start()
+
+    def _continue_workflow_operation(
+        self,
+        directory: Path,
+        workflow_id: str,
+        cancel_event: threading.Event,
+        callback: EventCallback,
+    ) -> None:
+        state: StateStore | None = None
+        manager: GitWorktreeManager | None = None
+        worktree = None
+        remove_worktree = False
+        try:
+            if not directory.is_dir():
+                raise NotADirectoryError(f"Repository directory does not exist: {directory}")
+            config = self._load_config(directory)
+            root = self._operation_root(directory)
+            logs = _ns.LogManager(root / ".agentops" / "logs")
+            state = _ns.StateStore(self._state_path(root))
+            stored_workflow = state.get_workflow(workflow_id)
+            if stored_workflow is None:
+                raise KeyError(f"Unknown workflow: {workflow_id}")
+            ref = state.get_worktree_ref(workflow_id)
+            if ref is None:
+                raise ValueError(
+                    "This workflow has no stored worktree; a turn cannot run without one."
+                )
+            description = str(stored_workflow.description or "")
+            registry = _ns.AgentRegistry(config)
+            run_observer = state.agent_run_observer()
+            runner = _ns.AgentRunner(
+                logs,
+                config.pass_env_names,
+                config.pass_env_prefixes,
+                run_observer=run_observer,
+                metadata_collector=_ns.GitRunMetadataCollector(),
+                systemd_run_enabled=config.systemd_run_enabled,
+            )
+            verifier = _ns.Verifier(
+                config.verification_commands,
+                pass_env_names=config.pass_env_names,
+                pass_env_prefixes=config.pass_env_prefixes,
+                systemd_run_enabled=config.systemd_run_enabled,
+            )
+            verification_kernel = _ns.VerificationKernel(
+                profiles=config.verification_profiles,
+                default_profile=config.default_verification_profile,
+                legacy_commands=config.verification_commands,
+                pass_env_names=config.pass_env_names,
+                pass_env_prefixes=config.pass_env_prefixes,
+                logs=logs,
+                state=state,
+                systemd_run_enabled=config.systemd_run_enabled,
+            )
+            engine = _ns.WorkflowEngine(
+                config,
+                state,
+                registry,
+                runner,
+                verifier,
+                run_observer=run_observer,
+                metadata_collector=_ns.GitRunMetadataCollector(),
+                verification_kernel=verification_kernel,
+            )
+            manager = _ns.GitWorktreeManager()
+            worktree = _ns.Worktree(
+                root, Path(str(ref.path)), ref.branch, ref.base_branch, ref.base_commit
+            )
+            callback(
+                {
+                    "kind": "workflow-started",
+                    "workflow_id": workflow_id,
+                    "worktree": str(worktree.path),
+                    "base_branch": worktree.base_branch,
+                }
+            )
+            result = asyncio.run(
+                engine.run_next_turn(workflow_id, worktree.path, cancel_event=cancel_event)
+            )
+            if cancel_event.is_set():
+                raise _ns.OperationCancelled
+            changed = False
+            if result.ready or _ns.implementation_passed(state, result.workflow_id):
+                finalization = _ns.finalize_for_outcome(
+                    manager,
+                    state,
+                    worktree,
+                    description,
+                    result.workflow_id,
+                    config.max_attempts,
+                    ready=result.ready,
+                )
+                if finalization.conflict_error is not None:
+                    callback(
+                        {
+                            "kind": "conflict",
+                            "error": finalization.conflict_error,
+                            "worktree": str(worktree.path),
+                            "workflow_id": result.workflow_id,
+                        }
+                    )
+                    return
+                changed = finalization.merged
+                remove_worktree = result.ready
+            callback(
+                {
+                    "kind": "workflow-result",
+                    "result": result,
+                    "ready": result.ready,
+                    "workflow_id": result.workflow_id,
+                    "worktree": str(worktree.path),
+                    "merged": changed,
+                }
+            )
+        except _ns.OperationCancelled:
+            callback({"kind": "cancelled"})
+        except Exception as error:
+            callback({"kind": "error", "error": error})
+        finally:
+            if state is not None:
+                state.close()
+            if worktree is not None and remove_worktree and manager is not None:
+                with suppress(_ns.GitError):
+                    manager.remove(worktree)
+            self._end_operation(cancel_event)
+            callback({"kind": "thread-finished"})
+
     def rename_workflow(
         self, directory: str | Path, workflow_id: str, description: str
     ) -> dict[str, object]:
@@ -419,6 +568,134 @@ class WorkflowsMixin:
             return payload
         finally:
             self._state_checkin(state)
+
+    def handoff_workflow(
+        self,
+        directory: str | Path,
+        workflow_id: str,
+        to_agent: str | None = None,
+    ) -> dict[str, object]:
+        """Pack a workflow's context and hand one turn to another worker.
+
+        The free-tier switch: the goal, touched files, worktree diff
+        summary and last limit/error note travel in a ``ContextPack``,
+        and the receiving worker gets exactly one turn with that pack
+        (the mock-echo worker writes its turn to ``mock-echo.txt`` in
+        the worktree, so the diff pane shows the result).  The handoff
+        itself is recorded as a workflow event.  Raises ``ValueError``
+        when the requested (or every) target is not ready, naming its
+        cooldown/error state instead of silently picking another.
+        """
+        root = self._operation_root(directory)
+        config = self._load_config(directory)
+        state = self._state_checkout(self._state_path(root))
+        try:
+            workflow = state.get_workflow(str(workflow_id))
+            if workflow is None:
+                raise KeyError(f"Unknown workflow: {workflow_id}")
+            tasks = [_ns.serialize_task(task) for task in state.list_tasks(workflow.id)]
+            runs = [
+                _ns.serialize_agent_run(run)
+                for run in state.list_agent_runs(workflow.id, limit=200)
+            ]
+            failures = [
+                _ns.serialize_failure(row) for row in state.list_failures(workflow.id, limit=50)
+            ]
+            ref = state.get_worktree_ref(workflow.id)
+            goal = str(workflow.description or "")
+        finally:
+            self._state_checkin(state)
+        try:
+            diff_payload = self.workflow_diff(directory, workflow_id)
+        except Exception:
+            # A broken diff source (gone branch, unmanaged path) must not
+            # block a handoff: the pack still carries goal/files/error.
+            diff_payload = {}
+        pack = _ns.ContextPacker().pack_from_records(
+            goal=goal,
+            tasks=tasks,
+            runs=runs,
+            failures=failures,
+            diff_text=str(diff_payload.get("text") or ""),
+        )
+        statuses = self.worker_statuses(directory)
+        by_name = {str(row.get("name")): row for row in statuses}
+        last_agent = str(runs[-1].get("agent") or "") if runs else ""
+        if to_agent and to_agent == "mock-echo" and to_agent not in by_name:
+            by_name[to_agent] = {
+                **_ns.EchoWorkerAdapter().get_status().to_dict(),
+                "mock": True,
+            }
+            statuses = [*statuses, by_name[to_agent]]
+        if to_agent:
+            target_row = by_name.get(to_agent)
+            if target_row is None:
+                raise ValueError(f"Unknown worker: {to_agent}")
+            if str(target_row.get("state")) != "ready":
+                reason = str(target_row.get("reason") or target_row.get("label") or "not ready")
+                raise ValueError(
+                    f"Worker {to_agent} is {target_row.get('label')}: {reason}"
+                )
+            target_name = to_agent
+        else:
+            candidates = [
+                row
+                for row in statuses
+                if str(row.get("state")) == "ready" and str(row.get("name")) != last_agent
+            ]
+            if not candidates:
+                raise ValueError(
+                    "No ready worker to hand off to"
+                    + (f" (last worker: {last_agent})" if last_agent else "")
+                    + "."
+                )
+            target_row = candidates[0]
+            target_name = str(target_row["name"])
+        workdir = str(ref.path) if ref is not None and Path(str(ref.path)).is_dir() else root.as_posix()
+        prompt = f"Continue this task: {goal}"
+        if target_row.get("mock"):
+            worker = _ns.EchoWorkerAdapter(write_echo_file=True)
+        else:
+            registry = _ns.AgentRegistry(config)
+            try:
+                detected = registry.get(target_name)
+            except Exception as error:
+                raise ValueError(f"Unknown worker: {target_name}") from error
+            logs = _ns.LogManager(root / ".agentops" / "logs")
+            runner = _ns.AgentRunner(
+                logs,
+                config.pass_env_names,
+                config.pass_env_prefixes,
+                systemd_run_enabled=config.systemd_run_enabled,
+            )
+            patterns = (
+                config.usage_limits.patterns_for(target_name) if config.usage_limits else ()
+            )
+            worker = _ns.CliWorkerAdapter(
+                detected, runner, usage_limit_patterns=patterns
+            )
+        result = worker.send_turn(
+            _ns.WorkerTurn(prompt, workdir, context=pack.render())
+        )
+        state = self._state_checkout(self._state_path(root))
+        try:
+            state.event(
+                str(workflow_id),
+                None,
+                "handoff",
+                f"Handed off to {target_name} ({result.status.state.value}): "
+                f"{pack.diff_summary}"
+                + (f"; {result.error}" if result.error else ""),
+            )
+        finally:
+            self._state_checkin(state)
+        return {
+            "workflow_id": str(workflow_id),
+            "target": target_name,
+            "pack": pack.to_dict(),
+            "turn": result.to_dict(),
+            "statuses": statuses,
+        }
 
     def interrupted_work(self, directory: str | Path) -> dict[str, int]:
         """Read-only interrupted-work counts for the shell recovery banner.

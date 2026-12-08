@@ -23,7 +23,7 @@ from .finalize import (
     record_worktree_provenance,
     retry_merge_for_worktree,
 )
-from .git import GitError, GitWorktreeManager
+from .git import GitError, GitWorktreeManager, Worktree
 from .registry import AgentRegistry
 from .logging import LogManager
 from .persistence import DegradationRecorder, event_emitter
@@ -188,6 +188,18 @@ def build_parser() -> argparse.ArgumentParser:
     task = subcommands.add_parser("task", help="Execute a high-level task workflow")
     task.add_argument("description")
     task.add_argument("--cwd", type=Path, default=Path.cwd())
+    continue_cmd = subcommands.add_parser(
+        "continue", help="Advance a single-turn workflow by one turn"
+    )
+    continue_cmd.add_argument(
+        "--workflow", help="Workflow to advance (default: latest workflow in state)"
+    )
+    continue_cmd.add_argument(
+        "--cwd",
+        type=Path,
+        default=Path.cwd(),
+        help="Directory inside the target repository (default: current directory)",
+    )
     logs = subcommands.add_parser("logs", help="Inspect saved task and runner logs")
     logs.add_argument("--task")
     logs.add_argument("--tail", type=int, default=30)
@@ -710,6 +722,133 @@ def main(argv: list[str] | None = None, services: CliServices | None = None) -> 
                 "(never success without evidence); worktrees preserved."
             )
         finally:
+            state.close()
+        return 0
+    if args.command == "continue":
+        # Advance a single-turn workflow by exactly one turn in its stored
+        # worktree. The worktree is never guessed: without stored
+        # provenance there is nothing safe to run in, so this fails with
+        # exit 2 instead of picking a directory.
+        state = services.state_store(state_root / "state.sqlite")
+        manager = services.worktree_manager()
+        worktree = None
+        remove_worktree = False
+        cancel_event = threading.Event()
+        sigint_prior = _install_sigint_cancel(cancel_event)
+        try:
+            if args.workflow:
+                try:
+                    workflow = state.get_workflow(args.workflow)
+                except KeyError:
+                    workflow = None
+                if workflow is None:
+                    print(f"ERROR: unknown workflow {args.workflow}")
+                    return 2
+                workflow_id = args.workflow
+            else:
+                workflow = state.latest_workflow()
+                if workflow is None:
+                    print("ERROR: no workflow found in state; run `agentops task` first.")
+                    return 2
+                workflow_id = workflow.id
+            ref = state.get_worktree_ref(workflow_id)
+            if ref is None:
+                print(
+                    f"ERROR: no stored worktree for workflow {workflow_id}; "
+                    "refusing to guess a worktree."
+                )
+                return 2
+            worktree = Worktree(
+                state_root.parent,
+                Path(ref.path),
+                ref.branch,
+                ref.base_branch,
+                ref.base_commit,
+            )
+            registry = services.agent_registry(config)
+            run_observer = state.agent_run_observer()
+            runner = services.agent_runner(
+                logs,
+                config.pass_env_names,
+                config.pass_env_prefixes,
+                run_observer=run_observer,
+                metadata_collector=GitRunMetadataCollector(),
+                systemd_run_enabled=config.systemd_run_enabled,
+            )
+            verifier = services.verifier(
+                config.verification_commands,
+                pass_env_names=config.pass_env_names,
+                pass_env_prefixes=config.pass_env_prefixes,
+                systemd_run_enabled=config.systemd_run_enabled,
+            )
+            verification_kernel = services.verification_kernel(
+                profiles=config.verification_profiles,
+                default_profile=config.default_verification_profile,
+                legacy_commands=config.verification_commands,
+                pass_env_names=config.pass_env_names,
+                pass_env_prefixes=config.pass_env_prefixes,
+                logs=logs,
+                state=state,
+                systemd_run_enabled=config.systemd_run_enabled,
+            )
+            engine = services.workflow_engine(
+                config,
+                state,
+                registry,
+                runner,
+                verifier,
+                run_observer=run_observer,
+                metadata_collector=GitRunMetadataCollector(),
+                verification_kernel=verification_kernel,
+            )
+            result = asyncio.run(
+                engine.run_next_turn(workflow_id, worktree.path, cancel_event=cancel_event)
+            )
+            finalization = WorktreeFinalization(changed=False, merged=False, conflict_error=None)
+            changed = False
+            merged = False
+            # Same gate as the task tail: READY merges; a passed
+            # implementation is committed and preserved, never merged.
+            if result.ready or _implementation_passed(state, workflow_id):
+                finalization = services.finalize(
+                    manager,
+                    state,
+                    worktree,
+                    workflow.description,
+                    workflow_id,
+                    config.max_attempts,
+                    ready=result.ready,
+                )
+                if finalization.conflict_error is not None:
+                    print(f"CONFLICT: {finalization.conflict_error}")
+                    print(
+                        "A persisted conflict-resolution task was created; the worktree is preserved."
+                    )
+                    return 1
+                changed = finalization.changed
+                merged = finalization.merged
+            remove_worktree = result.ready
+            print(f"RESULT: {result.summary}")
+            print(f"workflow: {result.workflow_id}")
+            if merged:
+                print("merged worktree changes")
+            elif changed:
+                # Limbo: committed to the agentops branch, deliberately not merged.
+                print("work committed but NOT merged (workflow not READY)")
+            else:
+                print("no worktree changes")
+        except Exception as error:
+            print(f"ERROR: {error}")
+            return 1
+        finally:
+            _restore_sigint_cancel(sigint_prior)
+            if worktree is not None and remove_worktree:
+                try:
+                    manager.remove(worktree)
+                except GitError as error:
+                    print(f"Worktree preserved at {worktree.path}: {error}")
+            elif worktree is not None:
+                print(f"Worktree preserved at {worktree.path} for inspection or repair.")
             state.close()
         return 0
     try:

@@ -83,6 +83,34 @@ def is_settled(workflow: dict, now: datetime, settle_after: timedelta = SETTLE_A
     return updated is not None and now - updated > settle_after
 
 
+def free_tier_badge(workflow: dict, newest_run: dict | None = None) -> dict:
+    """One plain badge for a thread row, in free-tier vocabulary.
+
+    Presentation only, derived from payload fields the thread list
+    already has: workflow status, task counts and the newest run's
+    failure classification.  Priority is rate-limit first (the state
+    a handoff exists for), then the spec's four labels; anything else
+    falls back to the workflow status itself so nothing is hidden.
+    """
+    status = str(workflow.get("status") or "pending").lower()
+    counts = workflow.get("task_counts") or {}
+    classification = str((newest_run or {}).get("failure_classification") or "")
+    if classification == "usage_limit":
+        return {"label": "Rate-Limited", "key": "rate_limited"}
+    if status == "running":
+        return {"label": "Running", "key": "running"}
+    if status == "merged":
+        return {"label": "Merged", "key": "merged"}
+    passed = int(counts.get("passed") or 0)
+    waiting = int(counts.get("pending") or 0) + int(counts.get("blocked") or 0)
+    if status == "passed" or (passed and waiting):
+        # A turn finished and the human decides what happens next:
+        # review the diff, hand off, or continue.  That is the
+        # human-in-the-loop resting state, not a failure.
+        return {"label": "Needs Review", "key": "needs_review"}
+    return {"label": status.replace("_", " ").title() or "Pending", "key": status}
+
+
 def thread_items(
     workflows: Iterable[dict],
     worktree_refs: Iterable[dict],
@@ -123,6 +151,7 @@ def thread_items(
             "role": ROLE_LABEL.get(role.lower(), role.replace("_", " ").capitalize()),
             "age": rel_age(workflow.get("updated_at") or workflow.get("created_at"), now),
             "progress": f"{int(counts.get('passed') or 0)}/{int(workflow.get('task_count') or 0)}",
+            "badge": free_tier_badge(workflow, run),
         }
         (settled if is_settled(workflow, now, settle_after) else active).append(item)
     active.sort(key=lambda item: _ACTIVE_ORDER.get(item["status"], 9))  # stable: newest first

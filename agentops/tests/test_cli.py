@@ -1547,6 +1547,140 @@ class RetryMergeCommandTests(CliTestCase):
         self.assertIn("ERROR: merge failed", stdout)
 
 
+class ContinueCommandTests(CliTestCase):
+    """`continue` advances a single-turn workflow by exactly one turn."""
+
+    def _store_with_worktree(self):
+        store = _seeded_store()
+        workflow_id = store.latest_workflow().id
+        store.record_worktree_ref(
+            WorktreeRef(
+                id="ref-1",
+                workflow_id=workflow_id,
+                path=str(FAKE_WORKTREE.path),
+                branch=FAKE_WORKTREE.branch,
+                base_branch=FAKE_WORKTREE.base_branch,
+                base_commit=FAKE_WORKTREE.base_commit,
+                created_at="",
+            )
+        )
+        return store, workflow_id
+
+    def _continue_services(self, engine, store, finalize=None):
+        return self._services(
+            worktree_manager=self.manager,
+            state_store=lambda path: store,
+            workflow_engine=lambda *args, **kwargs: engine,
+            finalize=finalize
+            or MagicMock(
+                return_value=WorktreeFinalization(changed=True, merged=True, conflict_error=None)
+            ),
+        )
+
+    def test_continue_parser_accepts_workflow_and_cwd(self):
+        args = build_parser().parse_args(
+            ["continue", "--workflow", "abc", "--cwd", str(FAKE_ROOT / "repo")]
+        )
+        self.assertEqual(args.command, "continue")
+        self.assertEqual(args.workflow, "abc")
+        self.assertEqual(args.cwd, FAKE_ROOT / "repo")
+        defaults = build_parser().parse_args(["continue"])
+        self.assertIsNone(defaults.workflow)
+        self.assertEqual(defaults.cwd, Path.cwd())
+
+    def test_continue_runs_one_turn_without_finalize_when_not_ready(self):
+        store, workflow_id = self._store_with_worktree()
+        engine = MagicMock(name="engine")
+        engine.run_next_turn = MagicMock(
+            return_value=_awaitable(
+                WorkflowResult(
+                    workflow_id,
+                    False,
+                    "Turn complete: implementation task t1 is passed; "
+                    "waiting for review or handoff.",
+                )
+            )
+        )
+        finalize = MagicMock(
+            return_value=WorktreeFinalization(changed=True, merged=True, conflict_error=None)
+        )
+        services = self._continue_services(engine, store, finalize=finalize)
+        code, stdout, _ = self._invoke(["continue"], services)
+        # A not-ready turn simply waits: that is the single-turn contract,
+        # so it is a success exit with the worktree preserved.
+        self.assertEqual(code, 0)
+        self.assertIn("RESULT: Turn complete:", stdout)
+        self.assertIn(f"workflow: {workflow_id}", stdout)
+        self.assertIn("no worktree changes", stdout)
+        self.assertIn("Worktree preserved at", stdout)
+        engine.run_next_turn.assert_called_once()
+        run_args, run_kwargs = engine.run_next_turn.call_args
+        self.assertEqual(run_args, (workflow_id, FAKE_WORKTREE.path))
+        self.assertIsInstance(run_kwargs.get("cancel_event"), threading.Event)
+        finalize.assert_not_called()
+        self.assertEqual(self.manager.removed, [])
+
+    def test_continue_finalizes_and_merges_when_ready(self):
+        store, workflow_id = self._store_with_worktree()
+        engine = MagicMock(name="engine")
+        engine.run_next_turn = MagicMock(
+            return_value=_awaitable(WorkflowResult(workflow_id, True, "READY"))
+        )
+        finalize = MagicMock(
+            return_value=WorktreeFinalization(changed=True, merged=True, conflict_error=None)
+        )
+        services = self._continue_services(engine, store, finalize=finalize)
+        code, stdout, _ = self._invoke(["continue", "--workflow", workflow_id], services)
+        self.assertEqual(code, 0)
+        self.assertIn("RESULT: READY", stdout)
+        self.assertIn(f"workflow: {workflow_id}", stdout)
+        self.assertIn("merged worktree changes", stdout)
+        engine.run_next_turn.assert_called_once()
+        run_args, _run_kwargs = engine.run_next_turn.call_args
+        self.assertEqual(run_args, (workflow_id, FAKE_WORKTREE.path))
+        finalize.assert_called_once()
+        args = finalize.call_args.args
+        self.assertEqual(args[2], FAKE_WORKTREE)
+        self.assertEqual(args[3], "ship the feature")
+        self.assertEqual(args[4], workflow_id)
+        self.assertEqual(args[5], 3)  # config.max_attempts
+        self.assertTrue(finalize.call_args.kwargs["ready"])
+        self.assertEqual(self.manager.removed, [FAKE_WORKTREE])
+
+    def test_continue_with_no_workflow_in_state_is_an_error(self):
+        store = _in_memory_store()
+        engine = MagicMock(name="engine")
+        finalize = MagicMock(
+            return_value=WorktreeFinalization(changed=True, merged=True, conflict_error=None)
+        )
+        services = self._continue_services(engine, store, finalize=finalize)
+        code, stdout, _ = self._invoke(["continue"], services)
+        self.assertEqual(code, 2)
+        self.assertIn("ERROR:", stdout)
+        engine.run_next_turn.assert_not_called()
+        finalize.assert_not_called()
+
+    def test_continue_with_unknown_workflow_is_an_error(self):
+        store, _workflow_id = self._store_with_worktree()
+        engine = MagicMock(name="engine")
+        services = self._continue_services(engine, store)
+        code, stdout, _ = self._invoke(["continue", "--workflow", "missing"], services)
+        self.assertEqual(code, 2)
+        self.assertIn("ERROR:", stdout)
+        self.assertIn("missing", stdout)
+        engine.run_next_turn.assert_not_called()
+
+    def test_continue_without_stored_worktree_is_an_error(self):
+        store = _seeded_store()
+        engine = MagicMock(name="engine")
+        services = self._continue_services(engine, store)
+        code, stdout, _ = self._invoke(["continue"], services)
+        self.assertEqual(code, 2)
+        self.assertIn("ERROR:", stdout)
+        self.assertIn("no stored worktree", stdout)
+        engine.run_next_turn.assert_not_called()
+
+
 class ParserAndArgumentTests(CliTestCase):
     def test_no_command_prints_usage_and_exits_2(self):
         with self.assertRaises(SystemExit) as caught:

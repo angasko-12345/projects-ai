@@ -159,7 +159,8 @@ class ThreadDelegate(QStyledItemDelegate):
         )
         age_color = t.accent if status == "running" else t.text_muted
         age_w = self._text(p, top, row["age"], caption, age_color, Qt.AlignmentFlag.AlignRight)
-        meta = f"{row['agent'] or 'unassigned'} · {row['role'] or status}"
+        badge = (row.get("badge") or {}).get("label") or status.title()
+        meta = f"{row['agent'] or 'unassigned'} · {badge}"
         self._text(p, top.adjusted(20, 0, -age_w - 8, 0), meta, caption, t.text_muted)
         title = row["title"] or "(no description)"
         self._text(p, mid, title, self._font(t.size_prose, QFont.Weight.DemiBold), t.text)
