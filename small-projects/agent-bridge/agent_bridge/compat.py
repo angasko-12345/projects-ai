@@ -344,10 +344,17 @@ def build_snippet(
     python_posix = Path(python_exe).as_posix()
     args = ["-m", "agent_bridge.mcp_server", "--db", db_posix]
     if agent == "opencode":
+        # Match the rea schema opencode debug config resolves: a
+        # self-contained spawn-proof command, disabled flag, no env block.
+        spawn_code = (
+            f"import sys; sys.path.insert(0, {product_posix!r}); "
+            f"from agent_bridge.mcp_server import main; "
+            f"main(['--db', {db_posix!r}])"
+        )
         entry = {
             "type": "local",
-            "command": [python_posix, *args],
-            "environment": {"PYTHONPATH": product_posix},
+            "command": [python_posix, "-c", spawn_code],
+            "disabled": False,
         }
         return {
             "agent": agent,

@@ -85,17 +85,14 @@ class ParseJsoncTests(unittest.TestCase):
 
 class SnippetBuilderTests(unittest.TestCase):
     def test_each_json_agent_entry_has_pythonpath(self):
-        for agent in ("opencode", "claude", "agy", "gemini"):
+        for agent in ("claude", "agy", "gemini"):
             with self.subTest(agent=agent):
                 snippet = build_snippet(
                     agent, r"D:\tmp\bridge.db", r"D:\tmp\product", sys.executable
                 )
                 self.assertEqual(snippet["format"], "json-merge")
-                if agent == "opencode":
-                    inner = snippet["entry"]["mcp"]["servers"]["agent-bridge"]
-                else:
-                    root = next(iter(snippet["entry"].values()))
-                    inner = root["agent-bridge"]
+                root = next(iter(snippet["entry"].values()))
+                inner = root["agent-bridge"]
                 env = inner.get("environment") or inner.get("env")
                 self.assertEqual(env["PYTHONPATH"], "D:/tmp/product")
         gemini = build_snippet("gemini", "db", "prod", "python")
@@ -117,26 +114,33 @@ class SnippetBuilderTests(unittest.TestCase):
         snippet = build_snippet(
             "opencode", r"D:\tmp\bridge.db", r"D:\tmp\product", sys.executable
         )
+        spawn_code = (
+            f"import sys; sys.path.insert(0, {'D:/tmp/product'!r}); "
+            f"from agent_bridge.mcp_server import main; "
+            f"main(['--db', {'D:/tmp/bridge.db'!r}])"
+        )
         expected = {
             "mcp": {
                 "servers": {
                     "agent-bridge": {
                         "type": "local",
-                        "command": [
-                            Path(sys.executable).as_posix(),
-                            "-m",
-                            "agent_bridge.mcp_server",
-                            "--db",
-                            "D:/tmp/bridge.db",
-                        ],
-                        "environment": {"PYTHONPATH": "D:/tmp/product"},
+                        "command": [Path(sys.executable).as_posix(), "-c", spawn_code],
+                        "disabled": False,
                     }
                 }
             }
         }
         self.assertEqual(snippet["entry"], expected)
         inner = snippet["entry"]["mcp"]["servers"]["agent-bridge"]
+        self.assertEqual(inner["type"], "local")
+        self.assertIs(inner["disabled"], False)
         self.assertNotIn("enabled", inner)
+        self.assertNotIn("environment", inner)
+        command = inner["command"]
+        self.assertTrue(command[0].lower().endswith(("python", "python.exe")))
+        self.assertEqual(command[1], "-c")
+        self.assertIn("sys.path.insert(0, 'D:/tmp/product')", command[2])
+        self.assertIn("D:/tmp/bridge.db", command[2])
 
 
 class ApplySnippetTests(unittest.TestCase):
@@ -169,9 +173,14 @@ class ApplySnippetTests(unittest.TestCase):
         self.assertEqual(merged["theme"], "dark")
         self.assertEqual(merged["mcp"]["other"], {"type": "local"})
         entry = merged["mcp"]["servers"]["agent-bridge"]
-        self.assertEqual(entry["environment"]["PYTHONPATH"], self.product.as_posix())
+        self.assertNotIn("environment", entry)
+        self.assertIs(entry["disabled"], False)
         self.assertEqual(entry["command"][0], Path(sys.executable).as_posix())
-        self.assertIn("--db", entry["command"])
+        self.assertEqual(entry["command"][1], "-c")
+        self.assertIn(
+            f"sys.path.insert(0, {self.product.as_posix()!r})", entry["command"][2]
+        )
+        self.assertIn(self.db.as_posix(), entry["command"][2])
 
         backups_before = sorted(self.home.rglob("*agent-bridge-backup*"))
         again = apply_snippet(
@@ -276,9 +285,12 @@ class ApplySnippetTests(unittest.TestCase):
         )
         inner = merged["mcp"]["servers"]["agent-bridge"]
         self.assertEqual(inner["type"], "local")
+        self.assertIs(inner["disabled"], False)
         self.assertNotIn("enabled", inner)
-        self.assertEqual(
-            inner["environment"]["PYTHONPATH"], self.product.as_posix()
+        self.assertNotIn("environment", inner)
+        self.assertEqual(inner["command"][1], "-c")
+        self.assertIn(
+            f"sys.path.insert(0, {self.product.as_posix()!r})", inner["command"][2]
         )
 
         backups_before = sorted(self.home.rglob("*agent-bridge-backup*"))
@@ -304,16 +316,12 @@ class ApplySnippetTests(unittest.TestCase):
         self.assertTrue(result["verified"])
         self.assertEqual(len(calls), 1)
         command, input_text, timeout = calls[0]
-        self.assertEqual(
-            command,
-            [
-                Path(sys.executable).as_posix(),
-                "-m",
-                "agent_bridge.mcp_server",
-                "--db",
-                self.db.as_posix(),
-            ],
+        self.assertEqual(command[0], Path(sys.executable).as_posix())
+        self.assertEqual(command[1], "-c")
+        self.assertIn(
+            f"sys.path.insert(0, {self.product.as_posix()!r})", command[2]
         )
+        self.assertIn(f"--db', {self.db.as_posix()!r}", command[2])
         request = json.loads(input_text)
         self.assertEqual(request["method"], "initialize")
         self.assertEqual(
@@ -429,9 +437,10 @@ class CompatCliApplyTests(unittest.TestCase):
         merged = json.loads(self.target.read_text(encoding="utf-8"))
         self.assertEqual(merged["theme"], "dark")
         entry = merged["mcp"]["servers"]["agent-bridge"]
-        self.assertEqual(
-            entry["environment"]["PYTHONPATH"],
-            cli._compat_product_dir().as_posix(),
+        self.assertNotIn("environment", entry)
+        self.assertIn(
+            f"sys.path.insert(0, {cli._compat_product_dir().as_posix()!r})",
+            entry["command"][2],
         )
 
     def test_snippet_cli_prints_json_entry(self):
