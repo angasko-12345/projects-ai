@@ -303,6 +303,11 @@ _LIMIT_AS = re.compile(
 _LIMIT_SHORT = re.compile(
     r"^([a-zA-Z])\s*(?:->|tends?\s+to)\s*([^\s,]+)\s+(.+)$", re.I
 )
+_VAR_IF = re.compile(
+    r"^(?:(?:what\s+is|find)\s+(?:the\s+)?(?:value\s+of\s+)?)"
+    r"([a-zA-Z])\s+(?:if|when)\s+(.+)$",
+    re.IGNORECASE,
+)
 _DIGITS = re.compile(r"\b(?:to\s+)?(\d{1,3})\s*(?:digits|decimal\s+places?|places)\b", re.I)
 _IS_PRIME = re.compile(r"^(?:is\s+)?(-?\d+)\s+(?:a\s+)?prime(?:\s+number)?$", re.I)
 _MOD = re.compile(r"^(-?\d+)\s*(?:mod|%)\s*(-?\d+)$", re.I)
@@ -334,6 +339,16 @@ def parse_request(text: str) -> MathRequest:
         cleaned = _PERCENT_OF.sub(f"(({percentage})/100)*({value})", cleaned, count=1)
         note_parts.append(f"Converted {percentage}% of {value} to a fraction multiplication.")
         lowered = cleaned.lower()
+
+    # "what is x if 3x = 12" / "find x when x + 9 = 4": the variable named
+    # before `if`/`when` is the symbol to solve for and the rest is the
+    # equation. Without this the word `if` reached the SymPy parser and the
+    # whole request was refused as an unrecognised identifier.
+    var_if = _VAR_IF.match(cleaned)
+    if var_if and _has_relation(var_if.group(2)):
+        operation = "solve"
+        symbol = var_if.group(1)
+        cleaned = var_if.group(2).strip()
 
     # Language that carries a bound or a point is removed before prefix matching.
     if re.match(r"^(?:find\s+)?(?:the\s+)?limit\b", lowered) or lowered.startswith("lim "):
@@ -380,14 +395,20 @@ def parse_request(text: str) -> MathRequest:
     if operation == "evaluate" and cleaned.lower().startswith("lim "):
         operation = "limit"
 
-    # A comma/semicolon-separated list of relations is a system.
-    if operation == "solve":
-        relations = [piece for piece in split_top_level(cleaned, ",\n") if _has_relation(piece)]
-        if len(relations) > 1:
+    # A list of relations is a system: comma/semicolon-separated pieces, or
+    # pieces joined by a top-level `and` that share at least two variables
+    # (`solve x + y = 3 and x - y = 1`). The `and` form is gated on two-plus
+    # variables so that two independent one-variable questions joined by
+    # `and` ("solve 2x + 1 = 5 and 3x = 9") are left for the compositional
+    # splitter in the router instead of being fused into one (possibly
+    # inconsistent) system.
+    if operation in {"solve", "evaluate"}:
+        equations = _system_equations(cleaned)
+        if equations:
             return MathRequest(
                 operation="solve_system",
                 raw=raw,
-                equations=tuple(relations),
+                equations=equations,
                 note=" ".join(note_parts),
             )
 
@@ -486,7 +507,18 @@ def parse_request(text: str) -> MathRequest:
             note=" ".join(note_parts),
         )
 
-    cleaned = _LEADING.sub("", cleaned).strip(" :,=")
+    cleaned = _LEADING.sub("", cleaned).strip(" :,")
+    # A condition with a missing side must be refused, not completed by
+    # guesswork: `solve 2x =` used to lose its `=` to the strip below and
+    # come back as `solve 2x = 0`.
+    if re.search(r"(?:<=|>=|!=|==|=|<|>)\s*$", cleaned) or re.match(
+        r"^(?:<=|>=|!=|==|=|<|>)", cleaned
+    ):
+        raise MathNotationError(
+            "That condition is missing one side — give both sides, "
+            "for example `solve 2x = 12`."
+        )
+    cleaned = cleaned.strip(" :,=")
     if cleaned.lower().startswith(("solve ", "simplify ", "factor ", "expand ")):
         # A second pass for phrasings such as "can you solve 2x = 4".
         for pattern, name in _PREFIXES:
@@ -528,6 +560,66 @@ def parse_request(text: str) -> MathRequest:
         digits=digits,
         note=" ".join(note_parts),
     )
+
+
+def _split_top_level_and(text: str) -> list[str]:
+    """Split on top-level `` and `` (never inside brackets)."""
+
+    pieces: list[str] = []
+    depth = 0
+    current: list[str] = []
+    index = 0
+    joined = re.compile(r"\s+and\s+", re.IGNORECASE)
+    while index < len(text):
+        character = text[index]
+        if character in "([{":
+            depth += 1
+        elif character in ")]}":
+            depth -= 1
+        if depth == 0:
+            match = joined.match(text, index)
+            if match:
+                piece = "".join(current).strip()
+                if piece:
+                    pieces.append(piece)
+                current = []
+                index = match.end()
+                continue
+        current.append(character)
+        index += 1
+    piece = "".join(current).strip()
+    if piece:
+        pieces.append(piece)
+    return pieces
+
+
+def _system_equations(text: str) -> tuple[str, ...] | None:
+    """Equations of a system written in one request, or ``None``.
+
+    Comma/semicolon pieces must *all* be relations (a trailing number after
+    a comma is not silently dropped). ``and`` pieces additionally need at
+    least two distinct single-letter variables between them.
+    """
+
+    pieces = split_top_level(text, ",;\n")
+    if len(pieces) > 1 and all(_has_relation(piece) for piece in pieces):
+        return tuple(pieces)
+    pieces = _split_top_level_and(text)
+    if len(pieces) > 1 and all(_has_relation(piece) for piece in pieces):
+        variables: set[str] = set()
+        for piece in pieces:
+            try:
+                tokens = tokenize(piece)
+            except MathNotationError:
+                return None
+            variables |= {
+                token.text
+                for token in tokens
+                if token.kind == "identifier" and len(token.text) == 1
+            }
+        if len(variables) >= 2:
+            return tuple(pieces)
+    return None
 
 
 def _has_relation(text: str) -> bool:

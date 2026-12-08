@@ -657,6 +657,10 @@ def _math_noise(text: str) -> bool:
 
 
 _EQUATION = re.compile(r"^[a-z0-9\s()+\-*/^.,]+=[a-z0-9\s()+\-*/^.,]+$", re.IGNORECASE)
+_VAR_IF = re.compile(
+    r"\b(?:what\s+is|find)\s+(?:the\s+)?(?:value\s+of\s+)?[a-zA-Z]\s+(?:if|when)\b",
+    re.IGNORECASE,
+)
 _QUESTION_START = re.compile(
     r"^(?:what|who|when|where|why|which|how|is|are|does|do|did|can|could|"
     r"tell me|explain|define)\b",
@@ -669,6 +673,22 @@ def _looks_like_math(text: str) -> bool:
     if _BARE_NUMBER.match(lowered):
         return True
     if "=" in text and _EQUATION.match(text.strip()):
+        return True
+    # "what is x if 3x = 12": a named variable, an `if`/`when`, then an
+    # equation. The word `if` makes `_math_noise` reject the heuristic below,
+    # so this shape is recognised explicitly.
+    if "=" in text and _VAR_IF.search(text):
+        return True
+    # A bare system with no verb, e.g. "2x + y = 4, x - y = 1": only
+    # mathematical characters, a digit, an `=`, and every word either a
+    # single-letter variable or a known maths word (the `_math_noise`
+    # check). Prose such as "the answer = 42 things" still fails it.
+    if (
+        "=" in text
+        and re.search(r"\d", text)
+        and re.fullmatch(r"[A-Za-z0-9\s()+\-*/^.,;<>=!%]+", text.strip().rstrip("?"))
+        and not _math_noise(text)
+    ):
         return True
     if _TYPED_MATH.match(text) or _PRIME_OR_MOD.match(text):
         return True

@@ -8,10 +8,10 @@ case count is higher than the function count.
 
 | Metric | Value |
 | --- | --- |
-| Test files | 53 |
-| Test functions | 552 |
-| Parametrized functions | 34 |
-| Production modules | 106 |
+| Test files | 54 |
+| Test functions | 562 |
+| Parametrized functions | 36 |
+| Production modules | 107 |
 
 ## 2. Collection by file
 
@@ -69,6 +69,7 @@ case count is higher than the function count.
 | `tests/test_semantics_parser.py` | 18 | 2 |
 | `tests/test_services.py` | 6 | 0 |
 | `tests/test_settings_registry.py` | 6 | 0 |
+| `tests/test_symbolic_compositional.py` | 10 | 1 |
 | `tests/test_trash.py` | 6 | 0 |
 | `tests/test_voice.py` | 2 | 0 |
 
@@ -825,6 +826,20 @@ _The settings registry is the one list every client renders and the API accepts.
 - `test_desktop_feature_card_matches_the_registry`
 - `test_web_settings_type_names_every_web_setting`
 - `test_every_feature_switch_has_a_web_control`
+
+### `tests/test_symbolic_compositional.py`
+_Tests for NL-to-SymPy upgrades and deterministic compositional turns._
+
+- `test_symbolic_phrasings`
+- `test_ambiguous_math_is_refused_not_guessed`
+- `test_bare_system_is_routed_to_math`
+- `test_splitter_joins_on_and_and_semicolon_only_at_top_level`
+- `test_splitter_declines_pronouns_dependents_and_runaway_counts`
+- `test_system_joined_by_and_is_not_decomposed`
+- `test_compound_math_turn_keeps_per_clause_provenance`
+- `test_pronoun_compound_turn_is_not_decomposed`
+- `test_benchmark_dataset_is_well_formed`
+- `test_symbolic_compositional_holdout`
 
 ### `tests/test_trash.py`
 _Deleted conversations go to a trash and can come back until they are purged._

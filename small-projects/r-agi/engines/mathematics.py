@@ -410,6 +410,11 @@ class MathEngine:
             raise MathError("I can solve one equation at a time. Use a single `=` sign.")
         if "=" in expression:
             left_text, right_text = expression.split("=", 1)
+            if not left_text.strip() or not right_text.strip():
+                raise MathError(
+                    "That equation is missing one side — give both sides, "
+                    "for example `solve 2x = 12`."
+                )
         else:
             left_text, right_text = expression, "0"
 
@@ -417,9 +422,12 @@ class MathEngine:
         right = self._parse(right_text)
         equation = sympy.Eq(left, right)
 
-        symbols = sorted(equation.free_symbols, key=lambda item: item.name)
+        symbols = sorted(
+            set(left.free_symbols) | set(right.free_symbols),
+            key=lambda item: item.name,
+        )
         if not symbols:
-            truth = bool(equation.doit()) if equation in (True, False) else bool(sympy.simplify(equation))
+            truth = sympy.simplify(left - right) == 0
             answer = "That statement is true." if truth else "That statement is false."
             return MathResult(
                 kind="solve",
@@ -433,20 +441,71 @@ class MathEngine:
                 note=note,
             )
 
-        if symbol_hint:
-            symbol = next((item for item in symbols if item.name == symbol_hint), None)
-            if symbol is None:
-                raise MathError(f"The equation doesn't contain `{symbol_hint}`.")
-        elif len(symbols) == 1:
-            symbol = symbols[0]
-        elif any(item.name == "x" for item in symbols):
-            symbol = next(item for item in symbols if item.name == "x")
-        else:
+        # Identity and contradiction are decided on the simplified difference
+        # before solving: SymPy collapses `x + 1 = x + 1` to `True`, whose
+        # empty symbol set used to be reported as a bare "true" statement
+        # instead of the solution set (every real number), and `x + 1 = x + 2`
+        # as "false" instead of the empty set.
+        try:
+            difference = sympy.simplify(left - right)
+        except (TypeError, ValueError):
+            difference = sympy.expand(left - right)
+        if difference == 0:
+            symbol = self._solve_symbol(symbols, symbol_hint)
+            return MathResult(
+                kind="solve",
+                input_text=request,
+                answer=(
+                    f"All real numbers are solutions ({symbol} ∈ ℝ): "
+                    "both sides are identical."
+                ),
+                steps=[
+                    MathStep("Equation", f"{_format(left)} = {_format(right)}"),
+                    MathStep(
+                        "Simplify",
+                        f"({_format(left)}) - ({_format(right)}) = 0, "
+                        "so the equation holds for every value",
+                    ),
+                ],
+                expression=f"{_format(left)} = {_format(right)}",
+                note=note,
+            )
+        if getattr(difference, "is_number", False):
+            return MathResult(
+                kind="solve",
+                input_text=request,
+                answer=(
+                    "No solution — the solution set is empty (∅): "
+                    f"the two sides always differ by {_format(difference)}."
+                ),
+                steps=[
+                    MathStep("Equation", f"{_format(left)} = {_format(right)}"),
+                    MathStep(
+                        "Simplify",
+                        f"({_format(left)}) - ({_format(right)}) = {_format(difference)}, "
+                        "which is never 0",
+                    ),
+                ],
+                expression=f"{_format(left)} = {_format(right)}",
+                note=note,
+            )
+
+        if len(symbols) > 1:
+            # One equation in several unknowns has infinitely many solutions
+            # and determines none of them. SymPy would happily return a
+            # parametrised form (`x = 3 - y`); presenting that as *the*
+            # answer to "what is x" would invent the missing equation, so
+            # this is an honest refusal instead.
             names = ", ".join(str(item) for item in symbols)
             raise MathError(
-                f"Several variables are present ({names}). "
-                "Tell me which one to solve for, e.g. `solve ... for x`."
+                f"That equation has several variables ({names}) but only one "
+                "equation, so it has infinitely many solutions and doesn't "
+                "determine a single value. Add another equation to make a "
+                "system, e.g. `solve x + y = 3, x - y = 1`, or ask for a "
+                "specific value of one variable."
             )
+
+        symbol = self._solve_symbol(symbols, symbol_hint)
 
         try:
             raw_solutions = sympy.solve(equation, symbol, dict=False)
@@ -689,6 +748,23 @@ class MathEngine:
         )
 
     @staticmethod
+    def _solve_symbol(symbols: list[sympy.Symbol], hint: str) -> sympy.Symbol:
+        """The one variable an equation is solved for, or an honest refusal."""
+
+        if hint:
+            match = next((item for item in symbols if item.name == hint), None)
+            if match is None:
+                raise MathError(f"The equation doesn't contain `{hint}`.")
+            return match
+        if len(symbols) == 1:
+            return symbols[0]
+        names = ", ".join(str(item) for item in symbols)
+        raise MathError(
+            f"Several variables are present ({names}). Tell me which one "
+            "the answer should be about, e.g. `solve ... for x`."
+        )
+
+    @staticmethod
     def _pick_symbol(symbols: list[sympy.Symbol], hint: str) -> sympy.Symbol:
         if hint:
             match = next((item for item in symbols if item.name == hint), None)
@@ -724,19 +800,37 @@ class MathEngine:
 
         if not symbols:
             truth = all(bool(relation) for relation in relations)
+            # A constant condition collapses to SymPy `True`/`False`, which
+            # reads as a programming artefact; show what the user typed.
+            display = expression.strip()
             return MathResult(
                 kind="solve",
                 input_text=request,
                 answer="That statement is true." if truth else "That statement is false.",
                 steps=[
-                    MathStep("Condition", condition),
+                    MathStep("Condition", display),
                     MathStep(
                         "Check",
                         "Every part holds" if truth else "At least one part fails",
                     ),
                 ],
-                expression=condition,
+                expression=display,
                 note=note,
+            )
+
+        if len(symbols) > 1:
+            # One inequality in several unknowns is underdetermined: there
+            # is no single interval to report, and picking one variable
+            # (the old behaviour) silently treated the others as fixed.
+            names = ", ".join(
+                str(item) for item in sorted(symbols, key=lambda item: item.name)
+            )
+            raise MathError(
+                f"That inequality has several variables ({names}), so it "
+                "doesn't have one solution interval I can give without "
+                "inventing values for the others. Give values for all but "
+                "one variable, or use a one-variable inequality such as "
+                "`solve 2x + 1 > 2`."
             )
 
         symbol = self._pick_symbol(sorted(symbols, key=lambda item: item.name), symbol_hint)

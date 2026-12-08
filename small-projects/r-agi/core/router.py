@@ -30,10 +30,11 @@ from typing import Any, Protocol
 
 import config
 from core.answer import AssistantReply, SourceRef, TraceStep
+from core.compositional import split_clauses
 from core.context import ContextStore, ConversationContext
 from core.errors import RouteError
 from core.feedback import FeedbackError
-from core.intent import Intent, IntentMatch
+from core.intent import Intent, IntentClassifier, IntentMatch
 from core.memory import MemoryError
 from core.pipeline import TurnTimer
 from core.response_engine import format_clock
@@ -42,6 +43,7 @@ from database.database import DocumentRecord
 from engines.commands import CommandResult, CommandSpec
 from engines.conversation import Riddle
 from engines.knowledge import KnowledgeEntry, LookupResult
+from engines.math_notation import MathNotationError, parse_request
 from engines.mathematics import MathError
 from engines.reasoning.explain import trace_steps
 from features.codeintel.query import patch_answer, patch_request
@@ -97,6 +99,54 @@ _SOCIAL_REPLY = (
     Intent.SMALLTALK,
 )
 
+#: Lead-ins a standalone knowledge clause may carry. Anything else (a bare
+#: comparison verb such as "compare Germany", an imperative with operands)
+#: is not a knowledge clause this layer may claim.
+_COMPOSITIONAL_LEAD = re.compile(
+    r"^(?:please\s+)?(?:tell\s+me\s+about|what\s+is|what's|who\s+is|"
+    r"when\s+(?:did|was|is)|where\s+is|explain|describe|define)\s+(.+)$",
+    re.IGNORECASE,
+)
+_COMPOSITIONAL_BARE = re.compile(r"^[^\W\d_][\w'’-]*(?: [\w'’-]+){0,3}$", re.UNICODE)
+
+
+#: Whole-turn math operations whose operand list itself uses `and` or
+#: commas ("mean of 4, 8 and 15", "compare 2^10 and 1000"): the joiner is
+#: part of the operation, not a clause boundary, so these turns are never
+#: decomposed. Matrix operations are safe to split (their commas sit at
+#: bracket depth), and systems decline on their own because a lone system
+#: equation cannot stand alone as a clause.
+_COMPOSITIONAL_EXCLUDED_OPS = frozenset(
+    {
+        "compare",
+        "gcd",
+        "lcm",
+        "mean",
+        "median",
+        "mode",
+        "variance",
+        "stdev",
+    }
+)
+
+
+def _compositional_subject(clause: str) -> str | None:
+    """The topic a knowledge clause is about, or ``None`` if it is not one.
+
+    Only a question-shaped clause (``what is gravity``) or a bare topic
+    (``gravity``) qualifies, so a fragment carved out of a comparison or a
+    ranking can never be claimed as a knowledge clause.
+    """
+
+    text = clause.strip().rstrip("?!.")
+    lead = _COMPOSITIONAL_LEAD.match(text)
+    if lead:
+        subject = lead.group(1).strip(" ?.!")
+        return subject or None
+    if _COMPOSITIONAL_BARE.fullmatch(text):
+        return text
+    return None
+
 
 class TurnHost(Protocol):
     """The narrow surface the router needs from whoever owns the conversation."""
@@ -148,6 +198,9 @@ class Router:
     def __init__(self, services: Services, host: TurnHost) -> None:
         self.services = services
         self.host = host
+        # Used only to classify individual clauses of a compound turn; the
+        # turn itself was already classified by the brain.
+        self._clause_intents = IntentClassifier()
         self.routes: tuple[Route, ...] = self._build_routes()
         self._register_commands()
 
@@ -222,6 +275,13 @@ class Router:
                 "Show the analyst's proposed patch for a module, without applying it.",
                 (),
                 self._route_patch,
+            ),
+            Route(
+                "compositional",
+                "Split ';'/'and'-joined clauses that each stand alone "
+                "(at least one math clause); otherwise pass the turn on.",
+                (),
+                self._route_compositional,
             ),
             Route(
                 "semantic",
@@ -474,6 +534,177 @@ class Router:
             kind="knowledge",
             meta={"patch_module": answer.module, "patch_applied": False},
         )
+
+    def _route_compositional(self, turn: Turn) -> AssistantReply | None:
+        """Answer a compound turn clause by clause, or pass it on untouched.
+
+        Splitting rules live in :mod:`core.compositional`. This handler adds
+        the answerability rule: every clause must be independently
+        answerable as math, a fact lookup or a curated knowledge topic, and
+        at least one clause must be math (pure knowledge pairs belong to the
+        semantic pipeline). Clauses execute through the engines directly --
+        never through ``Brain.respond`` -- so decomposition cannot recurse,
+        and a clause that fails its trial answer declines the whole split
+        back to the existing single-intent routes.
+        """
+
+        if turn.context.pending_choices:
+            return None
+        if turn.intent in {
+            Intent.COMMAND,
+            Intent.MEMORY_SAVE,
+            Intent.MEMORY_RECALL,
+            Intent.MEMORY_FORGET,
+            Intent.MEMORY_CLEAR,
+        }:
+            return None
+        clauses = split_clauses(turn.text)
+        if clauses is None:
+            return None
+        # Whole-turn operations whose operand list itself uses `and`
+        # (a comparison, a statistics list) are single requests, not clause
+        # joins: leave them to their route.
+        try:
+            whole_operation = parse_request(turn.text).operation
+        except MathNotationError:
+            whole_operation = None
+        if whole_operation in _COMPOSITIONAL_EXCLUDED_OPS:
+            return None
+        planned: list[tuple[str, str]] = []
+        failed_clause: str | None = None
+        for clause in clauses:
+            kind = self._compositional_clause_kind(clause)
+            if kind is None:
+                failed_clause = failed_clause or clause
+            else:
+                planned.append((clause, kind))
+        if failed_clause is not None:
+            # A math turn with at least one answerable math clause and one
+            # clause that cannot stand alone gets an honest refusal naming
+            # the failing clause, instead of falling through to a route
+            # that would mangle the operators. Systems (operation
+            # `solve_system`) and operand-list operations never reach here:
+            # the former falls through to the math route, the latter are
+            # excluded above.
+            if (
+                turn.intent is Intent.MATH
+                and whole_operation in {"solve", "evaluate"}
+                and any(kind == "math" for _, kind in planned)
+            ):
+                try:
+                    self.services.math.calculate(failed_clause)
+                    reason = "it needs more information than it carries"
+                except MathError as error:
+                    reason = str(error)
+                return AssistantReply(
+                    f"**Mathematics**\n\nI can split that into separate "
+                    f"parts, but **{failed_clause}** can't be answered on "
+                    f"its own: {reason} Ask for each part separately, or "
+                    "give the missing information.",
+                    kind="error",
+                    meta={
+                        "compositional": True,
+                        "compositional_failed_clause": failed_clause,
+                    },
+                    sources=tuple(
+                        SourceRef("math", clause, kind)
+                        for clause, kind in planned
+                        if kind == "math"
+                    ),
+                )
+            return None
+        if not any(kind == "math" for _, kind in planned):
+            return None
+
+        replies: list[AssistantReply] = []
+        sources: list[SourceRef] = []
+        for clause, kind in planned:
+            try:
+                reply = self._compositional_clause_reply(clause, kind, turn)
+            except Exception:  # noqa: BLE001 - a failed trial already passed; decline, never crash
+                return None
+            if reply is None:
+                return None
+            replies.append(reply)
+            sources.extend(reply.sources)
+        kinds = [kind for _, kind in planned]
+        text = "\n\n".join(
+            f"**Part {index} — {clause}**\n\n{reply.text}"
+            for index, ((clause, _), reply) in enumerate(
+                zip(planned, replies, strict=True), start=1
+            )
+        )
+        return AssistantReply(
+            text,
+            kind="math" if all(kind == "math" for kind in kinds) else "knowledge",
+            meta={
+                "compositional": True,
+                "clauses": list(clauses),
+                "clause_kinds": kinds,
+            },
+            sources=tuple(dict.fromkeys(sources)),
+        )
+
+    def _compositional_clause_kind(self, clause: str) -> str | None:
+        """Trial-classify one clause without mutating conversation state."""
+
+        services = self.services
+        if self._clause_intents.classify(clause).intent is Intent.MATH:
+            try:
+                services.math.calculate(clause)
+            except MathError:
+                return None
+            return "math"
+        if services.facts.answer(clause) is not None:
+            return "fact"
+        subject = _compositional_subject(clause)
+        if subject:
+            if services.facts.card_entity(subject) is not None:
+                return "fact"
+            resolution = services.knowledge.resolve(subject)
+            if (
+                resolution.entry is not None
+                and not resolution.ambiguous
+                and resolution.confidence >= 0.8
+            ):
+                return "knowledge"
+        return None
+
+    def _compositional_clause_reply(
+        self, clause: str, kind: str, turn: Turn
+    ) -> AssistantReply | None:
+        """Execute one already-trialled clause through its existing engine."""
+
+        services = self.services
+        if kind == "math":
+            return self._math_reply(clause, turn.sentiment, turn.context)
+        if kind == "fact":
+            fact_text = services.facts.answer(clause)
+            topic = services.facts.topic(clause)
+            if fact_text is None:
+                subject = _compositional_subject(clause) or clause
+                entity = services.facts.card_entity(subject)
+                if entity is None:
+                    return None
+                fact_text = services.facts.describe(entity)
+                topic = entity.name
+            sources = (SourceRef("fact", topic),) if topic else ()
+            if topic:
+                turn.context.last_topic = topic
+                turn.context.last_topic_source = "fact"
+            return AssistantReply(
+                fact_text,
+                kind="knowledge",
+                meta={"fact_query": clause},
+                sources=sources,
+            )
+        subject = _compositional_subject(clause)
+        if not subject:
+            return None
+        resolution = services.knowledge.resolve(subject)
+        if resolution.entry is None or resolution.ambiguous:
+            return None
+        return self._knowledge_answer(resolution.entry, turn.context)
 
     def _route_semantic(self, turn: Turn) -> AssistantReply | None:
         semantic = self.services.semantics.respond(turn.text, turn.match, turn.context)
