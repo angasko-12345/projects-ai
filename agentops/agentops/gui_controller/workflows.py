@@ -123,12 +123,14 @@ class WorkflowsMixin:
         instead of silently running different checks.
         """
         event = self._begin_operation()
-        threading.Thread(
+        thread = threading.Thread(
             target=self._run_task_operation,
             args=(description, Path(directory), event, callback, agent, verification_profile),
             daemon=True,
             name="agentops-task-run",
-        ).start()
+        )
+        self._operation_thread = thread
+        thread.start()
 
     def _run_task_operation(
         self,

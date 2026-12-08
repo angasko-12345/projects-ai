@@ -172,11 +172,31 @@ class ControllerBase:
         """Request cancellation of the current operation, if one exists."""
         self._cancel_event.set()
 
+    @property
+    def operation_thread(self) -> threading.Thread | None:
+        """The worker thread of the current/last operation, if any."""
+        return self._operation_thread
+
+    def join_operation(self, timeout: float | None = None) -> bool:
+        """Join the current operation worker within ``timeout``.
+
+        Returns True when there is no live worker (none started, already
+        finished, or the caller is the worker itself).  The reference is
+        kept after ``_end_operation`` so a late close-time join still finds
+        the worker; ``_begin_operation`` resets it for the next operation.
+        """
+        thread = self._operation_thread
+        if thread is None or thread is threading.current_thread():
+            return True
+        thread.join(timeout)
+        return not thread.is_alive()
+
     def _begin_operation(self) -> threading.Event:
         with self._operation_lock:
             if self._active:
                 raise RuntimeError("An AgentOps operation is already running.")
             self._active = True
+            self._operation_thread = None
             # Fresh identity per operation: _end_operation's identity check
             # must reject a stale worker's event once a newer operation runs.
             self._cancel_event = threading.Event()

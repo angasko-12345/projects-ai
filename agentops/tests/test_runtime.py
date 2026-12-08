@@ -637,5 +637,370 @@ class ProcessRuntimeTests(unittest.TestCase):
                 asyncio.run(runtime.spawn_process("prog", cwd=".", env={}))
 
 
+#: Detached-middle helper: root -> intermediate -> grandchild, where the
+#: intermediate exits immediately after the grandchild is proven running.
+#: The grandchild is therefore invisible to a taskkill /T tree walk from
+#: the root (its parent is gone) but remains a member of the root's Job
+#: Object, so closing the job must kill it.  Descendants use DEVNULL so
+#: they never hold the root's captured stdout pipe open.
+_DETACHED_MIDDLE_SCRIPT = '''\
+"""Root/intermediate/grandchild roles for the detached-middle job test."""
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+MODE = sys.argv[1]
+DIRECTORY = Path(sys.argv[2])
+ROLE = sys.argv[3] if len(sys.argv) > 3 else "root"
+DEVNULL = subprocess.DEVNULL
+
+
+def publish(name, text):
+    tmp = DIRECTORY / (name + ".tmp")
+    tmp.write_text(str(text), encoding="utf-8")
+    os.replace(tmp, DIRECTORY / name)
+
+
+def wait_for(name, proc=None):
+    deadline = time.monotonic() + 30
+    while not (DIRECTORY / name).is_file():
+        if proc is not None and proc.poll() is not None:
+            raise SystemExit(f"{name} never appeared; child exited {proc.returncode}")
+        if time.monotonic() > deadline:
+            raise SystemExit(f"{name} never appeared")
+        time.sleep(0.05)
+
+
+def spin():
+    while True:
+        time.sleep(0.25)
+
+
+publish(ROLE + ".pid", os.getpid())
+
+if ROLE == "grandchild":
+    spin()
+
+if ROLE == "intermediate":
+    grandchild = subprocess.Popen(
+        [sys.executable, os.path.abspath(__file__), MODE, str(DIRECTORY), "grandchild"],
+        stdin=DEVNULL, stdout=DEVNULL, stderr=DEVNULL)
+    wait_for("grandchild.pid", grandchild)
+    publish("ready.json", json.dumps({"grandchild": grandchild.pid}))
+    # Detach: exit now, stranding the grandchild as an orphan member.
+    raise SystemExit(0)
+
+# root
+if MODE == "gated":
+    # Let the test assign this process to a job before any descendant is
+    # spawned (job membership is decided at process creation time).
+    wait_for("assign.signal")
+intermediate = subprocess.Popen(
+    [sys.executable, os.path.abspath(__file__), MODE, str(DIRECTORY), "intermediate"],
+    stdin=DEVNULL, stdout=DEVNULL, stderr=DEVNULL)
+wait_for("ready.json", intermediate)
+grandchild_pid = json.loads((DIRECTORY / "ready.json").read_text(encoding="utf-8"))["grandchild"]
+publish("root_ready.json", json.dumps({"grandchild": grandchild_pid, "root": os.getpid()}))
+if MODE == "finish":
+    raise SystemExit(0)
+spin()
+'''
+
+
+def _win_pid_alive(pid: int) -> bool:
+    import ctypes
+
+    kernel32 = ctypes.windll.kernel32
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    handle = kernel32.OpenProcess(0x1000, False, pid)
+    if not handle:
+        return False
+    try:
+        code = ctypes.c_ulong()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return False
+        return code.value == 259
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _win_force_kill(pid: int) -> None:
+    import ctypes
+
+    kernel32 = ctypes.windll.kernel32
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    handle = kernel32.OpenProcess(0x0001, False, pid)
+    if handle:
+        try:
+            kernel32.TerminateProcess(handle, 1)
+        finally:
+            kernel32.CloseHandle(handle)
+
+
+def _wait_pid_dead(pid: int, timeout: float = 10.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not _win_pid_alive(pid):
+            return True
+        time.sleep(0.05)
+    return not _win_pid_alive(pid)
+
+
+def _detached_recorded_pids(directory: Path) -> set[int]:
+    pids: set[int] = set()
+    for name in ("root.pid", "intermediate.pid", "grandchild.pid"):
+        try:
+            pids.add(int((directory / name).read_text(encoding="utf-8").strip()))
+        except (OSError, ValueError):
+            pass
+    for name in ("ready.json", "root_ready.json"):
+        try:
+            data = json.loads((directory / name).read_text(encoding="utf-8"))
+            pids.update(int(v) for v in data.values())
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+    pids.discard(0)
+    return pids
+
+
+async def _wait_for_file(path: Path, task=None, timeout: float = 30.0) -> None:
+    deadline = time.monotonic() + timeout
+    while not path.is_file():
+        if task is not None and task.done():
+            raise AssertionError(f"run finished before {path.name} appeared")
+        if time.monotonic() > deadline:
+            raise AssertionError(f"{path.name} never appeared")
+        await asyncio.sleep(0.05)
+
+
+class InjectedFactoryJobBypassTests(unittest.TestCase):
+    def test_injected_factory_bypasses_windows_job_creation(self):
+        async def factory(*command, **kwargs):
+            return FakeProcess(pid=999999)
+
+        with patch("agentops.runtime._create_windows_job") as create_job:
+            result = asyncio.run(
+                ProcessRuntime(spawn=factory).run_process(("prog",), cwd=".", env={}, timeout=5)
+            )
+        create_job.assert_not_called()
+        self.assertEqual(result.exit_code, 0)
+
+
+@unittest.skipIf(sys.platform != "win32", "Windows Job Object process-tree hardening")
+class WindowsJobObjectTests(unittest.TestCase):
+    def test_fast_exiting_child_completes_normally(self):
+        # Assignment may race the child's exit; that must be fail-open.
+        for _ in range(3):
+            result = asyncio.run(
+                ProcessRuntime().run_process((sys.executable, "-c", "pass"), cwd=".", timeout=10)
+            )
+            self.assertEqual(result.exit_code, 0)
+            self.assertFalse(result.timed_out)
+            self.assertFalse(result.cancelled)
+
+    def test_job_handle_closed_deterministically_on_normal_finish(self):
+        from agentops import runtime as runtime_module
+
+        created = []
+        real_create = runtime_module._create_windows_job
+
+        def capturing_create():
+            job = real_create()
+            created.append(job)
+            return job
+
+        with patch.object(runtime_module, "_create_windows_job", capturing_create):
+            result = asyncio.run(
+                ProcessRuntime().run_process(
+                    (sys.executable, "-c", "print('ok')"), cwd=".", timeout=10
+                )
+            )
+        self.assertEqual(result.exit_code, 0)
+        self.assertEqual(len(created), 1)
+        self.assertTrue(created[0].closed)
+        self.assertIsNone(created[0].handle)
+        created[0].close()  # second close is a safe no-op
+        self.assertTrue(created[0].closed)
+
+    def test_detached_grandchild_dies_on_normal_finish_via_job_close(self):
+        with tempfile.TemporaryDirectory() as directory:
+            sync = Path(directory)
+            helper = sync / "detached_helper.py"
+            helper.write_text(_DETACHED_MIDDLE_SCRIPT, encoding="utf-8")
+            grandchild_pid = None
+            try:
+                result = asyncio.run(
+                    ProcessRuntime(cleanup_timeout_seconds=2.0).run_process(
+                        (sys.executable, str(helper), "finish", str(sync)),
+                        cwd=str(sync),
+                        timeout=30,
+                    )
+                )
+                self.assertEqual(result.exit_code, 0, result.stderr)
+                data = json.loads((sync / "ready.json").read_text(encoding="utf-8"))
+                grandchild_pid = int(data["grandchild"])
+                self.assertTrue(
+                    _wait_pid_dead(grandchild_pid, timeout=10),
+                    "detached grandchild survived normal finish (job close must kill it)",
+                )
+            finally:
+                for pid in _detached_recorded_pids(sync):
+                    if _win_pid_alive(pid):
+                        _win_force_kill(pid)
+
+    def test_detached_grandchild_dies_on_cancel_via_job_close(self):
+        with tempfile.TemporaryDirectory() as directory:
+            sync = Path(directory)
+            helper = sync / "detached_helper.py"
+            helper.write_text(_DETACHED_MIDDLE_SCRIPT, encoding="utf-8")
+
+            async def scenario():
+                cancel_event = threading.Event()
+                runtime = ProcessRuntime(cleanup_timeout_seconds=2.0)
+                task = asyncio.create_task(
+                    runtime.run_process(
+                        (sys.executable, str(helper), "spin", str(sync)),
+                        cwd=str(sync),
+                        timeout=30,
+                        cancel_event=cancel_event,
+                    )
+                )
+                try:
+                    await _wait_for_file(sync / "root_ready.json", task)
+                    data = json.loads((sync / "root_ready.json").read_text(encoding="utf-8"))
+                    grandchild_pid = int(data["grandchild"])
+                    self.assertTrue(_win_pid_alive(grandchild_pid), "grandchild died before cancel")
+                    cancel_event.set()
+                    result = await asyncio.wait_for(task, timeout=15)
+                    self.assertTrue(result.cancelled)
+                    self.assertTrue(
+                        _wait_pid_dead(grandchild_pid, timeout=10),
+                        "detached grandchild survived cancel (job close must kill it)",
+                    )
+                finally:
+                    if not task.done():
+                        task.cancel()
+                        with suppress(BaseException):
+                            await task
+
+            try:
+                asyncio.run(scenario())
+            finally:
+                for pid in _detached_recorded_pids(sync):
+                    if _win_pid_alive(pid):
+                        _win_force_kill(pid)
+
+    def test_job_close_kills_assigned_tree_directly(self):
+        from agentops import runtime as runtime_module
+
+        with tempfile.TemporaryDirectory() as directory:
+            sync = Path(directory)
+            helper = sync / "detached_helper.py"
+            helper.write_text(_DETACHED_MIDDLE_SCRIPT, encoding="utf-8")
+            runtime = ProcessRuntime()
+
+            async def scenario():
+                parent = await runtime.spawn_process(
+                    sys.executable, str(helper), "gated", str(sync)
+                )
+                job = None
+                try:
+                    # Production assignment path, before descendants exist
+                    # (the gated root waits for the signal file), then
+                    # close the handle directly to simulate wrapper end /
+                    # parent death.
+                    job = runtime_module._create_windows_job()
+                    job.assign_process(parent.pid)
+                    (sync / "assign.signal").write_text("go", encoding="utf-8")
+                    await _wait_for_file(sync / "root_ready.json", timeout=30)
+                    data = json.loads((sync / "root_ready.json").read_text(encoding="utf-8"))
+                    grandchild_pid = int(data["grandchild"])
+                    self.assertTrue(_win_pid_alive(parent.pid))
+                    self.assertTrue(_win_pid_alive(grandchild_pid))
+                    self.assertFalse(job.closed)
+                    job.close()
+                    self.assertTrue(job.closed)
+                    self.assertIsNone(job.handle)
+                    job.close()  # second close is a safe no-op
+                    self.assertTrue(
+                        _wait_pid_dead(grandchild_pid, timeout=10),
+                        "grandchild survived job close",
+                    )
+                    with suppress(Exception):
+                        await asyncio.wait_for(parent.wait(), timeout=5)
+                    self.assertIsNotNone(parent.returncode)
+                finally:
+                    if job is not None:
+                        job.close()
+                    if parent.returncode is None:
+                        with suppress(Exception):
+                            await runtime.terminate_process(parent, cleanup_timeout=2)
+                    for pid in _detached_recorded_pids(sync) | {parent.pid}:
+                        if _win_pid_alive(pid):
+                            _win_force_kill(pid)
+
+            asyncio.run(scenario())
+
+    def test_job_creation_failure_falls_back_to_taskkill_and_logs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            sync = Path(directory)
+            helper = sync / "tree_helper.py"
+            helper.write_text(_TREE_HELPER_SCRIPT, encoding="utf-8")
+
+            async def scenario():
+                cancel_event = threading.Event()
+                runtime = ProcessRuntime(cleanup_timeout_seconds=2.0)
+                task = asyncio.create_task(
+                    runtime.run_process(
+                        (sys.executable, str(helper), "parent", str(sync)),
+                        cwd=str(sync),
+                        timeout=30,
+                        cancel_event=cancel_event,
+                    )
+                )
+                try:
+                    await _wait_for_file(sync / "ready.json", task)
+                    pids = json.loads((sync / "ready.json").read_text(encoding="utf-8"))
+                    grandchild_pid = int(pids["grandchild"])
+                    self.assertTrue(_win_pid_alive(grandchild_pid))
+                    cancel_event.set()
+                    result = await asyncio.wait_for(task, timeout=15)
+                    self.assertTrue(result.cancelled)
+                    self.assertTrue(
+                        _wait_pid_dead(grandchild_pid, timeout=10),
+                        "taskkill fallback failed to kill the tree",
+                    )
+                finally:
+                    if not task.done():
+                        task.cancel()
+                        with suppress(BaseException):
+                            await task
+
+            try:
+                with (
+                    patch(
+                        "agentops.runtime._create_windows_job",
+                        side_effect=OSError("simulated restricted environment"),
+                    ),
+                    self.assertLogs("agentops.runtime", level="WARNING") as logs,
+                ):
+                    asyncio.run(scenario())
+                self.assertTrue(
+                    any("Windows job object unavailable" in line for line in logs.output),
+                    logs.output,
+                )
+                self.assertTrue(
+                    any("simulated restricted environment" in line for line in logs.output),
+                    logs.output,
+                )
+            finally:
+                for pid in _detached_recorded_pids(sync) | _recorded_pids(sync, 0):
+                    if pid and _win_pid_alive(pid):
+                        _win_force_kill(pid)
+
+
 if __name__ == "__main__":
     unittest.main()

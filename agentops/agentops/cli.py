@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import logging
+import signal
 import sys
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -35,6 +38,46 @@ from .workflow import WorkflowEngine, WorkflowResult, verdict_summary_for_task
 # The merge rule lives in finalize.py so the CLI and the desktop client cannot
 # drift apart. This alias remains for existing imports.
 _implementation_passed = implementation_passed
+
+logger = logging.getLogger(__name__)
+
+# Sentinel for "no SIGINT handler was installed" (skipped wiring), distinct
+# from any real prior handler (including signal.SIG_DFL / SIG_IGN).
+_SIGINT_NOT_INSTALLED: object = object()
+
+
+def _install_sigint_cancel(cancel_event: threading.Event) -> object:
+    """Route SIGINT to ``cancel_event.set()``; return the prior handler.
+
+    Main-thread only (``signal.signal`` raises ValueError elsewhere):
+    off the main thread, or on any installation failure, wiring is skipped
+    with a warning and the sentinel is returned so callers restore nothing.
+    The handler only re-sets the event, so a second SIGINT is idempotent --
+    deliberately no force-kill semantics: runtime/state cancellation plus
+    Phase 3 recovery remain the path to a terminal persisted status.
+    """
+    if threading.current_thread() is not threading.main_thread():
+        logger.warning("SIGINT cancellation wiring skipped: not on the main thread")
+        return _SIGINT_NOT_INSTALLED
+
+    def _handler(signum: int, frame: object) -> None:
+        cancel_event.set()
+
+    try:
+        return signal.signal(signal.SIGINT, _handler)
+    except (ValueError, OSError, RuntimeError) as error:
+        logger.warning("SIGINT cancellation wiring unavailable: %s", error)
+        return _SIGINT_NOT_INSTALLED
+
+
+def _restore_sigint_cancel(prior: object) -> None:
+    """Restore the handler returned by :func:`_install_sigint_cancel`."""
+    if prior is _SIGINT_NOT_INSTALLED:
+        return
+    try:
+        signal.signal(signal.SIGINT, prior)  # type: ignore[arg-type]
+    except (ValueError, OSError, RuntimeError) as error:
+        logger.warning("Failed to restore prior SIGINT handler: %s", error)
 
 
 @dataclass(frozen=True)
@@ -410,7 +453,14 @@ def main(argv: list[str] | None = None, services: CliServices | None = None) -> 
                 run_observer=observer,
                 systemd_run_enabled=config.systemd_run_enabled,
             )
-            result = asyncio.run(runner.run_agent(agent, args.prompt, Path.cwd()))
+            cancel_event = threading.Event()
+            sigint_prior = _install_sigint_cancel(cancel_event)
+            try:
+                result = asyncio.run(
+                    runner.run_agent(agent, args.prompt, Path.cwd(), cancel_event=cancel_event)
+                )
+            finally:
+                _restore_sigint_cancel(sigint_prior)
         except (KeyError, RuntimeError, OSError) as error:
             print(f"ERROR: {error}")
             return 1
@@ -712,6 +762,12 @@ def main(argv: list[str] | None = None, services: CliServices | None = None) -> 
     worktree = None
     workflow_id = None
     remove_worktree = False
+    # SIGINT -> cooperative cancel for this executing command only.  The
+    # prior handler is restored in the finally below on every exit path
+    # (normal, cancel, exception, early return), so embedding callers and
+    # tests are never left with our handler installed.
+    cancel_event = threading.Event()
+    sigint_prior = _install_sigint_cancel(cancel_event)
     try:
         specifications = None
         if definition and definition.get("tasks"):
@@ -729,13 +785,15 @@ def main(argv: list[str] | None = None, services: CliServices | None = None) -> 
         worktree = manager.create(args.cwd, description)
         if specifications is not None:
             workflow_id, _ = engine.create_workflow(description, specifications)
-            asyncio.run(engine.execute(workflow_id, worktree.path))
+            asyncio.run(engine.execute(workflow_id, worktree.path, cancel_event))
             # Custom DAGs get the same READY contract as the standard flow:
             # passed+verified verification, a passed review, and evidence.
             readiness = engine.workflow_readiness(workflow_id)
             result = WorkflowResult(workflow_id, readiness.ready, readiness.summary())
         else:
-            result = asyncio.run(engine.run_high_level(description, worktree.path))
+            result = asyncio.run(
+                engine.run_high_level(description, worktree.path, cancel_event=cancel_event)
+            )
         workflow_id = result.workflow_id
         # Phase 3: persist provenance so retry/merge validate against the
         # stored base even after restart (never memory-only).
@@ -809,6 +867,7 @@ def main(argv: list[str] | None = None, services: CliServices | None = None) -> 
         print(f"ERROR: {error}")
         return 1
     finally:
+        _restore_sigint_cancel(sigint_prior)
         if worktree is not None and remove_worktree:
             try:
                 manager.remove(worktree)

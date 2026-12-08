@@ -15,6 +15,7 @@ classifying results, persisting runs, and emitting domain events.
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import shutil
 import signal
@@ -27,6 +28,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic
 from typing import Any
+
+
+logger = logging.getLogger(__name__)
 
 
 class OperationCancelled(RuntimeError):
@@ -47,6 +51,181 @@ class ProcessResult:
 
 
 SpawnFactory = Callable[..., Awaitable[Any]]
+
+# Windows Job Object support (win32 only, fail-open everywhere else).
+# A job created with JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE kills every member
+# process when the last handle is closed.  ``ProcessRuntime.run_process``
+# owns one job per run for the whole run and closes it in a ``finally``, so
+# descendants whose intermediate parent already exited (invisible to a
+# ``taskkill /T`` tree walk from the root) still die with the run, and the
+# OS closes the handle -- killing members -- even if AgentOps itself dies.
+_JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
+_JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS = 9
+_PROCESS_SET_QUOTA = 0x0100
+_PROCESS_TERMINATE = 0x0001
+
+
+def _windows_kernel32() -> Any:
+    import ctypes
+
+    return ctypes.WinDLL("kernel32", use_last_error=True)
+
+
+class _WindowsJob:
+    """Strongly-owned Windows Job Object handle for one run.
+
+    The handle is held as a plain int attribute for the owner's lifetime;
+    :meth:`close` is idempotent, clears the attribute before calling
+    ``CloseHandle``, and is safe to call more than once (a second close is
+    a no-op).  Closing the last handle kills remaining members.
+    """
+
+    __slots__ = ("_handle",)
+
+    def __init__(self, handle: int) -> None:
+        if not handle:
+            raise OSError("CreateJobObjectW returned a null handle")
+        self._handle: int | None = int(handle)
+
+    @property
+    def handle(self) -> int | None:
+        return self._handle
+
+    @property
+    def closed(self) -> bool:
+        return self._handle is None
+
+    def assign_process(self, pid: int) -> None:
+        if self._handle is None:
+            raise OSError("Windows job object is closed")
+        _assign_process_to_job(self._handle, pid)
+
+    def close(self) -> None:
+        handle = self._handle
+        if handle is None:
+            return
+        self._handle = None
+        try:
+            import ctypes
+
+            kernel32 = _windows_kernel32()
+            kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+            kernel32.CloseHandle.restype = ctypes.c_bool
+            kernel32.CloseHandle(handle)
+        except Exception as error:  # noqa: BLE001 - close must never break a run
+            logger.warning("Failed to close Windows job object handle: %s", error)
+
+    def __enter__(self) -> _WindowsJob:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+
+def _assign_process_to_job(handle: int, pid: int) -> None:
+    """Assign ``pid`` to the job, raising OSError on any failure."""
+    import ctypes
+
+    kernel32 = _windows_kernel32()
+    kernel32.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_bool, ctypes.c_uint32]
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    kernel32.AssignProcessToJobObject.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    kernel32.AssignProcessToJobObject.restype = ctypes.c_bool
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    kernel32.CloseHandle.restype = ctypes.c_bool
+    process_handle = kernel32.OpenProcess(_PROCESS_SET_QUOTA | _PROCESS_TERMINATE, False, pid)
+    if not process_handle:
+        error = ctypes.get_last_error()
+        raise OSError(error, f"OpenProcess failed for pid {pid} (Win32 error {error})")
+    try:
+        if not kernel32.AssignProcessToJobObject(handle, process_handle):
+            error = ctypes.get_last_error()
+            raise OSError(
+                error, f"AssignProcessToJobObject failed for pid {pid} (Win32 error {error})"
+            )
+    finally:
+        kernel32.CloseHandle(process_handle)
+
+
+def _create_windows_job() -> _WindowsJob:
+    """Create a KILL_ON_JOB_CLOSE job handle, raising OSError on failure."""
+    if sys.platform != "win32":
+        raise OSError("Windows job objects are only available on win32")
+    import ctypes
+
+    class _BasicLimitInformation(ctypes.Structure):
+        _fields_ = [
+            ("PerProcessUserTimeLimit", ctypes.c_uint64),
+            ("PerJobUserTimeLimit", ctypes.c_uint64),
+            ("LimitFlags", ctypes.c_uint32),
+            ("MinimumWorkingSetSize", ctypes.c_size_t),
+            ("MaximumWorkingSetSize", ctypes.c_size_t),
+            ("ActiveProcessLimit", ctypes.c_uint32),
+            ("Affinity", ctypes.c_size_t),
+            ("PriorityClass", ctypes.c_uint32),
+            ("SchedulingClass", ctypes.c_uint32),
+        ]
+
+    class _IoCounters(ctypes.Structure):
+        _fields_ = [
+            ("ReadOperationCount", ctypes.c_uint64),
+            ("WriteOperationCount", ctypes.c_uint64),
+            ("OtherOperationCount", ctypes.c_uint64),
+            ("ReadTransferCount", ctypes.c_uint64),
+            ("WriteTransferCount", ctypes.c_uint64),
+            ("OtherTransferCount", ctypes.c_uint64),
+        ]
+
+    class _ExtendedLimitInformation(ctypes.Structure):
+        _fields_ = [
+            ("BasicLimitInformation", _BasicLimitInformation),
+            ("IoInfo", _IoCounters),
+            ("ProcessMemoryLimit", ctypes.c_size_t),
+            ("JobMemoryLimit", ctypes.c_size_t),
+            ("PeakProcessMemoryUsed", ctypes.c_size_t),
+            ("PeakJobMemoryUsed", ctypes.c_size_t),
+        ]
+
+    kernel32 = _windows_kernel32()
+    kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]
+    kernel32.CreateJobObjectW.restype = ctypes.c_void_p
+    kernel32.SetInformationJobObject.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+    ]
+    kernel32.SetInformationJobObject.restype = ctypes.c_bool
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    kernel32.CloseHandle.restype = ctypes.c_bool
+    handle = kernel32.CreateJobObjectW(None, None)
+    if not handle:
+        error = ctypes.get_last_error()
+        raise OSError(error, f"CreateJobObjectW failed (Win32 error {error})")
+    info = _ExtendedLimitInformation()
+    info.BasicLimitInformation.LimitFlags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    if not kernel32.SetInformationJobObject(
+        handle,
+        _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS,
+        ctypes.byref(info),
+        ctypes.sizeof(info),
+    ):
+        error = ctypes.get_last_error()
+        kernel32.CloseHandle(handle)
+        raise OSError(error, f"SetInformationJobObject failed (Win32 error {error})")
+    return _WindowsJob(handle)
+
+
+def _try_create_windows_job() -> _WindowsJob | None:
+    """Create a job fail-open: log once and return None on any failure."""
+    try:
+        return _create_windows_job()
+    except Exception as error:  # noqa: BLE001 - restricted envs must not break runs
+        logger.warning(
+            "Windows job object unavailable (%s); falling back to taskkill termination",
+            error,
+        )
+        return None
 
 
 @dataclass(frozen=True)
@@ -347,6 +526,13 @@ class ProcessRuntime:
         a ``None`` exit code (the code is unknown by design — the tree was
         killed, not reaped normally).  Cooperative cancellation returns a
         ``cancelled`` result; only external task cancellation raises.
+
+        On win32 with a runtime-owned spawn the child is assigned to a
+        KILL_ON_JOB_CLOSE Job Object owned by this wrapper (see
+        :class:`_WindowsJob`); closing it in the ``finally`` kills any
+        remaining descendants, including orphans whose intermediate parent
+        already exited.  Creation/assignment failures are fail-open: they
+        log once per run and keep the pre-existing taskkill behaviour.
         """
         argv = tuple(command)
         started = monotonic()
@@ -355,74 +541,100 @@ class ProcessRuntime:
         owns_process_group = self.spawn is None
         if input_bytes is not None:
             stdin = asyncio.subprocess.PIPE
-        process = await self.spawn_process(
-            *argv,
-            cwd=cwd,
-            env=env,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=stderr,
-            stdin=stdin,
-        )
-        if on_running is not None:
-            try:
-                on_running(process)
-            except Exception:
-                # A failing observer must not orphan the spawned child.
-                with suppress(Exception):
-                    await self.terminate_process(process, process_group=owns_process_group)
-                raise
+        # Windows Job Object (win32, runtime-owned spawns only): the job
+        # handle is owned by this wrapper for the whole run and closed in
+        # the finally below on every finish/cancel/timeout/error path.
+        # Injected factories bypass it exactly like the unified spawn
+        # policy (they may not return real processes), and any creation or
+        # assignment failure logs once and falls back to the existing
+        # taskkill /T termination in terminate_process().
+        job: _WindowsJob | None = None
+        if owns_process_group and sys.platform == "win32":
+            job = _try_create_windows_job()
         try:
+            process = await self.spawn_process(
+                *argv,
+                cwd=cwd,
+                env=env,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=stderr,
+                stdin=stdin,
+            )
+            if job is not None:
+                pid = getattr(process, "pid", None)
+                if isinstance(pid, int) and not isinstance(pid, bool):
+                    try:
+                        job.assign_process(pid)
+                    except Exception as error:  # noqa: BLE001 - fail-open (fast-exit race, nested jobs)
+                        logger.warning(
+                            "Windows job object assignment failed for pid %s (%s); "
+                            "falling back to taskkill termination",
+                            pid,
+                            error,
+                        )
+            if on_running is not None:
+                try:
+                    on_running(process)
+                except Exception:
+                    # A failing observer must not orphan the spawned child.
+                    with suppress(Exception):
+                        await self.terminate_process(process, process_group=owns_process_group)
+                    raise
             try:
-                stdout_bytes, stderr_bytes = await asyncio.wait_for(
-                    self.communicate_with_cancel(process, cancel_event, input_bytes),
-                    timeout=timeout,
-                )
-            except TimeoutError:
-                stdout_bytes, stderr_bytes = await self.terminate_process(
-                    process,
-                    process_group=owns_process_group,
-                )
-                return ProcessResult(
-                    argv,
-                    None,
-                    stdout_bytes,
-                    stderr_bytes,
-                    monotonic() - started,
-                    True,
-                    False,
-                )
-            except OperationCancelled:
-                stdout_bytes, stderr_bytes = await self.terminate_process(
-                    process,
-                    process_group=owns_process_group,
-                )
-                return ProcessResult(
-                    argv,
-                    getattr(process, "returncode", None),
-                    stdout_bytes,
-                    stderr_bytes,
-                    monotonic() - started,
-                    False,
-                    True,
-                )
-        except asyncio.CancelledError:
-            # An external task cancellation must not orphan the child: make a
-            # best-effort termination attempt, then propagate cancellation.
-            try:
-                await self.terminate_process(process, process_group=owns_process_group)
-            except BaseException:
-                pass
-            raise
-        duration = monotonic() - started
-        return ProcessResult(
-            argv,
-            getattr(process, "returncode", None),
-            stdout_bytes,
-            stderr_bytes,
-            duration,
-            False,
-            False,
-        )
+                try:
+                    stdout_bytes, stderr_bytes = await asyncio.wait_for(
+                        self.communicate_with_cancel(process, cancel_event, input_bytes),
+                        timeout=timeout,
+                    )
+                except TimeoutError:
+                    stdout_bytes, stderr_bytes = await self.terminate_process(
+                        process,
+                        process_group=owns_process_group,
+                    )
+                    return ProcessResult(
+                        argv,
+                        None,
+                        stdout_bytes,
+                        stderr_bytes,
+                        monotonic() - started,
+                        True,
+                        False,
+                    )
+                except OperationCancelled:
+                    stdout_bytes, stderr_bytes = await self.terminate_process(
+                        process,
+                        process_group=owns_process_group,
+                    )
+                    return ProcessResult(
+                        argv,
+                        getattr(process, "returncode", None),
+                        stdout_bytes,
+                        stderr_bytes,
+                        monotonic() - started,
+                        False,
+                        True,
+                    )
+            except asyncio.CancelledError:
+                # An external task cancellation must not orphan the child: make a
+                # best-effort termination attempt, then propagate cancellation.
+                try:
+                    await self.terminate_process(process, process_group=owns_process_group)
+                except BaseException:
+                    pass
+                raise
+            duration = monotonic() - started
+            return ProcessResult(
+                argv,
+                getattr(process, "returncode", None),
+                stdout_bytes,
+                stderr_bytes,
+                duration,
+                False,
+                False,
+            )
+        finally:
+            if job is not None:
+                job.close()
 
 
 __all__ = [

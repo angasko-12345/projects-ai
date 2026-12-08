@@ -12,6 +12,8 @@ in-memory store behind a close-suppressing wrapper.
 import asyncio
 import inspect
 import io
+import signal
+import threading
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -21,10 +23,13 @@ from unittest.mock import MagicMock, patch
 from agentops.agent_run import AgentRunContext, AgentRunOutcome, AgentRunStatus
 from agentops.artifacts import Artifact, ArtifactKind, ArtifactMissingError
 from agentops.cli import (
+    _SIGINT_NOT_INSTALLED,
     CliServices,
     _build_services,
+    _install_sigint_cancel,
     _print_text,
     _resolve_state_base,
+    _restore_sigint_cancel,
     build_parser,
     main,
 )
@@ -1235,7 +1240,9 @@ class TaskWorkflowCommandTests(CliTestCase):
         self.assertIn("RESULT: READY", stdout)
         self.assertIn("workflow: wf-1", stdout)
         self.assertIn("merged worktree changes", stdout)
-        engine.run_high_level.assert_called_once_with("ship it", FAKE_WORKTREE.path)
+        run_args, run_kwargs = engine.run_high_level.call_args
+        self.assertEqual(run_args, ("ship it", FAKE_WORKTREE.path))
+        self.assertIsInstance(run_kwargs.get("cancel_event"), threading.Event)
         finalize.assert_called_once()
         args = finalize.call_args.args
         self.assertEqual(args[3], "ship it")
@@ -1371,7 +1378,9 @@ class TaskWorkflowCommandTests(CliTestCase):
             code, stdout, _ = self._invoke(["workflow", "flow.yaml"], services)
         self.assertEqual(code, 0)
         self.assertIn("RESULT: READY", stdout)
-        engine.run_high_level.assert_called_once_with("high level", FAKE_WORKTREE.path)
+        run_args, run_kwargs = engine.run_high_level.call_args
+        self.assertEqual(run_args, ("high level", FAKE_WORKTREE.path))
+        self.assertIsInstance(run_kwargs.get("cancel_event"), threading.Event)
 
     def test_workflow_with_tasks_runs_the_dependency_graph(self):
         engine = MagicMock(name="engine")
@@ -1396,7 +1405,13 @@ class TaskWorkflowCommandTests(CliTestCase):
         self.assertEqual(code, 0)
         self.assertIn("RESULT: READY", stdout)
         engine.create_workflow.assert_called_once_with("custom flow", definition["tasks"])
-        engine.execute.assert_called_once_with("wf-1", FAKE_WORKTREE.path)
+        execute_args, execute_kwargs = engine.execute.call_args
+        self.assertEqual(execute_args[:2], ("wf-1", FAKE_WORKTREE.path))
+        # execute() receives the cancel event positionally (3rd arg) or by keyword.
+        passed_event = (
+            execute_args[2] if len(execute_args) > 2 else execute_kwargs.get("cancel_event")
+        )
+        self.assertIsInstance(passed_event, threading.Event)
         engine.workflow_readiness.assert_called_once_with("wf-1")
 
     def test_workflow_dependency_graph_not_ready_is_an_error(self):
@@ -1655,6 +1670,100 @@ class CliTests(unittest.TestCase):
     def test_workflow_requires_description(self):
         with self.assertRaises(SystemExit):
             main([])
+
+
+class SigintCancelTests(CliTestCase):
+    """SIGINT wires to the run cancel_event; prior handler always restored.
+
+    The retrieved handler is called directly -- no real signal is ever
+    sent to the test process.
+    """
+
+    def _task_services(self, engine):
+        state = MagicMock(name="state")
+        state.list_tasks.return_value = []
+        state.list_verification_runs.return_value = []
+        return self._services(
+            worktree_manager=self.manager,
+            state_store=lambda path: state,
+            workflow_engine=lambda *args, **kwargs: engine,
+            finalize=lambda *args, **kwargs: WorktreeFinalization(
+                changed=True, merged=True, conflict_error=None
+            ),
+            record_provenance=lambda *args, **kwargs: True,
+        )
+
+    def test_installed_handler_sets_event_and_restore_brings_back_prior(self):
+        prior = signal.getsignal(signal.SIGINT)
+        event = threading.Event()
+        installed_prior = _install_sigint_cancel(event)
+        self.addCleanup(_restore_sigint_cancel, installed_prior)
+        self.assertEqual(installed_prior, prior)
+        handler = signal.getsignal(signal.SIGINT)
+        self.assertTrue(callable(handler))
+        self.assertNotEqual(handler, prior)
+        handler(signal.SIGINT, None)  # direct call, never a real signal
+        self.assertTrue(event.is_set())
+        handler(signal.SIGINT, None)  # second SIGINT: idempotent re-set
+        self.assertTrue(event.is_set())
+        _restore_sigint_cancel(installed_prior)
+        self.assertEqual(signal.getsignal(signal.SIGINT), prior)
+
+    def test_install_off_main_thread_skips_wiring(self):
+        prior = signal.getsignal(signal.SIGINT)
+        event = threading.Event()
+        outcome: dict[str, object] = {}
+
+        def install():
+            outcome["prior"] = _install_sigint_cancel(event)
+
+        thread = threading.Thread(target=install)
+        with self.assertLogs("agentops.cli", level="WARNING") as logs:
+            thread.start()
+            thread.join(timeout=5)
+        self.assertFalse(thread.is_alive())
+        self.assertIs(outcome.get("prior"), _SIGINT_NOT_INSTALLED)
+        self.assertFalse(event.is_set())
+        self.assertEqual(signal.getsignal(signal.SIGINT), prior)
+        self.assertTrue(any("not on the main thread" in line for line in logs.output))
+
+    def test_task_handler_restored_after_wired_section_exits(self):
+        prior = signal.getsignal(signal.SIGINT)
+        self.addCleanup(signal.signal, signal.SIGINT, prior)
+        captured: dict[str, object] = {}
+
+        async def run_high_level(description, path, cancel_event=None):
+            captured["handler"] = signal.getsignal(signal.SIGINT)
+            captured["event"] = cancel_event
+            # Invoke the retrieved handler directly (no real signal).
+            captured["handler"](signal.SIGINT, None)
+            captured["set_after"] = cancel_event.is_set() if cancel_event else None
+            return WorkflowResult("wf-1", False, "cancelled")
+
+        engine = MagicMock(name="engine")
+        engine.run_high_level = MagicMock(side_effect=run_high_level)
+        code, _stdout, _stderr = self._invoke(["task", "ship it"], self._task_services(engine))
+        self.assertEqual(code, 0)
+        self.assertNotEqual(captured.get("handler"), prior)
+        self.assertTrue(captured.get("set_after"))
+        self.assertEqual(signal.getsignal(signal.SIGINT), prior)
+
+    def test_task_handler_restored_on_exception_path(self):
+        prior = signal.getsignal(signal.SIGINT)
+        self.addCleanup(signal.signal, signal.SIGINT, prior)
+        captured: dict[str, object] = {}
+
+        async def run_high_level(description, path, cancel_event=None):
+            captured["handler"] = signal.getsignal(signal.SIGINT)
+            raise RuntimeError("engine exploded")
+
+        engine = MagicMock(name="engine")
+        engine.run_high_level = MagicMock(side_effect=run_high_level)
+        code, stdout, _stderr = self._invoke(["task", "ship it"], self._task_services(engine))
+        self.assertEqual(code, 1)
+        self.assertIn("ERROR: engine exploded", stdout)
+        self.assertNotEqual(captured.get("handler"), prior)
+        self.assertEqual(signal.getsignal(signal.SIGINT), prior)
 
 
 def _run(argv, services):
