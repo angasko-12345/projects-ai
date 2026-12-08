@@ -2,4 +2,5 @@
 # (evaluation/datasets/manifest.json). A CRLF checkout (core.autocrlf=true
 # on Windows) would silently change every digest and fail dataset_state.
 evaluation/datasets/** text eol=lf
+evaluation/**/*.jsonl text eol=lf
 tests/data/** text eol=lf
