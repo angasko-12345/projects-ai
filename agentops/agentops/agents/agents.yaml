@@ -223,6 +223,7 @@
         "max_attempts": 2,
         "concurrency": 1,
         "max_repair_cycles": 1,
+        "execution_mode": "single_turn",
         "systemd_run_enabled": false,
         "pass_env": {
             "names": [],

@@ -121,6 +121,52 @@ class WorkflowEngine(
         self.degradation = degradation if degradation is not None else DegradationRecorder()
 
     @property
+    def execution_mode(self) -> str:
+        """Normalized execution mode; anything but ``single_turn`` is legacy."""
+        mode = str(getattr(self.config, "execution_mode", "autonomous") or "autonomous")
+        if mode.replace("-", "_") in {"single_turn", "human_in_the_loop", "hitl"}:
+            return "single_turn"
+        return "autonomous"
+
+    async def run_next_turn(
+        self,
+        workflow_id: str,
+        working_directory: str | Path,
+        cancel_event: threading.Event | None = None,
+    ) -> WorkflowResult:
+        """Run exactly one ready task, then stop for human review/handoff.
+
+        The single-turn counterpart of :meth:`execute`: the first ready
+        task runs (one agent turn, with its normal attempt/retry
+        semantics inside that turn), dependent tasks stay pending, and
+        the result is never READY from a turn alone.  A caller (GUI
+        Continue/Handoff) invokes it again to advance the next turn.
+        """
+        self.state.register_active_workflow(workflow_id)
+        try:
+            ready = self.state.ready_tasks(workflow_id)
+            if not ready:
+                return WorkflowResult(
+                    workflow_id,
+                    False,
+                    "No ready task; waiting for review or handoff.",
+                )
+            task = ready[0]
+            await self._execute_task(task, working_directory, cancel_event)
+            finished = self.state.get_task(task.id)
+            status = finished.status.value if finished is not None else "unknown"
+            role = finished.role if finished is not None else task.role
+            return WorkflowResult(
+                workflow_id,
+                False,
+                f"Turn complete: {role} task {task.id} is {status}; "
+                "waiting for review or handoff.",
+            )
+        finally:
+            self.state.refresh_workflow_status(workflow_id)
+            self.state.unregister_active_workflow(workflow_id)
+
+    @property
     def retry_policy(self) -> RetryPolicy:
         return RetryPolicy(
             max_attempts=self.config.max_attempts,
@@ -638,6 +684,17 @@ class WorkflowEngine(
         cancel_event: threading.Event | None = None,
     ) -> WorkflowResult:
         workflow_id, tasks = self.create_standard_workflow(description)
+        if self.execution_mode == "single_turn":
+            # Human-in-the-loop default (free-tier/GUI): exactly one turn,
+            # then stop.  Autonomous plan->verify->review->repair remains
+            # available by setting runtime.execution_mode to "autonomous".
+            self.state.register_active_workflow(workflow_id)
+            try:
+                return await self.run_next_turn(
+                    workflow_id, working_directory, cancel_event
+                )
+            finally:
+                self.state.unregister_active_workflow(workflow_id)
         # Hold the active mark across the gaps between execute() waves
         # (repair-task creation, readiness checks) as well as inside them;
         # the registry is refcounted, so execute()'s own marks nest safely.

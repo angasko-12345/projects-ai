@@ -114,6 +114,12 @@ class AppConfig:
     # Opt-in; None keeps routing and failure classification exactly as before.
     headroom: HeadroomConfig | None = None
     usage_limits: UsageLimitConfig | None = None
+    # "autonomous" (legacy programmatic default): ``run_high_level`` walks
+    # plan -> implement -> verify -> review plus bounded repairs in one
+    # call.  "single_turn": one human-in-the-loop turn per call, then the
+    # workflow waits for review/handoff (the bundled-config default, for
+    # free-tier GUI use).  Set explicitly in ``runtime.execution_mode``.
+    execution_mode: str = "autonomous"
 
 
 # Bundled as package data by AgentOps.spec, so it resolves identically from a
@@ -457,6 +463,21 @@ def load_config(path: str | Path | None = None) -> AppConfig:
     systemd_run_enabled = runtime.get("systemd_run_enabled", False)
     if not isinstance(systemd_run_enabled, bool):
         raise ValueError("runtime.systemd_run_enabled must be a boolean.")
+    execution_mode_raw = runtime.get("execution_mode", "autonomous")
+    _execution_modes = {
+        "autonomous": "autonomous",
+        "single_turn": "single_turn",
+        "single-turn": "single_turn",
+        "human_in_the_loop": "single_turn",
+        "human-in-the-loop": "single_turn",
+        "hitl": "single_turn",
+    }
+    if not isinstance(execution_mode_raw, str) or execution_mode_raw not in _execution_modes:
+        raise ValueError(
+            "runtime.execution_mode must be 'autonomous' or 'single_turn' "
+            "(aliases: 'human_in_the_loop', 'human-in-the-loop', 'hitl')."
+        )
+    execution_mode = _execution_modes[execution_mode_raw]
     if not isinstance(routing_enabled, bool):
         raise ValueError("runtime.routing_enabled must be a boolean.")
     pass_env = runtime.get("pass_env", {})
@@ -525,6 +546,7 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         max_review_rounds,
         headroom=headroom,
         usage_limits=usage_limits,
+        execution_mode=execution_mode,
     )
 
 
