@@ -44,6 +44,7 @@ from .failure import (
     match_usage_limit,
     parse_retry_after_seconds,
 )
+from .logging import redact_text
 from .registry import DetectedAgent
 
 
@@ -180,6 +181,7 @@ class CliWorkerAdapter:
         self._clock = clock
         self._active_event: threading.Event | None = None
         self._lock = threading.Lock()
+        self._turn_lock = threading.Lock()
 
     @property
     def name(self) -> str:
@@ -206,6 +208,10 @@ class CliWorkerAdapter:
                     self.name, WorkerState.ERROR, f"cooldown lookup failed: {error}"
                 )
             if found is not None:
+                if found.name != self.name:
+                    found = WorkerStatus(
+                        self.name, found.state, found.reason, found.reset_at
+                    )
                 return found
         return WorkerStatus(self.name, WorkerState.READY)
 
@@ -225,6 +231,11 @@ class CliWorkerAdapter:
                 succeeded=False,
                 status=status,
                 error=status.reason or f"worker is {status.state.value}",
+            )
+        if not self._turn_lock.acquire(blocking=False):
+            busy = WorkerStatus(self.name, WorkerState.ERROR, "worker is busy on another turn")
+            return TurnResult(
+                worker=self.name, succeeded=False, status=busy, error=busy.reason
             )
         event = turn.cancel_event or threading.Event()
         with self._lock:
@@ -257,27 +268,36 @@ class CliWorkerAdapter:
                 )
             )
         except Exception as error:
+            message = redact_text(str(error))
             return TurnResult(
                 worker=self.name,
                 succeeded=False,
-                status=WorkerStatus(self.name, WorkerState.ERROR, str(error)),
-                error=str(error),
+                status=WorkerStatus(self.name, WorkerState.ERROR, message),
+                error=message,
                 duration_seconds=self._clock() - started,
             )
         finally:
             with self._lock:
                 if self._active_event is event:
                     self._active_event = None
+            self._turn_lock.release()
         stdout = str(getattr(result, "stdout", "") or "")
         stderr = str(getattr(result, "stderr", "") or "")
-        duration = float(getattr(result, "duration_seconds", 0.0) or 0.0)
+        try:
+            duration = float(getattr(result, "duration_seconds", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            duration = 0.0
         succeeded = bool(getattr(result, "succeeded", False))
+        # Match limits on the raw tail, but never hand unredacted agent
+        # output onward: TurnResult is built to be persisted/logged.
+        clean_out = redact_text(stdout)
+        clean_err = redact_text(stderr)
         if succeeded:
             return TurnResult(
                 worker=self.name,
                 succeeded=True,
                 status=WorkerStatus(self.name, WorkerState.READY),
-                output=stdout,
+                output=clean_out,
                 exit_code=getattr(result, "exit_code", None),
                 duration_seconds=duration,
             )
@@ -295,17 +315,17 @@ class CliWorkerAdapter:
                 status=WorkerStatus(
                     self.name, WorkerState.COOLDOWN, reason=reason, reset_at=reset_at
                 ),
-                output=stdout,
-                error=stderr.strip() or reason,
+                output=clean_out,
+                error=clean_err.strip() or reason,
                 exit_code=getattr(result, "exit_code", None),
                 duration_seconds=duration,
             )
-        reason = (stderr or stdout).strip() or "agent run failed"
+        reason = redact_text((stderr or stdout).strip()) or "agent run failed"
         return TurnResult(
             worker=self.name,
             succeeded=False,
             status=WorkerStatus(self.name, WorkerState.ERROR, reason),
-            output=stdout,
+            output=clean_out,
             error=reason,
             exit_code=getattr(result, "exit_code", None),
             duration_seconds=duration,
@@ -376,7 +396,7 @@ class EchoWorkerAdapter:
                 target = directory / "mock-echo.txt"
                 prefix = "" if target.exists() else ""
                 with target.open("a", encoding="utf-8") as handle:
-                    handle.write(f"{prefix}{prompt}\n")
+                    handle.write(f"{prefix}{redact_text(prompt)}\n")
             except OSError as error:
                 return TurnResult(
                     worker=self._name,
@@ -384,7 +404,7 @@ class EchoWorkerAdapter:
                     status=WorkerStatus(self._name, WorkerState.ERROR, str(error)),
                     error=str(error),
                 )
-        preview = prompt.strip().splitlines()[0] if prompt.strip() else ""
+        preview = redact_text(prompt.strip().splitlines()[0] if prompt.strip() else "")
         return TurnResult(
             worker=self._name,
             succeeded=True,

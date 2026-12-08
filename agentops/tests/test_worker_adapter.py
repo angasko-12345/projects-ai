@@ -3,6 +3,7 @@
 import asyncio
 import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,7 +13,7 @@ from agentops.agent_run import AgentRunMetadata
 from agentops.config import AppConfig, AgentConfig, load_config
 from agentops.context_pack import ContextPacker, files_from_diff, pack_context
 from agentops.registry import DetectedAgent
-from agentops.runner import RunResult
+from agentops.runner import OperationCancelled, RunResult
 from agentops.state import StateStore
 from agentops.tasks import TaskStatus
 from agentops.worker_adapter import (
@@ -152,6 +153,68 @@ class CliWorkerAdapterTests(unittest.TestCase):
         self.assertEqual(adapter.get_status().reset_at, 9999.0)
         self.assertFalse(adapter.send_turn(WorkerTurn("hi", ".")).succeeded)
 
+    def test_output_and_errors_are_redacted_before_return(self):
+        secret = "AKIA" + "IOSFODNN7EXAMPLE"
+
+        async def run_agent(agent, prompt, directory, task_id=None, cancel_event=None):
+            return _fake_result(stdout=f"key is {secret}", succeeded=True)
+
+        adapter = self._adapter(run_agent)
+        result = adapter.send_turn(WorkerTurn("hi", "."))
+        self.assertTrue(result.succeeded)
+        self.assertNotIn(secret, result.output)
+
+    def test_send_turn_inside_event_loop_returns_error_result(self):
+        async def run_agent(agent, prompt, directory, task_id=None, cancel_event=None):
+            return _fake_result(stdout="unreachable")
+
+        adapter = self._adapter(run_agent)
+
+        async def call():
+            return adapter.send_turn(WorkerTurn("hi", "."))
+
+        result = asyncio.run(call())
+        self.assertFalse(result.succeeded)
+        self.assertIn("event loop", result.error or "")
+
+    def test_cancel_reaches_in_flight_turn(self):
+        started = threading.Event()
+
+        async def run_agent(agent, prompt, directory, task_id=None, cancel_event=None):
+            started.set()
+            for _ in range(500):
+                if cancel_event is not None and cancel_event.is_set():
+                    break
+                await asyncio.sleep(0.01)
+            return _fake_result(
+                stdout="", stderr="cancelled", exit_code=-1, succeeded=False
+            )
+
+        adapter = self._adapter(run_agent)
+        outcome = {}
+
+        def run():
+            outcome["result"] = adapter.send_turn(WorkerTurn("slow", "."))
+
+        thread = threading.Thread(target=run)
+        thread.start()
+        self.assertTrue(started.wait(timeout=5))
+        self.assertTrue(adapter.cancel())
+        thread.join(timeout=10)
+        self.assertFalse(thread.is_alive())
+        self.assertFalse(outcome["result"].succeeded)
+
+    def test_cooldown_lookup_failure_is_error_not_crash(self):
+        def broken(name):
+            raise RuntimeError("store down")
+
+        adapter = CliWorkerAdapter(
+            _detected(), SimpleNamespace(run_agent=None), cooldown_lookup=broken
+        )
+        status = adapter.get_status()
+        self.assertEqual(status.state, WorkerState.ERROR)
+        self.assertIn("store down", status.reason or "")
+
 
 class ContextPackerTests(unittest.TestCase):
     DIFF = (
@@ -200,6 +263,37 @@ class ContextPackerTests(unittest.TestCase):
         )
         self.assertEqual(pack.last_limit_error, "usage limit reached")
         self.assertEqual(pack.touched_files[0], "a.py")
+
+    def test_pack_from_records_takes_last_failure_in_store_order(self):
+        # StateStore.list_failures is oldest-first: the newest failure wins.
+        pack = ContextPacker().pack_from_records(
+            goal="Continue",
+            failures=[
+                {"primary_error": "oldest failure"},
+                {"primary_error": "usage limit reached just now"},
+            ],
+        )
+        self.assertEqual(pack.last_limit_error, "usage limit reached just now")
+
+    def test_pack_from_records_parses_diff_stat_files(self):
+        pack = ContextPacker().pack_from_records(
+            goal="Continue",
+            runs=[
+                {
+                    "files_changed": [],
+                    "diff_stat": " src/app.py | 12 ++++++------\n README.md | 2 +-\n",
+                }
+            ],
+        )
+        self.assertEqual(pack.touched_files, ("src/app.py", "README.md"))
+
+    def test_max_files_overflow_counts_outside_touched_files(self):
+        pack = ContextPacker(max_files=1).pack(
+            goal="x", touched_files=["a.py", "b.py", "c.py"]
+        )
+        self.assertEqual(pack.touched_files, ("a.py",))
+        self.assertEqual(pack.omitted_files, 2)
+        self.assertIn("(+2 more)", pack.render())
 
 
 class ExecutionModeConfigTests(unittest.TestCase):
@@ -313,6 +407,33 @@ class SingleTurnEngineTests(unittest.TestCase):
         )
         self.assertIn("verification", verification.summary)
         self.assertEqual(self.calls, ["architecture", "implementation"])
+
+    def test_single_turn_workflow_can_be_driven_to_ready(self):
+        passed_check = MagicMock(succeeded=True, output="tests passed")
+        self.verifier.run = MagicMock(
+            return_value=asyncio.sleep(0, result=[passed_check])
+        )
+        engine = self._engine()
+        result = asyncio.run(engine.run_high_level("Add dark mode", Path.cwd()))
+        for _ in range(3):
+            result = asyncio.run(engine.run_next_turn(result.workflow_id, Path.cwd()))
+        self.assertTrue(result.ready)
+        self.assertIn("READY", result.summary)
+        self.assertEqual(
+            self.calls, ["architecture", "implementation", "review"]
+        )
+
+    def test_run_next_turn_cancel_before_claim_is_terminal_failed(self):
+        engine = self._engine()
+        result = asyncio.run(engine.run_high_level("Add dark mode", Path.cwd()))
+        cancel_event = threading.Event()
+        cancel_event.set()
+        with self.assertRaises(OperationCancelled):
+            asyncio.run(
+                engine.run_next_turn(result.workflow_id, Path.cwd(), cancel_event)
+            )
+        workflow = self.state.get_workflow(result.workflow_id)
+        self.assertEqual(str(workflow.status), "failed")
 
 
 if __name__ == "__main__":

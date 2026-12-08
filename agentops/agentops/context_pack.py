@@ -38,6 +38,19 @@ def files_from_diff(diff_text: str) -> tuple[str, ...]:
     return tuple(seen)
 
 
+_DIFF_STAT_RE = re.compile(r"^\s*(.+?)\s*\|\s*\d+", re.MULTILINE)
+
+
+def files_from_diff_stat(stat_text: str) -> tuple[str, ...]:
+    """Files named by ``git diff --stat`` per-file lines."""
+    seen: list[str] = []
+    for match in _DIFF_STAT_RE.finditer(stat_text or ""):
+        path = match.group(1).strip()
+        if path and path not in seen and "files changed" not in path:
+            seen.append(path)
+    return tuple(seen)
+
+
 def diff_stats(diff_text: str) -> tuple[int, int]:
     """(added, removed) line counts of a unified diff, headers excluded."""
     added = removed = 0
@@ -57,6 +70,9 @@ class ContextPack:
     diff_summary: str
     last_limit_error: str | None = None
     diff_excerpt: str = ""
+    # Files beyond the packer's cap, counted here instead of polluting
+    # touched_files with a sentinel path.
+    omitted_files: int = 0
 
     def render(self) -> str:
         """The prompt block handed to the next worker."""
@@ -64,6 +80,8 @@ class ContextPack:
         if self.touched_files:
             lines.append("Touched files:")
             lines.extend(f"- {path}" for path in self.touched_files)
+            if self.omitted_files:
+                lines.append(f"- (+{self.omitted_files} more)")
         else:
             lines.append("Touched files: none recorded")
         lines.append(f"Diff summary: {self.diff_summary}")
@@ -91,6 +109,7 @@ class ContextPack:
             "diff_summary": self.diff_summary,
             "last_limit_error": self.last_limit_error,
             "diff_excerpt": self.diff_excerpt,
+            "omitted_files": self.omitted_files,
             "prompt": self.render(),
         }
 
@@ -129,14 +148,12 @@ class ContextPacker:
         for path in files_from_diff(diff_text):
             if path not in files:
                 files.append(path)
-        shown = files[: self.max_files]
-        if len(files) > len(shown):
-            shown.append(f"(+{len(files) - len(shown)} more)")
+        shown = tuple(files[: self.max_files])
+        omitted = max(0, len(files) - len(shown))
         if diff_summary is None:
             added, removed = diff_stats(diff_text)
-            count = len([item for item in files if not item.startswith("(+")])
             diff_summary = (
-                f"{count} file(s) changed, +{added}/-{removed} lines"
+                f"{len(files)} file(s) changed, +{added}/-{removed} lines"
                 if diff_text
                 else "no diff recorded"
             )
@@ -148,10 +165,11 @@ class ContextPacker:
                 excerpt += "\n[... diff excerpt truncated ...]"
         return ContextPack(
             goal=redact_text(str(goal)),
-            touched_files=tuple(shown),
+            touched_files=shown,
             diff_summary=redact_text(str(diff_summary)),
             last_limit_error=redact_text(error) if error else None,
             diff_excerpt=excerpt,
+            omitted_files=omitted,
         )
 
     def pack_from_records(
@@ -178,8 +196,12 @@ class ContextPacker:
                         files.append(cleaned)
             stat = run.get("diff_stat")
             if stat and not files:
-                files.extend(files_from_diff(str(stat)))
+                files.extend(
+                    files_from_diff_stat(str(stat)) or files_from_diff(str(stat))
+                )
         error_note: str | None = None
+        # StateStore.list_failures is oldest-first, so the LAST note is the
+        # newest failure; taking the first would resurrect a stale error.
         for failure in failures or ():
             note = (
                 str(failure.get("primary_error") or "").strip()
@@ -187,8 +209,7 @@ class ContextPacker:
                 or str(failure.get("category") or "").strip()
             )
             if note:
-                error_note = note  # serialized newest-first: keep the first
-                break
+                error_note = note
         if error_note is None:
             for task in reversed(list(tasks or ())):
                 result = str(task.get("result") or "")
@@ -216,5 +237,6 @@ __all__ = [
     "ContextPacker",
     "diff_stats",
     "files_from_diff",
+    "files_from_diff_stat",
     "pack_context",
 ]

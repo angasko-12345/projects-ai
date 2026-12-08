@@ -15,6 +15,7 @@ from ..agent_run import (
 from ..agent_result import AgentResultStatus
 from ..execution_model import (
     StateTransitionError,
+    assess_workflow_readiness,
     assert_report_consistent,
     assert_task_completion,
     assert_tasks_ready,
@@ -138,14 +139,23 @@ class WorkflowEngine(
 
         The single-turn counterpart of :meth:`execute`: the first ready
         task runs (one agent turn, with its normal attempt/retry
-        semantics inside that turn), dependent tasks stay pending, and
-        the result is never READY from a turn alone.  A caller (GUI
-        Continue/Handoff) invokes it again to advance the next turn.
+        semantics inside that turn) and dependent tasks stay pending.
+        The result is READY only when the turn (or a previous one)
+        completes the standard readiness contract; otherwise it waits.
+        A caller invokes it again to advance the next turn, so a
+        single-turn workflow can still be driven to READY one reviewed
+        turn at a time.
         """
         self.state.register_active_workflow(workflow_id)
+        cancelled = False
         try:
             ready = self.state.ready_tasks(workflow_id)
             if not ready:
+                readiness = assess_workflow_readiness(
+                    self.state.list_tasks(workflow_id), workflow_id
+                )
+                if readiness.ready:
+                    return WorkflowResult(workflow_id, True, readiness.summary())
                 return WorkflowResult(
                     workflow_id,
                     False,
@@ -156,15 +166,27 @@ class WorkflowEngine(
             finished = self.state.get_task(task.id)
             status = finished.status.value if finished is not None else "unknown"
             role = finished.role if finished is not None else task.role
+            readiness = assess_workflow_readiness(
+                self.state.list_tasks(workflow_id), workflow_id
+            )
+            if readiness.ready:
+                return WorkflowResult(workflow_id, True, readiness.summary())
             return WorkflowResult(
                 workflow_id,
                 False,
                 f"Turn complete: {role} task {task.id} is {status}; "
                 "waiting for review or handoff.",
             )
+        except OperationCancelled:
+            # Remembered for the refresh below, exactly as in execute():
+            # cancellation before any task claimed is still terminal.
+            cancelled = True
+            raise
         finally:
-            self.state.refresh_workflow_status(workflow_id)
-            self.state.unregister_active_workflow(workflow_id)
+            try:
+                self.state.refresh_workflow_status(workflow_id, cancelled=cancelled)
+            finally:
+                self.state.unregister_active_workflow(workflow_id)
 
     @property
     def retry_policy(self) -> RetryPolicy:
