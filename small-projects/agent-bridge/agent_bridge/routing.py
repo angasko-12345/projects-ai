@@ -33,6 +33,29 @@ TASK_TRANSITIONS: dict[str, frozenset[str]] = {
 
 DEFAULT_PRESENCE_TTL_SECONDS = 90
 
+RELAY_MODES = frozenset({"direct", "pending_approval"})
+DEFAULT_RELAY_MODE = "pending_approval"
+
+
+def validate_relay_mode(mode: Any) -> str:
+    """Return the normalized relay mode, or raise ValueError."""
+    normalized = str(mode or "").strip().lower()
+    if normalized not in RELAY_MODES:
+        allowed = ", ".join(sorted(RELAY_MODES))
+        raise ValueError(f"invalid relay mode {normalized!r}; allowed modes: {allowed}")
+    return normalized
+
+
+def relay_gate(mode: Any, has_to_participant: bool, sender_is_user: bool) -> bool:
+    """True when a targeted message must wait for approval before delivery.
+
+    Only a participant-targeted message from a non-user sender under a
+    non-direct mode is gated. User-sent and untargeted messages, and any
+    targeted message in direct mode, pass immediately.
+    """
+    normalized = validate_relay_mode(mode)
+    return bool(has_to_participant) and normalized != "direct" and not sender_is_user
+
 
 def _parse_time(value: Any) -> datetime | None:
     if value is None:
@@ -163,12 +186,16 @@ def choose_task_assignee(
 
 
 __all__ = [
+    "DEFAULT_RELAY_MODE",
     "MESSAGE_KINDS",
+    "RELAY_MODES",
     "TASK_STATUSES",
     "TASK_TRANSITIONS",
     "can_transition",
     "choose_task_assignee",
     "presence_is_online",
+    "relay_gate",
     "validate_message_kind",
+    "validate_relay_mode",
     "validate_task_transition",
 ]

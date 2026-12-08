@@ -16,9 +16,15 @@ from typing import Any
 
 from . import routing
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _SECRET_KEY_PARTS = ("token", "key", "secret", "password")
+
+_RELAY_MODE_KEY = "relay_mode"
+_MESSAGE_COLUMNS = (
+    "id, conversation_id, sender, recipient, kind, body, reply_to, "
+    "status, created_at, to_participant, approval_state"
+)
 
 _V1_STATEMENTS: tuple[str, ...] = (
     """
@@ -106,6 +112,35 @@ CREATE TABLE IF NOT EXISTS context_entries (
     "CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, id)",
     "CREATE INDEX IF NOT EXISTS idx_messages_recipient ON messages(recipient, status, id)",
     "CREATE INDEX IF NOT EXISTS idx_tasks_status_assigned ON tasks(status, assigned_to)",
+)
+
+_V2_STATEMENTS: tuple[str, ...] = (
+    "ALTER TABLE agents ADD COLUMN participant_id TEXT",
+    "ALTER TABLE agents ADD COLUMN display_label TEXT",
+    "ALTER TABLE agents ADD COLUMN role TEXT",
+    "ALTER TABLE agents ADD COLUMN cwd TEXT",
+    "ALTER TABLE agents ADD COLUMN branch TEXT",
+    "ALTER TABLE messages ADD COLUMN to_participant TEXT",
+    "ALTER TABLE messages ADD COLUMN approval_state TEXT",
+    "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+    "UPDATE agents SET participant_id = name WHERE participant_id IS NULL",
+    "CREATE INDEX IF NOT EXISTS idx_messages_approval_state ON messages(approval_state)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_agents_participant_id "
+    "ON agents(participant_id) WHERE participant_id IS NOT NULL",
+)
+
+_MIGRATIONS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
+    (
+        1,
+        "baseline: agents, projects, conversations, messages, tasks, "
+        "approvals, context entries",
+        _V1_STATEMENTS,
+    ),
+    (
+        2,
+        "participant relay: agent participant fields, message approval_state, meta",
+        _V2_STATEMENTS,
+    ),
 )
 
 
@@ -202,41 +237,44 @@ class BridgeStore:
         raise last_error
 
     def _migrate(self, conn: sqlite3.Connection) -> None:
-        """Apply v1. Backup-first note: callers upgrading a real file should
-        back it up before first open; v1 DDL is additive IF NOT EXISTS, so
-        re-running it never rewrites existing rows."""
+        """Apply pending migrations in order. Backup-first note: callers
+        upgrading a real file should back it up before first open; every
+        migration here is additive, so re-running never rewrites rows."""
         conn.execute(
             "CREATE TABLE IF NOT EXISTS schema_migrations ("
             "version INTEGER PRIMARY KEY, description TEXT NOT NULL, "
             "applied_at TEXT NOT NULL)"
         )
-        row = conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()
-        applied = int(row[0]) if row and row[0] is not None else 0
-        if applied >= SCHEMA_VERSION:
-            return
-        # Separate statements inside BEGIN IMMEDIATE: executescript would
-        # commit the pending transaction and defeat rollback.
-        conn.execute("BEGIN IMMEDIATE")
-        try:
+        # Separate statements inside BEGIN IMMEDIATE per version:
+        # executescript would commit the pending transaction and defeat
+        # rollback.
+        for version, description, statements in _MIGRATIONS:
             row = conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()
-            if int(row[0] or 0) >= SCHEMA_VERSION:
-                conn.execute("ROLLBACK")
-                return
-            for statement in _V1_STATEMENTS:
-                conn.execute(statement)
-            conn.execute(
-                "INSERT INTO schema_migrations(version, description, applied_at) "
-                "VALUES (?, ?, ?)",
-                (1, "baseline: agents, projects, conversations, messages, tasks, "
-                    "approvals, context entries", _utc_now()),
-            )
-            conn.execute("COMMIT")
-        except BaseException:
+            applied = int(row[0]) if row and row[0] is not None else 0
+            if applied >= version:
+                continue
+            conn.execute("BEGIN IMMEDIATE")
             try:
-                conn.execute("ROLLBACK")
-            except sqlite3.Error:
-                pass
-            raise
+                row = conn.execute(
+                    "SELECT MAX(version) FROM schema_migrations"
+                ).fetchone()
+                if int(row[0] or 0) >= version:
+                    conn.execute("ROLLBACK")
+                    continue
+                for statement in statements:
+                    conn.execute(statement)
+                conn.execute(
+                    "INSERT INTO schema_migrations(version, description, applied_at) "
+                    "VALUES (?, ?, ?)",
+                    (version, description, _utc_now()),
+                )
+                conn.execute("COMMIT")
+            except BaseException:
+                try:
+                    conn.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+                raise
 
     def close(self) -> None:
         with self._lock:
@@ -253,6 +291,11 @@ class BridgeStore:
             "metadata": _parse_json(row["metadata"], {}),
             "last_seen_at": row["last_seen_at"],
             "created_at": row["created_at"],
+            "participant_id": row["participant_id"],
+            "display_label": row["display_label"],
+            "role": row["role"],
+            "cwd": row["cwd"],
+            "branch": row["branch"],
         }
         agent["online"] = routing.presence_is_online(
             agent["last_seen_at"], now, ttl_seconds=90
@@ -271,6 +314,11 @@ class BridgeStore:
         kind: str = "agent",
         capabilities: Any = None,
         metadata: Any = None,
+        participant_id: str | None = None,
+        display_label: str | None = None,
+        role: str | None = None,
+        cwd: str | None = None,
+        branch: str | None = None,
     ) -> dict[str, Any]:
         name = str(name or "").strip()
         if not name:
@@ -279,26 +327,55 @@ class BridgeStore:
         meta = metadata if isinstance(metadata, dict) else ({} if metadata is None else metadata)
         if not isinstance(meta, dict):
             raise ValueError("agent metadata must be an object")
+        participant = str(participant_id).strip() if participant_id else name
+        stored_cwd = Path(cwd).as_posix() if cwd else None
         now = _utc_now()
         with self._lock:
             existing = self.connection.execute(
                 "SELECT name FROM agents WHERE name = ?", (name,)
             ).fetchone()
-            if existing is None:
-                self.connection.execute(
-                    "INSERT INTO agents(name, kind, capabilities, metadata, "
-                    "last_seen_at, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                    (name, str(kind or "agent"), json.dumps(caps), json.dumps(meta), now, now),
-                )
-            else:
-                self.connection.execute(
-                    "UPDATE agents SET kind = ?, capabilities = ?, metadata = ?, "
-                    "last_seen_at = ? WHERE name = ?",
-                    (str(kind or "agent"), json.dumps(caps), json.dumps(meta), now, name),
-                )
+            try:
+                if existing is None:
+                    self.connection.execute(
+                        "INSERT INTO agents(name, kind, capabilities, metadata, "
+                        "last_seen_at, created_at, participant_id, display_label, "
+                        "role, cwd, branch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (
+                            name, str(kind or "agent"), json.dumps(caps),
+                            json.dumps(meta), now, now, participant,
+                            display_label, role, stored_cwd, branch,
+                        ),
+                    )
+                else:
+                    self.connection.execute(
+                        "UPDATE agents SET kind = ?, capabilities = ?, metadata = ?, "
+                        "last_seen_at = ?, participant_id = ?, display_label = ?, "
+                        "role = ?, cwd = ?, branch = ? WHERE name = ?",
+                        (
+                            str(kind or "agent"), json.dumps(caps), json.dumps(meta),
+                            now, participant, display_label, role, stored_cwd,
+                            branch, name,
+                        ),
+                    )
+            except sqlite3.IntegrityError as error:
+                raise ValueError(
+                    f"participant_id {participant!r} is already in use"
+                ) from error
         agent = self.get_agent(name)
         assert agent is not None
         return agent
+
+    def get_agent_by_participant(
+        self, participant_id: str, now: Any = None
+    ) -> dict[str, Any] | None:
+        with self._lock:
+            row = self.connection.execute(
+                "SELECT name, kind, capabilities, metadata, last_seen_at, created_at, "
+                "participant_id, display_label, role, cwd, branch "
+                "FROM agents WHERE participant_id = ?",
+                (str(participant_id),),
+            ).fetchone()
+        return self._agent_dict(row, now) if row else None
 
     def heartbeat(self, name: str) -> dict[str, Any]:
         now = _utc_now()
@@ -315,7 +392,8 @@ class BridgeStore:
     def get_agent(self, name: str, now: Any = None) -> dict[str, Any] | None:
         with self._lock:
             row = self.connection.execute(
-                "SELECT name, kind, capabilities, metadata, last_seen_at, created_at "
+                "SELECT name, kind, capabilities, metadata, last_seen_at, created_at, "
+                "participant_id, display_label, role, cwd, branch "
                 "FROM agents WHERE name = ?",
                 (str(name),),
             ).fetchone()
@@ -324,10 +402,32 @@ class BridgeStore:
     def list_agents(self, now: Any = None) -> list[dict[str, Any]]:
         with self._lock:
             rows = self.connection.execute(
-                "SELECT name, kind, capabilities, metadata, last_seen_at, created_at "
+                "SELECT name, kind, capabilities, metadata, last_seen_at, created_at, "
+                "participant_id, display_label, role, cwd, branch "
                 "FROM agents ORDER BY name"
             ).fetchall()
         return [self._agent_dict(row, now) for row in rows]
+
+    # -- relay mode -----------------------------------------------------------
+
+    def get_relay_mode(self) -> str:
+        with self._lock:
+            row = self.connection.execute(
+                "SELECT value FROM meta WHERE key = ?", (_RELAY_MODE_KEY,)
+            ).fetchone()
+        if row is None:
+            return routing.DEFAULT_RELAY_MODE
+        return routing.validate_relay_mode(str(row["value"]))
+
+    def set_relay_mode(self, mode: str) -> str:
+        normalized = routing.validate_relay_mode(mode)
+        with self._lock:
+            self.connection.execute(
+                "INSERT INTO meta(key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (_RELAY_MODE_KEY, normalized),
+            )
+        return normalized
 
     # -- projects -----------------------------------------------------------
 
@@ -424,23 +524,48 @@ class BridgeStore:
         recipient: str | None = None,
         kind: str = "message",
         reply_to: int | None = None,
+        to_participant: str | None = None,
     ) -> dict[str, Any]:
         sender_text = str(sender or "").strip()
         if not sender_text:
             raise ValueError("message sender is required")
         normalized_kind = routing.validate_message_kind(kind)
         now = _utc_now()
+        participant_text = str(to_participant).strip() if to_participant else ""
         with self._lock:
             conv = self.connection.execute(
                 "SELECT id FROM conversations WHERE id = ?", (int(conversation_id),)
             ).fetchone()
             if conv is None:
                 raise KeyError(f"unknown conversation {conversation_id}")
+            effective_recipient = recipient
+            stored_to_participant: str | None = None
+            approval_state: str | None = None
+            if participant_text:
+                agent_row = self.connection.execute(
+                    "SELECT name FROM agents WHERE participant_id = ?",
+                    (participant_text,),
+                ).fetchone()
+                if agent_row is None:
+                    raise ValueError(f"unknown participant {participant_text!r}")
+                stored_to_participant = participant_text
+                if effective_recipient is None:
+                    effective_recipient = str(agent_row["name"])
+                needs_approval = routing.relay_gate(
+                    self.get_relay_mode(),
+                    True,
+                    sender_text == "user",
+                )
+                approval_state = "pending_approval" if needs_approval else None
             cursor = self.connection.execute(
                 "INSERT INTO messages(conversation_id, sender, recipient, kind, body, "
-                "reply_to, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (int(conversation_id), sender_text, recipient, normalized_kind,
-                 str(body), reply_to, "sent", now),
+                "reply_to, status, created_at, to_participant, approval_state) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    int(conversation_id), sender_text, effective_recipient,
+                    normalized_kind, str(body), reply_to, "sent", now,
+                    stored_to_participant, approval_state,
+                ),
             )
             mid = int(cursor.lastrowid)
             self.connection.execute(
@@ -448,8 +573,7 @@ class BridgeStore:
                 (now, int(conversation_id)),
             )
             row = self.connection.execute(
-                "SELECT id, conversation_id, sender, recipient, kind, body, reply_to, "
-                "status, created_at FROM messages WHERE id = ?",
+                f"SELECT {_MESSAGE_COLUMNS} FROM messages WHERE id = ?",
                 (mid,),
             ).fetchone()
         return self._row_dict(row)
@@ -459,8 +583,7 @@ class BridgeStore:
     ) -> list[dict[str, Any]]:
         with self._lock:
             rows = self.connection.execute(
-                "SELECT id, conversation_id, sender, recipient, kind, body, reply_to, "
-                "status, created_at FROM messages "
+                f"SELECT {_MESSAGE_COLUMNS} FROM messages "
                 "WHERE conversation_id = ? AND id > ? ORDER BY id ASC LIMIT ?",
                 (int(conversation_id), int(since_id or 0), int(limit or 100)),
             ).fetchall()
@@ -474,14 +597,108 @@ class BridgeStore:
             raise ValueError("poll recipient is required")
         with self._lock:
             rows = self.connection.execute(
-                "SELECT id, conversation_id, sender, recipient, kind, body, reply_to, "
-                "status, created_at FROM messages "
+                f"SELECT {_MESSAGE_COLUMNS} FROM messages "
                 "WHERE id > ? AND sender != ? "
                 "AND (recipient = ? OR recipient IS NULL OR recipient = '*') "
+                "AND (approval_state IS NULL "
+                "OR approval_state NOT IN ('pending_approval', 'rejected')) "
                 "ORDER BY id ASC LIMIT ?",
                 (int(since_id or 0), target, target, int(limit or 100)),
             ).fetchall()
         return [self._row_dict(row) for row in rows]
+
+    def wait_for_messages(
+        self,
+        recipient_agent: str,
+        timeout_seconds: float = 25,
+        since_id: int = 0,
+        poll_interval: float = 0.25,
+    ) -> dict[str, Any]:
+        timeout = float(timeout_seconds)
+        if timeout < 0:
+            raise ValueError("timeout_seconds must not be negative")
+        if poll_interval <= 0:
+            raise ValueError("poll_interval must be positive")
+        effective = min(timeout, 30.0)
+        deadline = time.monotonic() + effective
+        while True:
+            messages = self.poll_messages(recipient_agent, since_id=since_id)
+            if messages:
+                return {"messages": messages, "timed_out": False}
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return {"messages": [], "timed_out": True}
+            time.sleep(min(float(poll_interval), remaining))
+
+    def list_pending_relay(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self.connection.execute(
+                f"SELECT {_MESSAGE_COLUMNS} FROM messages "
+                "WHERE approval_state = 'pending_approval' ORDER BY id ASC"
+            ).fetchall()
+        return [self._row_dict(row) for row in rows]
+
+    def decide_relay(
+        self,
+        message_id: int,
+        decision: str,
+        body: str | None = None,
+        guidance: str | None = None,
+        decided_by: str | None = None,
+    ) -> dict[str, Any]:
+        normalized = str(decision or "").strip().lower()
+        if normalized not in ("approve", "reject", "edit"):
+            raise ValueError("decision must be 'approve', 'reject', or 'edit'")
+        if normalized == "edit" and not str(body or "").strip():
+            raise ValueError("edit decision requires a non-empty body")
+        with self._lock:
+            row = self.connection.execute(
+                f"SELECT {_MESSAGE_COLUMNS} FROM messages WHERE id = ?",
+                (int(message_id),),
+            ).fetchone()
+            if row is None:
+                raise KeyError(f"unknown message {message_id}")
+            if str(row["approval_state"] or "") != "pending_approval":
+                raise ValueError(f"message {message_id} is not pending approval")
+            now = _utc_now()
+            if normalized == "approve":
+                self.connection.execute(
+                    "UPDATE messages SET approval_state = 'approved' WHERE id = ?",
+                    (int(message_id),),
+                )
+            elif normalized == "reject":
+                self.connection.execute(
+                    "UPDATE messages SET approval_state = 'rejected' WHERE id = ?",
+                    (int(message_id),),
+                )
+            else:
+                self.connection.execute(
+                    "UPDATE messages SET body = ?, approval_state = 'approved' "
+                    "WHERE id = ?",
+                    (str(body), int(message_id)),
+                )
+            guidance_message: dict[str, Any] | None = None
+            if guidance is not None and str(guidance).strip():
+                cursor = self.connection.execute(
+                    "INSERT INTO messages(conversation_id, sender, recipient, kind, "
+                    "body, reply_to, status, created_at, to_participant, "
+                    "approval_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        int(row["conversation_id"]), "user", row["recipient"],
+                        "guidance", str(guidance), int(message_id), "sent", now,
+                        None, None,
+                    ),
+                )
+                guidance_row = self.connection.execute(
+                    f"SELECT {_MESSAGE_COLUMNS} FROM messages WHERE id = ?",
+                    (int(cursor.lastrowid),),
+                ).fetchone()
+                guidance_message = self._row_dict(guidance_row)
+            updated_row = self.connection.execute(
+                f"SELECT {_MESSAGE_COLUMNS} FROM messages WHERE id = ?",
+                (int(message_id),),
+            ).fetchone()
+        return {"message": self._row_dict(updated_row), "guidance_message": guidance_message}
 
     # -- tasks --------------------------------------------------------------
 

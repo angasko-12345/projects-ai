@@ -6,7 +6,7 @@ const HOST_CHANNELS = [
   ["gemini.google.com", "consumer:gemini"],
   ["aistudio.google.com", "consumer:aistudio"]
 ];
-const DEFAULT_SERVER = "http://127.0.0.1:8765";
+const DEFAULT_SERVER = "http://127.0.0.1:6767";
 const UNSUPPORTED_TEXT = "Open ChatGPT, Claude, Gemini, or AI Studio in this tab. The companion does not read page content.";
 
 const elements = {};
@@ -410,7 +410,7 @@ function bindEvents() {
       if (!parsed.protocol.startsWith("http")) throw new Error("Server URL must start with http:// or https://.");
       elements.serverUrlInput.value = parsed.protocol + "//" + parsed.host;
     } catch (error) {
-      setFeedback(elements.settingsFeedback, "Settings were not saved. Cause: " + error.message + " Next action: enter a server URL such as http://127.0.0.1:8765, then select Save settings again.", "is-error");
+      setFeedback(elements.settingsFeedback, "Settings were not saved. Cause: " + error.message + " Next action: enter a server URL such as http://127.0.0.1:6767, then select Save settings again.", "is-error");
       elements.serverUrlInput.focus();
       return;
     }

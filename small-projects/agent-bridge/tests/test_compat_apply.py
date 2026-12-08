@@ -29,7 +29,7 @@ def _temp_dir(test_case):
     return Path(tmp.name)
 
 
-def _ok_run(stdout="agent-bridge  http://127.0.0.1:8765\n"):
+def _ok_run(stdout="agent-bridge  http://127.0.0.1:6767\n"):
     def run(args, **kwargs):
         return SimpleNamespace(stdout=stdout, stderr="")
 

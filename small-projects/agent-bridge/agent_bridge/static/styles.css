@@ -383,6 +383,15 @@ a {
   margin-bottom: 0.9rem;
 }
 
+.relay-mode-field {
+  max-width: 24rem;
+  margin-bottom: 0.9rem;
+}
+
+.relay-field {
+  margin-top: 0.7rem;
+}
+
 input[type="text"],
 input[type="number"],
 input:not([type]),

@@ -101,6 +101,7 @@ class McpTests(unittest.TestCase):
                 "bridge_dashboard",
                 "bridge_create_conversation",
                 "bridge_list_conversations",
+                "bridge_wait_for_message",
             ],
         )
         for tool in response["result"]["tools"]:
@@ -152,6 +153,95 @@ class McpTests(unittest.TestCase):
 
         dash = self._tool_result(self._call_tool("bridge_dashboard", {}))
         self.assertIn("agents", dash)
+
+    def test_register_participant_fields_roundtrip(self):
+        agent = self._tool_result(
+            self._call_tool(
+                "bridge_register_agent",
+                {
+                    "name": "opencode-a",
+                    "kind": "opencode",
+                    "participant_id": "opencode-A",
+                    "display_label": "OpenCode A",
+                    "role": "worker",
+                    "cwd": r"D:\work\a",
+                    "branch": "feat/a",
+                },
+            )
+        )
+        self.assertEqual(agent["participant_id"], "opencode-A")
+        self.assertEqual(agent["display_label"], "OpenCode A")
+        self.assertEqual(agent["cwd"], "D:/work/a")
+
+    def test_wait_for_message_immediate_and_timeout(self):
+        self._tool_result(
+            self._call_tool("bridge_register_agent", {"name": "alice", "kind": "cli"})
+        )
+        self._tool_result(
+            self._call_tool("bridge_register_agent", {"name": "bob", "kind": "cli"})
+        )
+        conv = self._tool_result(
+            self._call_tool("bridge_create_conversation", {"title": "Chat"})
+        )
+        self._tool_result(
+            self._call_tool(
+                "bridge_send_message",
+                {
+                    "conversation_id": conv["id"],
+                    "sender": "alice",
+                    "body": "waiting bob",
+                    "recipient": "bob",
+                },
+            )
+        )
+        # Already-present message returns immediately even with a huge
+        # timeout argument (the store caps it at 30 internally).
+        waited = self._tool_result(
+            self._call_tool(
+                "bridge_wait_for_message",
+                {"agent": "bob", "timeout_seconds": 999, "since_id": 0},
+            )
+        )
+        self.assertFalse(waited["timed_out"])
+        self.assertEqual(waited["messages"][0]["body"], "waiting bob")
+
+        timed_out = self._tool_result(
+            self._call_tool(
+                "bridge_wait_for_message",
+                {"agent": "bob", "timeout_seconds": 0.2, "since_id": 999},
+            )
+        )
+        self.assertTrue(timed_out["timed_out"])
+        self.assertEqual(timed_out["messages"], [])
+
+    def test_wait_for_message_delivery_from_thread(self):
+        import threading
+        import time
+
+        self._tool_result(
+            self._call_tool("bridge_register_agent", {"name": "alice", "kind": "cli"})
+        )
+        conv = self._tool_result(
+            self._call_tool("bridge_create_conversation", {"title": "Chat"})
+        )
+
+        def deliver():
+            time.sleep(0.3)
+            self.store.add_message(
+                conv["id"], "alice", "late hello", recipient="bob"
+            )
+
+        thread = threading.Thread(target=deliver, daemon=True)
+        thread.start()
+        waited = self._tool_result(
+            self._call_tool(
+                "bridge_wait_for_message",
+                {"agent": "bob", "timeout_seconds": 5},
+            )
+        )
+        thread.join(timeout=5)
+        self.assertFalse(waited["timed_out"])
+        self.assertEqual(waited["messages"][0]["body"], "late hello")
 
     def test_context_tools(self):
         project = self.store.upsert_project("demo")

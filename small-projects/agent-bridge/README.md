@@ -30,7 +30,8 @@ python -m agent_bridge serve
 
 Defaults (verified against `serve --help`):
 
-- Host 127.0.0.1, port 8765. Only loopback hosts are accepted.
+- Host 127.0.0.1, port 6767 (or `AGENT_BRIDGE_PORT`). Only loopback hosts
+  are accepted.
 - Database: `agent-bridge.db` in the current directory (override with
   `--db <path>` or the `AGENT_BRIDGE_DB` environment variable).
 - Token file: `<db>.token` beside the database (`agent-bridge.db.token` by
@@ -41,10 +42,10 @@ Defaults (verified against `serve --help`):
   is given.
 - Stop the server with Ctrl+C in that terminal.
 
-Useful serve flags: `--port 8766`, `--db D:\tmp\agent-bridge-demo\demo.db`,
+Useful serve flags: `--port 6769`, `--db D:\tmp\agent-bridge-demo\demo.db`,
 `--no-browser`. Run `python -m agent_bridge serve --help` for the full list.
 
-The GUI is at <http://127.0.0.1:8765/>. The token lives in the token file
+The GUI is at <http://127.0.0.1:6767/>. The token lives in the token file
 above and in the GUI's Extension setup panel. The CLI, the Chrome
 companion, and scripts each need that current token.
 
@@ -90,7 +91,7 @@ hostname.
    Gemini at gemini.google.com, or AI Studio at aistudio.google.com) and
    open the Agent Bridge Companion side panel.
 4. In the panel's Settings, paste the token (server URL defaults to
-   `http://127.0.0.1:8765`), select Save settings, then Check connection.
+   `http://127.0.0.1:6767`), select Save settings, then Check connection.
 5. In "Current tab", select Detect channel in this tab.
 6. In "Messages for this channel", select Refresh messages. The panel
    polls for the detected channel name and for `browser-companion`, then
@@ -113,7 +114,7 @@ the GUI Connections tab.
 Connection flags (`--url`, `--token`, `--token-file`) work before or after
 the subcommand, for example `agent-bridge --token <token> agents` or
 `agent-bridge agents --token <token>`. Defaults: URL
-`http://127.0.0.1:8765` (or `AGENT_BRIDGE_URL`), token from `--token`, then
+`http://127.0.0.1:6767` (or `AGENT_BRIDGE_URL`), token from `--token`, then
 `AGENT_BRIDGE_TOKEN`, then `--token-file` (or `AGENT_BRIDGE_TOKEN_FILE`;
 if neither is set and `./agent-bridge.db.token` exists in the current
 directory, it is used). If a token value starts with `-`, pass it as
@@ -271,8 +272,9 @@ counts-only dashboard summary, and ends with `DEMO PASS`.
 ## Troubleshooting
 
 - Port in use: restart with another port, for example
-  `python -m agent_bridge serve --port 8766`, and update `--url` for the
-  CLI and the Server URL in the companion Settings to match.
+  `python -m agent_bridge serve --port 6769`, and update `--url` for the
+  CLI and the Server URL in the companion Settings to match. (6768 stays
+  reserved for the future tunnel server; it never serves this GUI.)
 - Token mismatch after restart: the token normally persists via
   `agent-bridge.db.token`, so a mismatch usually means it was rotated or
   the token file differs. Copy the current one from the GUI Connections

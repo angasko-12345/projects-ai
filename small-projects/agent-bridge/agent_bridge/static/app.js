@@ -36,7 +36,13 @@ const state = {
   taskFilter: "",
   activeTab: "chats",
   rotateTimerId: null,
-  rotateArmed: false
+  rotateArmed: false,
+  pendingApprovalsCount: 0,
+  pendingRelayCount: 0,
+  approvalsCountKnown: false,
+  relayCountKnown: false,
+  relayMessages: [],
+  relayMode: "pending_approval"
 };
 
 const TAB_IDS = ["chats", "waiting", "connections", "tasks"];
@@ -177,40 +183,74 @@ async function copyText(text, feedbackNode, successText, fallbackField) {
   }
 }
 
-function updateApprovalsBadge(count) {
+function updateWaitingBadge() {
   if (!elements.approvalsBadge) return;
-  const total = Number(count) || 0;
+  const waitingTab = byId("tab-waiting");
+  if (!state.approvalsCountKnown || !state.relayCountKnown) {
+    elements.approvalsBadge.textContent = "0";
+    elements.approvalsBadge.hidden = true;
+    if (waitingTab) waitingTab.setAttribute("aria-label", "Waiting on You, pending count unavailable");
+    return;
+  }
+  const total = state.pendingApprovalsCount + state.pendingRelayCount;
   elements.approvalsBadge.textContent = String(total);
   elements.approvalsBadge.hidden = total === 0;
-  const waitingTab = byId("tab-waiting");
   if (waitingTab) {
-    waitingTab.setAttribute("aria-label", total === 1 ? "Waiting on You, 1 pending approval" : "Waiting on You, " + total + " pending approvals");
+    waitingTab.setAttribute("aria-label", total === 1 ? "Waiting on You, 1 item waiting" : "Waiting on You, " + total + " items waiting");
   }
+}
+
+function updateApprovalsBadge(count) {
+  state.pendingApprovalsCount = Number(count) || 0;
+  state.approvalsCountKnown = true;
+  updateWaitingBadge();
+}
+
+function updateRelayBadge(count) {
+  state.pendingRelayCount = Number(count) || 0;
+  state.relayCountKnown = true;
+  updateWaitingBadge();
 }
 
 function setApprovalBadgeUnavailable() {
-  if (!elements.approvalsBadge) return;
-  elements.approvalsBadge.textContent = "0";
-  elements.approvalsBadge.hidden = true;
-  const waitingTab = byId("tab-waiting");
-  if (waitingTab) {
-    waitingTab.setAttribute("aria-label", "Waiting on You, pending approval count unavailable");
-  }
+  state.approvalsCountKnown = false;
+  updateWaitingBadge();
+}
+
+function setRelayBadgeUnavailable() {
+  state.relayCountKnown = false;
+  updateWaitingBadge();
 }
 
 async function loadApprovalBadge() {
-  try {
-    const data = await api("/api/approvals?status=pending");
-    const approvals = Array.isArray(data.approvals) ? data.approvals : [];
-    updateApprovalsBadge(approvals.length);
-  } catch {
-    setApprovalBadgeUnavailable();
+  const results = await Promise.allSettled([
+    api("/api/approvals?status=pending"),
+    api("/api/relay/pending")
+  ]);
+  if (results[0].status === "fulfilled") {
+    const approvals = Array.isArray(results[0].value.approvals) ? results[0].value.approvals : [];
+    state.pendingApprovalsCount = approvals.length;
+    state.approvalsCountKnown = true;
+  } else {
+    state.approvalsCountKnown = false;
   }
+  if (results[1].status === "fulfilled") {
+    const messages = Array.isArray(results[1].value.messages) ? results[1].value.messages : [];
+    state.pendingRelayCount = messages.length;
+    state.relayCountKnown = true;
+  } else {
+    state.relayCountKnown = false;
+  }
+  updateWaitingBadge();
 }
 
 async function loadTabData(tab, quiet) {
   if (tab === "waiting") {
-    await loadApprovals({ quiet: quiet });
+    await Promise.allSettled([
+      loadApprovals({ quiet: quiet }),
+      loadRelayPending({ quiet: quiet }),
+      loadRelaySettings()
+    ]);
     return;
   }
   if (tab === "connections") {
@@ -751,6 +791,233 @@ async function decideApproval(approvalId, decision, button) {
   }
 }
 
+async function loadRelaySettings() {
+  try {
+    const data = await api("/api/relay/settings");
+    const mode = data.mode === "direct" ? "direct" : "pending_approval";
+    state.relayMode = mode;
+    if (elements.relayMode && document.activeElement !== elements.relayMode) {
+      elements.relayMode.value = mode;
+    }
+  } catch (error) {
+    setFeedback(elements.relaySettingsFeedback, "Relay mode could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then reopen the Waiting on You tab or reload the page.", "is-error");
+  }
+}
+
+function harvestRelayDrafts() {
+  const drafts = {};
+  if (!elements.relayList) return drafts;
+  for (const item of elements.relayList.children) {
+    const id = item.dataset ? item.dataset.relayId : "";
+    if (!id) continue;
+    const editBox = item.querySelector(".relay-edit-box");
+    const guidanceBox = item.querySelector(".relay-guidance-box");
+    const feedback = item.querySelector(".relay-feedback");
+    drafts[id] = {
+      edit: editBox ? editBox.value : null,
+      guidance: guidanceBox ? guidanceBox.value : null,
+      feedbackText: feedback ? feedback.textContent : "",
+      feedbackKind: feedback && feedback.classList.contains("is-error") ? "is-error" : (feedback && feedback.classList.contains("is-success") ? "is-success" : "")
+    };
+  }
+  return drafts;
+}
+
+function currentRelayIds() {
+  if (!elements.relayList) return [];
+  return Array.from(elements.relayList.children).map(function (item) {
+    return item.dataset && item.dataset.relayId ? item.dataset.relayId : "";
+  });
+}
+
+async function loadRelayPending(options) {
+  const quiet = Boolean(options && options.quiet);
+  if (!quiet) setNote(elements.relayStatus, "Loading relay messages.", false);
+  const focusKey = captureFocusKey(elements.relayList);
+  try {
+    const data = await api("/api/relay/pending");
+    const messages = Array.isArray(data.messages) ? data.messages : [];
+    state.relayMessages = messages;
+    updateRelayBadge(messages.length);
+    const incomingIds = messages.map(function (message) { return String(message.id); });
+    if (incomingIds.join("|") !== currentRelayIds().join("|")) {
+      renderRelayMessages(messages);
+      restoreFocusKey(elements.relayList, focusKey);
+    }
+    if (!quiet || elements.relayStatus.classList.contains("is-error")) {
+      setNote(elements.relayStatus, messages.length ? messages.length + " relay messages waiting for a decision." : "No relay messages are waiting for a decision right now.", false);
+    }
+  } catch (error) {
+    setRelayBadgeUnavailable();
+    clearNode(elements.relayList);
+    elements.relayEmpty.hidden = true;
+    setNote(elements.relayStatus, "Relay messages could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then wait for the next automatic refresh or reload the page.", true);
+  }
+}
+
+function renderRelayMessages(messages) {
+  updateRelayBadge(messages.length);
+  const drafts = harvestRelayDrafts();
+  clearNode(elements.relayList);
+  elements.relayEmpty.hidden = messages.length !== 0;
+  messages.forEach(function (message, index) {
+    const item = make("li");
+    item.dataset.relayId = String(message.id);
+    item.appendChild(make("p", "entry-title", message.sender || "Unknown sender"));
+    const metaParts = [];
+    if (message.recipient) metaParts.push("Recipient: " + message.recipient);
+    if (message.to_participant) metaParts.push("Participant: " + message.to_participant);
+    if (message.conversation_id !== undefined && message.conversation_id !== null) metaParts.push("Conversation: " + message.conversation_id);
+    if (message.kind) metaParts.push("Kind: " + message.kind);
+    if (message.created_at) metaParts.push(formatTime(message.created_at));
+    item.appendChild(make("p", "entry-meta", metaParts.join(". ")));
+    if (message.body) item.appendChild(make("p", "entry-body", message.body));
+
+    const draft = drafts[String(message.id)];
+    const safeId = String(message.id !== undefined ? message.id : index).replace(/[^A-Za-z0-9_-]/g, "-");
+
+    const editField = make("div", "field relay-field");
+    const editLabel = document.createElement("label");
+    const editId = "relay-edit-" + safeId + "-" + index;
+    editLabel.htmlFor = editId;
+    editLabel.textContent = "Edit before sending (optional)";
+    const editBox = document.createElement("textarea");
+    editBox.id = editId;
+    editBox.className = "relay-edit-box";
+    editBox.rows = 3;
+    editBox.value = draft && draft.edit !== null ? draft.edit : (message.body || "");
+    editBox.dataset.focusKey = "relay-" + message.id + "-edit";
+    editField.appendChild(editLabel);
+    editField.appendChild(editBox);
+    item.appendChild(editField);
+
+    const guidanceField = make("div", "field relay-field");
+    const guidanceLabel = document.createElement("label");
+    const guidanceId = "relay-guidance-" + safeId + "-" + index;
+    guidanceLabel.htmlFor = guidanceId;
+    guidanceLabel.textContent = "Guidance for the receiving session (optional)";
+    const guidanceBox = document.createElement("textarea");
+    guidanceBox.id = guidanceId;
+    guidanceBox.className = "relay-guidance-box";
+    guidanceBox.rows = 2;
+    guidanceBox.value = draft && draft.guidance !== null ? draft.guidance : "";
+    guidanceBox.dataset.focusKey = "relay-" + message.id + "-guidance";
+    guidanceField.appendChild(guidanceLabel);
+    guidanceField.appendChild(guidanceBox);
+    item.appendChild(guidanceField);
+
+    const feedback = make("p", "feedback relay-feedback");
+    feedback.setAttribute("role", "status");
+    feedback.setAttribute("aria-live", "polite");
+    if (draft && draft.feedbackText) setFeedback(feedback, draft.feedbackText, draft.feedbackKind || "");
+    item.appendChild(feedback);
+
+    const row = make("div", "button-row");
+    const approveButton = document.createElement("button");
+    approveButton.type = "button";
+    approveButton.className = "button primary small";
+    approveButton.dataset.focusKey = "relay-" + message.id + "-approve";
+    approveButton.setAttribute("data-relay-approve", "true");
+    approveButton.textContent = "Approve";
+    const rejectButton = document.createElement("button");
+    rejectButton.type = "button";
+    rejectButton.className = "button secondary small";
+    rejectButton.dataset.focusKey = "relay-" + message.id + "-reject";
+    rejectButton.textContent = "Reject";
+    const editButton = document.createElement("button");
+    editButton.type = "button";
+    editButton.className = "button secondary small";
+    editButton.dataset.focusKey = "relay-" + message.id + "-edit-approve";
+    editButton.textContent = "Approve with edits";
+    editButton.disabled = !editBox.value.trim();
+    row.appendChild(approveButton);
+    row.appendChild(rejectButton);
+    row.appendChild(editButton);
+    item.appendChild(row);
+
+    const controls = {
+      editBox: editBox,
+      guidanceBox: guidanceBox,
+      feedback: feedback,
+      buttons: [approveButton, rejectButton, editButton],
+      editButton: editButton,
+      itemIndex: index
+    };
+    editBox.addEventListener("input", function () {
+      editButton.disabled = !editBox.value.trim();
+      if (!editBox.value.trim()) return;
+      if (feedback.classList.contains("is-error")) setFeedback(feedback, "", "");
+    });
+    approveButton.addEventListener("click", function () {
+      decideRelay(message, "approve", controls);
+    });
+    rejectButton.addEventListener("click", function () {
+      decideRelay(message, "reject", controls);
+    });
+    editButton.addEventListener("click", function () {
+      decideRelay(message, "edit", controls);
+    });
+    elements.relayList.appendChild(item);
+  });
+}
+
+async function decideRelay(message, decision, controls) {
+  const editBox = controls.editBox;
+  const guidanceBox = controls.guidanceBox;
+  const feedback = controls.feedback;
+  if (decision === "edit" && !editBox.value.trim()) {
+    setFeedback(feedback, "Edited message is empty. Type the message to send in Edit before sending, or select Approve to send the original text.", "is-error");
+    editBox.focus();
+    return;
+  }
+  const payload = {
+    decision: decision,
+    decided_by: identity()
+  };
+  if (decision === "edit") {
+    payload.body = editBox.value;
+    if (guidanceBox.value.trim()) payload.guidance = guidanceBox.value;
+  }
+  for (const button of controls.buttons) button.disabled = true;
+  setFeedback(feedback, "", "");
+  let succeeded = false;
+  try {
+    const data = await api("/api/relay/" + encodeURIComponent(message.id) + "/decide", {
+      method: "POST",
+      body: payload
+    });
+    succeeded = true;
+    let text;
+    if (decision === "reject") {
+      text = "Relay message " + message.id + " rejected by " + identity() + ".";
+    } else if (decision === "edit") {
+      text = "Relay message " + message.id + " approved with edits by " + identity() + ".";
+    } else {
+      text = "Relay message " + message.id + " approved by " + identity() + ".";
+    }
+    if (data && data.guidance_message && data.guidance_message.id !== undefined) {
+      text += " Guidance message " + data.guidance_message.id + " was created.";
+    }
+    setNote(elements.relayStatus, text, false);
+    await loadRelayPending({ quiet: true });
+    const remaining = elements.relayList.querySelectorAll("[data-relay-approve]");
+    if (remaining.length) {
+      const target = remaining[Math.min(controls.itemIndex, remaining.length - 1)];
+      if (target && target.focus) target.focus();
+    } else if (elements.relayHeading) {
+      elements.relayHeading.focus();
+    }
+  } catch (error) {
+    setFeedback(feedback, "Relay decision was not sent. Cause: " + error.message + " Next action: check the server connection, then try again. Your edits are still in the boxes above.", "is-error");
+    setNote(elements.relayStatus, "Relay decision for message " + message.id + " was not sent. Cause: " + error.message + " Next action: check the server connection in the header, then select Approve, Reject, or Approve with edits again.", true);
+  } finally {
+    if (!succeeded) {
+      for (const button of controls.buttons) button.disabled = false;
+      controls.editButton.disabled = !editBox.value.trim();
+    }
+  }
+}
+
 async function loadContext(options) {
   const quiet = Boolean(options && options.quiet);
   const projectId = elements.contextProject.value || state.selectedProjectId || "";
@@ -880,6 +1147,29 @@ function bindEvents() {
 
   elements.retryHealthButton.addEventListener("click", function () {
     checkHealth();
+  });
+
+  elements.relayMode.addEventListener("change", async function () {
+    const previousMode = state.relayMode;
+    const nextMode = elements.relayMode.value === "direct" ? "direct" : "pending_approval";
+    elements.relayMode.disabled = true;
+    setFeedback(elements.relaySettingsFeedback, "", "");
+    try {
+      const data = await api("/api/relay/settings", {
+        method: "POST",
+        body: { mode: nextMode }
+      });
+      const savedMode = data.mode === "direct" ? "direct" : nextMode;
+      state.relayMode = savedMode;
+      elements.relayMode.value = savedMode;
+      setFeedback(elements.relaySettingsFeedback, savedMode === "direct" ? "Targeted session messages will be sent directly." : "Targeted session messages will wait for your approval.", "is-success");
+      await loadRelayPending({ quiet: true });
+    } catch (error) {
+      elements.relayMode.value = previousMode;
+      setFeedback(elements.relaySettingsFeedback, "Relay mode was not changed. Cause: " + error.message + " Next action: check the server connection in the header, then select the mode again.", "is-error");
+    } finally {
+      elements.relayMode.disabled = false;
+    }
   });
 
   elements.taskStatusFilter.addEventListener("change", function () {
@@ -1267,6 +1557,7 @@ async function init() {
     "taskStatusFilter", "tasksStatus", "taskList", "tasksEmpty", "createTaskForm", "taskTitle", "taskBody", "taskAssignee", "agentNameList",
     "taskCapability", "taskPriority", "taskProject", "taskConversation", "createTaskFeedback",
     "approvalsStatus", "approvalList", "approvalsEmpty",
+    "relayHeading", "relayMode", "relaySettingsFeedback", "relayStatus", "relayList", "relayEmpty",
     "createProjectForm", "projectName", "projectRootPath", "createProjectFeedback",
     "contextProject", "projectsStatus", "contextStatus", "contextList", "contextEmpty",
     "addContextForm", "contextAuthor", "contextKey", "contextBody", "addContextFeedback", "addContextSubmit",
@@ -1306,6 +1597,8 @@ async function init() {
     loadConversations({ quiet: false }),
     loadTasks({ quiet: false }),
     loadApprovals({ quiet: false }),
+    loadRelayPending({ quiet: false }),
+    loadRelaySettings(),
     loadToken()
   ]);
   if (!state.selectedProjectId && state.projects.length) {

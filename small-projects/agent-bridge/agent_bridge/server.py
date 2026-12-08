@@ -420,6 +420,11 @@ class Handler(BaseHTTPRequestHandler):
                 kind=_str(data, "kind", "agent") or "agent",
                 capabilities=data.get("capabilities"),
                 metadata=data.get("metadata") or {},
+                participant_id=_str(data, "participant_id") or None,
+                display_label=_str(data, "display_label") or None,
+                role=_str(data, "role") or None,
+                cwd=_str(data, "cwd") or None,
+                branch=_str(data, "branch") or None,
             )
             return 201, agent
         if len(head) == 3 and head[0] == "agents" and head[2] == "heartbeat":
@@ -489,6 +494,7 @@ class Handler(BaseHTTPRequestHandler):
                     recipient=_str(data, "recipient") or None,
                     kind=_str(data, "kind", "message") or "message",
                     reply_to=_opt_int(data.get("reply_to")),
+                    to_participant=_str(data, "to_participant") or None,
                 )
                 return 201, message
             raise ApiError(405, "Method not allowed.")
@@ -503,6 +509,48 @@ class Handler(BaseHTTPRequestHandler):
                 limit=_int_field(data, "limit", 100),
             )
             return 200, {"messages": messages}
+        if head == ["messages", "wait"] and method == "POST":
+            data = body()
+            agent_name = _str(data, "agent").strip()
+            if not agent_name:
+                raise ApiError(400, "Wait agent is required.")
+            timeout_raw = data.get("timeout_seconds", 25)
+            try:
+                timeout_value = float(timeout_raw)
+            except (TypeError, ValueError) as exc:
+                raise ApiError(400, "Expected a number for timeout_seconds.") from exc
+            result = store.wait_for_messages(
+                agent_name,
+                timeout_seconds=timeout_value,
+                since_id=_int_field(data, "since_id", 0),
+            )
+            return 200, result
+
+        # Relay (participant-targeted message approval)
+        if head == ["relay", "settings"] and method == "GET":
+            return 200, {"mode": store.get_relay_mode()}
+        if head == ["relay", "settings"] and method == "POST":
+            data = body()
+            mode = store.set_relay_mode(_str(data, "mode"))
+            return 200, {"mode": mode}
+        if head == ["relay", "pending"] and method == "GET":
+            return 200, {"messages": store.list_pending_relay()}
+        if len(head) == 3 and head[0] == "relay" and head[2] == "decide" and method == "POST":
+            mid = _opt_int(head[1])
+            if mid is None:
+                raise ApiError(400, "Expected a number for message id.")
+            data = body()
+            decision = _str(data, "decision").strip()
+            if not decision:
+                raise ApiError(400, "Relay decision is required.")
+            result = store.decide_relay(
+                mid,
+                decision,
+                body=_str(data, "body") or None,
+                guidance=_str(data, "guidance") or None,
+                decided_by=_str(data, "decided_by") or None,
+            )
+            return 200, result
 
         # Tasks
         if head == ["tasks"] and method == "GET":
@@ -724,7 +772,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def make_server(
     host: str = "127.0.0.1",
-    port: int = 8765,
+    port: int = 6767,
     db_path: str | Path | None = None,
     token_file: str | Path | None = None,
     store: BridgeStore | None = None,
@@ -748,7 +796,7 @@ def make_server(
 
 def serve(
     host: str = "127.0.0.1",
-    port: int = 8765,
+    port: int = 6767,
     db_path: str | Path | None = None,
     token_file: str | Path | None = None,
     token: str | None = None,

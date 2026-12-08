@@ -10,7 +10,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-DEFAULT_BASE_URL = "http://127.0.0.1:8765"
+DEFAULT_BASE_URL = "http://127.0.0.1:6767"
 
 
 class BridgeError(RuntimeError):
@@ -56,6 +56,7 @@ class BridgeClient:
         payload: dict[str, Any] | None = None,
         *,
         use_token: bool = True,
+        request_timeout: float | None = None,
     ) -> Any:
         url = f"{self.base_url}{path}"
         headers = {"Accept": "application/json"}
@@ -66,8 +67,9 @@ class BridgeClient:
         if use_token and self.token:
             headers["X-Agent-Bridge-Token"] = self.token
         request = urllib.request.Request(url, data=data, headers=headers, method=method)
+        effective_timeout = self.timeout if request_timeout is None else request_timeout
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with urllib.request.urlopen(request, timeout=effective_timeout) as response:
                 raw = response.read()
         except urllib.error.HTTPError as error:
             raw = error.read()
@@ -100,13 +102,32 @@ class BridgeClient:
         return self._request("GET", "/api/health", use_token=False)
 
     def register_agent(
-        self, name: str, kind: str = "agent", capabilities: Any = None, metadata: Any = None
+        self,
+        name: str,
+        kind: str = "agent",
+        capabilities: Any = None,
+        metadata: Any = None,
+        participant_id: str | None = None,
+        display_label: str | None = None,
+        role: str | None = None,
+        cwd: str | None = None,
+        branch: str | None = None,
     ) -> Any:
         return self._request(
             "POST",
             "/api/agents",
             self._clean(
-                {"name": name, "kind": kind, "capabilities": capabilities, "metadata": metadata}
+                {
+                    "name": name,
+                    "kind": kind,
+                    "capabilities": capabilities,
+                    "metadata": metadata,
+                    "participant_id": participant_id,
+                    "display_label": display_label,
+                    "role": role,
+                    "cwd": cwd,
+                    "branch": branch,
+                }
             ),
         )
 
@@ -167,6 +188,7 @@ class BridgeClient:
         recipient: str | None = None,
         kind: str = "message",
         reply_to: int | None = None,
+        to_participant: str | None = None,
     ) -> Any:
         return self._request(
             "POST",
@@ -178,6 +200,7 @@ class BridgeClient:
                     "recipient": recipient,
                     "kind": kind,
                     "reply_to": reply_to,
+                    "to_participant": to_participant,
                 }
             ),
         )
@@ -187,6 +210,21 @@ class BridgeClient:
             "POST",
             "/api/messages/poll",
             {"agent": agent, "since_id": int(since_id or 0), "limit": int(limit or 100)},
+        )
+
+    def wait_for_messages(
+        self, agent: str, since_id: int = 0, timeout_seconds: float = 25
+    ) -> Any:
+        capped = max(0.0, min(float(timeout_seconds), 30.0))
+        return self._request(
+            "POST",
+            "/api/messages/wait",
+            {
+                "agent": agent,
+                "since_id": int(since_id or 0),
+                "timeout_seconds": capped,
+            },
+            request_timeout=max(self.timeout, capped + 5),
         )
 
     def create_task(

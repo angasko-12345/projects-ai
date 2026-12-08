@@ -9,7 +9,7 @@
     "tabs"
   ],
   "host_permissions": [
-    "http://127.0.0.1:8765/*"
+    "http://127.0.0.1:6767/*"
   ],
   "side_panel": {
     "default_path": "sidepanel.html"

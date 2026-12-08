@@ -29,8 +29,15 @@ def _resolve_url(args: argparse.Namespace) -> str:
     return (
         getattr(args, "url", None)
         or os.environ.get("AGENT_BRIDGE_URL")
-        or "http://127.0.0.1:8765"
+        or "http://127.0.0.1:6767"
     )
+
+
+def _serve_port_default() -> int:
+    try:
+        return int(os.environ.get("AGENT_BRIDGE_PORT") or 6767)
+    except ValueError:
+        return 6767
 
 
 def _resolve_token_file(args: argparse.Namespace) -> str | None:
@@ -66,7 +73,12 @@ def _build_parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve", help="Run the loopback bridge server")
     _add_connection_args(serve, suppress=True)
     serve.add_argument("--host", default="127.0.0.1")
-    serve.add_argument("--port", type=int, default=8765)
+    serve.add_argument(
+        "--port",
+        type=int,
+        default=_serve_port_default(),
+        help="Port to listen on (env AGENT_BRIDGE_PORT, default 6767)",
+    )
     serve.add_argument(
         "--db",
         default=os.environ.get("AGENT_BRIDGE_DB") or "agent-bridge.db",
@@ -99,6 +111,13 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_connection_args(poll, suppress=True)
     poll.add_argument("--agent", required=True)
     poll.add_argument("--since-id", type=int, default=0)
+    poll.add_argument(
+        "--wait-seconds",
+        type=float,
+        default=None,
+        dest="wait_seconds",
+        help="Wait up to N seconds for a message (server cap 30) instead of polling once",
+    )
 
     conversations = sub.add_parser("conversations", help="List conversations")
     _add_connection_args(conversations, suppress=True)
@@ -265,6 +284,12 @@ def _run_client_command(args: argparse.Namespace) -> Any:
             args.conversation, args.sender, args.body, recipient=args.recipient, kind=args.kind
         )
     if command == "poll":
+        if getattr(args, "wait_seconds", None) is not None:
+            return client.wait_for_messages(
+                args.agent,
+                since_id=args.since_id,
+                timeout_seconds=args.wait_seconds,
+            )
         return client.poll(args.agent, since_id=args.since_id)
     if command == "conversations":
         return client.list_conversations(status=args.status)

@@ -43,6 +43,11 @@ TOOLS: list[dict[str, Any]] = [
                 "kind": _str_prop("Agent kind"),
                 "capabilities": {"type": "array", "items": {"type": "string"}},
                 "metadata": {"type": "object"},
+                "participant_id": _str_prop("Participant id (defaults to name)"),
+                "display_label": _str_prop("Human-readable label"),
+                "role": _str_prop("Agent role"),
+                "cwd": _str_prop("Working directory for this agent"),
+                "branch": _str_prop("Git branch for this agent"),
             },
             ["name"],
         ),
@@ -58,6 +63,9 @@ TOOLS: list[dict[str, Any]] = [
                 "recipient": _str_prop("Recipient agent, * for broadcast, null for shared"),
                 "kind": _str_prop("Message kind"),
                 "reply_to": _int_prop("Message id being replied to"),
+                "to_participant": _str_prop(
+                    "Target participant id (subject to the relay gate)"
+                ),
             },
             ["conversation_id", "sender", "body"],
         ),
@@ -144,6 +152,21 @@ TOOLS: list[dict[str, Any]] = [
         "description": "List conversations, optionally filtered by status.",
         "inputSchema": _schema({"status": _str_prop("Conversation status")}),
     },
+    {
+        "name": "bridge_wait_for_message",
+        "description": "Wait until a message arrives for an agent, or time out.",
+        "inputSchema": _schema(
+            {
+                "agent": _str_prop("Agent name"),
+                "timeout_seconds": {
+                    "type": "number",
+                    "description": "Seconds to wait (default 25, max 30)",
+                },
+                "since_id": _int_prop("Only messages with a larger id"),
+            },
+            ["agent"],
+        ),
+    },
 ]
 
 
@@ -162,6 +185,11 @@ def _call_tool(name: str, arguments: dict[str, Any], store: BridgeStore) -> Any:
             kind=str(arguments.get("kind") or "agent"),
             capabilities=arguments.get("capabilities"),
             metadata=arguments.get("metadata") or {},
+            participant_id=arguments.get("participant_id"),
+            display_label=arguments.get("display_label"),
+            role=arguments.get("role"),
+            cwd=arguments.get("cwd"),
+            branch=arguments.get("branch"),
         )
     if name == "bridge_send_message":
         return store.add_message(
@@ -171,6 +199,7 @@ def _call_tool(name: str, arguments: dict[str, Any], store: BridgeStore) -> Any:
             recipient=arguments.get("recipient"),
             kind=str(arguments.get("kind") or "message"),
             reply_to=arguments.get("reply_to"),
+            to_participant=arguments.get("to_participant"),
         )
     if name == "bridge_poll_messages":
         return {
@@ -220,6 +249,14 @@ def _call_tool(name: str, arguments: dict[str, Any], store: BridgeStore) -> Any:
         )
     if name == "bridge_list_conversations":
         return {"conversations": store.list_conversations(status=arguments.get("status"))}
+    if name == "bridge_wait_for_message":
+        timeout_raw = arguments.get("timeout_seconds", 25)
+        timeout_value = 25 if timeout_raw is None else float(timeout_raw)
+        return store.wait_for_messages(
+            str(arguments.get("agent") or ""),
+            timeout_seconds=timeout_value,
+            since_id=int(arguments.get("since_id") or 0),
+        )
     raise KeyError(f"unknown tool {name!r}")
 
 

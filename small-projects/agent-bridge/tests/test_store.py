@@ -1,4 +1,6 @@
 import tempfile
+import threading
+import time
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -194,10 +196,158 @@ class StoreTests(unittest.TestCase):
             rows = reopened.connection.execute(
                 "SELECT version FROM schema_migrations ORDER BY version"
             ).fetchall()
-            self.assertEqual([int(r[0]) for r in rows], [1])
+            self.assertEqual([int(r[0]) for r in rows], [1, 2])
+            keeper = reopened.get_agent("keeper")
+            self.assertEqual(keeper["participant_id"], "keeper")
         finally:
             reopened.close()
         # setUp tearDown closes the original again; closing twice is fine in sqlite3
+
+    def _register_pair(self):
+        self.store.register_agent(
+            "agent-a", kind="opencode", participant_id="opencode-A",
+            display_label="Agent A", role="worker", cwd=r"D:\work\a",
+            branch="feat/a",
+        )
+        self.store.register_agent(
+            "agent-b", kind="opencode", participant_id="opencode-B",
+            display_label="Agent B", role="reviewer", cwd=r"D:\work\b",
+            branch="feat/b",
+        )
+
+    def test_participant_fields_and_duplicate(self):
+        self._register_pair()
+        found = self.store.get_agent_by_participant("opencode-A")
+        self.assertEqual(found["name"], "agent-a")
+        self.assertEqual(found["display_label"], "Agent A")
+        self.assertEqual(found["role"], "worker")
+        self.assertEqual(found["cwd"], "D:/work/a")
+        self.assertEqual(found["branch"], "feat/a")
+        self.assertIsNone(self.store.get_agent_by_participant("ghost"))
+        with self.assertRaises(ValueError):
+            self.store.register_agent("agent-c", participant_id="opencode-A")
+        plain = self.store.register_agent("plain")
+        self.assertEqual(plain["participant_id"], "plain")
+        self.assertIsNone(plain["display_label"])
+
+    def test_relay_pending_then_approve_delivers(self):
+        self._register_pair()
+        conv = self.store.create_conversation("Relay")
+        sent = self.store.add_message(
+            conv["id"], "agent-a", "hello B", to_participant="opencode-B"
+        )
+        self.assertEqual(sent["recipient"], "agent-b")
+        self.assertEqual(sent["to_participant"], "opencode-B")
+        self.assertEqual(sent["approval_state"], "pending_approval")
+        self.assertEqual(self.store.poll_messages("agent-b"), [])
+        pending = self.store.list_pending_relay()
+        self.assertEqual([m["id"] for m in pending], [sent["id"]])
+        decided = self.store.decide_relay(sent["id"], "approve", decided_by="user")
+        self.assertEqual(decided["message"]["approval_state"], "approved")
+        self.assertIsNone(decided["guidance_message"])
+        polled = self.store.poll_messages("agent-b")
+        self.assertEqual([m["id"] for m in polled], [sent["id"]])
+        self.assertEqual(self.store.list_pending_relay(), [])
+
+    def test_relay_edit_replaces_body(self):
+        self._register_pair()
+        conv = self.store.create_conversation("Relay")
+        sent = self.store.add_message(
+            conv["id"], "agent-a", "rough draft", to_participant="opencode-B"
+        )
+        decided = self.store.decide_relay(sent["id"], "edit", body="polished draft")
+        self.assertEqual(decided["message"]["body"], "polished draft")
+        self.assertEqual(decided["message"]["approval_state"], "approved")
+        polled = self.store.poll_messages("agent-b")
+        self.assertEqual(polled[0]["body"], "polished draft")
+        with self.assertRaises(ValueError):
+            self.store.decide_relay(sent["id"], "edit", body="")
+
+    def test_relay_guidance_creates_user_message(self):
+        self._register_pair()
+        conv = self.store.create_conversation("Relay")
+        sent = self.store.add_message(
+            conv["id"], "agent-a", "check this", to_participant="opencode-B"
+        )
+        decided = self.store.decide_relay(
+            sent["id"], "approve", guidance="Focus on the rollout section."
+        )
+        guidance = decided["guidance_message"]
+        self.assertIsNotNone(guidance)
+        self.assertEqual(guidance["sender"], "user")
+        self.assertEqual(guidance["recipient"], "agent-b")
+        self.assertEqual(guidance["kind"], "guidance")
+        self.assertIsNone(guidance["approval_state"])
+        polled_bodies = [m["body"] for m in self.store.poll_messages("agent-b")]
+        self.assertIn("Focus on the rollout section.", polled_bodies)
+
+    def test_relay_reject_hides_forever_and_cannot_redecide(self):
+        self._register_pair()
+        conv = self.store.create_conversation("Relay")
+        sent = self.store.add_message(
+            conv["id"], "agent-a", "no thanks", to_participant="opencode-B"
+        )
+        self.store.decide_relay(sent["id"], "reject")
+        self.assertEqual(self.store.poll_messages("agent-b"), [])
+        with self.assertRaises(ValueError):
+            self.store.decide_relay(sent["id"], "approve")
+        listed = self.store.list_messages(conv["id"])
+        self.assertEqual(listed[0]["approval_state"], "rejected")
+
+    def test_relay_user_sender_bypasses_gate(self):
+        self._register_pair()
+        conv = self.store.create_conversation("Relay")
+        sent = self.store.add_message(
+            conv["id"], "user", "straight through", to_participant="opencode-B"
+        )
+        self.assertIsNone(sent["approval_state"])
+        self.assertEqual(len(self.store.poll_messages("agent-b")), 1)
+
+    def test_relay_direct_mode_passes_immediately(self):
+        self._register_pair()
+        self.assertEqual(self.store.get_relay_mode(), "pending_approval")
+        self.assertEqual(self.store.set_relay_mode("direct"), "direct")
+        conv = self.store.create_conversation("Relay")
+        sent = self.store.add_message(
+            conv["id"], "agent-a", "direct hello", to_participant="opencode-B"
+        )
+        self.assertIsNone(sent["approval_state"])
+        self.assertEqual(len(self.store.poll_messages("agent-b")), 1)
+        with self.assertRaises(ValueError):
+            self.store.set_relay_mode("bogus")
+
+    def test_relay_unknown_participant_rejected(self):
+        conv = self.store.create_conversation("Relay")
+        with self.assertRaises(ValueError):
+            self.store.add_message(
+                conv["id"], "agent-a", "hi", to_participant="ghost"
+            )
+
+    def test_wait_timeout_and_delivery(self):
+        self.store.register_agent("waiter")
+        conv = self.store.create_conversation("Wait")
+        started = time.monotonic()
+        result = self.store.wait_for_messages(
+            "waiter", timeout_seconds=1, poll_interval=0.05
+        )
+        elapsed = time.monotonic() - started
+        self.assertTrue(result["timed_out"])
+        self.assertEqual(result["messages"], [])
+        self.assertGreaterEqual(elapsed, 0.9)
+        self.assertLess(elapsed, 3)
+
+        def deliver_later():
+            time.sleep(0.3)
+            self.store.add_message(conv["id"], "sender", "arrived late", recipient="waiter")
+
+        thread = threading.Thread(target=deliver_later, daemon=True)
+        thread.start()
+        result2 = self.store.wait_for_messages(
+            "waiter", timeout_seconds=5, poll_interval=0.05
+        )
+        thread.join(timeout=5)
+        self.assertFalse(result2["timed_out"])
+        self.assertEqual([m["body"] for m in result2["messages"]], ["arrived late"])
 
     def test_memory_store(self):
         mem = BridgeStore(":memory:")

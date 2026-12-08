@@ -4,7 +4,9 @@ from datetime import datetime, timedelta, timezone
 from agent_bridge.routing import (
     choose_task_assignee,
     presence_is_online,
+    relay_gate,
     validate_message_kind,
+    validate_relay_mode,
     validate_task_transition,
 )
 
@@ -64,6 +66,32 @@ class MessageKindTests(unittest.TestCase):
     def test_invalid_kind_raises(self):
         with self.assertRaises(ValueError):
             validate_message_kind("shout")
+
+
+class RelayGateTests(unittest.TestCase):
+    def test_truth_table(self):
+        cases = [
+            # (mode, has_to, is_user, expected needs approval)
+            ("pending_approval", True, False, True),
+            ("pending_approval", True, True, False),
+            ("pending_approval", False, False, False),
+            ("pending_approval", False, True, False),
+            ("direct", True, False, False),
+            ("direct", True, True, False),
+            ("direct", False, False, False),
+            ("direct", False, True, False),
+        ]
+        for mode, has_to, is_user, expected in cases:
+            with self.subTest(mode=mode, has_to=has_to, is_user=is_user):
+                self.assertIs(relay_gate(mode, has_to, is_user), expected)
+
+    def test_validate_relay_mode(self):
+        self.assertEqual(validate_relay_mode("direct"), "direct")
+        self.assertEqual(validate_relay_mode(" PENDING_APPROVAL "), "pending_approval")
+        with self.assertRaises(ValueError):
+            validate_relay_mode("bogus")
+        with self.assertRaises(ValueError):
+            relay_gate("bogus", True, False)
 
 
 class TaskTransitionTests(unittest.TestCase):

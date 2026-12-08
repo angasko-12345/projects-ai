@@ -18,7 +18,7 @@ class ExtensionGuardTests(unittest.TestCase):
     def test_manifest_version_and_host_permissions(self):
         self.assertEqual(self.manifest.get("manifest_version"), 3)
         self.assertEqual(
-            self.manifest.get("host_permissions"), ["http://127.0.0.1:8765/*"]
+            self.manifest.get("host_permissions"), ["http://127.0.0.1:6767/*"]
         )
 
     def test_no_content_scripts_or_forbidden_permissions(self):

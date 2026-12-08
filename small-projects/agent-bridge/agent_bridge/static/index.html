@@ -32,7 +32,7 @@
   <div class="tab-bar">
     <div id="viewTabs" role="tablist" aria-label="Agent Bridge views" class="tablist">
       <button type="button" role="tab" id="tab-chats" class="tab-button" aria-controls="panel-chats" aria-selected="true">Chats</button>
-      <button type="button" role="tab" id="tab-waiting" class="tab-button" aria-controls="panel-waiting" aria-selected="false" tabindex="-1" aria-label="Waiting on You, 0 pending approvals">Waiting on You <span id="approvalsBadge" class="tab-badge" hidden>0</span></button>
+      <button type="button" role="tab" id="tab-waiting" class="tab-button" aria-controls="panel-waiting" aria-selected="false" tabindex="-1" aria-label="Waiting on You, 0 items waiting">Waiting on You <span id="approvalsBadge" class="tab-badge" hidden>0</span></button>
       <button type="button" role="tab" id="tab-connections" class="tab-button" aria-controls="panel-connections" aria-selected="false" tabindex="-1">Connections</button>
       <button type="button" role="tab" id="tab-tasks" class="tab-button" aria-controls="panel-tasks" aria-selected="false" tabindex="-1">Tasks &amp; Notes</button>
     </div>
@@ -115,10 +115,25 @@
   </section>
 
   <section id="panel-waiting" role="tabpanel" aria-labelledby="tab-waiting" tabindex="-1" class="panel" hidden>
-    <div id="approvals">
-      <h2 id="approvalsHeading" tabindex="-1">Waiting on You</h2>
+    <div id="relay-messages">
+      <h2 id="relayHeading" tabindex="-1">Relay messages</h2>
+      <p class="section-intro">Targeted session messages that need a decision appear here. Approve, reject, or edit a message before it is sent. Automatic relay from chat pages arrives in a later step; this page does not read chat pages.</p>
+      <div class="field relay-mode-field">
+        <label for="relayMode">Targeted session messages</label>
+        <select id="relayMode">
+          <option value="pending_approval" selected>Wait for my approval</option>
+          <option value="direct">Send directly</option>
+        </select>
+      </div>
+      <p id="relaySettingsFeedback" class="feedback" role="status" aria-live="polite"></p>
+      <p id="relayStatus" class="state-note" role="status">Loading relay messages.</p>
+      <ul id="relayList" class="simple-list"></ul>
+      <p id="relayEmpty" class="state-note" hidden>No targeted session messages are waiting. When the relay mode is set to wait for approval, targeted session messages pause here until you approve, edit, or reject them.</p>
+    </div>
+
+    <div id="approvals" class="ruled-top tab-section">
+      <h2 id="approvalsHeading" tabindex="-1">Approvals</h2>
       <p class="section-intro">Consequential sends wait here as pending approvals before anything is sent. Approve or reject each request by its summary.</p>
-      <p class="field-note">Paused auto-relay loops will appear here in Step 4.</p>
       <p id="approvalsStatus" class="state-note" role="status">Loading pending approvals.</p>
       <ul id="approvalList" class="simple-list"></ul>
       <p id="approvalsEmpty" class="state-note" hidden>No pending approvals. Consequential sends that need approval will appear here before they are sent.</p>

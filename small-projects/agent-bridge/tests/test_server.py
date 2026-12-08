@@ -299,6 +299,91 @@ class ServerTests(unittest.TestCase):
         with self.assertRaises(BridgeError):
             self.client.set_task_status(task["id"], "bogus-status")
 
+    def test_relay_settings_pending_and_decide_over_http(self):
+        status, body, _ = self._raw(
+            "GET", "/api/relay/settings", headers={"X-Agent-Bridge-Token": self.token}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body, {"mode": "pending_approval"})
+
+        status, _, _ = self._raw(
+            "POST",
+            "/api/relay/settings",
+            {"mode": "bogus"},
+            headers={"X-Agent-Bridge-Token": self.token},
+        )
+        self.assertEqual(status, 400)
+
+        agent_a = self.client.register_agent(
+            "agent-a", kind="opencode", participant_id="opencode-A",
+            display_label="Agent A", role="worker", cwd=r"D:\work\a",
+            branch="feat/a",
+        )
+        self.assertEqual(agent_a["participant_id"], "opencode-A")
+        self.assertEqual(agent_a["display_label"], "Agent A")
+        self.assertEqual(agent_a["cwd"], "D:/work/a")
+        self.client.register_agent(
+            "agent-b", kind="opencode", participant_id="opencode-B"
+        )
+        conv = self.client.create_conversation("Relay chat")
+        sent = self.client.send_message(
+            conv["id"], "agent-a", "held for approval",
+            to_participant="opencode-B",
+        )
+        self.assertEqual(sent["approval_state"], "pending_approval")
+        self.assertEqual(self.client.poll("agent-b")["messages"], [])
+
+        status, body, _ = self._raw(
+            "GET", "/api/relay/pending", headers={"X-Agent-Bridge-Token": self.token}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual([m["id"] for m in body["messages"]], [sent["id"]])
+
+        status, body, _ = self._raw(
+            "POST",
+            f"/api/relay/{sent['id']}/decide",
+            {"decision": "approve", "guidance": "Keep it short.", "decided_by": "user"},
+            headers={"X-Agent-Bridge-Token": self.token},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["message"]["approval_state"], "approved")
+        self.assertEqual(body["guidance_message"]["kind"], "guidance")
+        polled = self.client.poll("agent-b")["messages"]
+        self.assertEqual(len(polled), 2)
+
+        # Unknown message -> 404, invalid decision -> 400.
+        status, _, _ = self._raw(
+            "POST",
+            "/api/relay/9999/decide",
+            {"decision": "approve"},
+            headers={"X-Agent-Bridge-Token": self.token},
+        )
+        self.assertEqual(status, 404)
+        status, _, _ = self._raw(
+            "POST",
+            "/api/relay/settings",
+            {"mode": "direct"},
+            headers={"X-Agent-Bridge-Token": self.token},
+        )
+        self.assertEqual(status, 200)
+        sent2 = self.client.send_message(
+            conv["id"], "agent-a", "passes in direct mode",
+            to_participant="opencode-B",
+        )
+        self.assertIsNone(sent2["approval_state"])
+
+    def test_wait_endpoint_returns_delivered_message(self):
+        self.client.register_agent("waiter")
+        conv = self.client.create_conversation("Wait chat")
+        self.client.send_message(
+            conv["id"], "sender", "ready when you are", recipient="waiter"
+        )
+        result = self.client.wait_for_messages(
+            "waiter", since_id=0, timeout_seconds=5
+        )
+        self.assertFalse(result["timed_out"])
+        self.assertEqual(result["messages"][0]["body"], "ready when you are")
+
     def test_projects_context_and_dashboard(self):
         project = self.client.create_project("demo", root_path="C:\\demo")
         self.assertEqual(project["root_path"], "C:/demo")
