@@ -67,7 +67,10 @@ CLOSE_REPOST_INTERVAL_SECONDS = 4.0
 STABLE_WINDOW_SECONDS = 2.0
 
 _IS_WINDOWS = sys.platform == "win32"
-WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+# WINFUNCTYPE exists only on Windows; callbacks built from it are only ever
+# invoked there, so fall back to CFUNCTYPE off-Windows to keep importable.
+_WINFUNCTYPE = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)
+WNDENUMPROC = _WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
 # Handles are pointers: without explicit prototypes ctypes truncates them to
 # 32 bits on x64 and the wrong window (or none) gets matched.

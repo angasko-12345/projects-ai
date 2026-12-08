@@ -131,9 +131,9 @@ class SmokeHelperTests(unittest.TestCase):
     def test_environment_sets_temp_and_tmp(self):
         with mock.patch.dict("os.environ", {"TEMP": "C:/old-temp", "TMP": "C:/old-tmp"}):
             env = self.smoke.python_free_environment(Path("C:/appdata"), temp=Path("D:/tmp/x"))
-        self.assertEqual(env["TEMP"], r"D:\tmp\x")
-        self.assertEqual(env["TMP"], r"D:\tmp\x")
-        self.assertEqual(env["APPDATA"], r"C:\appdata")
+        self.assertEqual(env["TEMP"], str(Path("D:/tmp/x")))
+        self.assertEqual(env["TMP"], str(Path("D:/tmp/x")))
+        self.assertEqual(env["APPDATA"], str(Path("C:/appdata")))
 
     def test_stable_window_waits_for_same_hwnd(self):
         # Transient hwnd 1 appears, is replaced by hwnd 2, which then persists.
