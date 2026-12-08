@@ -39,6 +39,15 @@ smf_paths.configure_local_env()
 
 import smf_controlled_v7 as C  # noqa: E402
 import smf_data_v7 as V7  # noqa: E402
+from smf_v7_gate import check_demo_export_paths, check_demo_records  # noqa: E402
+
+__all__ = [
+    "StudioError",
+    "StudioService",
+    "check_demo_export_paths",
+    "check_demo_records",
+    "humanize_errors",
+]
 
 STUDIO_DIR = os.path.join(ROOT, "studio")
 DEFAULT_ROOT = os.path.join(ROOT, "data", "controlled_v7")
@@ -234,6 +243,7 @@ _ERROR_TEXT = {
     "pilot_plan_missing": "The store is missing its pilot plan. Initialize the store first.",
     "attestation_missing": "Confirm every author statement before submitting.",
     "invalid_tool_arguments": "The tool arguments are not a valid JSON object.",
+    "v7_quality_gate": "The V7 demonstration quality gate rejected this export. Fix the listed rule for the named demonstration and export again.",
     "bad_message_role": "Each message must be a user, assistant, or tool message.",
     "invalid_studio_token": "The studio session token is invalid. Reload the page.",
     "invalid_json": "The request was not valid JSON.",
@@ -889,6 +899,17 @@ class StudioService:
             status = run("status", self.store.status)
             coverage = run("coverage", self.store.coverage)
             manifest = run("export", self.store.export)
+            gate_report = None
+            if manifest is not None:
+                # Explicit quality-gate stage over the produced export rows.
+                # store.export already gates pre-write; this stage surfaces
+                # the structured per-record report in the accept pipeline.
+                gate_report = self.quality_gate_report()
+                stages.append({
+                    "name": "quality_gate",
+                    "ok": bool(gate_report["ok"]),
+                    "result": gate_report,
+                })
             verify = run("verify", lambda: self.store.verify(strict=True))
             independent = None
             if manifest is not None and int(manifest.get("accepted_demos") or 0) > 0:
@@ -905,6 +926,7 @@ class StudioService:
                 "status": status,
                 "coverage": coverage,
                 "manifest": manifest,
+                "quality_gate": gate_report,
                 "verify": verify,
                 "independent_validator": independent,
             }
@@ -1056,6 +1078,29 @@ class StudioService:
         }
 
     # -- misc ---------------------------------------------------------------
+
+    def quality_gate_report(self) -> dict:
+        """Run the V7 quality gate over the produced export rows.
+
+        Rows are rebuilt exactly as :meth:`ControlledStore.export` writes
+        them. Scenario specs come from the store (the exporter's permission
+        set); no held-out bench data is read by the gate.
+        """
+        with self.lock:
+            rows = []
+            for row in self.store.accepted_demos():
+                demo = dict(row.get("demo") or {})
+                demo["demo_revision"] = row.get("demo_revision")
+                demo["content_sha256"] = row.get("content_sha256")
+                rows.append(demo)
+            rows.sort(key=lambda d: str(d.get("demo_id") or ""))
+            try:
+                scenario_map = {str(item["spec"].get("spec_id") or ""): item["spec"]
+                                for item in self.store.scenarios()
+                                if isinstance(item.get("spec"), dict)}
+            except C.ControlledError:
+                scenario_map = None
+            return check_demo_records(rows, scenarios=scenario_map)
 
     def export_manifest(self) -> dict:
         with self.lock:

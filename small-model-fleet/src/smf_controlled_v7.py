@@ -1776,8 +1776,6 @@ class ControlledStore:
         }
 
     def export(self, out_dir: str | None = None, at: str | None = None) -> dict:
-        target = os.path.abspath(out_dir or self.export_dir)
-        os.makedirs(target, exist_ok=True)
         accepted = self.accepted_demos()
         rows = []
         for row in accepted:
@@ -1786,6 +1784,25 @@ class ControlledStore:
             demo["content_sha256"] = row.get("content_sha256")
             rows.append(demo)
         rows.sort(key=lambda d: str(d.get("demo_id") or ""))
+        # Quality gate at the export boundary: the produced rows are checked
+        # before anything is written, so a gate failure leaves every export
+        # artifact untouched. The gate reads no held-out bench data (see
+        # smf_v7_gate); passing rows are exported byte-identically as before.
+        import smf_v7_gate as gate_mod  # local: gate imports this module lazily
+
+        try:
+            scenario_map = {str(item["spec"].get("spec_id") or ""): item["spec"]
+                            for item in self.scenarios()
+                            if isinstance(item.get("spec"), dict)}
+        except Exception:
+            scenario_map = None
+        report = gate_mod.check_demo_records(rows, scenarios=scenario_map)
+        if not report["ok"]:
+            raise ControlledError([
+                f"v7_quality_gate:{f['record_id']}:{f['rule']}:{f['detail']}"
+                for f in report["findings"]])
+        target = os.path.abspath(out_dir or self.export_dir)
+        os.makedirs(target, exist_ok=True)
         jsonl_path = os.path.join(target, "accepted_demos.jsonl")
         _write_text_atomic(jsonl_path, "".join(_canonical(row) + "\n" for row in rows))
         coverage_path = os.path.join(target, "coverage.json")

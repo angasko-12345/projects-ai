@@ -14,6 +14,16 @@ import smf_bench as sb
 
 BENCH_ROOT = os.environ.get("SMF_BENCH_ROOT", "/kaggle/input/smf-bench")
 
+# Planner generation budget (config-driven default for the eval harness).
+# This is a *new-token budget*, not a model context limit: both planner
+# configs in docs/MODEL_REGISTRY.md declare a 262,144-token context
+# (Qwen3.5-4B and Qwen3-4B-Thinking-2507), and prompt tokens are counted
+# separately. Experiments may pass a lower explicit cap (the frozen
+# Qwen3.5-4B baseline used 1536 for session-cost comparability, DECISIONS
+# D-05); every record then carries explicit truncation telemetry via
+# smf_bench.generation_truncation, so a cap hit is never silent.
+DEFAULT_PLANNER_MAX_NEW_TOKENS = 4096
+
 
 def load_suite(kind: str):
     base = os.path.join(BENCH_ROOT, "bench", kind)
@@ -89,6 +99,7 @@ def run_specialist_suite(gen, cases, cases_meta, system_prompt, tools, tools_kwa
             except Exception:  # generation failure must not abort the suite
                 raw, rec = "", {"latency_s": None, "completion_tokens": 0, "tokens_per_s": None, "peak_vram_gb": None}
                 traceback.print_exc()
+            rec = sb.ensure_rec_truncation(rec, max_new_tokens)
 
             calls = sb.parse_tool_calls(raw)
             res = sb.check_expectations(expect, calls, raw)
@@ -158,7 +169,8 @@ def run_specialist_suite(gen, cases, cases_meta, system_prompt, tools, tools_kwa
     return records, per_case
 
 
-def run_planner_suite(gen, cases, cases_meta, system_prompt, max_new_tokens=4096):
+def run_planner_suite(gen, cases, cases_meta, system_prompt,
+                      max_new_tokens=DEFAULT_PLANNER_MAX_NEW_TOKENS):
     records, per_case = [], []
     for case in cases_meta:
         messages = [{"role": "system", "content": system_prompt}]
@@ -171,6 +183,7 @@ def run_planner_suite(gen, cases, cases_meta, system_prompt, max_new_tokens=4096
         except Exception:
             raw, rec = "", {"latency_s": None, "completion_tokens": 0, "tokens_per_s": None, "peak_vram_gb": None}
             traceback.print_exc()
+        rec = sb.ensure_rec_truncation(rec, max_new_tokens)
 
         answer = sb.strip_reasoning(raw)
         obj, status = sb.extract_json_object(answer)

@@ -157,7 +157,8 @@ for i, case in enumerate(todo):
     per_case.extend(pcs)
     for r in recs:
         print(f"[{i+1}/{len(todo)}] {r['case_id']} passed={r['passed']} fails={r['failures']} "
-              f"lat={r.get('latency_s')}s tok={r.get('completion_tokens')} tps={r.get('tokens_per_s')}")
+              f"lat={r.get('latency_s')}s tok={r.get('completion_tokens')} tps={r.get('tokens_per_s')} "
+              f"truncated={r.get('truncated')}")
     K.save(OUT, "partial_results.json", {
         "config": CONFIG, "model": minfo, "environment": env,
         "completed_case_ids": [c["case_id"] for c in per_case],

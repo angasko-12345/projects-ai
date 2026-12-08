@@ -1052,12 +1052,20 @@ def window_record_v7(rec: dict, tokenizer, max_prompt: int = MAX_PROMPT_TOKENS,
         prefix, prompt_tokens = _prompt_for(best)
         prev_best = best
         kept_units = units[len(units) - best:] if best else []
+        # Truncation telemetry: tail_v1 dropping whole oldest units IS the
+        # prompt truncation on this path, so it is always explicit. The
+        # original count is the full-context prompt (cached during search).
+        original_prompt_tokens = _prompt_for(n_units)[1]
         if prompt_tokens > max_prompt:
             reason = "first_user_too_long" if not units else "context_too_long"
             rejected.append({"source": rec.get("source"), "raw_id": meta.get("raw_id"),
                              "target_index": i, "reason": reason,
                              "prompt_tokens": prompt_tokens,
-                             "messages_omitted": i - first_user_index - 1})
+                             "messages_omitted": i - first_user_index - 1,
+                             "truncated": True,
+                             "original_tokens": original_prompt_tokens,
+                             "kept_tokens": prompt_tokens,
+                             "max_prompt_tokens": max_prompt})
             continue
         if units and not kept_units:
             # tail_v1 never trains a target whose newest context unit was
@@ -1065,7 +1073,11 @@ def window_record_v7(rec: dict, tokenizer, max_prompt: int = MAX_PROMPT_TOKENS,
             # caused it. Spec §6.5 step 4.
             rejected.append({"source": rec.get("source"), "raw_id": meta.get("raw_id"),
                              "target_index": i, "reason": "newest_context_too_long",
-                             "prompt_tokens": prompt_tokens})
+                             "prompt_tokens": prompt_tokens,
+                             "truncated": True,
+                             "original_tokens": original_prompt_tokens,
+                             "kept_tokens": prompt_tokens,
+                             "max_prompt_tokens": max_prompt})
             continue
 
         completion_text = target_text
@@ -1134,6 +1146,10 @@ def window_record_v7(rec: dict, tokenizer, max_prompt: int = MAX_PROMPT_TOKENS,
             "recovery_label": recovery_label_v7(rec)[0],
             "context": {
                 "policy": CONTEXT_POLICY,
+                "truncated": bool(messages_omitted > 0),
+                "original_tokens": original_prompt_tokens,
+                "kept_tokens": prompt_tokens,
+                "max_prompt_tokens": max_prompt,
                 "messages_omitted": max(0, messages_omitted),
                 "target_index": i,
                 "first_user_preserved": bool(prefix and prefix[0].get("role") == "user"
