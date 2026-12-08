@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QFileDialog,
@@ -80,6 +81,21 @@ class SettingsView(BaseView):
         body.addLayout(row2)
         root.addWidget(repo_card)
 
+        # Configuration --------------------------------------------------
+        # Which config file is active for the selected repository, using
+        # the same precedence as the CLI. Read through the bridge like
+        # every other controller read; values arrive in _on_config_info.
+        config_card = Card("Configuration")
+        self._config_grid = KeyValueGrid(columns=2)
+        config_card.add(self._config_grid)
+        self._config_error = QLabel("")
+        self._config_error.setWordWrap(True)
+        self._config_error.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self._config_error.setStyleSheet(f"color: {DARK.danger};")
+        self._config_error.hide()
+        config_card.add(self._config_error)
+        root.addWidget(config_card)
+
         # Desktop --------------------------------------------------------
         desktop_card = Card("Desktop")
         self._sidebar = QCheckBox("Collapse sidebar on startup")
@@ -140,6 +156,37 @@ class SettingsView(BaseView):
         was_blocked = self._sidebar.blockSignals(True)
         self._sidebar.setChecked(bool(settings.sidebar_collapsed))
         self._sidebar.blockSignals(was_blocked)
+        if hasattr(self, "_config_grid"):
+            self._load_config_info()
+
+    # ------------------------------------------------------------------
+    # configuration source display
+    # ------------------------------------------------------------------
+    def _load_config_info(self) -> None:
+        method = getattr(self.ctx.controller, "config_info", None)
+        if not callable(method):
+            return
+        repository = self.repository() or None
+        self.submit(
+            "config-info",
+            lambda: method(repository),
+            self._on_config_info,
+            self._on_config_error,
+        )
+
+    def _on_config_info(self, info: object) -> None:
+        if not isinstance(info, dict):
+            return
+        self._config_grid.clear()
+        self._config_grid.add_row("Source", info.get("kind") or info.get("source"))
+        self._config_grid.add_row("Path", info.get("path") or "Bundled defaults", mono_value=True)
+        error = str(info.get("error") or "")
+        self._config_error.setText(f"Configuration error: {error}" if error else "")
+        self._config_error.setVisible(bool(error))
+
+    def _on_config_error(self, message: str) -> None:
+        self._config_error.setText(f"Configuration error: {message}")
+        self._config_error.setVisible(True)
 
     # ------------------------------------------------------------------
     def _browse(self) -> None:

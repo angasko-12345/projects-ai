@@ -541,6 +541,19 @@ class ControlCenterProjectionTests(unittest.TestCase):
         self.assertEqual(len(detail["artifacts"]), 1)
         self.assertEqual(detail["verification"], "passed")
 
+    def test_task_detail_carries_the_review_verdict_value(self):
+        tasks = _standard_tasks()
+        review = {**tasks[3], "review_verdict": {"verdict": "reject", "approved": False}}
+        detail = projection.task_detail(review)
+        self.assertEqual(detail["review_verdict"], "reject")
+
+    def test_task_detail_without_a_verdict_carries_none(self):
+        tasks = _standard_tasks()
+        self.assertIsNone(projection.task_detail(tasks[3])["review_verdict"])
+        self.assertIsNone(
+            projection.task_detail({**tasks[3], "review_verdict": None})["review_verdict"]
+        )
+
     def test_task_detail_excludes_records_belonging_to_other_tasks(self):
         detail = projection.task_detail(
             _standard_tasks()[0], [_run("r-1", "t-2", "completed")], [], [], []
@@ -709,6 +722,22 @@ class ControlCenterViewTests(unittest.TestCase):
         self.assertIn("implementation", rendered)
         self.assertIn("1 / 3", rendered)
         self.assertIn("t-1", rendered)
+
+    def test_task_detail_shows_review_verdict_when_present(self):
+        self._activate()
+        tasks = self.view._payload["tasks"]
+        review = next(task for task in tasks if task.get("role") == "review")
+        self.view._pick_task({**review, "review_verdict": {"verdict": "reject"}})
+        rendered = _grid_text(self.view._task_detail)
+        self.assertIn("Review verdict", rendered)
+        self.assertIn("reject", rendered)
+
+    def test_task_detail_omits_review_verdict_row_when_absent(self):
+        self._activate()
+        tasks = self.view._payload["tasks"]
+        review = next(task for task in tasks if task.get("role") == "review")
+        self.view._pick_task({**review, "review_verdict": None})
+        self.assertNotIn("Review verdict", _grid_text(self.view._task_detail))
 
     def test_run_selection_shows_agent_model_exit_and_diff(self):
         self._activate()

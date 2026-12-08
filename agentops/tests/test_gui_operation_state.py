@@ -170,7 +170,7 @@ class GuiMergePathTests(unittest.TestCase):
             return WorkflowResult(wf_id, False, "not ready")
 
         controller = AgentOpsController()
-        controller._load_config = lambda: config
+        controller._load_config = lambda _directory=None: config
         controller._state_path = lambda r: state_path
         with (
             patch("agentops.gui_controller.asyncio.run", side_effect=_fake_run),

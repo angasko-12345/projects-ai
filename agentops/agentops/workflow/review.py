@@ -201,6 +201,8 @@ class ReviewRepairMixin:
         cancel_event: threading.Event | None,
         implementation_id: str,
         review_id: str,
+        *,
+        repair_cycle: int = 0,
     ) -> Task | None:
         """Fresh security check for a repaired change, when enabled.
 
@@ -223,7 +225,7 @@ class ReviewRepairMixin:
             )
         except Exception:
             return None
-        await self.execute(workflow_id, working_directory, cancel_event)
+        await self.execute(workflow_id, working_directory, cancel_event, repair_cycle=repair_cycle)
         try:
             return self.state.get_task(security.id)
         except Exception:
@@ -320,7 +322,9 @@ class ReviewRepairMixin:
                     max_attempts=self.config.max_attempts,
                 )
             )
-            await self.execute(workflow_id, working_directory, cancel_event)
+            await self.execute(
+                workflow_id, working_directory, cancel_event, repair_cycle=round_index
+            )
             verification = self.state.get_task(reverify.id)
             review = self.state.get_task(re_review.id)
             if verification.status is not TaskStatus.PASSED or not verification.verified:
@@ -360,6 +364,7 @@ class ReviewRepairMixin:
                         cancel_event,
                         implementation_id,
                         review.id,
+                        repair_cycle=round_index,
                     )
                     # An enabled gate must never read as a disabled one: None
                     # here means the security task could not be created or

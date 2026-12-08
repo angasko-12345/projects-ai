@@ -12,7 +12,7 @@ import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..config import AppConfig
+from ..config import AppConfig, ConfigSource
 from .agents import AgentsMixin
 from .base import ControllerBase
 from .records import RecordsMixin
@@ -42,3 +42,12 @@ class AgentOpsController(
     _active: bool = field(default=False, init=False, repr=False)
     _root_cache: dict[str, str] = field(default_factory=dict, init=False, repr=False)
     _root_cache_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
+    # Config resolution state (base.ControllerBase). The target directory is
+    # the GUI's currently selected repository; changing it re-resolves the
+    # configuration through the same machinery the CLI uses.
+    _target_directory: Path | None = field(default=None, init=False, repr=False)
+    _config_source: ConfigSource | None = field(default=None, init=False, repr=False)
+    _config_error: str | None = field(default=None, init=False, repr=False)
+    _resolved_config: AppConfig | None = field(default=None, init=False, repr=False)
+    _resolved_key: tuple[object, ...] | None = field(default=None, init=False, repr=False)
+    _config_lock: threading.RLock = field(default_factory=threading.RLock, init=False, repr=False)

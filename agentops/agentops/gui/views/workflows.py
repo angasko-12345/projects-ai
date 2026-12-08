@@ -881,6 +881,8 @@ class WorkflowsView(BaseView):
             f"{detail.get('verification')}  (verified: "
             f"{'yes' if detail.get('verified') else 'no'})",
         )
+        if detail.get("review_verdict"):
+            self._task_detail.add_row("Review verdict", detail["review_verdict"])
         self._task_detail.add_row("Created", format_timestamp(detail.get("created_at")))
         self._task_detail.add_row("Started", format_timestamp(detail.get("started_at")))
         self._task_detail.add_row("Finished", format_timestamp(detail.get("finished_at")))

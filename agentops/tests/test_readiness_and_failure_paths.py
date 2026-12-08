@@ -298,6 +298,133 @@ class ReadinessSignalMixingTests(unittest.TestCase):
         self.assertFalse(readiness.ready)
 
 
+class WorkflowHeaderStatusTests(unittest.TestCase):
+    """Header derivation: READY repair successes read PASSED, exhausted
+    failures and policy blocks keep their terminal meaning."""
+
+    def setUp(self):
+        self.state = StateStore(":memory:")
+        self._seq = 0
+
+    def tearDown(self):
+        self.state.close()
+
+    def _add(self, workflow_id, role, status, *, verified=False, evidence=False):
+        self._seq += 1
+        task = Task(role, role, workflow_id)
+        task.created_at = f"2026-10-03T12:00:{self._seq:02d}+00:00"
+        task.status = status
+        task.verified = verified
+        task.verification_run_id = f"run-{self._seq}" if evidence else None
+        task.result = "transcript" if evidence else ""
+        self.state.add_task(task)
+        return task
+
+    def _workflow(self, rows):
+        workflow_id = self.state.create_workflow("header")
+        for role, status, kwargs in rows:
+            self._add(workflow_id, role, status, **kwargs)
+        return workflow_id
+
+    def test_repair_success_is_passed_despite_earlier_failed_attempt(self):
+        # Probe-C shape: the first verification FAILED, its review was
+        # BLOCKED, and the repair cycle's re-verification and final review
+        # both PASSED. The workflow is READY, so the header is PASSED.
+        workflow_id = self._workflow(
+            [
+                ("architecture", TaskStatus.PASSED, {}),
+                ("implementation", TaskStatus.PASSED, {}),
+                ("verification", TaskStatus.FAILED, {}),
+                ("review", TaskStatus.BLOCKED, {}),
+                ("debugging", TaskStatus.PASSED, {}),
+                (
+                    "verification",
+                    TaskStatus.PASSED,
+                    {"verified": True, "evidence": True},
+                ),
+                ("review", TaskStatus.PASSED, {}),
+            ]
+        )
+        self.assertTrue(
+            assess_workflow_readiness(self.state.list_tasks(workflow_id), workflow_id).ready
+        )
+        self.assertEqual(self.state.refresh_workflow_status(workflow_id), TaskStatus.PASSED)
+
+    def test_exhausted_verification_failures_header_failed(self):
+        workflow_id = self._workflow(
+            [
+                ("implementation", TaskStatus.PASSED, {}),
+                ("verification", TaskStatus.FAILED, {}),
+                ("review", TaskStatus.BLOCKED, {}),
+                ("debugging", TaskStatus.PASSED, {}),
+                ("verification", TaskStatus.FAILED, {}),
+                ("review", TaskStatus.BLOCKED, {}),
+            ]
+        )
+        self.assertEqual(self.state.refresh_workflow_status(workflow_id), TaskStatus.FAILED)
+
+    def test_exhausted_review_rejects_header_failed_not_passed(self):
+        workflow_id = self._workflow(
+            [
+                ("implementation", TaskStatus.PASSED, {}),
+                (
+                    "verification",
+                    TaskStatus.PASSED,
+                    {"verified": True, "evidence": True},
+                ),
+                ("review", TaskStatus.FAILED, {}),
+                ("debugging", TaskStatus.PASSED, {}),
+                (
+                    "verification",
+                    TaskStatus.PASSED,
+                    {"verified": True, "evidence": True},
+                ),
+                ("review", TaskStatus.FAILED, {}),
+            ]
+        )
+        self.assertFalse(
+            assess_workflow_readiness(self.state.list_tasks(workflow_id), workflow_id).ready
+        )
+        self.assertEqual(self.state.refresh_workflow_status(workflow_id), TaskStatus.FAILED)
+
+    def test_later_verification_failure_is_not_masked_by_earlier_success(self):
+        # Scoped to the latest verification task: an earlier passed pair
+        # must not mask a later failed re-verification.
+        workflow_id = self._workflow(
+            [
+                ("implementation", TaskStatus.PASSED, {}),
+                (
+                    "verification",
+                    TaskStatus.PASSED,
+                    {"verified": True, "evidence": True},
+                ),
+                ("review", TaskStatus.PASSED, {}),
+                ("verification", TaskStatus.FAILED, {}),
+            ]
+        )
+        self.assertEqual(self.state.refresh_workflow_status(workflow_id), TaskStatus.FAILED)
+
+    def test_policy_blocked_stays_blocked(self):
+        workflow_id = self._workflow(
+            [
+                ("implementation", TaskStatus.PASSED, {}),
+                ("verification", TaskStatus.BLOCKED, {}),
+                ("review", TaskStatus.BLOCKED, {}),
+            ]
+        )
+        self.assertEqual(self.state.refresh_workflow_status(workflow_id), TaskStatus.BLOCKED)
+
+    def test_fresh_pending_workflow_stays_pending(self):
+        workflow_id = self._workflow(
+            [
+                ("implementation", TaskStatus.PENDING, {}),
+                ("verification", TaskStatus.PENDING, {}),
+                ("review", TaskStatus.PENDING, {}),
+            ]
+        )
+        self.assertEqual(self.state.refresh_workflow_status(workflow_id), TaskStatus.PENDING)
+
+
 class RetryMergeContractTests(unittest.TestCase):
     """retry_merge() is an explicit manual recovery path, not a readiness gate."""
 

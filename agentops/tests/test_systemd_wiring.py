@@ -32,7 +32,7 @@ def _config(enabled: bool) -> AppConfig:
 class GuiControllerWiringTests(unittest.TestCase):
     def _controller(self, enabled: bool, root: Path) -> AgentOpsController:
         controller = AgentOpsController()
-        controller._load_config = lambda: _config(enabled)
+        controller._load_config = lambda _directory=None: _config(enabled)
         controller._state_path = lambda _root: root / "state.sqlite"
         return controller
 

@@ -651,6 +651,24 @@ def merge_readiness(readiness: object, has_worktree: bool = False) -> dict[str, 
 # ---------------------------------------------------------------------------
 
 
+def _review_verdict(record: dict) -> str | None:
+    """The exact verdict value a task carries, or ``None`` when it has none.
+
+    Serializers carry the verdict as a summary mapping (see
+    ``gui_controller.serializers.serialize_task``); the value shown is the
+    verdict field verbatim (``approve``, ``reject``, or ``missing``), never
+    a relabelled form.
+    """
+    raw = record.get("review_verdict")
+    if isinstance(raw, dict):
+        text = _text(raw.get("verdict"))
+    elif isinstance(raw, str):
+        text = raw.strip()
+    else:
+        text = ""
+    return text or None
+
+
 def task_detail(
     task: object,
     runs: object = (),
@@ -671,6 +689,7 @@ def task_detail(
         "attempts_made": int(_number(record.get("attempts")) or 0),
         "dependencies": [str(item) for item in record.get("dependencies") or ()],
         "verified": bool(record.get("verified")),
+        "review_verdict": _review_verdict(record),
         "verification": _verification_of([record], _rows(verifications)),
         "result": _text(record.get("result")),
         "created_at": _text(record.get("created_at")),

@@ -238,6 +238,7 @@ MODULE_PUBLIC_NAMES = [
     "ArtifactError",
     "ArtifactStore",
     "Callable",
+    "ConfigSource",
     "EventCallback",
     "Failure",
     "GitError",
@@ -267,6 +268,7 @@ MODULE_PUBLIC_NAMES = [
     "implementation_passed",
     "load_config",
     "record_worktree_provenance",
+    "resolve_config_source",
     "replace",
     "serialize_agent_run",
     "serialize_failure",
@@ -285,6 +287,7 @@ CONTROLLER_PUBLIC_METHODS = [
     "cancel",
     "cleanup_worktree",
     "config",
+    "config_info",
     "config_path",
     "dashboard_summary",
     "delete_agent_run",
@@ -324,6 +327,8 @@ CONTROLLER_PUBLIC_METHODS = [
     "retry_merge",
     "run_agent",
     "run_task",
+    "set_explicit_config",
+    "set_target_directory",
     "state_path",
     "task_options",
     "workflow_diff",
@@ -808,8 +813,16 @@ class ModuleNamespacePatchTests(unittest.TestCase):
         sentinel.close.assert_called_once_with()
 
     def test_patched_load_config_reaches_task_options(self):
-        with patch("agentops.gui_controller.load_config", return_value=_config()) as loader:
+        # Config now resolves through config.resolve_config_source like the
+        # CLI; pin the source to bundled so the loader call stays hermetic
+        # (no dependence on the developer machine's user config).
+        source = gui_controller.ConfigSource(None, "bundled")
+        with (
+            patch("agentops.gui_controller.resolve_config_source", return_value=source) as resolver,
+            patch("agentops.gui_controller.load_config", return_value=_config()) as loader,
+        ):
             AgentOpsController().task_options()
+        resolver.assert_called_once()
         loader.assert_called_once_with(None)
 
     def test_patched_readiness_reaches_workflow_readiness(self):

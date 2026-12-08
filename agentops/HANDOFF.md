@@ -1,3 +1,5 @@
+# IMPORTANT: THIS HANDOFF MAY BE INACCURATE AND/OR OUTDATED. VERIFY THE CURRENT STATE OF THE PROJECT BEFORE TRUSTING THIS SOURCE.
+
 # AgentOps Windows Packaging — Handoff (2026-10-06)
 
 READ THIS FIRST. You are taking over an interrupted task: make AgentOps launchable

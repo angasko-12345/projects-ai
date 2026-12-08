@@ -135,7 +135,12 @@ class WorkflowEngine(
         workflow_id: str,
         working_directory: str | Path,
         cancel_event: threading.Event | None = None,
+        *,
+        repair_cycle: int = 0,
     ) -> None:
+        # ``repair_cycle`` names the repair loop pass this execution wave
+        # belongs to (0 outside a repair loop); failures recorded while it
+        # runs are persisted with that index.
         # Mark this workflow active on the store for the whole execution so
         # this process's detector/recovery cannot reap it between waves
         # (when no task is RUNNING). Unregistered in the finally below.
@@ -146,7 +151,9 @@ class WorkflowEngine(
             if cancel_event is not None and cancel_event.is_set():
                 raise OperationCancelled
             async with semaphore:
-                await self._execute_task(task, working_directory, cancel_event)
+                await self._execute_task(
+                    task, working_directory, cancel_event, repair_cycle=repair_cycle
+                )
 
         cancelled = False
         try:
@@ -220,6 +227,8 @@ class WorkflowEngine(
         task: Task,
         working_directory: str | Path,
         cancel_event: threading.Event | None = None,
+        *,
+        repair_cycle: int = 0,
     ) -> None:
         if cancel_event is not None and cancel_event.is_set():
             raise OperationCancelled
@@ -271,7 +280,7 @@ class WorkflowEngine(
                     else:
                         task.status = TaskStatus.FAILED
                     if task.status is TaskStatus.FAILED:
-                        self._record_verification_failure(task, report)
+                        self._record_verification_failure(task, report, repair_cycle=repair_cycle)
                 else:
                     results = await self.verifier.run(working_directory, cancel_event)
                     # A1: an empty command suite is vacuous success and must
@@ -285,7 +294,9 @@ class WorkflowEngine(
                     task.verified = succeeded
                     task.status = TaskStatus.PASSED if succeeded else TaskStatus.FAILED
                     if task.status is TaskStatus.FAILED:
-                        self._record_legacy_verification_failure(task, results)
+                        self._record_legacy_verification_failure(
+                            task, results, repair_cycle=repair_cycle
+                        )
             else:
                 if _is_security_role(task.role):
                     prescan_reason = self._security_prescan_reason(task, working_directory)
@@ -302,6 +313,7 @@ class WorkflowEngine(
                             ),
                             evidence=prescan_reason,
                             primary_error=prescan_reason,
+                            repair_cycle=repair_cycle,
                         )
                         task.finished_at = utc_now()
                         self.state.update_task(task)
@@ -386,6 +398,7 @@ class WorkflowEngine(
                         ),
                         evidence=task.result,
                         primary_error=task.result,
+                        repair_cycle=repair_cycle,
                     )
                 else:
                     task.assigned_agent = agent.config.name
@@ -514,7 +527,7 @@ class WorkflowEngine(
                             f"specification only; changed paths during this run: {shown}{omitted}"
                         ).strip()
                     if task.status is TaskStatus.FAILED:
-                        self._record_agent_failure(task, result)
+                        self._record_agent_failure(task, result, repair_cycle=repair_cycle)
         except StateTransitionError:
             # A1: invariant violations are programmer errors — never fold
             # them into task failure records; abort loudly so the suite
@@ -531,6 +544,7 @@ class WorkflowEngine(
                         FailureClassifier.classify(source=FailureSource.SYSTEM, cancelled=True),
                         evidence=task.result,
                         primary_error="Task was cancelled.",
+                        repair_cycle=repair_cycle,
                     )
                 except Exception as persist_error:
                     # A8: a lost failure row must stay visible even while
@@ -554,6 +568,7 @@ class WorkflowEngine(
                         FailureClassifier.classify(source=FailureSource.SYSTEM, cancelled=True),
                         evidence=task.result,
                         primary_error="Task was cancelled.",
+                        repair_cycle=repair_cycle,
                     )
                 except Exception as persist_error:
                     # A8: a lost failure row must stay visible even while
@@ -576,6 +591,7 @@ class WorkflowEngine(
                     FailureClassifier.classify(source=FailureSource.SYSTEM, error=str(error)),
                     evidence=task.result,
                     primary_error=str(error),
+                    repair_cycle=repair_cycle,
                 )
             except Exception as persist_error:
                 self.degradation.record(
@@ -709,7 +725,7 @@ class WorkflowEngine(
             max_review_rounds = 2
         total_debugging_budget = self.config.max_repair_cycles + max_review_rounds
         debugging_tasks_created = 0
-        for _ in range(self.config.max_repair_cycles):
+        for repair_cycle in range(self.config.max_repair_cycles):
             if debugging_tasks_created >= total_debugging_budget:
                 break
             debugging_tasks_created += 1
@@ -740,7 +756,9 @@ class WorkflowEngine(
                     max_attempts=self.config.max_attempts,
                 )
             )
-            await self.execute(workflow_id, working_directory, cancel_event)
+            await self.execute(
+                workflow_id, working_directory, cancel_event, repair_cycle=repair_cycle
+            )
             verification = self.state.get_task(reverify.id)
             final_review = self.state.get_task(final_review.id)
             if verification.status is TaskStatus.PASSED and verification.verified:
@@ -753,6 +771,7 @@ class WorkflowEngine(
                             cancel_event,
                             implementation.id,
                             final_review.id,
+                            repair_cycle=repair_cycle,
                         )
                         # An enabled gate must never read as a disabled one:
                         # None means the security task could not be created or

@@ -57,7 +57,7 @@ class AgentsMixin:
         try:
             if not directory.is_dir():
                 raise NotADirectoryError(f"Repository directory does not exist: {directory}")
-            config = self._load_config()
+            config = self._load_config(directory)
             agent = _ns.AgentRegistry(config).get(agent_name)
             root = self._operation_root(directory)
             logs = _ns.LogManager(root / ".agentops" / "logs")
