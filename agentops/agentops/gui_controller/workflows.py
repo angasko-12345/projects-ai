@@ -35,7 +35,7 @@ class WorkflowsMixin:
         the newest timeline events.
         """
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             task_counts: dict[str, int] = {}
             for task in state.list_tasks():
@@ -100,7 +100,7 @@ class WorkflowsMixin:
                 "recent_events": events,
             }
         finally:
-            state.close()
+            self._state_checkin(state)
 
     def run_task(
         self,
@@ -274,7 +274,7 @@ class WorkflowsMixin:
         if not text:
             raise ValueError("A workflow description cannot be empty.")
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             workflow = state.get_workflow(str(workflow_id))
             if workflow is None:
@@ -284,7 +284,7 @@ class WorkflowsMixin:
                 raise KeyError(f"Unknown workflow: {workflow_id}")
             return _ns.serialize_workflow(workflow)
         finally:
-            state.close()
+            self._state_checkin(state)
 
     def delete_workflow(self, directory: str | Path, workflow_id: str) -> dict[str, object]:
         """Remove a workflow and every record that belongs to it.
@@ -294,7 +294,7 @@ class WorkflowsMixin:
         the Worktrees surface to clean up.
         """
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             workflow = state.get_workflow(str(workflow_id))
             if workflow is None:
@@ -326,7 +326,7 @@ class WorkflowsMixin:
                 raise KeyError(f"Unknown workflow: {workflow_id}")
             return {"id": workflow.id, "description": workflow.description, "removed": removed}
         finally:
-            state.close()
+            self._state_checkin(state)
 
     def list_workflows(
         self,
@@ -337,7 +337,7 @@ class WorkflowsMixin:
     ) -> dict[str, object]:
         """Phase 1: StateStore returns Workflow DTOs; controller emits plain dicts."""
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             total = state.count_workflows(status)
             workflows: list[dict[str, object]] = []
@@ -345,7 +345,7 @@ class WorkflowsMixin:
                 workflows.append(self._workflow_payload(state, workflow))
             return {"total": total, "limit": limit, "offset": offset, "workflows": workflows}
         finally:
-            state.close()
+            self._state_checkin(state)
 
     @staticmethod
     def _workflow_payload(state: StateStore, workflow: Workflow) -> dict[str, object]:
@@ -383,7 +383,7 @@ class WorkflowsMixin:
     def get_workflow(self, directory: str | Path, workflow_id: str) -> dict[str, object] | None:
         """Phase 1+3: DTO-backed payload with serialized tasks + stored provenance."""
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             workflow = state.get_workflow(workflow_id)
             if workflow is None:
@@ -418,7 +418,7 @@ class WorkflowsMixin:
             )
             return payload
         finally:
-            state.close()
+            self._state_checkin(state)
 
     def interrupted_work(self, directory: str | Path) -> dict[str, int]:
         """Read-only interrupted-work counts for the shell recovery banner.
@@ -430,11 +430,11 @@ class WorkflowsMixin:
         is reported for information, not double-counted.
         """
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             counts = state.count_interrupted_work()
         finally:
-            state.close()
+            self._state_checkin(state)
         total = (
             counts.get("agent_runs", 0)
             + counts.get("verification_runs", 0)
@@ -490,11 +490,11 @@ class WorkflowsMixin:
         engine would act on.
         """
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             readiness = _ns.assess_workflow_readiness(state.list_tasks(workflow_id), workflow_id)
         finally:
-            state.close()
+            self._state_checkin(state)
         return {
             "workflow_id": readiness.workflow_id,
             "ready": readiness.ready,
@@ -506,7 +506,7 @@ class WorkflowsMixin:
 
     def latest_workflow(self, directory: str | Path) -> dict[str, object] | None:
         """Phase 1+3: DTO-backed latest payload with serialized tasks + provenance."""
-        state = _ns.StateStore(self._state_path(directory))
+        state = self._state_checkout(self._state_path(directory))
         try:
             workflow = state.latest_workflow()
             if workflow is None:
@@ -532,4 +532,4 @@ class WorkflowsMixin:
             )
             return payload
         finally:
-            state.close()
+            self._state_checkin(state)

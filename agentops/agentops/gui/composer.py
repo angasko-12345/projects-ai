@@ -194,7 +194,13 @@ class Composer(QWidget, AsyncMixin):
             self._warning.hide()
 
     def _submit(self) -> None:
-        """Hand the text to ``start_task``; empty input is rejected inline."""
+        """Hand the text to ``start_task``; empty input is rejected inline.
+
+        The text is cleared only when the shell confirms the workflow
+        actually started (``on_started``); a synchronous rejection or an
+        async launch failure keeps it, so a failed start never loses the
+        draft.  Memory only: nothing is persisted.
+        """
         text = self._input.toPlainText().strip()
         if not text:
             self._warning.show()
@@ -206,14 +212,22 @@ class Composer(QWidget, AsyncMixin):
             return
         agent = self._agent.currentData()
         profile = self._verification.currentData()
-        started = start(
+
+        def on_started() -> None:
+            try:
+                if self._input.toPlainText().strip() == text:
+                    self._input.clear()
+            except RuntimeError:
+                pass  # composer torn down before confirmation arrived
+
+        start(
             text,
             self.ctx.repository() or None,
             str(agent) if agent else None,
             str(profile) if profile else None,
+            on_started=on_started,
+            on_failed=lambda _message: None,
         )
-        if started is not False:
-            self._input.clear()
 
     # -- layout ------------------------------------------------------------
     def _apply_width(self) -> None:

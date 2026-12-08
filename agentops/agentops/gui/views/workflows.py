@@ -231,6 +231,7 @@ class WorkflowsView(BaseView):
 
         self._current_id: str | None = None
         self._selected_task_id: str | None = None
+        self._worktree_signature: tuple = ()
         self._payload: dict = {}
         self._stages: list[dict] = []
         self._cancellation: dict = {}
@@ -296,10 +297,13 @@ class WorkflowsView(BaseView):
         self._transcript.add_summary_widget(self._checks_tally)
 
         # The live card and pipeline stay in the transcript's scroll, under
-        # the stage blocks; the record tabs move to the right pane.
-        overview = QWidget()
-        layout.addWidget(overview)
-        layout = QVBoxLayout(overview)
+        # the stage blocks; the record tabs move to the right pane.  The
+        # overview stays hidden until a workflow payload exists: with no
+        # workflow selected it was a blank card with a lone status dot.
+        self._overview = QWidget()
+        self._overview.setVisible(False)
+        layout.addWidget(self._overview)
+        layout = QVBoxLayout(self._overview)
         layout.setContentsMargins(0, 0, 0, DARK.space_md)  # the stage cards fit 1440x900
         layout.setSpacing(DARK.space_md)
         self._live = LiveCard()
@@ -551,6 +555,7 @@ class WorkflowsView(BaseView):
             self._current_id = None
             self._selected_task_id = None
             self._payload = {}
+            self._reset_overview()
             self.ctx.toast("Workflow deleted", "", "success")
             self.refresh()
 
@@ -561,12 +566,19 @@ class WorkflowsView(BaseView):
             lambda message: self.ctx.toast("Delete failed", message, "error"),
         )
 
+    def _reset_overview(self) -> None:
+        """Hide the live overview and blank it (nothing is current)."""
+        self._live.clear()
+        self._flow.set_stages([])
+        self._overview.setVisible(False)
+
     def refresh(self) -> None:
         repository = self.repository()
         if not repository:
             self._list.set_empty_state(
                 "No repository selected", "Pick a repository in the sidebar."
             )
+            self._reset_overview()
             return
         self._composer.set_repository(repository)
 
@@ -577,7 +589,13 @@ class WorkflowsView(BaseView):
             listed = list(data.get("workflows") or []) if isinstance(data, dict) else []
             self._list.set_rows(listed)
             self._threads.set_repository_data(repository, data)
-            if self._current_id is None and listed:
+            if not listed:
+                # No workflow to show: no current id, no blank live card.
+                self._current_id = None
+                self._payload = {}
+                self._transcript.clear()
+                self._reset_overview()
+            elif self._current_id is None:
                 self.show_workflow(str(listed[0].get("id") or ""))
             elif self._current_id:
                 self._load_current()
@@ -669,6 +687,8 @@ class WorkflowsView(BaseView):
             else {},
         }
 
+        # The overview (live card + pipeline) exists only with a workflow.
+        self._overview.setVisible(bool(workflow))
         live = projection.build_live_panel(
             workflow, tasks, runs, verifications, failures, events=data.get("events")
         )
@@ -784,28 +804,28 @@ class WorkflowsView(BaseView):
             readiness,
         )
         merge = dict(worktree.get("readiness") or {})
-        self._worktree_grid.clear()
-        self._worktree_grid.add_row("Branch", worktree.get("branch") or "none")
-        self._worktree_grid.add_row("Base branch", worktree.get("base_branch"))
-        self._worktree_grid.add_row(
-            "Base commit", short_id(worktree.get("base_commit"), 10), mono_value=True
-        )
-        self._worktree_grid.add_row("Path", worktree.get("path") or "none", mono_value=True)
-        self._worktree_grid.add_row(
-            "Changed files",
-            f"{worktree.get('changed_count', 0)}"
-            + ("  (working tree dirty)" if worktree.get("dirty") else ""),
-        )
-        self._worktree_grid.add_row(
-            "Merge readiness",
-            str(merge.get("label") or "unknown"),
-            mono_value=bool(merge.get("ready")),
-        )
         reasons = merge.get("reasons") or []
-        self._worktree_grid.add_row(
-            "Blocked by", "; ".join(str(reason) for reason in reasons) or "nothing"
-        )
-        self._worktree_grid.add_row("Diff", worktree.get("diff_stat"), mono_value=True)
+        rows = [
+            ("Branch", worktree.get("branch") or "none", False),
+            ("Base branch", worktree.get("base_branch"), False),
+            ("Base commit", short_id(worktree.get("base_commit"), 10), True),
+            ("Path", worktree.get("path") or "none", True),
+            (
+                "Changed files",
+                f"{worktree.get('changed_count', 0)}"
+                + ("  (working tree dirty)" if worktree.get("dirty") else ""),
+                False,
+            ),
+            ("Merge readiness", str(merge.get("label") or "unknown"), bool(merge.get("ready"))),
+            ("Blocked by", "; ".join(str(reason) for reason in reasons) or "nothing", False),
+            ("Diff", worktree.get("diff_stat"), True),
+        ]
+        signature = tuple((name, str(value), mono) for name, value, mono in rows)
+        if signature != self._worktree_signature:
+            self._worktree_signature = signature
+            self._worktree_grid.clear()
+            for name, value, mono in rows:
+                self._worktree_grid.add_row(name, value, mono_value=mono)
         self._readiness.set_items(
             [
                 (

@@ -52,3 +52,20 @@ class AgentOpsController(
     _resolved_config: AppConfig | None = field(default=None, init=False, repr=False)
     _resolved_key: tuple[object, ...] | None = field(default=None, init=False, repr=False)
     _config_lock: threading.RLock = field(default_factory=threading.RLock, init=False, repr=False)
+    # Cached StateStores, one per database path, checked out per read (see
+    # ControllerBase._state_checkout). The connection is closed on check-in
+    # and reopened cheaply on the next checkout, so no file handle stays
+    # open between reads while the one-time setup (directory, write probe,
+    # migrations) runs only at first open for a path.
+    _state_stores: dict[str, object] = field(default_factory=dict, init=False, repr=False)
+    _state_holders: dict[int, int] = field(default_factory=dict, init=False, repr=False)
+    _state_use_lock: threading.RLock = field(
+        default_factory=threading.RLock, init=False, repr=False
+    )
+    # Cached AgentRegistry instances keyed by resolved-config identity, so
+    # repeated profile/detect reads reuse one probe round instead of
+    # spawning a version/health probe per configured agent on every read.
+    _registries: dict[tuple[object, ...], object] = field(
+        default_factory=dict, init=False, repr=False
+    )
+    _registry_lock: threading.RLock = field(default_factory=threading.RLock, init=False, repr=False)

@@ -1,8 +1,10 @@
 """New Task dialog: repository, description, agent strategy, verification.
 
 All option loading (agent profiles, verification profiles) goes through the
-bridge; the dialog never touches the controller synchronously. The shell
-reads the collected values via :meth:`values` after a successful ``exec``.
+bridge; the dialog never touches the controller synchronously.  Start
+launches through the context's ``start_task`` (the shell owns the async
+confirmation and the in-memory draft); :meth:`values` and
+:meth:`draft_values` report the collected state.
 """
 
 from __future__ import annotations
@@ -38,8 +40,15 @@ class NewTaskDialog(QDialog, AsyncMixin):
         parent: QWidget | None = None,
         initial_description: str = "",
         initial_agent: str | None = None,
+        initial_repository: str = "",
+        initial_verification: object = None,
+        initial_explicit: bool = False,
     ) -> None:
         self._initial_agent = str(initial_agent) if initial_agent else None
+        # Set when the Start button's launch was accepted by the shell;
+        # the shell clears its in-memory draft only once the workflow
+        # itself confirms it started.
+        self.started = False
         super().__init__(parent)
         self.ctx = context
         self._init_async(context.bridge)
@@ -70,6 +79,8 @@ class NewTaskDialog(QDialog, AsyncMixin):
                 self._repository.addItem(path)
         if settings.repository:
             self._repository.setCurrentText(settings.repository)
+        if str(initial_repository or "").strip():
+            self._repository.setCurrentText(str(initial_repository).strip())
         repo_row.addWidget(self._repository, stretch=1)
         browse = ghost_button("Browse...")
         browse.clicked.connect(self._browse)
@@ -109,6 +120,9 @@ class NewTaskDialog(QDialog, AsyncMixin):
         layout.addLayout(strategy_row)
         self._auto.toggled.connect(self._sync_strategy)
         self._explicit.toggled.connect(self._sync_strategy)
+        if initial_explicit:
+            self._explicit.setChecked(True)
+        self._initial_verification = str(initial_verification) if initial_verification else None
 
         # -- verification ----------------------------------------------
         layout.addWidget(label("Verification profile", "subtitle"))
@@ -134,7 +148,7 @@ class NewTaskDialog(QDialog, AsyncMixin):
         self._start = QPushButton("Start Task")
         self._start.setProperty("variant", "primary")
         self._start.setEnabled(False)
-        self._start.clicked.connect(self.accept)
+        self._start.clicked.connect(self._attempt_start)
         buttons.addWidget(self._start)
         layout.addLayout(buttons)
 
@@ -168,6 +182,8 @@ class NewTaskDialog(QDialog, AsyncMixin):
             self._verification.addItem(profile, profile)
         if default and default in profiles:
             self._verification.setCurrentText(default)
+        if self._initial_verification and self._initial_verification in profiles:
+            self._verification.setCurrentText(self._initial_verification)
         self._verification_hint.setText(
             "Auto routing is enabled."
             if options.get("routing_enabled")
@@ -208,6 +224,63 @@ class NewTaskDialog(QDialog, AsyncMixin):
         valid = has_description and has_repository
         self._start.setEnabled(valid)
         self._warning.setVisible(not valid)
+
+    # -- starting --------------------------------------------------------
+    def _attempt_start(self) -> None:
+        """Launch through the context; stay open when the shell refuses.
+
+        A synchronous refusal (validation, an operation already running)
+        keeps the dialog open with every value intact and the reason in
+        the warning line.  An accepted launch closes the dialog; the
+        shell keeps the draft in memory until the workflow-started
+        event confirms it, and reopens this dialog with the values if
+        the launch then fails.
+        """
+        values = self.values()
+        if not values["description"] or not values["repository"]:
+            self._sync_start()
+            return
+        start = self.ctx.start_task
+        if start is None:
+            self._show_start_error("Task creation is not wired in this context.")
+            return
+        accepted = start(
+            values["description"],
+            values["repository"],
+            values["agent"],
+            values["verification_profile"],
+            on_started=self._on_start_confirmed,
+            on_failed=self._on_start_failed,
+            draft=self.draft_values(),
+        )
+        if accepted is False:
+            return  # on_failed already put the reason in the warning line
+        self.started = True
+        self.accept()
+
+    def _on_start_confirmed(self) -> None:
+        """The workflow started; the shell clears the retained draft."""
+
+    def _on_start_failed(self, message: str) -> None:
+        try:
+            self._show_start_error(str(message or "The task could not be started."))
+        except RuntimeError:
+            pass  # dialog already closed and deleted; shell reopened it
+
+    def _show_start_error(self, message: str) -> None:
+        self._warning.setText(message)
+        self._warning.setVisible(True)
+
+    def draft_values(self) -> dict[str, object]:
+        """Every field, raw, for in-memory retention across closes."""
+        values = self.values()
+        return {
+            "description": self._description.toPlainText(),
+            "repository": values["repository"],
+            "agent": values["agent"],
+            "verification_profile": values["verification_profile"],
+            "explicit": bool(self._explicit.isChecked()),
+        }
 
     # -- result --------------------------------------------------------
     def values(self) -> dict[str, object]:

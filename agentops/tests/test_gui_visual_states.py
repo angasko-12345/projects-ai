@@ -457,8 +457,8 @@ class VisualStateTest(unittest.TestCase):
         view = self.window._views["workflows"]._composer  # the hero moved to the composer
         view.ctx = replace(
             view.ctx,
-            start_task=lambda text, repository=None, agent=None, profile=None: received.append(
-                (text, agent)
+            start_task=lambda text, repository=None, agent=None, profile=None, **_kw: (
+                received.append((text, agent))
             ),
         )
         view._input.setPlainText("  hero task  ")
@@ -627,8 +627,8 @@ class VisualStateTest(unittest.TestCase):
         received: list[tuple] = []
         view.ctx = replace(
             view.ctx,
-            start_task=lambda text, repository=None, agent=None, profile=None: received.append(
-                (text, agent)
+            start_task=lambda text, repository=None, agent=None, profile=None, **_kw: (
+                received.append((text, agent))
             ),
         )
         view._input.setPlainText("hero work")

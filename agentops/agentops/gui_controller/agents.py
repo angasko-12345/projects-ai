@@ -14,12 +14,28 @@ from .. import gui_controller as _ns
 class AgentsMixin:
     """Agent discovery, ad-hoc agent runs and AgentRun records."""
 
-    def detect_agents(self) -> dict[str, object]:
-        return _ns.AgentRegistry(self._load_config()).detect()
+    def detect_agents(self, refresh: bool = False) -> dict[str, object]:
+        """Serializable detection summary: available ids plus configured count.
+
+        Reads go through the cached registry for the resolved config, so
+        repeated reads reuse one probe round; ``refresh=True`` (the
+        Re-detect action) forces a fresh probe.  The registry lock
+        serializes concurrent reads so parallel bridge workers coalesce
+        onto a single probe instead of each spawning one.
+        """
+        with self._registry_lock:
+            detected = self._cached_registry().detect(refresh=refresh)
+        return {
+            "available": [
+                name for name, agent in detected.items() if getattr(agent, "available", False)
+            ],
+            "configured": len(detected),
+        }
 
     def list_agent_profiles(self) -> list[dict[str, object]]:
         """Capability-rich agent profiles for the Agents surface (read-only)."""
-        profiles = _ns.AgentRegistry(self._load_config()).profiles()
+        with self._registry_lock:
+            profiles = self._cached_registry().profiles()
         return [profile.to_dict() for profile in profiles.values()]
 
     def task_options(self) -> dict[str, object]:
@@ -122,7 +138,7 @@ class AgentsMixin:
         live runs and runs that follow-up runs still reference.
         """
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             run = state.get_agent_run(str(run_id))
             if self._record_status(run) in ("pending", "starting", "running"):
@@ -131,7 +147,7 @@ class AgentsMixin:
                 raise ValueError("This run has follow-up runs; delete those first.")
             return {"id": run.id, "workflow_id": run.workflow_id, "task_id": run.task_id}
         finally:
-            state.close()
+            self._state_checkin(state)
 
     def list_agent_runs(
         self,
@@ -143,7 +159,7 @@ class AgentsMixin:
         offset: int = 0,
     ) -> list[dict[str, object]]:
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             run_status = _ns.AgentRunStatus(status) if status else None
             return [
@@ -151,7 +167,7 @@ class AgentsMixin:
                 for run in state.list_agent_runs(workflow_id, task_id, run_status, limit, offset)
             ]
         finally:
-            state.close()
+            self._state_checkin(state)
 
     def list_recent_agent_runs(
         self,
@@ -168,7 +184,7 @@ class AgentsMixin:
         if not isinstance(limit, int) or limit < 1 or not isinstance(offset, int) or offset < 0:
             raise ValueError("Run list limit must be positive and offset non-negative.")
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             total = state.count_agent_runs()
             start = max(0, total - limit - offset)
@@ -177,15 +193,15 @@ class AgentsMixin:
             rows.reverse()
             return [_ns.serialize_agent_run(run) for run in rows]
         finally:
-            state.close()
+            self._state_checkin(state)
 
     def get_agent_run(self, directory: str | Path, run_id: str) -> dict[str, object] | None:
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             try:
                 return _ns.serialize_agent_run(state.get_agent_run(run_id))
             except KeyError:
                 return None
         finally:
-            state.close()
+            self._state_checkin(state)
