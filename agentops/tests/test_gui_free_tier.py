@@ -174,13 +174,26 @@ class HandoffTests(unittest.TestCase):
 
 
 class BadgeTests(unittest.TestCase):
-    def test_rate_limited_outranks_running(self):
-        workflow = {"status": "running", "task_counts": {"running": 1, "passed": 1}}
-        run = {"failure_classification": "usage_limit"}
+    def test_rate_limited_from_newest_failure_category(self):
+        # Real producers: usage-limit truth is the newest Failure row's
+        # category (surfaced as latest_failure_category), not a run field.
+        workflow = {
+            "status": "failed",
+            "task_counts": {"failed": 1},
+            "latest_failure_category": "USAGE_LIMIT",
+        }
         self.assertEqual(
-            derive.free_tier_badge(workflow, run),
+            derive.free_tier_badge(workflow, {}),
             {"label": "Rate-Limited", "key": "rate_limited"},
         )
+
+    def test_running_outranks_an_old_rate_limit(self):
+        workflow = {
+            "status": "running",
+            "task_counts": {"running": 1},
+            "latest_failure_category": "USAGE_LIMIT",
+        }
+        self.assertEqual(derive.free_tier_badge(workflow, {})["label"], "Running")
 
     def test_turn_complete_waits_for_review(self):
         workflow = {"status": "passed", "task_counts": {"passed": 1, "pending": 3}}

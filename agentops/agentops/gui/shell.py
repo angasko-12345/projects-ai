@@ -576,6 +576,9 @@ class MainWindow(QMainWindow, AsyncMixin):
         refresh = getattr(active, "refresh", None)
         if callable(refresh):
             refresh()
+        strip_clear = getattr(getattr(self, "_slot_strip", None), "clear_selection", None)
+        if callable(strip_clear):
+            strip_clear()
         strip_refresh = getattr(getattr(self, "_slot_strip", None), "refresh", None)
         if callable(strip_refresh):
             strip_refresh()

@@ -95,7 +95,23 @@ def free_tier_badge(workflow: dict, newest_run: dict | None = None) -> dict:
     status = str(workflow.get("status") or "pending").lower()
     counts = workflow.get("task_counts") or {}
     classification = str((newest_run or {}).get("failure_classification") or "")
-    if classification == "usage_limit":
+    run_error = str((newest_run or {}).get("error") or "").lower()
+    # Usage-limit truth lives on Failure rows (category), surfaced by the
+    # controller as latest_failure_category; run classifications never
+    # carry it.  The run checks stay for forward compatibility and for
+    # payloads built by hand in tests.
+    rate_limited = (
+        workflow.get("rate_limited") is True
+        or str(workflow.get("latest_failure_category") or "").upper() == "USAGE_LIMIT"
+        or classification == "usage_limit"
+        or any(
+            needle in run_error
+            for needle in ("usage limit", "rate limit", "too many requests", "quota exceeded")
+        )
+    )
+    if status == "running" and int(counts.get("running") or 0):
+        return {"label": "Running", "key": "running"}
+    if rate_limited and status in {"failed", "pending", "blocked", "cancelled"}:
         return {"label": "Rate-Limited", "key": "rate_limited"}
     if status == "running":
         return {"label": "Running", "key": "running"}

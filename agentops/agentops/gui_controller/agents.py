@@ -113,6 +113,9 @@ class AgentsMixin:
         if mock_wanted or not any_ready:
             mock_status = _ns.EchoWorkerAdapter().get_status()
             rows.append({**mock_status.to_dict(), "mock": True})
+        if os.environ.get("AGENTOPS_WEB_BRIDGE", "").strip().lower() in {"1", "true", "yes"}:
+            bridge_status = self._bridge_adapter().get_status()
+            rows.append({**bridge_status.to_dict(), "mock": False, "bridge": True})
         return rows
 
     def task_options(self) -> dict[str, object]:

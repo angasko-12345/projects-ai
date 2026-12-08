@@ -115,6 +115,13 @@ class FreeTierWindowTest(unittest.TestCase):
         window, view = self._window()
         pane = view._records
         self.assertTrue(wait_until(lambda: bool(pane._diff.files())))
+        # While the workflow is live the actions stay blocked (the pane
+        # and the handlers agree); once it settles they enable together.
+        pane.set_running(True)
+        view._live_running = True
+        self.assertFalse(pane._apply_merge.isEnabled())
+        pane.set_running(False)
+        view._live_running = False
         self.assertTrue(pane._apply_merge.isEnabled())
         self.assertTrue(pane._discard.isEnabled())
         with patch("agentops.gui.views.workflows._confirm", return_value=True):

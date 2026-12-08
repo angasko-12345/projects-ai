@@ -129,6 +129,8 @@ class RightPane(QFrame, AsyncMixin):
         self._shown_payload: dict | None = None
         self._logs_key: tuple | None = None
         self._log_name: object = None
+        self._actions_blocked = False
+        self._diff_actionable = False
         self.setObjectName("RightPane")
         self.setStyleSheet(_STYLE.format(t=_T, mono=css_font_list(_T.mono_families, "monospace")))
         layout = QVBoxLayout(self)
@@ -354,8 +356,18 @@ class RightPane(QFrame, AsyncMixin):
         self._added.setText(f"+{sum(f.added for f in files)}" if files else "")
         self._removed.setText(f"\u2212{sum(f.removed for f in files)}" if files else "")
         actionable = payload.get("source") in ("worktree", "branch") and bool(files or text)
-        self._apply_merge.setEnabled(actionable)
-        self._discard.setEnabled(actionable)
+        self._diff_actionable = actionable
+        self._refresh_action_buttons()
+
+    def set_running(self, running: bool) -> None:
+        """Block Apply/Discard while the workflow is live (it owns the worktree)."""
+        self._actions_blocked = bool(running)
+        self._refresh_action_buttons()
+
+    def _refresh_action_buttons(self) -> None:
+        enabled = self._diff_actionable and not self._actions_blocked
+        self._apply_merge.setEnabled(enabled)
+        self._discard.setEnabled(enabled)
 
     def _load_logs(self, repository: str, picked: dict, force: bool = False) -> None:
         run = picked.get("run") or {}

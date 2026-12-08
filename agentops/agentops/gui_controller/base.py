@@ -237,6 +237,33 @@ class ControllerBase:
                 self._registries[key] = registry
             return registry
 
+    def _bridge_adapter(self, name: str | None = None, channel: str | None = None):
+        """The one cached WebBridgeAdapter for this controller's env settings.
+
+        Cooldown and conversation state live on the adapter instance, so
+        constructing a fresh one per poll/handoff would forget a
+        rate-limit cooldown between polls.  Keyed by name/channel/URL so
+        an env change builds a fresh adapter instead of reusing stale
+        targets.
+        """
+        import os
+
+        adapter_name = name or os.environ.get("AGENTOPS_WEB_BRIDGE_NAME", "bridge").strip() or "bridge"
+        adapter_channel = (
+            channel or os.environ.get("AGENTOPS_WEB_BRIDGE_CHANNEL", "consumer:chatgpt")
+        ).strip() or "consumer:chatgpt"
+        key = (
+            adapter_name,
+            adapter_channel,
+            os.environ.get("AGENT_BRIDGE_URL", ""),
+        )
+        cache = self.__dict__.setdefault("_bridge_adapters", {})
+        adapter = cache.get(key)
+        if adapter is None:
+            adapter = _ns.WebBridgeAdapter(adapter_name, channel=adapter_channel)
+            cache[key] = adapter
+        return adapter
+
     def _artifact_root(self, directory: str | Path) -> Path:
         return self._state_path(directory).parent / "artifacts"
 

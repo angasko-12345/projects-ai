@@ -518,12 +518,18 @@ class WorkflowsMixin:
                 summary = None
             if summary is not None:
                 review_verdicts.append({"task_id": task.id, **summary})
+        failures = state.list_failures(workflow.id, limit=200)
+        latest_failure_category = (
+            str(failures[-1].category.value) if failures else None
+        )
         payload.update(
             {
                 "task_count": len(tasks),
                 "task_counts": counts,
                 "run_count": len(runs),
                 "run_counts": run_counts,
+                "latest_failure_category": latest_failure_category,
+                "rate_limited": latest_failure_category == "USAGE_LIMIT",
                 "review_verdicts": review_verdicts,
             }
         )
@@ -570,6 +576,25 @@ class WorkflowsMixin:
             self._state_checkin(state)
 
     def handoff_workflow(
+        self,
+        directory: str | Path,
+        workflow_id: str,
+        to_agent: str | None = None,
+    ) -> dict[str, object]:
+        """Operation-guarded handoff: one turn across the controller at a time.
+
+        A handoff may spawn a real CLI/bridge turn in the worktree, so it
+        takes the same single-operation slot as run/continue: a second
+        handoff (or a Continue) while one is in flight is refused with
+        the operation error instead of racing the same worktree.
+        """
+        event = self._begin_operation()
+        try:
+            return self._handoff_workflow_inner(directory, workflow_id, to_agent)
+        finally:
+            self._end_operation(event)
+
+    def _handoff_workflow_inner(
         self,
         directory: str | Path,
         workflow_id: str,
@@ -653,7 +678,9 @@ class WorkflowsMixin:
             target_name = str(target_row["name"])
         workdir = str(ref.path) if ref is not None and Path(str(ref.path)).is_dir() else root.as_posix()
         prompt = f"Continue this task: {goal}"
-        if target_row.get("mock"):
+        if target_row.get("bridge"):
+            worker = self._bridge_adapter(target_name)
+        elif target_row.get("mock"):
             worker = _ns.EchoWorkerAdapter(write_echo_file=True)
         else:
             registry = _ns.AgentRegistry(config)

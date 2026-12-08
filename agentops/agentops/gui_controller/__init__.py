@@ -52,6 +52,7 @@ from ..failure import Failure
 from ..verification_model import VerificationCheck, VerificationReport, VerificationRun
 from ..workflow import WorkflowEngine, STANDARD_TASK_ROLES, verdict_summary_for_task
 from ..context_pack import ContextPacker
+from ..adapters.web_bridge import WebBridgeAdapter
 from ..worker_adapter import (
     CliWorkerAdapter,
     EchoWorkerAdapter,

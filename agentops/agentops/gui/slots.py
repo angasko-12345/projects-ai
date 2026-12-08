@@ -89,6 +89,8 @@ class SlotStrip(QWidget, AsyncMixin):
     def set_statuses(self, statuses: object) -> None:
         rows = [row for row in (statuses or []) if isinstance(row, dict) and row.get("name")]
         self._statuses = rows
+        if self._selected and self._selected not in {str(row["name"]) for row in rows}:
+            self._selected = ""  # worker vanished (repo switch, config edit)
         for button in self._group.buttons():
             self._group.removeButton(button)
             button.setParent(None)
@@ -129,11 +131,18 @@ class SlotStrip(QWidget, AsyncMixin):
     def selected_worker(self) -> str:
         return self._selected
 
+    def clear_selection(self) -> None:
+        self._selected = ""
+        for button in self._group.buttons():
+            button.setChecked(False)
+
     def statuses(self) -> list[dict]:
         return list(self._statuses)
 
     # -- polling -----------------------------------------------------------
     def refresh(self) -> None:
+        if self.has_in_flight():
+            return  # one workers read at a time; the timer ticks again in 15s
         repository = self._repository()
         if not repository:
             return

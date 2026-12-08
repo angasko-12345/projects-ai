@@ -238,6 +238,8 @@ class WorkflowsView(BaseView):
         self._stages: list[dict] = []
         self._cancellation: dict = {}
         self._cancel_requested = False
+        self._live_running = False
+        self._handoff_in_flight = False
 
     def _build_header(self) -> None:
         """repo / title, status, readiness, the "..." menu and the pane toggle."""
@@ -594,6 +596,10 @@ class WorkflowsView(BaseView):
         continue_turn = getattr(self, "_continue_turn", None)
         if continue_turn is not None:
             continue_turn.setEnabled(False)
+        self._live_running = False
+        records = getattr(self, "_records", None)
+        if records is not None:
+            records.set_running(False)
         self._flow.set_stages([])
         self._overview.setVisible(False)
 
@@ -821,8 +827,12 @@ class WorkflowsView(BaseView):
         self._cancel.setEnabled(bool(state.get("cancellable")))
         self._cancel.setText("Cancelling" if state.get("cancel_requested") else "Cancel run")
         self._recover_action.setVisible(not state.get("running"))
-        self._handoff.setEnabled(bool(self._current_id) and not state.get("running"))
-        self._continue_turn.setEnabled(bool(self._current_id) and not state.get("running"))
+        self._live_running = bool(state.get("running"))
+        self._records.set_running(self._live_running)
+        self._handoff.setEnabled(
+            bool(self._current_id) and not self._live_running and not self._handoff_in_flight
+        )
+        self._continue_turn.setEnabled(bool(self._current_id) and not self._live_running)
 
     def _apply_worktree(self, readiness: object) -> None:
         worktree = projection.worktree_summary(
@@ -1098,12 +1108,14 @@ class WorkflowsView(BaseView):
         if not workflow_id:
             return
         try:
+            self._continue_turn.setEnabled(False)  # until the next payload settles it
             self.ctx.controller.continue_workflow(
                 self.repository(),
                 workflow_id,
                 self.ctx.bridge.operation_callback(),
             )
         except Exception as error:
+            self._continue_turn.setEnabled(True)
             self.ctx.toast("Could not start the next turn", str(error), "error")
 
     def _handoff_workflow(self) -> None:
@@ -1113,10 +1125,17 @@ class WorkflowsView(BaseView):
             return
         strip = getattr(self.ctx, "slot_strip", None)
         selected = getattr(strip, "selected_worker", lambda: "")() if strip else ""
+        names = {str(row.get("name")) for row in getattr(strip, "statuses", lambda: [])()}
+        if selected and names and selected not in names:
+            selected = ""  # stale pill from a previous repository/status round
         target = str(selected or "") or None
         repository = self.repository()
+        self._handoff_in_flight = True
+        self._handoff.setEnabled(False)
 
         def done(result: object) -> None:
+            self._handoff_in_flight = False
+            self._handoff.setEnabled(bool(self._current_id) and not self._live_running)
             payload = result if isinstance(result, dict) else {}
             turn = payload.get("turn") if isinstance(payload.get("turn"), dict) else {}
             status = turn.get("status") if isinstance(turn.get("status"), dict) else {}
@@ -1141,14 +1160,22 @@ class WorkflowsView(BaseView):
                 strip_refresh()
             self.refresh()
 
+        def failed(message: str) -> None:
+            self._handoff_in_flight = False
+            self._handoff.setEnabled(bool(self._current_id) and not self._live_running)
+            self.ctx.toast("Handoff failed", message, "error")
+
         self.submit(
             "handoff",
             lambda: self.ctx.controller.handoff_workflow(repository, workflow_id, target),
             done,
-            lambda message: self.ctx.toast("Handoff failed", message, "error"),
+            failed,
         )
 
     def _retry_merge(self) -> None:
+        if self._live_running:
+            self.ctx.toast("Workflow is running", "Wait for the turn to finish first.", "error")
+            return
         path = self._worktree_path()
         if not path:
             return
@@ -1169,6 +1196,9 @@ class WorkflowsView(BaseView):
         self.submit("merge", lambda: self.ctx.controller.retry_merge(repository, path), done)
 
     def _cleanup_worktree(self) -> None:
+        if self._live_running:
+            self.ctx.toast("Workflow is running", "Wait for the turn to finish first.", "error")
+            return
         path = self._worktree_path()
         if not path:
             return
