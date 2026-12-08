@@ -68,19 +68,36 @@ agentops-gui
 Prerequisites:
 
 - Windows 10/11, 64-bit
-- Python 3.11 or later with PySide6 (`pip install ".[desktop]"`)
+- Python 3.11 or later
 - This repository checked out with Git
 
 Build a reproducible executable:
 
 ```powershell
-python -m pip install ".[windows]"
+python -m pip install ".[windows,desktop]"
 python scripts/build_windows_exe.py
 ```
 
-The build creates:
+The `windows` extra provides PyInstaller and the `desktop` extra provides PySide6; the build needs both. The build creates `dist/AgentOps.exe` (gitignored; never commit it) and prints its size and SHA256 after checking it is a windowed executable.
 
-- `dist/AgentOps.exe`
+To smoke-test the result, launch the built executable and verify the GUI starts and exits cleanly:
+
+```powershell
+python scripts/smoke_windows_exe.py
+# or build and smoke-test in one step:
+python scripts/build_windows_exe.py --smoke
+```
+
+The smoke test copies the executable to an unrelated working directory, removes Python from `PATH`, uses an isolated `APPDATA`, and checks that the AgentOps window appears, the launcher log is written, and closing the window exits with code 0.
+
+### Release builds
+
+The `release-exe` job in `.github/workflows/agentops.yml` builds `AgentOps.exe` on a Windows runner and runs the same smoke test; a smoke failure fails the job and nothing is published. It runs only on `workflow_dispatch` or on an `agentops-v*` tag push, never on pull requests.
+
+- Manual dispatch: the executable is uploaded as a workflow artifact only (`agentops-exe-v<version>-run<id>`). No GitHub Release is created or updated.
+- Tag push: push a tag named `agentops-v<version>` where `<version>` exactly matches the `version` in `agentops/pyproject.toml` (the workflow rejects a mismatch). After the smoke test passes, the job publishes `AgentOps.exe` as an asset on that tag's GitHub Release. Re-running the job replaces the asset instead of failing.
+
+The legacy `v0.1.3` release (2026-09-15) predates the `agentops-v*` scheme; new releases use the `agentops-v*` tags. A published executable is always the one CI built from the tagged commit and smoke-tested there — a locally built `dist/AgentOps.exe` is only a local build output, may not match any release, and is never published as a release asset as-is.
 
 The executable bundles the AgentOps package, the Qt runtime, SQLite support, and the default `agents/agents.yaml` configuration. Double-click `AgentOps.exe` to launch the GUI. A custom configuration can be selected inside the client. Target-repository state remains under `<target-repo>/.agentops/`; successful workflows merge from an isolated worktree, while cancelled, failed, or conflicted workflows preserve their worktree for inspection. Preserved worktrees can be inspected, cleaned up, or re-merged from the Worktrees tab; dirty worktrees are never removed silently, and unmerged branches are preserved unless explicitly force-deleted.
 

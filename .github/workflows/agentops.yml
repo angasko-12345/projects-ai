@@ -1,8 +1,15 @@
 # CI for agentops. See ../CI.md for what CI does and does not validate.
+# Release flow: the release-exe job builds and smoke-tests AgentOps.exe on
+# workflow_dispatch (artifact only) or on an agentops-v* tag push (also
+# publishes the exe to that tag's GitHub Release). It never runs on PRs.
 name: agentops
 
 on:
   push:
+    branches:
+      - "**"
+    tags:
+      - "agentops-v*"
     paths:
       - "agentops/**"
       - ".github/workflows/agentops.yml"
@@ -110,3 +117,66 @@ jobs:
         # U2: scratch-repo init + doctor on a real Windows host (real git,
         # real PATH lookup of .cmd shims, real python -m module probe).
         run: python -m unittest -v tests.test_init_doctor
+
+  # Phase 6 release pipeline. PyInstaller is expensive, so this job runs
+  # only when a maintainer asks for a build (workflow_dispatch: uploads the
+  # exe as a workflow artifact only) or when an agentops-v* tag is pushed
+  # (additionally publishes it to that tag's GitHub Release, after the smoke
+  # test passes). The job-level if excludes every other event, so no PR or
+  # branch push can reach the build step.
+  release-exe:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/agentops-v')
+    runs-on: windows-latest
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: agentops
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Resolve package version from pyproject.toml
+        id: version
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_NAME" != "agentops-v$version" ]; then
+            echo "ERROR: tag '$REF_NAME' does not match pyproject version 'agentops-v$version'." >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "AgentOps version: $version"
+      - name: Install Windows packaging and desktop dependencies
+        run: python -m pip install ".[windows,desktop]"
+      - name: Build AgentOps.exe
+        run: python scripts/build_windows_exe.py
+      - name: Smoke-test AgentOps.exe
+        # Must fail the job on failure: no continue-on-error, no masking.
+        run: python scripts/smoke_windows_exe.py
+      - name: Upload AgentOps.exe artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: agentops-exe-v${{ steps.version.outputs.version }}-run${{ github.run_id }}
+          path: agentops/dist/AgentOps.exe
+      - name: Publish GitHub Release asset
+        if: startsWith(github.ref, 'refs/tags/agentops-v')
+        shell: bash
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" agentops/dist/AgentOps.exe --clobber
+          else
+            gh release create "$TAG_NAME" agentops/dist/AgentOps.exe \
+              --verify-tag \
+              --title "AgentOps $TAG_NAME" \
+              --notes "Windows executable (AgentOps.exe) built and smoke-tested by CI from this tag. See the agentops workflow run for the build log and SHA256."
+          fi

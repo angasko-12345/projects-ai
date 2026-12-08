@@ -140,9 +140,11 @@ three suites: those numbers would be a fifth place a count could live.
 - No live external-game runs (UGA Windows path with real window capture and
   keyboard input). External-game tests in CI use fakes and the `synthetic`
   capture backend; they need no display.
-- No Windows packaging (`agentops` PyInstaller executable): that remains a
-  documented manual procedure in `agentops/AGENTS.md` and
-  `.github/copilot-instructions.md`.
+- Windows packaging (`agentops` PyInstaller executable) is not PR CI: the
+  `release-exe` job in `agentops.yml` builds and smoke-tests `AgentOps.exe`
+  only on `workflow_dispatch` (artifact only) or on an `agentops-v*` tag push
+  (also publishes the GitHub Release asset). Manual local builds remain the
+  procedure in `agentops/AGENTS.md` and `agentops/README.md`.
 - Torch-gated UGA test files skip cleanly when torch is absent, so an
   environment that fails to install torch would report a pass with skips;
   the install step above exists to prevent that silent weakening.
