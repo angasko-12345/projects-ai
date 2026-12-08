@@ -1,0 +1,310 @@
+"""Small urllib client for the agent-bridge loopback API."""
+
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+DEFAULT_BASE_URL = "http://127.0.0.1:8765"
+
+
+class BridgeError(RuntimeError):
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = int(status)
+        self.message = message
+
+    def __str__(self) -> str:
+        return f"[{self.status}] {self.message}" if self.status else self.message
+
+
+class BridgeClient:
+    def __init__(
+        self,
+        base_url: str = DEFAULT_BASE_URL,
+        token: str | None = None,
+        token_file: str | Path | None = None,
+        timeout: float = 10,
+    ) -> None:
+        self.base_url = str(base_url or DEFAULT_BASE_URL).rstrip("/")
+        self.timeout = timeout
+        self.token = self._resolve_token(token, token_file)
+
+    @staticmethod
+    def _resolve_token(token: str | None, token_file: str | Path | None) -> str | None:
+        if token:
+            return str(token)
+        env_token = os.environ.get("AGENT_BRIDGE_TOKEN", "")
+        if env_token:
+            return env_token
+        if token_file is not None:
+            path = Path(token_file)
+            if path.is_file():
+                text = path.read_text(encoding="utf-8").strip()
+                return text or None
+        return None
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        payload: dict[str, Any] | None = None,
+        *,
+        use_token: bool = True,
+    ) -> Any:
+        url = f"{self.base_url}{path}"
+        headers = {"Accept": "application/json"}
+        data: bytes | None = None
+        if payload is not None:
+            data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        if use_token and self.token:
+            headers["X-Agent-Bridge-Token"] = self.token
+        request = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                raw = response.read()
+        except urllib.error.HTTPError as error:
+            raw = error.read()
+            error.close()
+            text = raw.decode("utf-8", errors="replace")
+            message = text
+            try:
+                parsed = json.loads(text)
+                if isinstance(parsed, dict) and parsed.get("error"):
+                    message = str(parsed["error"])
+            except ValueError:
+                pass
+            raise BridgeError(int(error.code), message or f"HTTP {error.code}") from error
+        except urllib.error.URLError as error:
+            raise BridgeError(
+                0, f"could not reach agent-bridge at {self.base_url}: {error.reason}"
+            ) from error
+        if not raw:
+            return {}
+        try:
+            return json.loads(raw.decode("utf-8"))
+        except ValueError as exc:
+            raise BridgeError(0, "agent-bridge returned a non-JSON response") from exc
+
+    @staticmethod
+    def _clean(payload: dict[str, Any]) -> dict[str, Any]:
+        return {k: v for k, v in payload.items() if v is not None}
+
+    def health(self) -> Any:
+        return self._request("GET", "/api/health", use_token=False)
+
+    def register_agent(
+        self, name: str, kind: str = "agent", capabilities: Any = None, metadata: Any = None
+    ) -> Any:
+        return self._request(
+            "POST",
+            "/api/agents",
+            self._clean(
+                {"name": name, "kind": kind, "capabilities": capabilities, "metadata": metadata}
+            ),
+        )
+
+    def heartbeat(self, name: str) -> Any:
+        quoted = urllib.parse.quote(str(name), safe="")
+        return self._request("POST", f"/api/agents/{quoted}/heartbeat", {})
+
+    def list_agents(self) -> Any:
+        return self._request("GET", "/api/agents")
+
+    def create_project(self, name: str, root_path: str | None = None) -> Any:
+        return self._request(
+            "POST", "/api/projects", self._clean({"name": name, "root_path": root_path})
+        )
+
+    def list_projects(self) -> Any:
+        return self._request("GET", "/api/projects")
+
+    def create_conversation(
+        self,
+        title: str,
+        project_id: int | None = None,
+        channel: str = "shared",
+        created_by: str | None = None,
+    ) -> Any:
+        return self._request(
+            "POST",
+            "/api/conversations",
+            self._clean(
+                {
+                    "title": title,
+                    "project_id": project_id,
+                    "channel": channel,
+                    "created_by": created_by,
+                }
+            ),
+        )
+
+    def list_conversations(self, status: str | None = None) -> Any:
+        suffix = f"?status={urllib.parse.quote(status, safe='')}" if status else ""
+        return self._request("GET", f"/api/conversations{suffix}")
+
+    def get_conversation(self, conversation_id: int) -> Any:
+        return self._request("GET", f"/api/conversations/{int(conversation_id)}")
+
+    def list_messages(self, conversation_id: int, since_id: int = 0, limit: int = 100) -> Any:
+        path = (
+            f"/api/conversations/{int(conversation_id)}/messages"
+            f"?since_id={int(since_id or 0)}&limit={int(limit or 100)}"
+        )
+        return self._request("GET", path)
+
+    def send_message(
+        self,
+        conversation_id: int,
+        sender: str,
+        body: str,
+        recipient: str | None = None,
+        kind: str = "message",
+        reply_to: int | None = None,
+    ) -> Any:
+        return self._request(
+            "POST",
+            f"/api/conversations/{int(conversation_id)}/messages",
+            self._clean(
+                {
+                    "sender": sender,
+                    "body": body,
+                    "recipient": recipient,
+                    "kind": kind,
+                    "reply_to": reply_to,
+                }
+            ),
+        )
+
+    def poll(self, agent: str, since_id: int = 0, limit: int = 100) -> Any:
+        return self._request(
+            "POST",
+            "/api/messages/poll",
+            {"agent": agent, "since_id": int(since_id or 0), "limit": int(limit or 100)},
+        )
+
+    def create_task(
+        self,
+        title: str,
+        body: str = "",
+        assigned_to: str | None = None,
+        required_capability: str | None = None,
+        project_id: int | None = None,
+        conversation_id: int | None = None,
+        priority: int = 0,
+        created_by: str | None = None,
+    ) -> Any:
+        return self._request(
+            "POST",
+            "/api/tasks",
+            self._clean(
+                {
+                    "title": title,
+                    "body": body,
+                    "assigned_to": assigned_to,
+                    "required_capability": required_capability,
+                    "project_id": project_id,
+                    "conversation_id": conversation_id,
+                    "priority": priority,
+                    "created_by": created_by,
+                }
+            ),
+        )
+
+    def list_tasks(self, status: str | None = None, assigned_to: str | None = None) -> Any:
+        params = {}
+        if status:
+            params["status"] = status
+        if assigned_to:
+            params["assigned_to"] = assigned_to
+        suffix = f"?{urllib.parse.urlencode(params)}" if params else ""
+        return self._request("GET", f"/api/tasks{suffix}")
+
+    def set_task_status(self, task_id: int, status: str, actor: str | None = None) -> Any:
+        return self._request(
+            "POST",
+            f"/api/tasks/{int(task_id)}/status",
+            self._clean({"status": status, "actor": actor}),
+        )
+
+    def add_context(
+        self, project_id: int, key: str, body: str, author: str | None = None
+    ) -> Any:
+        return self._request(
+            "POST",
+            "/api/context",
+            self._clean(
+                {"project_id": project_id, "key": key, "body": body, "author": author}
+            ),
+        )
+
+    def list_context(self, project_id: int) -> Any:
+        return self._request("GET", f"/api/context?project_id={int(project_id)}")
+
+    def create_approval(
+        self,
+        action: str,
+        summary: str,
+        payload: Any = None,
+        requested_by: str | None = None,
+    ) -> Any:
+        return self._request(
+            "POST",
+            "/api/approvals",
+            self._clean(
+                {
+                    "action": action,
+                    "summary": summary,
+                    "payload": payload,
+                    "requested_by": requested_by,
+                }
+            ),
+        )
+
+    def list_approvals(self, status: str | None = None) -> Any:
+        suffix = f"?status={urllib.parse.quote(status, safe='')}" if status else ""
+        return self._request("GET", f"/api/approvals{suffix}")
+
+    def decide_approval(
+        self, approval_id: int, decision: str, decided_by: str | None = None
+    ) -> Any:
+        return self._request(
+            "POST",
+            f"/api/approvals/{int(approval_id)}/decide",
+            self._clean({"decision": decision, "decided_by": decided_by}),
+        )
+
+    def send_channel(
+        self,
+        provider: str,
+        prompt: str,
+        sender: str,
+        conversation_id: int | None = None,
+        model: str | None = None,
+        approval_id: int | None = None,
+    ) -> Any:
+        return self._request(
+            "POST",
+            f"/api/channels/{urllib.parse.quote(str(provider), safe='')}/send",
+            self._clean(
+                {
+                    "sender": sender,
+                    "prompt": prompt,
+                    "conversation_id": conversation_id,
+                    "model": model,
+                    "approval_id": approval_id,
+                }
+            ),
+        )
+
+    def dashboard(self) -> Any:
+        return self._request("GET", "/api/dashboard")
+
+
+__all__ = ["BridgeClient", "BridgeError", "DEFAULT_BASE_URL"]

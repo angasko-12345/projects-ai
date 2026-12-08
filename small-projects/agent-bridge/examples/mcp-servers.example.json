@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "agent-bridge": {
+      "command": "python",
+      "args": [
+        "-m",
+        "agent_bridge.mcp_server",
+        "--db",
+        "D:/admin/code/projects/small-projects/agent-bridge/agent-bridge.db"
+      ],
+      "cwd": "D:/admin/code/projects/small-projects/agent-bridge"
+    }
+  }
+}

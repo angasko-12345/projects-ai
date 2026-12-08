@@ -1,0 +1,174 @@
+"""Deterministic routing rules. Leaf module: no I/O imports at all."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from typing import Any
+
+MESSAGE_KINDS = frozenset(
+    {
+        "message",
+        "response",
+        "question",
+        "proposal",
+        "note",
+        "status",
+        "context",
+        "task",
+        "approval",
+        "system",
+    }
+)
+
+TASK_STATUSES = frozenset({"open", "in_progress", "blocked", "done", "cancelled"})
+
+TASK_TRANSITIONS: dict[str, frozenset[str]] = {
+    "open": frozenset({"in_progress", "blocked", "cancelled", "done"}),
+    "in_progress": frozenset({"blocked", "done", "cancelled", "open"}),
+    "blocked": frozenset({"open", "in_progress", "cancelled"}),
+    "done": frozenset(),
+    "cancelled": frozenset(),
+}
+
+DEFAULT_PRESENCE_TTL_SECONDS = 90
+
+
+def _parse_time(value: Any) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        parsed = value
+    elif isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError:
+            return None
+    else:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def presence_is_online(
+    last_seen_at: Any, now: Any = None, ttl_seconds: int = 90
+) -> bool:
+    """True when ``last_seen_at`` is within ``ttl_seconds`` of ``now``."""
+    seen = _parse_time(last_seen_at)
+    if seen is None:
+        return False
+    current = _parse_time(now) if now is not None else datetime.now(timezone.utc)
+    if current is None:
+        current = datetime.now(timezone.utc)
+    return 0 <= (current - seen).total_seconds() <= int(ttl_seconds)
+
+
+def validate_message_kind(kind: Any = None) -> str:
+    """Return the normalized message kind, or raise ValueError."""
+    if kind is None or (isinstance(kind, str) and not kind.strip()):
+        return "message"
+    normalized = str(kind).strip().lower()
+    if normalized not in MESSAGE_KINDS:
+        allowed = ", ".join(sorted(MESSAGE_KINDS))
+        raise ValueError(f"invalid message kind {normalized!r}; allowed kinds: {allowed}")
+    return normalized
+
+
+def can_transition(current: str, target: str) -> bool:
+    return target in TASK_TRANSITIONS.get(current, frozenset())
+
+
+def validate_task_transition(current: str, target: str) -> bool:
+    """Return True for an allowed transition, else raise ValueError."""
+    current_text = str(current or "").strip().lower()
+    target_text = str(target or "").strip().lower()
+    if current_text not in TASK_STATUSES:
+        raise ValueError(f"unknown task status {current_text!r}")
+    if target_text not in TASK_STATUSES:
+        raise ValueError(f"unknown task status {target_text!r}")
+    if target_text not in TASK_TRANSITIONS[current_text]:
+        raise ValueError(f"task cannot move from {current_text!r} to {target_text!r}")
+    return True
+
+
+def _agent_name(agent: dict) -> str:
+    return str(agent.get("name") or "")
+
+
+def _agent_capabilities(agent: dict) -> set[str]:
+    raw = agent.get("capabilities")
+    if raw is None:
+        return set()
+    if isinstance(raw, str):
+        text = raw.strip()
+        if text.startswith("["):
+            try:
+                parsed = json.loads(text)
+            except ValueError:
+                parsed = []
+            if isinstance(parsed, list):
+                return {str(item) for item in parsed}
+            return set()
+        return {part.strip() for part in text.split(",") if part.strip()}
+    if isinstance(raw, (list, tuple, set, frozenset)):
+        return {str(item) for item in raw}
+    return set()
+
+
+def _agent_online(agent: dict, now: Any = None, ttl_seconds: int = 90) -> bool:
+    if isinstance(agent.get("online"), bool):
+        return bool(agent["online"])
+    return presence_is_online(agent.get("last_seen_at"), now, ttl_seconds)
+
+
+def choose_task_assignee(
+    agents: Any,
+    required_capability: str | None = None,
+    explicit: str | None = None,
+    now: Any = None,
+    ttl_seconds: int = 90,
+) -> str | None:
+    """Pick an assignee name deterministically, or None when nobody is online.
+
+    Explicit wins only when that agent is present, online, and (when a
+    capability is required) declares it. Otherwise the first online agent
+    declaring the capability (sorted by name), else the first online agent
+    sorted by name, else None.
+    """
+    roster = [a for a in (agents or []) if isinstance(a, dict) and _agent_name(a)]
+    if explicit:
+        for agent in roster:
+            if _agent_name(agent) == str(explicit):
+                if _agent_online(agent, now, ttl_seconds) and (
+                    not required_capability
+                    or required_capability in _agent_capabilities(agent)
+                ):
+                    return str(explicit)
+                break
+    online = [a for a in roster if _agent_online(a, now, ttl_seconds)]
+    online.sort(key=_agent_name)
+    if required_capability:
+        for agent in online:
+            if required_capability in _agent_capabilities(agent):
+                return _agent_name(agent)
+    if online:
+        return _agent_name(online[0])
+    return None
+
+
+__all__ = [
+    "MESSAGE_KINDS",
+    "TASK_STATUSES",
+    "TASK_TRANSITIONS",
+    "can_transition",
+    "choose_task_assignee",
+    "presence_is_online",
+    "validate_message_kind",
+    "validate_task_transition",
+]

@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Agent Bridge Companion",
+  "version": "0.1.0",
+  "description": "Manual companion for Agent Bridge. Copies messages for you to paste into a chat yourself, and posts replies you paste back.",
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8765/*"
+  ],
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "Agent Bridge Companion"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}
