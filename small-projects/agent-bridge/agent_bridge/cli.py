@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import sys
+import threading
 import webbrowser
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,8 @@ from .client import BridgeClient, BridgeError
 from .compat import AGENT_SPECS, CompatApplyError, CompatError
 from .compat import apply_snippet, build_snippet, resolve_target
 from .compat import doctor as compat_doctor
+from .remote_server import make_remote_server
+from .remote_store import RemoteStore
 from .server import LOOPBACK_HOSTNAMES, make_server
 from .store import BridgeStore
 
@@ -38,6 +41,13 @@ def _serve_port_default() -> int:
         return int(os.environ.get("AGENT_BRIDGE_PORT") or 6767)
     except ValueError:
         return 6767
+
+
+def _remote_port_default() -> int:
+    try:
+        return int(os.environ.get("AGENT_BRIDGE_REMOTE_PORT") or 6768)
+    except ValueError:
+        return 6768
 
 
 def _resolve_token_file(args: argparse.Namespace) -> str | None:
@@ -83,6 +93,12 @@ def _build_parser() -> argparse.ArgumentParser:
         "--db",
         default=os.environ.get("AGENT_BRIDGE_DB") or "agent-bridge.db",
         help="SQLite database path",
+    )
+    serve.add_argument(
+        "--remote-port",
+        type=int,
+        default=_remote_port_default(),
+        help="Remote MCP port to listen on (env AGENT_BRIDGE_REMOTE_PORT, default 6768)",
     )
     serve.add_argument("--no-browser", action="store_true", help="Do not open a browser")
 
@@ -251,8 +267,25 @@ def _serve(args: argparse.Namespace) -> int:
         store=store,
         token=getattr(args, "token", None),
     )
+    remote_db_text = ":memory:" if db_path == ":memory:" else f"{db_path}.remote.db"
+    remote_store = RemoteStore(remote_db_text)
+    remote_server = make_remote_server(
+        port=int(getattr(args, "remote_port", 6768)),
+        main_store=store,
+        remote_store=remote_store,
+        token_provider=lambda: server.token,
+    )
+    remote_thread = threading.Thread(
+        target=remote_server.serve_forever, daemon=True, name="agent-bridge-remote"
+    )
+    remote_thread.start()
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(url, flush=True)
+    print(
+        f"remote MCP: http://127.0.0.1:{remote_server.server_address[1]}/mcp "
+        "(disabled until enabled in remote settings)",
+        flush=True,
+    )
     if not args.no_browser:
         try:
             webbrowser.open(url)
@@ -263,6 +296,9 @@ def _serve(args: argparse.Namespace) -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        remote_server.shutdown()
+        remote_server.server_close()
+        remote_store.close()
         server.server_close()
         store.close()
     return 0

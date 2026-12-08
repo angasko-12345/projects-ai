@@ -21,6 +21,10 @@ SCHEMA_VERSION = 2
 _SECRET_KEY_PARTS = ("token", "key", "secret", "password")
 
 _RELAY_MODE_KEY = "relay_mode"
+_REMOTE_ENABLED_KEY = "remote_enabled"
+_REMOTE_TUNNEL_HOST_KEY = "remote_tunnel_host"
+_REMOTE_AUTO_APPROVE_KEY = "remote_auto_approve"
+_UNSET: Any = object()
 _MESSAGE_COLUMNS = (
     "id, conversation_id, sender, recipient, kind, body, reply_to, "
     "status, created_at, to_participant, approval_state"
@@ -428,6 +432,83 @@ class BridgeStore:
                 (_RELAY_MODE_KEY, normalized),
             )
         return normalized
+
+    # -- remote MCP settings ----------------------------------------------------
+
+    def get_remote_settings(self) -> dict[str, Any]:
+        with self._lock:
+            rows = self.connection.execute(
+                "SELECT key, value FROM meta WHERE key IN (?, ?, ?)",
+                (_REMOTE_ENABLED_KEY, _REMOTE_TUNNEL_HOST_KEY, _REMOTE_AUTO_APPROVE_KEY),
+            ).fetchall()
+        values = {str(row["key"]): str(row["value"]) for row in rows}
+        tunnel = values.get(_REMOTE_TUNNEL_HOST_KEY, "").strip()
+        return {
+            "enabled": values.get(_REMOTE_ENABLED_KEY) == "true",
+            "tunnel_host": tunnel or None,
+            "auto_approve": values.get(_REMOTE_AUTO_APPROVE_KEY) == "true",
+        }
+
+    def set_remote_settings(
+        self,
+        enabled: bool | None = None,
+        tunnel_host: Any = _UNSET,
+        auto_approve: bool | None = None,
+    ) -> dict[str, Any]:
+        with self._lock:
+            if enabled is not None:
+                self.connection.execute(
+                    "INSERT INTO meta(key, value) VALUES (?, ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (_REMOTE_ENABLED_KEY, "true" if enabled else "false"),
+                )
+            if tunnel_host is not _UNSET:
+                if tunnel_host is None:
+                    self.connection.execute(
+                        "DELETE FROM meta WHERE key = ?", (_REMOTE_TUNNEL_HOST_KEY,)
+                    )
+                else:
+                    self.connection.execute(
+                        "INSERT INTO meta(key, value) VALUES (?, ?) "
+                        "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                        (_REMOTE_TUNNEL_HOST_KEY, str(tunnel_host).strip()),
+                    )
+            if auto_approve is not None:
+                self.connection.execute(
+                    "INSERT INTO meta(key, value) VALUES (?, ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (_REMOTE_AUTO_APPROVE_KEY, "true" if auto_approve else "false"),
+                )
+        return self.get_remote_settings()
+
+    def propose_remote_message(
+        self,
+        conversation_id: int,
+        body: str,
+        sender_label: str | None = None,
+    ) -> dict[str, Any]:
+        """Insert a remote-MCP proposal, gated unless auto_approve is on."""
+        label = str(sender_label).strip() if sender_label else ""
+        sender = f"remote-mcp:{label}" if label else "remote-mcp"
+        message = self.add_message(
+            int(conversation_id),
+            sender,
+            str(body),
+            kind="message",
+        )
+        state = "approved" if self.get_remote_settings()["auto_approve"] else (
+            "pending_approval"
+        )
+        with self._lock:
+            self.connection.execute(
+                "UPDATE messages SET approval_state = ? WHERE id = ?",
+                (state, int(message["id"])),
+            )
+            row = self.connection.execute(
+                f"SELECT {_MESSAGE_COLUMNS} FROM messages WHERE id = ?",
+                (int(message["id"]),),
+            ).fetchone()
+        return self._row_dict(row)
 
     # -- projects -----------------------------------------------------------
 

@@ -215,6 +215,28 @@ def _int_field(payload: dict, name: str, default: int) -> int:
         raise ApiError(400, f"Expected a number for {name}.") from exc
 
 
+def _valid_tunnel_host(value: str) -> bool:
+    """True for a bare hostname[:port] with no scheme, path, or userinfo."""
+    text = str(value or "").strip()
+    if not text or "://" in text or "/" in text or "\\" in text or "@" in text:
+        return False
+    if any(character.isspace() for character in text):
+        return False
+    host, sep, port_text = text.rpartition(":")
+    if sep:
+        if not port_text.isdigit() or not 1 <= int(port_text) <= 65535:
+            return False
+    else:
+        host = text
+    if not host or host.startswith(".") or host.endswith("."):
+        return False
+    return all(
+        label and not label.startswith("-") and not label.endswith("-")
+        and all(c.isalnum() or c == "-" for c in label)
+        for label in host.split(".")
+    )
+
+
 def _str(payload: dict, name: str, default: str = "") -> str:
     value = payload.get(name, default)
     return "" if value is None else str(value)
@@ -645,6 +667,31 @@ class Handler(BaseHTTPRequestHandler):
         # Channel send with approval gate
         if len(head) == 3 and head[0] == "channels" and head[2] == "send" and method == "POST":
             return self._channel_send(unquote(head[1]).lower(), body())
+
+        if head == ["remote", "settings"] and method == "GET":
+            return 200, store.get_remote_settings()
+        if head == ["remote", "settings"] and method == "POST":
+            data = body()
+            kwargs: dict[str, object] = {}
+            if "enabled" in data:
+                if not isinstance(data["enabled"], bool):
+                    raise ApiError(400, "enabled must be a boolean.")
+                kwargs["enabled"] = data["enabled"]
+            if "auto_approve" in data:
+                if not isinstance(data["auto_approve"], bool):
+                    raise ApiError(400, "auto_approve must be a boolean.")
+                kwargs["auto_approve"] = data["auto_approve"]
+            if "tunnel_host" in data:
+                tunnel_value = data["tunnel_host"]
+                if tunnel_value is None:
+                    kwargs["tunnel_host"] = None
+                elif isinstance(tunnel_value, str) and _valid_tunnel_host(tunnel_value):
+                    kwargs["tunnel_host"] = tunnel_value.strip()
+                else:
+                    raise ApiError(
+                        400, "tunnel_host must be a bare hostname[:port] with no scheme."
+                    )
+            return 200, store.set_remote_settings(**kwargs)
 
         if head == ["dashboard"] and method == "GET":
             return 200, store.dashboard()

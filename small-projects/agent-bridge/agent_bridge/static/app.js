@@ -42,7 +42,8 @@ const state = {
   approvalsCountKnown: false,
   relayCountKnown: false,
   relayMessages: [],
-  relayMode: "pending_approval"
+  relayMode: "pending_approval",
+  remoteSettings: { enabled: false, tunnel_host: null, auto_approve: false }
 };
 
 const TAB_IDS = ["chats", "waiting", "connections", "tasks"];
@@ -297,6 +298,7 @@ function activateTab(tab, options) {
   }
   if (settings.load !== false) {
     loadTabData(nextTab, true);
+    if (nextTab === "connections") loadRemoteSettings();
   }
 }
 
@@ -804,6 +806,63 @@ async function loadRelaySettings() {
   }
 }
 
+function renderRemoteSettings(settings) {
+  state.remoteSettings = {
+    enabled: Boolean(settings && settings.enabled),
+    tunnel_host: settings && settings.tunnel_host ? String(settings.tunnel_host) : null,
+    auto_approve: Boolean(settings && settings.auto_approve)
+  };
+  if (elements.remoteEnabled) elements.remoteEnabled.checked = state.remoteSettings.enabled;
+  if (elements.remoteAutoApprove) elements.remoteAutoApprove.checked = state.remoteSettings.auto_approve;
+  if (elements.remoteTunnelHost && document.activeElement !== elements.remoteTunnelHost) {
+    elements.remoteTunnelHost.value = state.remoteSettings.tunnel_host || "";
+  }
+  let statusText;
+  if (!state.remoteSettings.enabled) {
+    statusText = "Remote MCP is off.";
+  } else if (state.remoteSettings.tunnel_host) {
+    statusText = "Remote MCP is on. Tunnel host: " + state.remoteSettings.tunnel_host + ".";
+  } else {
+    statusText = "Remote MCP is on, tunnel host not set yet.";
+  }
+  if (elements.remoteStatus) setNote(elements.remoteStatus, statusText, false);
+}
+
+async function loadRemoteSettings() {
+  try {
+    const data = await api("/api/remote/settings");
+    renderRemoteSettings(data);
+    return data;
+  } catch (error) {
+    if (elements.remoteStatus) {
+      setNote(elements.remoteStatus, "Remote MCP status is unavailable until settings load. Check the server connection, then reopen this tab.", true);
+    }
+    setFeedback(elements.remoteFeedback, "Remote MCP settings could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then reopen the Connections tab or reload the page.", "is-error");
+    return null;
+  }
+}
+
+async function saveRemoteSettings(patch, successText) {
+  const controls = [elements.remoteEnabled, elements.remoteTunnelHost, elements.remoteAutoApprove, elements.saveTunnelHostButton];
+  for (const control of controls) {
+    if (control) control.disabled = true;
+  }
+  setFeedback(elements.remoteFeedback, "", "");
+  try {
+    const data = await api("/api/remote/settings", { method: "POST", body: patch });
+    renderRemoteSettings(data);
+    setFeedback(elements.remoteFeedback, successText, "is-success");
+    return true;
+  } catch (error) {
+    setFeedback(elements.remoteFeedback, "Remote MCP setting was not saved. Cause: " + error.message + " Next action: check the server connection in the header, then try again. The previous setting is still in effect.", "is-error");
+    return false;
+  } finally {
+    for (const control of controls) {
+      if (control) control.disabled = false;
+    }
+  }
+}
+
 function harvestRelayDrafts() {
   const drafts = {};
   if (!elements.relayList) return drafts;
@@ -1147,6 +1206,40 @@ function bindEvents() {
 
   elements.retryHealthButton.addEventListener("click", function () {
     checkHealth();
+  });
+
+  elements.remoteEnabled.addEventListener("change", async function () {
+    const previous = state.remoteSettings.enabled;
+    const next = elements.remoteEnabled.checked;
+    const saved = await saveRemoteSettings({ enabled: next }, next ? "Remote MCP enabled on port 6768." : "Remote MCP disabled.");
+    if (!saved) {
+      elements.remoteEnabled.checked = previous;
+    } else {
+      elements.remoteEnabled.checked = state.remoteSettings.enabled;
+    }
+  });
+
+  elements.remoteAutoApprove.addEventListener("change", async function () {
+    const previous = state.remoteSettings.auto_approve;
+    const next = elements.remoteAutoApprove.checked;
+    const saved = await saveRemoteSettings({ auto_approve: next }, next ? "Auto-approve Remote MCP proposals is on. Proposals are delivered immediately." : "Auto-approve Remote MCP proposals is off. Proposals will wait in Waiting on You.");
+    if (!saved) {
+      elements.remoteAutoApprove.checked = previous;
+    } else {
+      elements.remoteAutoApprove.checked = state.remoteSettings.auto_approve;
+    }
+  });
+
+  elements.remoteSettingsForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const previous = state.remoteSettings.tunnel_host;
+    const value = elements.remoteTunnelHost.value.trim();
+    const saved = await saveRemoteSettings({ tunnel_host: value }, value ? "Tunnel host saved: " + value + "." : "Tunnel host cleared.");
+    if (!saved) {
+      elements.remoteTunnelHost.value = previous || "";
+    } else {
+      elements.remoteTunnelHost.value = state.remoteSettings.tunnel_host || "";
+    }
   });
 
   elements.relayMode.addEventListener("change", async function () {
@@ -1558,6 +1651,7 @@ async function init() {
     "taskCapability", "taskPriority", "taskProject", "taskConversation", "createTaskFeedback",
     "approvalsStatus", "approvalList", "approvalsEmpty",
     "relayHeading", "relayMode", "relaySettingsFeedback", "relayStatus", "relayList", "relayEmpty",
+    "remoteSettingsForm", "remoteEnabled", "remoteTunnelHost", "remoteAutoApprove", "remoteStatus", "remoteFeedback", "saveTunnelHostButton",
     "createProjectForm", "projectName", "projectRootPath", "createProjectFeedback",
     "contextProject", "projectsStatus", "contextStatus", "contextList", "contextEmpty",
     "addContextForm", "contextAuthor", "contextKey", "contextBody", "addContextFeedback", "addContextSubmit",
@@ -1599,6 +1693,7 @@ async function init() {
     loadApprovals({ quiet: false }),
     loadRelayPending({ quiet: false }),
     loadRelaySettings(),
+    loadRemoteSettings(),
     loadToken()
   ]);
   if (!state.selectedProjectId && state.projects.length) {
