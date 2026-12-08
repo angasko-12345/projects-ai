@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-08T14:14:01+00:00",
-  "commit": "cd078d02cefbebfd865d7b8cce7ae6540c3bda99",
+  "generated_at": "2026-12-08T14:38:51+00:00",
+  "commit": "055c55d0d333f2345d45735fa95667de22f46af8",
   "python": "3.12.3",
   "platform": "Linux 7.0.0-38-generic (x86_64)",
-  "measured_in": "a clean clone of cd078d02cefb",
+  "measured_in": "a clean clone of 055c55d0d333",
   "clean_checkout": true,
   "command_note": "Every command runs from its own product directory with the interpreter that ran this script. There is no repository-wide test command and these products share no dependencies.",
   "excluded": {
@@ -14,7 +14,7 @@
     {
       "product": "agentops",
       "directory": "agentops",
-      "commit": "cd078d02cefbebfd865d7b8cce7ae6540c3bda99",
+      "commit": "055c55d0d333f2345d45735fa95667de22f46af8",
       "command": [
         "/home/icy/projects-ai/agentops/.venv/bin/python",
         "-m",
@@ -25,12 +25,12 @@
       ],
       "dirty_paths": [],
       "total": 1446,
-      "duration_seconds": 679.896,
+      "duration_seconds": 686.758,
       "skipped": 21,
       "failures": 0,
       "errors": 0,
       "summary": [
-        "Ran 1446 tests in 679.896s",
+        "Ran 1446 tests in 686.758s",
         "OK (skipped=21)"
       ],
       "result": "pass"
