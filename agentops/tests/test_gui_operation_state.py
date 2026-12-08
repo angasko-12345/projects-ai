@@ -122,14 +122,14 @@ class RootCacheSingleFlightTests(unittest.TestCase):
         self.assertEqual(results.get("a"), Path("C:/repo/rt"))
         self.assertEqual(results.get("b"), Path("C:/repo/rt"))
 
-    def test_git_failure_returns_directory_uncached(self):
+    def test_git_failure_returns_directory_cached(self):
         controller = AgentOpsController()
         manager = MagicMock()
         manager.repository_root.side_effect = GitError("nope")
         with patch("agentops.gui_controller.GitWorktreeManager", return_value=manager):
             self.assertEqual(controller._operation_root("C:/ws"), Path("C:/ws"))
             self.assertEqual(controller._operation_root("C:/ws"), Path("C:/ws"))
-        self.assertEqual(manager.repository_root.call_count, 2)
+        self.assertEqual(manager.repository_root.call_count, 1)
 
 
 class GuiMergePathTests(unittest.TestCase):

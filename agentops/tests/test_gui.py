@@ -72,7 +72,10 @@ class StatusPollEfficiencyTests(unittest.TestCase):
             self.assertEqual(first, second)
             self.assertEqual(root.call_count, 1)
 
-    def test_operation_root_failures_are_not_cached(self):
+    def test_operation_root_failures_are_cached_until_repo_switch(self):
+        # Polling a non-git directory used to spawn git on every read;
+        # the fallback (the directory itself) is cached instead and only
+        # a target switch re-asks.
         from agentops.git import GitError, GitWorktreeManager
 
         with tempfile.TemporaryDirectory() as directory:
@@ -82,11 +85,14 @@ class StatusPollEfficiencyTests(unittest.TestCase):
             with patch.object(
                 GitWorktreeManager,
                 "repository_root",
-                side_effect=[GitError("nope"), Path(directory)],
+                side_effect=GitError("nope"),
             ) as root:
-                controller._operation_root(directory)
-                controller._operation_root(directory)
-            self.assertEqual(root.call_count, 2)
+                self.assertEqual(controller._operation_root(directory), Path(directory))
+                self.assertEqual(controller._operation_root(directory), Path(directory))
+                self.assertEqual(root.call_count, 1)
+                controller.set_target_directory(directory)
+                self.assertEqual(controller._operation_root(directory), Path(directory))
+                self.assertEqual(root.call_count, 2)
 
 
 class ControllerObservabilityTests(unittest.TestCase):

@@ -21,7 +21,17 @@ class ComposerTest(unittest.TestCase):
         qt_app()
         self.received: list[tuple] = []
         context = make_context(FakeController(), repository="/work/demo-service")
-        context = replace(context, start_task=lambda *args: self.received.append(args) or True)
+
+        def fake_start(*args, **kwargs):
+            # Mirror the shell contract: the draft clears only when the
+            # start is confirmed, which this fake confirms synchronously.
+            self.received.append(args)
+            on_started = kwargs.get("on_started")
+            if on_started is not None:
+                on_started()
+            return True
+
+        context = replace(context, start_task=fake_start)
         self.composer = Composer(context)
         self.composer.resize(700, 160)
         self.composer.show()

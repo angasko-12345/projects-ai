@@ -28,7 +28,7 @@ class TasksMixin:
         if not isinstance(limit, int) or not isinstance(offset, int) or limit < 0 or offset < 0:
             raise ValueError("Task list limit and offset must be non-negative integers.")
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             tasks = state.list_tasks(workflow_id)
             if status is not None:
@@ -41,7 +41,7 @@ class TasksMixin:
             tasks.reverse()
             return [_ns.serialize_task(task) for task in tasks[offset : offset + limit]]
         finally:
-            state.close()
+            self._state_checkin(state)
 
     # -- task management -------------------------------------------------
     #: Roles the Tasks surface allows when recategorizing. The engine builds
@@ -62,7 +62,7 @@ class TasksMixin:
         if not text:
             raise ValueError("A task description cannot be empty.")
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             task = state.get_task(str(task_id))
             if self._task_status(task) == "running":
@@ -72,7 +72,7 @@ class TasksMixin:
             state.refresh_workflow_status(task.workflow_id)
             return _ns.serialize_task(task)
         finally:
-            state.close()
+            self._state_checkin(state)
 
     def recategorize_task(
         self, directory: str | Path, task_id: str, role: str
@@ -82,7 +82,7 @@ class TasksMixin:
         if wanted not in self.TASK_ROLES:
             raise ValueError(f"Unknown role {role!r}; choose one of {', '.join(self.TASK_ROLES)}.")
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             task = state.get_task(str(task_id))
             status = self._task_status(task)
@@ -95,7 +95,7 @@ class TasksMixin:
             state.refresh_workflow_status(task.workflow_id)
             return _ns.serialize_task(task)
         finally:
-            state.close()
+            self._state_checkin(state)
 
     def delete_task(self, directory: str | Path, task_id: str) -> dict[str, object]:
         """Remove a task row; recorded runs keep their history text.
@@ -105,7 +105,7 @@ class TasksMixin:
         from.
         """
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             task = state.get_task(str(task_id))
             if self._task_status(task) == "running":
@@ -119,7 +119,7 @@ class TasksMixin:
             state.refresh_workflow_status(task.workflow_id)
             return {"id": task.id, "workflow_id": task.workflow_id, "description": task.description}
         finally:
-            state.close()
+            self._state_checkin(state)
 
     @staticmethod
     def _record_status(record: object) -> str:

@@ -325,6 +325,8 @@ class Transcript(QWidget):
 
     def set_workflow(self, *args, **kwargs) -> dict:
         model = projection.build_transcript(*args, **kwargs)
+        if model == self._model:
+            return model  # unchanged payload: polling must not rebuild blocks
         self._render(model)
         return model
 

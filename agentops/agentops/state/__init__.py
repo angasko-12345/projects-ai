@@ -126,6 +126,7 @@ class StateStore(
         # still reap a live between-waves workflow. That timeliness-blind
         # behavior predates this registry and is not worsened by it.
         self._active_workflow_counts: dict[str, int] = {}
+        self._closed = False
         self.connection = self._open_with_retry()
 
     def register_active_workflow(self, workflow_id: str) -> None:
@@ -196,6 +197,48 @@ class StateStore(
     def close(self) -> None:
         with self._lock:
             self.connection.close()
+            self._closed = True
+
+    def ensure_open(self) -> None:
+        """Reopen the connection after :meth:`close`, without repeating setup.
+
+        The GUI controller checks one cached store out per read and closes
+        its connection on check-in (releasing the file handle), so reopening
+        must be cheap: a fresh connection plus pragmas, and the additive
+        migrations only when the schema is missing entirely (a brand-new or
+        replaced database file). The directory creation and write probe from
+        ``__init__`` ran once when the store was first opened for its path
+        and are not repeated here.
+        """
+        with self._lock:
+            if not getattr(self, "_closed", False):
+                return
+            connection = sqlite3.connect(self.database_path, timeout=30, check_same_thread=False)
+            connection.row_factory = sqlite3.Row
+            self.connection = connection
+            try:
+                connection.execute("PRAGMA foreign_keys = ON")
+                connection.execute("PRAGMA busy_timeout = 30000")
+                if self.database_path != ":memory:":
+                    connection.execute("PRAGMA journal_mode = WAL")
+                if self.database_path == ":memory:" or not self._schema_present():
+                    self._initialize()
+            except BaseException:
+                try:
+                    connection.close()
+                except sqlite3.Error:
+                    pass
+                raise
+            self._closed = False
+
+    def _schema_present(self) -> bool:
+        try:
+            row = self.connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'workflows'"
+            ).fetchone()
+        except sqlite3.Error:
+            return False
+        return row is not None
 
     def _count_excluding_active(self, query: str, params: tuple, active: frozenset[str]) -> int:
         """COUNT query over rows whose workflow_id is not marked active."""

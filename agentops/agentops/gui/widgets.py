@@ -23,7 +23,7 @@ from PySide6.QtCore import (
     QVariantAnimation,
     Signal,
 )
-from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFrame,
@@ -295,9 +295,14 @@ class Tally(QWidget):
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.setSpacing(theme.space_xl)
         self._items: dict[str, QLabel] = {}
+        self._last_items: tuple[tuple[str, int, str], ...] | None = None
 
     def set_items(self, items: Sequence[tuple[str, int, str]]) -> None:
         """``items``: (label, count, status) - status drives the count color."""
+        snapshot = tuple((str(label), int(count), str(status)) for label, count, status in items)
+        if snapshot == self._last_items:
+            return  # unchanged: polling must not rebuild identical blocks
+        self._last_items = snapshot
         while self._layout.count():
             item = self._layout.takeAt(0)
             widget = item.widget()
@@ -361,8 +366,23 @@ class LiveCard(QFrame):
             self._fact_labels[key] = item
         self._facts.addStretch(1)
         layout.addLayout(self._facts)
+        self._last_live: dict | None = None
+
+    def clear(self) -> None:
+        """Blank every label and stop the dot (no workflow to describe)."""
+        self._last_live = None
+        self._stage_label.setText("")
+        self._agent.setText("")
+        self._status.set_status("")
+        self._dot.set_pulsing(False)
+        for fact in self._fact_labels.values():
+            fact.setText("")
 
     def set_live(self, live: dict) -> None:
+        snapshot = dict(live)
+        if snapshot == self._last_live:
+            return
+        self._last_live = snapshot
         running = bool(live.get("running"))
         self._stage_label.setText(str(live.get("stage") or "No active stage"))
         agent = str(live.get("agent") or "")
@@ -446,6 +466,7 @@ class PulsingDot(QWidget):
         self._color = color
         self._size = size
         self._phase = 1.0
+        self._pulsing = False
         self.setFixedSize(size, size)
         self._animation = QVariantAnimation(self)
         self._animation.setDuration(900)
@@ -460,13 +481,29 @@ class PulsingDot(QWidget):
         self.update()
 
     def set_pulsing(self, pulsing: bool) -> None:
+        self._pulsing = bool(pulsing)
         if pulsing:
-            if self._animation.state() != QVariantAnimation.State.Running:
+            # Hidden widgets (a stacked page or collapsed card) do not
+            # burn animation frames for a pulse nobody can see; the
+            # request is remembered and honored on show.
+            if self.isVisible() and self._animation.state() != QVariantAnimation.State.Running:
                 self._animation.start()
         else:
             self._animation.stop()
             self._phase = 1.0
             self.update()
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt API
+        super().showEvent(event)
+        if getattr(self, "_pulsing", False) and (
+            self._animation.state() != QVariantAnimation.State.Running
+        ):
+            self._animation.start()
+
+    def hideEvent(self, event) -> None:  # noqa: N802 - Qt API
+        super().hideEvent(event)
+        if self._animation.state() == QVariantAnimation.State.Running:
+            self._animation.stop()
 
     def _on_phase(self, value: object) -> None:
         self._phase = float(value)  # type: ignore[arg-type]
@@ -664,8 +701,11 @@ class TableModel(QAbstractTableModel):
         self.rows = list(rows)
 
     def set_rows(self, rows: Sequence[dict]) -> None:
+        snapshot = list(rows)
+        if snapshot == self.rows:
+            return  # identical payload: no reset, no selection churn
         self.beginResetModel()
-        self.rows = list(rows)
+        self.rows = snapshot
         self.endResetModel()
 
     def row_at(self, source_row: int) -> dict | None:
@@ -807,13 +847,48 @@ class TablePanel(QWidget):
         header = self._view.horizontalHeader()
         header.setSectionsClickable(True)
         header.setHighlightSections(False)
-        header.setStretchLastSection(False)
+        # The last section absorbs spare width instead of leaving an
+        # unstyled strip beside it.
+        header.setStretchLastSection(True)
+        # A column is never narrower than its header text: the width is
+        # at least the styled section hint (which already accounts for
+        # the QSS header padding once the theme is applied) and at least
+        # the semibold header-font advance plus that padding and room
+        # for the sort indicator.  Before this, declared widths below
+        # the hint (e.g. 80px for "Timeout") clipped the title.
+        #
+        # The hint is only meaningful at the size the section actually
+        # paints (the QSS section font in tokens, 12px semibold): pin the
+        # header widget font to it, or the inherited 13px app font
+        # inflates every hint.  Likewise the header's global minimum
+        # section size must stay at the smallest hint floor, never at
+        # the smallest column minimum: anything larger is fed back into
+        # every sectionSizeHint and inflates the small columns.
+        header_font = qfont(DARK, DARK.size_small)
+        header_font.setWeight(QFont.Weight.DemiBold)
+        header.setFont(header_font)
+        header_metrics = QFontMetrics(header_font)
+        header_padding = 2 * (DARK.space_sm - 2) + 2
+        minimums: list[int] = []
+        painted_minimums: list[int] = []
+        hint_floors: list[int] = []
         for index, column in enumerate(columns):
-            self._view.setColumnWidth(index, column.width)
+            text_width = header_metrics.horizontalAdvance(column.title) + header_padding + 12
+            hint_floor = int(header.sectionSizeHint(index))
+            painted_minimums.append(text_width)
+            hint_floors.append(hint_floor)
+            minimum = max(column.width, hint_floor, text_width)
+            minimums.append(minimum)
+            self._view.setColumnWidth(index, minimum)
             if column.stretch:
                 header.setSectionResizeMode(index, QHeaderView.ResizeMode.Stretch)
             if column.key in PILL_COLUMNS:
                 self._view.setItemDelegateForColumn(index, StatusPillDelegate(parent=self._view))
+        if hint_floors:
+            header.setMinimumSectionSize(min(hint_floors))
+        self._column_minimums = tuple(minimums)
+        self._painted_minimums = tuple(painted_minimums)
+        self._column_stretch = tuple(column.stretch for column in columns)
         self._view.setWordWrap(False)
         self._view.setMinimumHeight(140)
 
@@ -848,6 +923,72 @@ class TablePanel(QWidget):
 
     def rows(self) -> list[dict]:
         return list(self._model.rows)
+
+    @property
+    def minimum_section_widths(self) -> tuple[int, ...]:
+        """Per-column minimum widths (header-hint aware), in column order."""
+        return self._column_minimums
+
+    @property
+    def column_minimum_width(self) -> int:
+        """Sum of the per-column minimum widths."""
+        return sum(self._column_minimums)
+
+    @property
+    def column_floors(self) -> tuple[int, ...]:
+        """Per-column hard floors: never narrower, or the header clips.
+
+        The larger of the live styled section hint and the semibold
+        painted-text width (advance + QSS padding + sort-indicator
+        room), recomputed from the hints Qt reports right now, so a
+        wider fallback font raises the floors with it.
+        """
+        header = self._view.horizontalHeader()
+        return tuple(
+            max(int(header.sectionSizeHint(index)), painted)
+            for index, painted in enumerate(self._painted_minimums)
+        )
+
+    def fit_columns(self, available_width: int) -> None:
+        """Shrink column widths so their sum fits ``available_width``.
+
+        Desired widths may be lowered, but only toward the header
+        floors above (declared-width slack first: fixed columns by
+        widest slack, then stretch columns).  Header text therefore
+        never clips; if even the floors sum past the available width
+        the columns stay at their floors and the table scrolls
+        horizontally instead.
+        """
+        if available_width <= 0 or not self._column_minimums:
+            return
+        header = self._view.horizontalHeader()
+        if header.count() != len(self._column_minimums):
+            return
+        floors = self.column_floors
+        widths = [
+            max(desired, floor)
+            for desired, floor in zip(self._column_minimums, floors, strict=True)
+        ]
+        excess = sum(widths) - available_width
+        if excess > 0:
+            order = sorted(
+                range(len(widths)),
+                key=lambda index: (
+                    self._column_stretch[index],
+                    -(widths[index] - floors[index]),
+                    -widths[index],
+                    index,
+                ),
+            )
+            for index in order:
+                if excess <= 0:
+                    break
+                take = min(excess, widths[index] - floors[index])
+                widths[index] -= take
+                excess -= take
+        for index, width in enumerate(widths):
+            if header.sectionSize(index) != width:
+                self._view.setColumnWidth(index, width)
 
     def set_filter(self, text: str) -> None:
         self._proxy.set_search(text)
@@ -906,6 +1047,10 @@ class KeyValueGrid(QWidget):
 
     def __init__(self, parent: QWidget | None = None, columns: int = 2):
         super().__init__(parent)
+        # Height follows content: in a scroll area the grid must not
+        # stretch to the viewport (that hid the scrollbar and left the
+        # rows spaced over the full pane height).
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.setSpacing(DARK.space_sm)
@@ -919,7 +1064,10 @@ class KeyValueGrid(QWidget):
             column.setSpacing(DARK.space_sm)
             self._slots.append(column)
             self._row_counts.append(0)
-            self._grid.addLayout(column)
+            # Equal shares of the available width: with content-sized
+            # columns, one long unbroken value (a path) could push the
+            # last column past the pane edge.
+            self._grid.addLayout(column, 1)
         self._layout.addLayout(self._grid)
         self._extra = QVBoxLayout()
         self._extra.setSpacing(DARK.space_sm)
@@ -931,9 +1079,16 @@ class KeyValueGrid(QWidget):
         block.setSpacing(0)
         name_label = QLabel(name)
         name_label.setProperty("role", "faint")
+        name_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         block.addWidget(name_label)
         value_label = QLabel(text)
         value_label.setWordWrap(True)
+        # Width comes from the column share, not the longest token: an
+        # unbroken path must wrap inside its column instead of widening
+        # the grid past the pane.  The full text stays selectable and
+        # is also the tooltip.
+        value_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        value_label.setToolTip(text)
         value_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         if mono_value:
             value_label.setProperty("role", "mono")
@@ -1033,8 +1188,13 @@ class PipelineBar(QWidget):
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.setSpacing(theme.space_sm)
         self._stages: list[_PipelineStage] = []
+        self._stages_snapshot: list[dict] = []
 
     def set_stages(self, stages: Sequence[dict]) -> None:
+        snapshot = [dict(stage) for stage in stages]
+        if snapshot == self._stages_snapshot:
+            return  # identical payload: keep the existing stage widgets
+        self._stages_snapshot = snapshot
         while self._layout.count():
             item = self._layout.takeAt(0)
             widget = item.widget()
@@ -1178,8 +1338,13 @@ class StageFlow(QWidget):
         self._layout.setSpacing(0)
         self._nodes: list[StageNode] = []
         self._stages: list[dict] = []
+        self._stages_snapshot: list[dict] = []
 
     def set_stages(self, stages: Sequence[dict]) -> None:
+        snapshot = [dict(stage) for stage in stages]
+        if snapshot == self._stages_snapshot:
+            return  # identical payload: no destroy/rebuild on each poll
+        self._stages_snapshot = snapshot
         while self._layout.count():
             item = self._layout.takeAt(0)
             widget = item.widget()

@@ -66,11 +66,11 @@ class WorktreesMixin:
         branch = info.get("branch")
         if not isinstance(branch, str) or not branch.startswith("agentops/"):
             raise _ns.GitError("Retry is only supported for managed agentops/* worktree branches.")
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             stored = state.find_worktree_ref_by_path(str(info["path"]))
         finally:
-            state.close()
+            self._state_checkin(state)
         if stored is not None:
             # Stored provenance wins: the retry must target the original base
             # branch/commit, not whatever HEAD happens to be now.
@@ -97,25 +97,25 @@ class WorktreesMixin:
     def get_worktree_ref(self, directory: str | Path, workflow_id: str) -> dict[str, object] | None:
         """Phase 3: expose persisted provenance for one workflow."""
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             ref = state.get_worktree_ref(workflow_id)
             return _ns.serialize_worktree_ref(ref) if ref is not None else None
         finally:
-            state.close()
+            self._state_checkin(state)
 
     def list_worktree_refs(
         self, directory: str | Path, workflow_id: str | None = None
     ) -> list[dict[str, object]]:
         """Phase 3: list persisted provenance records."""
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             return [
                 _ns.serialize_worktree_ref(ref) for ref in state.list_worktree_refs(workflow_id)
             ]
         finally:
-            state.close()
+            self._state_checkin(state)
 
     def workflow_diff(
         self, directory: str | Path, workflow_id: str, max_bytes: int = 262144
@@ -134,12 +134,12 @@ class WorktreesMixin:
         if not isinstance(max_bytes, int) or max_bytes < 1:
             raise ValueError("Diff max_bytes must be a positive integer.")
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             ref = state.get_worktree_ref(workflow_id)
             runs = state.list_agent_runs(workflow_id=workflow_id, limit=1000)
         finally:
-            state.close()
+            self._state_checkin(state)
         payload: dict[str, object] = {
             "source": "stat",
             "text": "",

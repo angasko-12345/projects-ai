@@ -8,6 +8,7 @@ across refreshes, and the count label.
 
 from __future__ import annotations
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QHBoxLayout, QMessageBox, QSplitter, QVBoxLayout
 
 from ..detail import DetailPanel
@@ -49,10 +50,17 @@ class ListDetailView(BaseView):
         root.addLayout(toolbar)
 
         splitter = QSplitter()
+        self._splitter = splitter
+        self._splitter_sized = False
         self._table = TablePanel(self.columns, self.empty_heading, self.empty_detail)
         splitter.addWidget(self._table)
         self._detail = self._build_detail()
         if self._detail is not None:
+            # The inspector keeps a readable minimum and a token-sized
+            # gap from the table (its own layers all use zero margins,
+            # which left a 1px splitter handle as the only separation).
+            self._detail.setMinimumWidth(176)
+            self._detail.setContentsMargins(DARK.space_md, 0, 0, 0)
             splitter.addWidget(self._detail)
             splitter.setStretchFactor(0, 3)
             splitter.setStretchFactor(1, 2)
@@ -90,6 +98,50 @@ class ListDetailView(BaseView):
     def _fetch_one(self, repository: str, item_id: str) -> dict | None:
         """Optional direct load for ``show_item`` when the id is off-page."""
         return None
+
+    # -- splitter sizing -------------------------------------------------
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt API
+        super().showEvent(event)
+        self._schedule_splitter_fit()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt API
+        super().resizeEvent(event)
+        self._schedule_splitter_fit()
+
+    def _schedule_splitter_fit(self) -> None:
+        # The splitter's own width lags the view's resize event by a
+        # layout pass, so sizing/fitting runs on the next tick (coalesced
+        # across a burst of resize events).
+        if getattr(self, "_fit_pending", False):
+            return
+        self._fit_pending = True
+
+        def run() -> None:
+            self._fit_pending = False
+            self._size_splitter_once()
+            self._fit_detail_pane()
+
+        QTimer.singleShot(0, run)
+
+    def _fit_detail_pane(self) -> None:
+        """Subclass hook: show/hide the detail pane as width allows."""
+
+    def _size_splitter_once(self) -> None:
+        """Give the table its columns first, the inspector the rest.
+
+        Runs once (later resizes keep the user's own split); the table
+        gets the sum of its column widths, capped so the inspector
+        keeps its minimum, and any spare goes to the inspector.
+        """
+        if self._splitter_sized or self._detail is None:
+            return
+        available = self._splitter.width()
+        if available <= 0:
+            return
+        needed = self._table.column_minimum_width
+        table_width = min(needed, max(0, available - 176))
+        self._splitter.setSizes([table_width, available - table_width])
+        self._splitter_sized = True
 
     # -- data ----------------------------------------------------------
     def refresh(self) -> None:

@@ -673,7 +673,7 @@ QHeaderView::section {{
     border: none;
     border-bottom: 1px solid {t.border};
     border-right: 1px solid {t.border};
-    padding: {t.space_sm}px {t.space_sm + 2}px;
+    padding: {t.space_sm}px {t.space_sm - 2}px;
     font-size: {t.size_small}px;
     font-weight: 600;
 }}

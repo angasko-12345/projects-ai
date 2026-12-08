@@ -13,7 +13,7 @@ class RecordsMixin:
     def delete_artifact(self, directory: str | Path, artifact_id: str) -> dict[str, object]:
         """Remove an artifact's file and its metadata row together."""
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             artifact = state.get_artifact(str(artifact_id))
             if artifact is None:
@@ -26,7 +26,7 @@ class RecordsMixin:
             state.delete_artifact_record(artifact.id)
             return {"id": artifact.id, "name": artifact.name}
         finally:
-            state.close()
+            self._state_checkin(state)
 
     def query_events(
         self,
@@ -39,7 +39,7 @@ class RecordsMixin:
         offset: int = 0,
     ) -> list[dict[str, object]]:
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             return [
                 event.to_dict()
@@ -48,7 +48,7 @@ class RecordsMixin:
                 )
             ]
         finally:
-            state.close()
+            self._state_checkin(state)
 
     def list_artifacts(
         self,
@@ -60,20 +60,20 @@ class RecordsMixin:
         offset: int = 0,
     ) -> list[dict[str, object]]:
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             return [
                 artifact.to_dict()
                 for artifact in state.list_artifacts(workflow_id, task_id, kind, limit, offset)
             ]
         finally:
-            state.close()
+            self._state_checkin(state)
 
     def read_artifact(
         self, directory: str | Path, artifact_id: str, max_bytes: int = 65536
     ) -> dict[str, object]:
         root = self._operation_root(directory)
-        state = _ns.StateStore(self._state_path(root))
+        state = self._state_checkout(self._state_path(root))
         try:
             artifact = state.get_artifact(artifact_id)
             if artifact is None:
@@ -85,7 +85,7 @@ class RecordsMixin:
                 raise ValueError(str(error)) from error
             return {"artifact": artifact.to_dict(), "text": text}
         finally:
-            state.close()
+            self._state_checkin(state)
 
     def list_logs(
         self,

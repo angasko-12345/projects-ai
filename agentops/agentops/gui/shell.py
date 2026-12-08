@@ -146,6 +146,14 @@ class MainWindow(QMainWindow, AsyncMixin):
         self._pre_workflow_id: str | None = None
         self._follow_enabled = False
         self._first_show = True
+        # In-memory only draft/start state (never persisted): the New Task
+        # dialog's last values, kept across cancel/failure and cleared
+        # only when a workflow actually starts.
+        self._new_task_draft: dict[str, object] | None = None
+        self._new_task_dialog_open = False
+        self._start_in_flight = False
+        self._pending_start: tuple | None = None
+        self._start_just_completed = False
         # Recovery-banner state: one "recovery required" notification per
         # distinct interruption, and a dismissal that sticks until the
         # counts change.
@@ -968,20 +976,35 @@ class MainWindow(QMainWindow, AsyncMixin):
                 "warning",
             )
             return
+        # Reopening after a cancel or a failed start prefills the last
+        # values (memory only); explicit initials (the dashboard hero)
+        # still win for the fields they provide.
+        draft = self._new_task_draft or {}
+        description = str(initial_description or "").strip() or str(draft.get("description") or "")
+        agent = initial_agent if initial_agent is not None else draft.get("agent")
         dialog = NewTaskDialog(
             self._views_ctx,
             self,
-            initial_description=initial_description,
-            initial_agent=initial_agent,
+            initial_description=description,
+            initial_agent=str(agent) if agent else None,
+            initial_repository=str(draft.get("repository") or ""),
+            initial_verification=draft.get("verification_profile"),
+            initial_explicit=bool(draft.get("explicit")) if agent is None else False,
         )
-        if dialog.exec():
-            values = dialog.values()
-            self.start_task(
-                str(values["description"]),
-                repository=values.get("repository"),
-                agent=values.get("agent"),
-                verification_profile=values.get("verification_profile"),
-            )
+        self._new_task_dialog_open = True
+        try:
+            dialog.exec()
+        finally:
+            self._new_task_dialog_open = False
+        if dialog.started and self._start_just_completed:
+            self._new_task_draft = None
+            self._start_just_completed = False
+        else:
+            # Cancel/X/Esc, or a start whose confirmation is still
+            # pending: keep every value for the next open.  The Start
+            # button itself launched the task (dialog.started); a
+            # confirmed workflow-started clears this draft.
+            self._new_task_draft = dialog.draft_values()
         dialog.deleteLater()
 
     # ------------------------------------------------------------------
@@ -993,14 +1016,47 @@ class MainWindow(QMainWindow, AsyncMixin):
         repository: object = None,
         agent: object = None,
         verification_profile: object = None,
+        *,
+        on_started=None,
+        on_failed=None,
+        draft: dict[str, object] | None = None,
     ) -> bool:
+        """Validate synchronously, then launch through the bridge.
+
+        Returns ``False`` only for synchronous rejections (no repository,
+        empty description, an operation already running).  ``True`` means
+        the launch was submitted, not that a workflow started: callers
+        that hold draft text (the composer, the New Task dialog) clear it
+        from ``on_started``, which fires on the confirmed
+        ``workflow-started`` event, and keep it when ``on_failed`` fires
+        for an async launch failure.  ``draft`` (dialog values) is kept
+        in memory on failure and the dialog reopens with it.
+        """
+
+        def failed(message: str) -> None:
+            if on_failed is not None:
+                try:
+                    on_failed(message)
+                except RuntimeError:
+                    pass  # dialog widgets already gone
+
         target = str(repository or self._repository).strip()
         if not target:
             self.toast("No repository", "Choose a repository before starting a task.", "error")
+            failed("Choose a repository before starting a task.")
             return False
         description = str(description).strip()
         if not description:
             self.toast("Nothing to do", "Describe the task first.", "error")
+            failed("Describe the task first.")
+            return False
+        if self._active or self._start_in_flight:
+            self.toast(
+                "Operation in progress",
+                "Cancel the running task before starting another.",
+                "warning",
+            )
+            failed("An operation is already running.")
             return False
         if target != self._repository:
             self.set_repository(target)
@@ -1014,6 +1070,7 @@ class MainWindow(QMainWindow, AsyncMixin):
             return rows[0].get("id") if rows else None
 
         def launch(pre_id: object) -> None:
+            self._start_in_flight = False
             self._pre_workflow_id = str(pre_id) if pre_id else None
             try:
                 self._controller.run_task(
@@ -1026,12 +1083,42 @@ class MainWindow(QMainWindow, AsyncMixin):
             except Exception as error:  # noqa: BLE001 - surface start failures
                 self._set_status_idle()
                 self.toast("Unable to start task", str(error), "error")
+                self._fail_pending_start(str(error), reopen=True)
                 return
             self._follow_enabled = True
             self._mark_operation(True, "Starting task...")
 
+        self._start_in_flight = True
+        self._pending_start = (on_started, on_failed, draft)
         self.submit("start-task", preflight, launch, lambda message: launch(None))
         return True
+
+    def _complete_pending_start(self) -> None:
+        """The workflow-started event confirms a pending start."""
+        pending, self._pending_start = self._pending_start, None
+        self._new_task_draft = None
+        self._start_just_completed = True
+        if pending is not None and pending[0] is not None:
+            try:
+                pending[0]()
+            except RuntimeError:
+                pass  # composer gone; nothing to clear
+
+    def _fail_pending_start(self, message: str, *, reopen: bool = False) -> None:
+        """A start failed before any workflow started; keep its draft."""
+        pending, self._pending_start = self._pending_start, None
+        if pending is None:
+            return
+        _on_started, on_failed, draft = pending
+        if draft is not None:
+            self._new_task_draft = dict(draft)
+        if on_failed is not None:
+            try:
+                on_failed(message)
+            except RuntimeError:
+                pass  # dialog widgets already gone
+        if reopen and draft is not None and not self._new_task_dialog_open and self.isVisible():
+            self.open_new_task()
 
     def cancel_operation(self) -> None:
         if not self._active:
@@ -1057,6 +1144,7 @@ class MainWindow(QMainWindow, AsyncMixin):
             handler(event)
 
         if kind == "workflow-started":
+            self._complete_pending_start()
             self._mark_operation(True, "Task running...")
             worktree = str(event.get("worktree") or "")
             self.toast("Workflow started", Path(worktree).name if worktree else "", "success")
@@ -1084,8 +1172,12 @@ class MainWindow(QMainWindow, AsyncMixin):
             if workflow_id:
                 self.open_task(workflow_id)
         elif kind == "cancelled":
+            self._fail_pending_start("The operation was cancelled before the workflow started.")
             self.toast("Operation cancelled", "", "warning")
         elif kind == "error":
+            self._fail_pending_start(
+                str(event.get("error") or "The task could not be started."), reopen=True
+            )
             self._follow_enabled = False
             self.toast("Operation failed", str(event.get("error") or ""), "error")
             self._notify_tray("Operation failed", str(event.get("error") or ""))
@@ -1099,6 +1191,7 @@ class MainWindow(QMainWindow, AsyncMixin):
             if not succeeded:
                 self._notify_tray("Agent run failed", str(event.get("agent") or ""))
         elif kind == "thread-finished":
+            self._fail_pending_start("The task did not start.")
             self._follow_enabled = False
             self._set_status_idle()
             self._cancel_btn.setEnabled(True)
@@ -1173,7 +1266,14 @@ class MainWindow(QMainWindow, AsyncMixin):
         self._status_label.setText(f"Running {format_duration(elapsed)}")
         self._status_dot.setToolTip(self._status_label.text())
         self._set_tray_status(self._status_label.text())
-        self.refresh_active()
+        # Coalesce polls: while the active view still has a read in
+        # flight, submitting another only queues duplicate controller
+        # work whose delivery would be dropped as stale anyway.  The
+        # follow check stays immediate and separate.
+        active = self._stack.currentWidget()
+        in_flight = getattr(active, "has_in_flight", None)
+        if not (callable(in_flight) and in_flight()):
+            self.refresh_active()
         if self._follow_enabled:
             self._check_follow()
 

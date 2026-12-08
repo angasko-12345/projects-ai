@@ -126,6 +126,8 @@ class ControllerBase:
         with self._config_lock:
             self._target_directory = Path(cleaned) if cleaned else None
             self._invalidate_config()
+            with self._root_cache_lock:
+                self._root_cache.clear()
             return self.config_info(self._target_directory)
 
     def set_explicit_config(self, config_path: str | Path | None) -> dict[str, object]:
@@ -143,11 +145,15 @@ class ControllerBase:
             return self.config_info()
 
     def _operation_root(self, directory: str | Path) -> Path:
-        # Cache git-root lookups: the GUI resolves this on every poll, and
-        # each miss spawns a git process.  Roots essentially never move
-        # within a controller's lifetime; failures are NOT cached.  The
-        # lock makes the miss path single-flight so concurrent pollers do
-        # not each spawn git for the same key.
+        # Cache git-root lookups, failures included: the GUI resolves this
+        # on every poll, and each miss (including every failure against a
+        # non-git directory) spawns a git process.  A failure caches the
+        # directory itself, which is exactly the fallback value, so the
+        # only observable change is that a directory which becomes a git
+        # root mid-session is picked up after the target repository
+        # switches (set_target_directory clears the cache).  The lock
+        # makes the miss path single-flight so concurrent pollers do not
+        # each spawn git for the same key.
         key = str(directory)
         with self._root_cache_lock:
             cached = self._root_cache.get(key)
@@ -156,6 +162,7 @@ class ControllerBase:
             try:
                 root = _ns.GitWorktreeManager().repository_root(directory)
             except _ns.GitError:
+                self._root_cache[key] = str(Path(directory))
                 return Path(directory)
             self._root_cache[key] = str(root)
             return root
@@ -164,6 +171,71 @@ class ControllerBase:
         if self.state_path is not None:
             return self.state_path
         return self._operation_root(directory) / ".agentops" / "state.sqlite"
+
+    def _state_checkout(self, path: str | Path) -> object:
+        """Return the cached StateStore for ``path``, holding it for one read.
+
+        One store per database path is kept for the controller's lifetime
+        so the directory creation, write probe and migrations in
+        ``StateStore.__init__`` run once per path instead of on every poll
+        read.  Checkout acquires the use lock (reentrant, refcounted for
+        nested controller calls) and reopens the connection when a prior
+        check-in closed it; check-in closes the connection again so no
+        file handle stays open between reads.
+
+        Thread-safety: StateStore is built for sharing (one connection
+        with ``check_same_thread=False`` guarded by its own RLock), and
+        the use lock serializes whole controller reads on top of that, so
+        bridge workers can never interleave statements on the shared
+        connection.  Long-running operations keep their own fresh store
+        (see ``_run_task_operation``) and never check out.
+        """
+        self._state_use_lock.acquire()
+        try:
+            key = str(path)
+            store = self._state_stores.get(key)
+            if store is None:
+                store = _ns.StateStore(path)
+                self._state_stores[key] = store
+            else:
+                ensure_open = getattr(store, "ensure_open", None)
+                if callable(ensure_open):
+                    ensure_open()
+            holder = id(store)
+            self._state_holders[holder] = self._state_holders.get(holder, 0) + 1
+            return store
+        except BaseException:
+            self._state_use_lock.release()
+            raise
+
+    def _state_checkin(self, store: object) -> None:
+        """Release a checkout; the last holder closes the connection."""
+        holder = id(store)
+        remaining = self._state_holders.get(holder, 0) - 1
+        if remaining > 0:
+            self._state_holders[holder] = remaining
+        else:
+            self._state_holders.pop(holder, None)
+            store.close()
+        self._state_use_lock.release()
+
+    def _cached_registry(self) -> object:
+        """The AgentRegistry for the currently resolved config, cached.
+
+        Keyed by the resolved config's identity (injected object id plus
+        the resolution key of explicit path, target, source path and file
+        stamp), so a config edit, explicit-config change or repository
+        switch resolves a new config object and therefore a new registry,
+        while repeated reads of the same config reuse one probe round.
+        """
+        config = self._load_config()
+        key = (id(config), self._resolved_key)
+        with self._registry_lock:
+            registry = self._registries.get(key)
+            if registry is None:
+                registry = _ns.AgentRegistry(config)
+                self._registries[key] = registry
+            return registry
 
     def _artifact_root(self, directory: str | Path) -> Path:
         return self._state_path(directory).parent / "artifacts"

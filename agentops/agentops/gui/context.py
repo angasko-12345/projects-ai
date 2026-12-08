@@ -68,6 +68,10 @@ class AsyncMixin:
         self._pending[token] = (key, on_ok, on_error)
         self._bridge.submit(token, work)
 
+    def has_in_flight(self) -> bool:
+        """True while any submitted request has not been delivered yet."""
+        return bool(getattr(self, "_pending", None))
+
     def invalidate(self, key: str) -> None:
         """Drop any in-flight delivery for ``key``."""
         self._seq[key] = self._seq.get(key, 0) + 1

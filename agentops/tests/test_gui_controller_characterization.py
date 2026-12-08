@@ -770,14 +770,14 @@ class WorktreeFacadeTests(unittest.TestCase):
             self.assertEqual(self.controller._operation_root("somewhere"), self.root)
         self.assertEqual(manager_cls.call_count, 1)
 
-    def test_operation_root_falls_back_without_caching_failures(self):
+    def test_operation_root_falls_back_and_caches_failures(self):
         self.manager.repository_root.side_effect = GitError("not a repo")
         with patch(
             "agentops.gui_controller.GitWorktreeManager", return_value=self.manager
         ) as manager_cls:
             self.assertEqual(self.controller._operation_root("plain"), Path("plain"))
             self.assertEqual(self.controller._operation_root("plain"), Path("plain"))
-        self.assertEqual(manager_cls.call_count, 2)
+        self.assertEqual(manager_cls.call_count, 1)
 
 
 class ModuleNamespacePatchTests(unittest.TestCase):

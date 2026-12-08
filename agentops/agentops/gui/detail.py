@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 from collections.abc import Callable
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -98,7 +98,10 @@ class DetailPanel(QWidget, AsyncMixin):
 
     def add_grid(self, columns: int = 2) -> KeyValueGrid:
         grid = KeyValueGrid(columns=columns)
-        self._body_layout.addWidget(grid)
+        # Top-aligned at its content height: the scroll area engages when
+        # the rows are taller than the pane instead of the grid soaking
+        # up the viewport height.
+        self._body_layout.addWidget(grid, alignment=Qt.AlignmentFlag.AlignTop)
         return grid
 
     def add_widget(self, widget: QWidget) -> QWidget:
