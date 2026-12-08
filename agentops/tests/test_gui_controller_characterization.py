@@ -282,9 +282,10 @@ MODULE_PUBLIC_NAMES = [
     "threading",
     "verdict_summary_for_task",
 ]
-# Pin adjusted with justification (PR2 non-Git sandbox): three intentional
+# Pin adjusted with justification (PR2 non-Git sandbox): four intentional
 # additions -- copy_back_preview / confirm_copy_back / discard_sandbox are
-# the GUI-lane copy-back seams.  Every pre-existing method is unchanged.
+# the GUI-lane copy-back seams, and workspace_mode is the thin resolver
+# wrapper the shell mode badge reads.  Every pre-existing method is unchanged.
 CONTROLLER_PUBLIC_METHODS = [
     "TASK_ROLES",
     "cancel",
@@ -341,6 +342,7 @@ CONTROLLER_PUBLIC_METHODS = [
     "task_options",
     "workflow_diff",
     "workflow_readiness",
+    "workspace_mode",
 ]
 
 

@@ -31,10 +31,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..gui_controller import (
+    WorkspaceConfirmationRequired,
+    WorkspaceHardBlocked,
+    WorkspaceHardRefused,
+    WorkspacePolicyError,
+)
 from .bridge import ControllerBridge
 from .components import IconButton
 from .icons import icon
-from .format import format_duration
+from .format import format_duration, format_size
 from .new_task import NewTaskDialog
 from .palette import Command, CommandPalette
 from .settings import AppSettings, RECENT_REPOSITORY_LIMIT, load_settings, save_settings
@@ -42,7 +48,7 @@ from .toast import ToastHost
 from .tokens import DARK, status_colors
 from .views import VIEW_SPECS, create_views
 from .views.base import AsyncMixin, ViewContext
-from .widgets import PulsingDot, faint
+from .widgets import Badge, PulsingDot, faint
 
 _SHORTCUTS: tuple[tuple[str, str], ...] = (
     ("Ctrl+K", "open_palette"),
@@ -98,6 +104,131 @@ def _repository_label(path: str) -> str:
     """Scope-combo text: the repository folder name (full path in the tooltip)."""
     name = Path(path.replace("\\", "/").rstrip("/")).name
     return name or path
+
+
+def _policy_counts(estimate: object) -> tuple[int | None, int | None]:
+    """Exact (files, bytes) from an estimate object or its dict form."""
+    if estimate is None:
+        return None, None
+
+    def _int(value: object) -> int | None:
+        try:
+            return int(value)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return None
+
+    if isinstance(estimate, dict):
+        return (
+            _int(estimate.get("file_count", estimate.get("accounted_files"))),
+            _int(estimate.get("total_bytes", estimate.get("accounted_bytes"))),
+        )
+    return (
+        _int(getattr(estimate, "accounted_files", None)),
+        _int(getattr(estimate, "accounted_bytes", None)),
+    )
+
+
+def _policy_error_info(error: object) -> dict[str, object]:
+    """Normalise a workspace policy error (exception or event dict) for display.
+
+    Reads ``decision`` reasons, the exact estimate counts and the bounded
+    top-level listing the backend already computed, without re-walking the
+    folder or inventing numbers.
+    """
+    decision = getattr(error, "decision", None)
+    if isinstance(error, dict):
+        # Event form: {"error": ..., "reasons": [...], "estimate": {...}, ...}
+        reasons = [str(item) for item in error.get("reasons") or ()]
+        listing = [str(item) for item in error.get("top_level_listing") or ()]
+        files, total = _policy_counts(error.get("estimate"))
+        return {"reasons": reasons, "files": files, "bytes": total, "listing": listing}
+    if decision is None and hasattr(error, "to_dict"):
+        try:
+            payload = error.to_dict()  # type: ignore[union-attr]
+        except Exception:  # noqa: BLE001 - display fallback below uses str(error)
+            payload = None
+        if isinstance(payload, dict):
+            files, total = _policy_counts(payload.get("estimate"))
+            return {
+                "reasons": [str(item) for item in payload.get("reasons") or ()],
+                "files": files,
+                "bytes": total,
+                "listing": [str(item) for item in payload.get("top_level_listing") or ()],
+            }
+    estimate = getattr(error, "estimate", None)
+    if estimate is None:
+        estimate = getattr(decision, "estimate", None)
+    files, total = _policy_counts(estimate)
+    listing = getattr(error, "listing", None) or getattr(decision, "top_level_listing", None) or ()
+    reasons = getattr(decision, "reasons", None) or ()
+    return {
+        "reasons": [str(item) for item in reasons],
+        "files": files,
+        "bytes": total,
+        "listing": [str(item) for item in listing],
+    }
+
+
+def _is_confirmation_required(error: object) -> bool:
+    if isinstance(error, WorkspaceConfirmationRequired):
+        return True
+    # Duck-typed doubles with the same shape count too.
+    return type(error).__name__ == "WorkspaceConfirmationRequired" and hasattr(error, "estimate")
+
+
+_POLICY_ERROR_NAMES = frozenset(
+    {"WorkspaceHardBlocked", "WorkspaceHardRefused", "WorkspacePolicyError"}
+)
+
+
+def _is_workspace_policy_error(error: object) -> bool:
+    if isinstance(error, (WorkspaceHardBlocked, WorkspaceHardRefused, WorkspacePolicyError)):
+        return True
+    return type(error).__name__ in _POLICY_ERROR_NAMES
+
+
+def _listing_block(listing: list[str], limit: int = 20) -> str:
+    """Bounded top-level contents lines for a policy dialog."""
+    shown = listing[:limit]
+    lines = ["Top-level contents:"] + [f"- {name}" for name in shown]
+    if len(listing) > limit:
+        lines.append(f"... and {len(listing) - limit} more")
+    if not shown:
+        lines.append("- (empty)")
+    return "\n".join(lines)
+
+
+def _estimate_line(info: dict[str, object]) -> str:
+    files, total = info.get("files"), info.get("bytes")
+    if files is None and total is None:
+        return "Estimate: not available."
+    return f"Estimate: {files} files, {total} bytes ({format_size(total)})."
+
+
+def _nongit_confirmation_message(info: dict[str, object]) -> str:
+    """Confirmation body: backend reasons, exact estimate, listing, consequences."""
+    reasons = "\n".join(str(item) for item in info.get("reasons") or ())
+    blocks = [block for block in (reasons, _estimate_line(info)) if block]
+    blocks.append(_listing_block([str(item) for item in info.get("listing") or ()]))
+    blocks.append(
+        "AgentOps will copy this folder to a throwaway sandbox and work there; "
+        "your originals change only after you confirm copy-back."
+    )
+    blocks.append("Start the task in the sandbox?")
+    return "\n\n".join(blocks)
+
+
+def _nongit_refusal_message(error: Exception, info: dict[str, object]) -> str:
+    """Hard refusal body: exact reason and estimate, and that nothing happened."""
+    reasons = "\n".join(str(item) for item in info.get("reasons") or ()) or str(error)
+    blocks = [reasons, _estimate_line(info)]
+    blocks.append(_listing_block([str(item) for item in info.get("listing") or ()], limit=10))
+    blocks.append("Nothing was copied and no task was started.")
+    if isinstance(error, WorkspaceHardBlocked) or type(error).__name__ == "WorkspaceHardBlocked":
+        blocks.append("Choose a different folder.")
+    else:
+        blocks.append("Choose a smaller folder, or remove files from this folder, then try again.")
+    return "\n\n".join(blocks)
 
 
 def _app_icon() -> QIcon:
@@ -231,6 +362,18 @@ class MainWindow(QMainWindow, AsyncMixin):
         self._repo_combo.activated.connect(self._on_repo_combo)
         scope.addWidget(self._repo_combo, stretch=1)
         side.addLayout(scope)
+        # Workspace mode for the selected folder (Git worktree vs sandbox),
+        # directly under the switcher it describes. Synced on every
+        # repository change by _sync_workspace_mode.
+        mode_row = QHBoxLayout()
+        mode_row.setContentsMargins(0, 0, 0, 0)
+        mode_row.setSpacing(DARK.space_xs)
+        self._workspace_badge = Badge("", parent=self._sidebar)
+        self._workspace_badge.set_workspace_mode(None)
+        self._workspace_badge.setAccessibleName("Workspace mode")
+        mode_row.addWidget(self._workspace_badge, alignment=Qt.AlignmentFlag.AlignLeft)
+        mode_row.addStretch(1)
+        side.addLayout(mode_row)
         side.addStretch(1)
         side.addWidget(faint("Ctrl+K  command palette"))
         root.addWidget(self._sidebar)
@@ -504,6 +647,30 @@ class MainWindow(QMainWindow, AsyncMixin):
             combo.setCurrentIndex(0)
         finally:
             combo.blockSignals(False)
+        self._sync_workspace_mode()
+
+    def _sync_workspace_mode(self) -> None:
+        """Refresh the mode badge for the current repository folder.
+
+        Resolved through the controller seam the badge exists for; a
+        controller without it (test doubles) simply leaves the badge
+        hidden instead of guessing from the path text.
+        """
+        badge = getattr(self, "_workspace_badge", None)
+        if badge is None:
+            return
+        mode: object = None
+        method = getattr(self._controller, "workspace_mode", None)
+        if callable(method) and self._repository:
+            try:
+                info = method(self._repository)
+            except Exception:  # noqa: BLE001 - badge stays hidden on failure
+                info = None
+            if isinstance(info, dict):
+                mode = info.get("mode")
+            elif isinstance(info, str):
+                mode = info
+        badge.set_workspace_mode(mode)
 
     def _on_repo_combo(self, index: int) -> None:
         """Instant repository switch straight from the persisted recents."""
@@ -1030,7 +1197,9 @@ class MainWindow(QMainWindow, AsyncMixin):
         from ``on_started``, which fires on the confirmed
         ``workflow-started`` event, and keep it when ``on_failed`` fires
         for an async launch failure.  ``draft`` (dialog values) is kept
-        in memory on failure and the dialog reopens with it.
+        in memory on failure and the dialog reopens with it.  A non-Git
+        confirmation tier asks first and retries this same start only on
+        an explicit Yes; cancel and hard refusals keep the draft.
         """
 
         def failed(message: str) -> None:
@@ -1069,9 +1238,13 @@ class MainWindow(QMainWindow, AsyncMixin):
             rows = payload.get("workflows") if isinstance(payload, dict) else None
             return rows[0].get("id") if rows else None
 
-        def launch(pre_id: object) -> None:
+        def launch(pre_id: object, confirm_nongit: bool = False) -> None:
             self._start_in_flight = False
             self._pre_workflow_id = str(pre_id) if pre_id else None
+            # Only a confirmed retry passes confirm_nongit, so controller
+            # doubles and older seams without the keyword keep working on
+            # the ordinary path byte for byte.
+            extra: dict[str, object] = {"confirm_nongit": True} if confirm_nongit else {}
             try:
                 self._controller.run_task(
                     description,
@@ -1079,9 +1252,30 @@ class MainWindow(QMainWindow, AsyncMixin):
                     self._bridge.operation_callback(),
                     agent=agent_name,
                     verification_profile=profile,
+                    **extra,
                 )
             except Exception as error:  # noqa: BLE001 - surface start failures
                 self._set_status_idle()
+                if _is_confirmation_required(error) and not confirm_nongit:
+                    # Non-Git confirmation tier: ask once, then retry this
+                    # same start (same draft callbacks) confirmed. Cancel
+                    # keeps the draft and starts nothing.
+                    if self._confirm_nongit_start(error):
+                        launch(pre_id, confirm_nongit=True)
+                    else:
+                        self.toast(
+                            "Task not started",
+                            "Nothing was copied and no task was started.",
+                            "info",
+                        )
+                        self._fail_pending_start(str(error), reopen=True)
+                    return
+                if _is_confirmation_required(error) or _is_workspace_policy_error(error):
+                    # Hard block/refusal (or a confirmation that persisted
+                    # after confirming): no retry is offered.
+                    self._show_workspace_policy_error(error)
+                    self._fail_pending_start(str(error), reopen=True)
+                    return
                 self.toast("Unable to start task", str(error), "error")
                 self._fail_pending_start(str(error), reopen=True)
                 return
@@ -1092,6 +1286,25 @@ class MainWindow(QMainWindow, AsyncMixin):
         self._pending_start = (on_started, on_failed, draft)
         self.submit("start-task", preflight, launch, lambda message: launch(None))
         return True
+
+    def _confirm_nongit_start(self, error: Exception) -> bool:
+        """Ask before copying a non-Git folder into a sandbox (Yes starts)."""
+        answer = QMessageBox.question(
+            self,
+            "Confirm non-Git sandbox",
+            _nongit_confirmation_message(_policy_error_info(error)),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return answer == QMessageBox.StandardButton.Yes
+
+    def _show_workspace_policy_error(self, error: Exception) -> None:
+        """Hard workspace refusal: exact reason and estimate, no retry offered."""
+        QMessageBox.warning(
+            self,
+            "This folder cannot be used",
+            _nongit_refusal_message(error, _policy_error_info(error)),
+        )
 
     def _complete_pending_start(self) -> None:
         """The workflow-started event confirms a pending start."""
@@ -1154,7 +1367,17 @@ class MainWindow(QMainWindow, AsyncMixin):
             workflow_id = str(event.get("workflow_id") or "")
             merged = bool(event.get("merged"))
             ready = bool(event.get("ready"))
-            if ready and merged:
+            if event.get("copy_back_pending"):
+                self.toast(
+                    "Ready, copy-back pending",
+                    "The sandbox is ready. Copy its changes back or discard it from the workflow.",
+                    "success",
+                )
+                self._notify_tray("AgentOps", "Ready, copy-back pending")
+            elif ready and isinstance(event.get("copy_back_result"), dict):
+                self.toast("Workflow finished", "Changes copied back to your folder.", "success")
+                self._notify_tray("AgentOps", "Workflow finished; changes copied back")
+            elif ready and merged:
                 self.toast("Workflow finished", "Changes merged into the base branch.", "success")
                 self._notify_tray("AgentOps", "Workflow merged into the base branch")
             elif ready:
@@ -1163,6 +1386,20 @@ class MainWindow(QMainWindow, AsyncMixin):
             else:
                 self._notify_incomplete_workflow(workflow_id)
             if workflow_id:
+                # Hand the event's sandbox preview/result to the workflows
+                # view even when another view was active for the event, so
+                # the copy-back card is right before any reload lands.
+                view = self._views.get("workflows")
+                preview = event.get("copy_back_preview")
+                setter = getattr(view, "_set_copyback_preview", None)
+                if isinstance(preview, dict) and callable(setter):
+                    setter(workflow_id, preview)
+                else:
+                    result_setter = getattr(view, "_set_copyback_result", None)
+                    if isinstance(event.get("copy_back_result"), dict) and callable(result_setter):
+                        result = dict(event["copy_back_result"])  # type: ignore[arg-type]
+                        result.setdefault("kind", "copy_back")
+                        result_setter(workflow_id, result)
                 self.open_task(workflow_id)
         elif kind == "conflict":
             self._follow_enabled = False
@@ -1175,12 +1412,16 @@ class MainWindow(QMainWindow, AsyncMixin):
             self._fail_pending_start("The operation was cancelled before the workflow started.")
             self.toast("Operation cancelled", "", "warning")
         elif kind == "error":
-            self._fail_pending_start(
-                str(event.get("error") or "The task could not be started."), reopen=True
+            policy = event.get("workspace_policy")
+            message = str(
+                (policy.get("error") if isinstance(policy, dict) else None)
+                or event.get("error")
+                or "The task could not be started."
             )
+            self._fail_pending_start(message, reopen=True)
             self._follow_enabled = False
-            self.toast("Operation failed", str(event.get("error") or ""), "error")
-            self._notify_tray("Operation failed", str(event.get("error") or ""))
+            self.toast("Operation failed", message, "error")
+            self._notify_tray("Operation failed", message)
         elif kind == "result":
             succeeded = bool(event.get("succeeded"))
             self.toast(

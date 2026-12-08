@@ -63,6 +63,10 @@ python -m agentops gui
 agentops-gui
 ```
 
+## Non-Git folders in the desktop client
+
+The sidebar and the New Task dialog show whether the selected folder is a Git repository or a non-Git sandbox folder. For a non-Git folder, the client asks you to confirm the exact folder size and file count before it copies the folder to a sandbox, and your draft text is kept if you cancel or the folder is refused. When a task finishes, the workflow shows the sandbox changes; you choose whether to copy them back or discard the sandbox, and files that changed in your folder since the snapshot are refused and listed.
+
 ## Windows executable
 
 Prerequisites:

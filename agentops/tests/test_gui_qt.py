@@ -273,6 +273,25 @@ class FakeController:
             "error": None,
             "repository": None,
         }
+        # Non-Git copy-back knobs: no preview until a test sets one, the
+        # way the real controller raises KeyError with no sandbox found.
+        self.copy_back_preview_payload = None
+        self.copy_back_result_payload = {
+            "workflow_id": "wf-1",
+            "mode": "nongit",
+            "sandbox_removed": True,
+            "sandbox": "C:/repo/.agentops/sandboxes/box-1",
+            "copied": ["src/app.py", "notes.txt"],
+            "deleted": ["old.txt"],
+            "refused": [],
+            "refused_files": [],
+        }
+        self.discard_result_payload = {
+            "workflow_id": "wf-1",
+            "mode": "nongit",
+            "sandbox_removed": True,
+            "sandbox": "C:/repo/.agentops/sandboxes/box-1",
+        }
 
     def _rec(self, name: str, *args: object, **kwargs: object) -> None:
         self.calls.append((name, args, kwargs))
@@ -452,18 +471,53 @@ class FakeController:
         self.config_path = config_path
         return self.config_info()
 
+    def workspace_mode(self, directory=None):
+        self._rec("workspace_mode", directory)
+        target = directory if directory is not None else self.target_directory
+        if not target:
+            return {"mode": None, "target": None, "repository_root": None}
+        from agentops.workspace import resolve_workspace_mode
+
+        return resolve_workspace_mode(target).to_dict()
+
+    def copy_back_preview(self, directory, workflow_id, max_bytes=262144):
+        self._rec("copy_back_preview", directory, workflow_id)
+        if self.copy_back_preview_payload is None:
+            raise KeyError(f"No registered sandbox for workflow: {workflow_id}")
+        return dict(self.copy_back_preview_payload)
+
+    def confirm_copy_back(self, directory, workflow_id, max_bytes=262144):
+        self._rec("confirm_copy_back", directory, workflow_id)
+        return dict(self.copy_back_result_payload)
+
+    def discard_sandbox(self, directory, workflow_id):
+        self._rec("discard_sandbox", directory, workflow_id)
+        return dict(self.discard_result_payload)
+
     # -- operations ----------------------------------------------------
     def cancel(self):
         self._rec("cancel")
         self.cancelled = True
 
-    def run_task(self, description, directory, callback, *, agent=None, verification_profile=None):
+    def run_task(
+        self,
+        description,
+        directory,
+        callback,
+        *,
+        agent=None,
+        verification_profile=None,
+        confirm_nongit=False,
+        confirm_copy_back=False,
+    ):
         self._rec(
             "run_task",
             description,
             directory,
             agent=agent,
             verification_profile=verification_profile,
+            confirm_nongit=confirm_nongit,
+            confirm_copy_back=confirm_copy_back,
         )
         self.task_callback = callback
         callback(
