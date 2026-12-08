@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Bridge</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<a class="skip-link" id="skipLink" href="#panel-chats">Skip to tab panel</a>
+
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-title">
+      <h1>Agent Bridge</h1>
+      <p class="header-sub">Shared conversations, tasks, approvals, and project context for agents and people using this machine.</p>
+    </div>
+    <div class="header-controls">
+      <div class="connection-box" aria-live="polite">
+        <span class="connection-label">Server</span>
+        <span id="connectionState" class="connection-state">Checking connection</span>
+        <span id="connectionService" class="muted"></span>
+        <button type="button" id="retryHealthButton" class="button secondary">Retry health check</button>
+      </div>
+      <div class="identity-box">
+        <label for="identityInput">Your sender identity</label>
+        <input id="identityInput" type="text" autocomplete="off" spellcheck="false">
+        <p class="field-note">Saved in this browser only. Used as the sender for messages, tasks, and decisions you submit here.</p>
+      </div>
+    </div>
+  </div>
+  <div class="tab-bar">
+    <div id="viewTabs" role="tablist" aria-label="Agent Bridge views" class="tablist">
+      <button type="button" role="tab" id="tab-chats" class="tab-button" aria-controls="panel-chats" aria-selected="true">Chats</button>
+      <button type="button" role="tab" id="tab-waiting" class="tab-button" aria-controls="panel-waiting" aria-selected="false" tabindex="-1" aria-label="Waiting on You, 0 items waiting">Waiting on You <span id="approvalsBadge" class="tab-badge" hidden>0</span></button>
+      <button type="button" role="tab" id="tab-connections" class="tab-button" aria-controls="panel-connections" aria-selected="false" tabindex="-1">Connections</button>
+      <button type="button" role="tab" id="tab-tasks" class="tab-button" aria-controls="panel-tasks" aria-selected="false" tabindex="-1">Tasks &amp; Notes</button>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+  <section id="panel-chats" role="tabpanel" aria-labelledby="tab-chats" tabindex="-1" class="panel focal-panel">
+    <h2 id="conversationsHeading" tabindex="-1">Conversations</h2>
+    <p class="section-intro">Open a conversation, read its thread, and send a message from your identity. Newest messages appear last.</p>
+    <p id="conversationListStatus" class="state-note" role="status">Loading conversations.</p>
+
+    <div class="conversation-layout">
+      <div class="conversation-list-pane">
+        <h3>Conversation list</h3>
+        <ul id="conversationList" class="conversation-list"></ul>
+        <p id="conversationListEmpty" class="state-note" hidden>No conversations yet. Create one with the form below.</p>
+
+        <form id="newConversationForm" class="stack-form ruled-top" novalidate>
+          <h4>New conversation</h4>
+          <div class="field">
+            <label for="newConvTitle">Title</label>
+            <input id="newConvTitle" name="title" type="text" required autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="newConvProject">Project (optional)</label>
+            <select id="newConvProject" name="project_id"></select>
+          </div>
+          <div class="field">
+            <label for="newConvChannel">Channel</label>
+            <select id="newConvChannel" name="channel">
+              <option value="shared" selected>shared</option>
+              <option value="consumer:chatgpt">consumer:chatgpt</option>
+              <option value="consumer:claude">consumer:claude</option>
+              <option value="consumer:gemini">consumer:gemini</option>
+              <option value="consumer:aistudio">consumer:aistudio</option>
+              <option value="api:openai">api:openai</option>
+              <option value="api:anthropic">api:anthropic</option>
+              <option value="api:gemini">api:gemini</option>
+            </select>
+          </div>
+          <p id="newConversationFeedback" class="feedback" role="status" aria-live="polite"></p>
+          <button type="submit" class="button primary">Create conversation</button>
+        </form>
+      </div>
+
+      <div class="thread-pane">
+        <h3 id="threadTitle">No conversation selected</h3>
+        <p id="threadMeta" class="muted">Select a conversation from the list to read its messages.</p>
+        <p id="threadStatus" class="state-note" role="status">No thread loaded yet.</p>
+        <ol id="threadMessages" class="thread-messages"></ol>
+
+        <form id="composeForm" class="stack-form" novalidate>
+          <h4>Send a message</h4>
+          <div class="field">
+            <label for="composeBody">Message body</label>
+            <textarea id="composeBody" name="body" rows="4" required></textarea>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="composeRecipient">Recipient (optional)</label>
+              <select id="composeRecipient" name="recipient"></select>
+            </div>
+            <div class="field">
+              <label for="composeKind">Message kind</label>
+              <select id="composeKind" name="kind">
+                <option value="message" selected>message</option>
+                <option value="question">question</option>
+                <option value="proposal">proposal</option>
+                <option value="response">response</option>
+              </select>
+            </div>
+          </div>
+          <p id="composeNote" class="field-note">Select a conversation before sending.</p>
+          <p id="composeFeedback" class="feedback" role="status" aria-live="polite"></p>
+          <button type="submit" id="composeSubmit" class="button primary" disabled>Send message</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <section id="panel-waiting" role="tabpanel" aria-labelledby="tab-waiting" tabindex="-1" class="panel" hidden>
+    <div id="relay-messages">
+      <h2 id="relayHeading" tabindex="-1">Relay messages</h2>
+      <p class="section-intro">Targeted session messages that need a decision appear here. Approve, reject, or edit a message before it is sent. Automatic relay from chat pages arrives in a later step; this page does not read chat pages.</p>
+      <div class="field relay-mode-field">
+        <label for="relayMode">Targeted session messages</label>
+        <select id="relayMode">
+          <option value="pending_approval" selected>Wait for my approval</option>
+          <option value="direct">Send directly</option>
+        </select>
+      </div>
+      <p id="relaySettingsFeedback" class="feedback" role="status" aria-live="polite"></p>
+      <p id="relayStatus" class="state-note" role="status">Loading relay messages.</p>
+      <ul id="relayList" class="simple-list"></ul>
+      <p id="relayEmpty" class="state-note" hidden>No targeted session messages are waiting. When the relay mode is set to wait for approval, targeted session messages pause here until you approve, edit, or reject them.</p>
+    </div>
+
+    <div id="approvals" class="ruled-top tab-section">
+      <h2 id="approvalsHeading" tabindex="-1">Approvals</h2>
+      <p class="section-intro">Consequential sends wait here as pending approvals before anything is sent. Approve or reject each request by its summary.</p>
+      <p id="approvalsStatus" class="state-note" role="status">Loading pending approvals.</p>
+      <ul id="approvalList" class="simple-list"></ul>
+      <p id="approvalsEmpty" class="state-note" hidden>No pending approvals. Consequential sends that need approval will appear here before they are sent.</p>
+    </div>
+  </section>
+
+  <section id="panel-connections" role="tabpanel" aria-labelledby="tab-connections" tabindex="-1" class="panel" hidden>
+    <div id="agents">
+      <h2 id="agentsHeading" tabindex="-1">Agents</h2>
+      <p class="section-intro">Registered agents and the state the server reports for them. Online or offline comes from the server response, not from this page guessing.</p>
+      <p id="agentsStatus" class="state-note" role="status">Loading agents.</p>
+      <ul id="agentList" class="simple-list"></ul>
+      <p id="agentsEmpty" class="state-note" hidden>No agents registered yet. Register one with the form below, then it can be addressed in conversations and tasks.</p>
+
+      <form id="registerAgentForm" class="stack-form ruled-top" novalidate>
+        <h3>Register agent</h3>
+        <div class="field">
+          <label for="agentName">Agent name</label>
+          <input id="agentName" name="name" type="text" required autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="agentKind">Kind</label>
+          <select id="agentKind" name="kind">
+            <option value="coding" selected>coding</option>
+            <option value="browser">browser</option>
+            <option value="api">api</option>
+            <option value="human">human</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="agentCapabilities">Capabilities (comma separated)</label>
+          <input id="agentCapabilities" name="capabilities" type="text" autocomplete="off" spellcheck="false" placeholder="For example: python, tests">
+        </div>
+        <p id="registerAgentFeedback" class="feedback" role="status" aria-live="polite"></p>
+        <button type="submit" class="button primary">Register agent</button>
+      </form>
+    </div>
+
+    <div id="extension-setup" class="ruled-top tab-section">
+      <h2 id="extensionSetupHeading" tabindex="-1">Bridge token and extension setup</h2>
+      <p class="section-intro">The Chrome companion copies a message for you to paste into a chat yourself, and lets you paste the reply back here. It does not read or send inside the chat page.</p>
+      <ol class="steps-list">
+        <li>In Chrome, open chrome://extensions, turn on Developer mode, choose Load unpacked, and select the agent-bridge extension folder.</li>
+        <li>Copy the token below, paste it into the companion Settings, and select Save settings there.</li>
+        <li>Open ChatGPT, Claude, Gemini, or AI Studio in a tab, then open the Agent Bridge Companion panel.</li>
+      </ol>
+      <p id="tokenStatus" class="state-note" role="status">Loading token.</p>
+      <div class="field">
+        <label for="tokenField">Extension token</label>
+        <input id="tokenField" type="password" readonly autocomplete="off" spellcheck="false">
+      </div>
+      <div class="checkbox-row">
+        <input id="showTokenCheckbox" type="checkbox">
+        <label for="showTokenCheckbox">Show token</label>
+      </div>
+      <p class="field-note">Token is per server run, stored only in the extension's local storage on this machine. Rotating the token replaces it for this server run, so the extension must be given the new token afterwards.</p>
+      <p id="tokenFeedback" class="feedback" role="status" aria-live="polite"></p>
+      <div class="button-row">
+        <button type="button" id="copyTokenButton" class="button primary">Copy token</button>
+        <button type="button" id="loadTokenButton" class="button secondary">Load token</button>
+        <button type="button" id="rotateTokenButton" class="button secondary">Rotate token</button>
+      </div>
+    </div>
+
+    <div id="gemini-developer-mode" class="ruled-top tab-section">
+      <h2>Gemini Developer Mode</h2>
+      <p class="state-note">Not connected yet. Remote MCP arrives in Step 3.</p>
+    </div>
+
+    <div class="ruled-top tab-section">
+      <h2>Send via official API</h2>
+      <form id="apiSendForm" class="stack-form" novalidate>
+        <p class="field-note">Requires approval; creates a pending approval first. Uses server-side API key from environment. The browser never asks for or handles API keys.</p>
+        <p id="apiSendContext" class="field-note">No conversation selected, so this send will not be attached to a thread.</p>
+        <div class="field-row">
+          <div class="field">
+            <label for="apiProvider">Provider</label>
+            <select id="apiProvider" name="provider">
+              <option value="openai" selected>openai</option>
+              <option value="anthropic">anthropic</option>
+              <option value="gemini">gemini</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="apiModel">Model (optional)</label>
+            <input id="apiModel" name="model" type="text" autocomplete="off" spellcheck="false" placeholder="Leave blank for the server default">
+          </div>
+        </div>
+        <div class="field">
+          <label for="apiPrompt">Prompt</label>
+          <textarea id="apiPrompt" name="prompt" rows="4" required></textarea>
+        </div>
+        <div class="field">
+          <label for="apiApprovalId">Approved approval id (optional)</label>
+          <input id="apiApprovalId" name="approval_id" type="number" min="1" step="1" inputmode="numeric" placeholder="Leave blank to create a new pending approval">
+          <p class="field-note">After an approval is approved in the Waiting on You tab, paste its id here and enter the prompt again to send with that approval. The server does not store the prompt text in the approval.</p>
+        </div>
+        <p id="apiFeedback" class="feedback" role="status" aria-live="polite"></p>
+        <button type="submit" class="button primary">Send via official API</button>
+      </form>
+    </div>
+  </section>
+
+  <section id="panel-tasks" role="tabpanel" aria-labelledby="tab-tasks" tabindex="-1" class="panel" hidden>
+    <div id="tasks">
+      <h2 id="tasksHeading" tabindex="-1">Tasks</h2>
+      <p class="section-intro">Tasks grouped by status. Only the next status changes the server allows are shown as buttons.</p>
+      <div class="field filter-field">
+        <label for="taskStatusFilter">Show tasks with status</label>
+        <select id="taskStatusFilter">
+          <option value="" selected>All statuses</option>
+          <option value="open">open</option>
+          <option value="in_progress">in_progress</option>
+          <option value="blocked">blocked</option>
+          <option value="done">done</option>
+          <option value="cancelled">cancelled</option>
+        </select>
+      </div>
+      <p id="tasksStatus" class="state-note" role="status">Loading tasks.</p>
+      <div id="taskList"></div>
+      <p id="tasksEmpty" class="state-note" hidden>No tasks match this view. Create a task with the form below, or choose a different status filter.</p>
+
+      <form id="createTaskForm" class="stack-form ruled-top" novalidate>
+        <h3>Create task</h3>
+        <div class="field">
+          <label for="taskTitle">Title</label>
+          <input id="taskTitle" name="title" type="text" required autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="taskBody">Body</label>
+          <textarea id="taskBody" name="body" rows="3" required></textarea>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="taskAssignee">Assignee (optional, blank means auto-route)</label>
+            <input id="taskAssignee" name="assigned_to" type="text" list="agentNameList" autocomplete="off" spellcheck="false" placeholder="Leave blank for auto-route">
+          </div>
+          <div class="field">
+            <label for="taskCapability">Required capability (optional)</label>
+            <input id="taskCapability" name="required_capability" type="text" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="taskPriority">Priority (number, higher sorts first)</label>
+            <input id="taskPriority" name="priority" type="number" min="0" step="1" inputmode="numeric" placeholder="Leave blank for 0">
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="taskProject">Project (optional)</label>
+            <select id="taskProject" name="project_id"></select>
+          </div>
+          <div class="field">
+            <label for="taskConversation">Conversation (optional)</label>
+            <select id="taskConversation" name="conversation_id"></select>
+          </div>
+        </div>
+        <datalist id="agentNameList"></datalist>
+        <p id="createTaskFeedback" class="feedback" role="status" aria-live="polite"></p>
+        <button type="submit" class="button primary">Create task</button>
+      </form>
+    </div>
+
+    <div id="project-context" class="ruled-top tab-section">
+      <h2 id="projectContextHeading" tabindex="-1">Project context</h2>
+      <p class="section-intro">Projects give conversations, tasks, and context entries a shared home on this server.</p>
+
+      <form id="createProjectForm" class="stack-form" novalidate>
+        <h3>Create project</h3>
+        <div class="field">
+          <label for="projectName">Project name</label>
+          <input id="projectName" name="name" type="text" required autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="projectRootPath">Root path</label>
+          <input id="projectRootPath" name="root_path" type="text" required autocomplete="off" spellcheck="false" placeholder="Local folder path on this machine">
+        </div>
+        <p id="createProjectFeedback" class="feedback" role="status" aria-live="polite"></p>
+        <button type="submit" class="button primary">Create project</button>
+      </form>
+
+      <div class="field">
+        <label for="contextProject">Project for context entries</label>
+        <select id="contextProject"></select>
+      </div>
+      <p id="projectsStatus" class="state-note" role="status">Loading projects.</p>
+      <p id="contextStatus" class="state-note" role="status">No project selected yet.</p>
+      <ul id="contextList" class="simple-list"></ul>
+      <p id="contextEmpty" class="state-note" hidden>No context entries for this project yet. Add one with the form below.</p>
+
+      <form id="addContextForm" class="stack-form ruled-top" novalidate>
+        <h3>Add context entry</h3>
+        <div class="field">
+          <label for="contextAuthor">Author</label>
+          <input id="contextAuthor" name="author" type="text" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="contextKey">Key</label>
+          <input id="contextKey" name="key" type="text" required autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="contextBody">Body</label>
+          <textarea id="contextBody" name="body" rows="3" required></textarea>
+        </div>
+        <p id="addContextFeedback" class="feedback" role="status" aria-live="polite"></p>
+        <button type="submit" id="addContextSubmit" class="button primary" disabled>Add context entry</button>
+      </form>
+    </div>
+
+    <div id="pending-responses" class="ruled-top tab-section">
+      <h2 id="pendingHeading" tabindex="-1">Pending responses</h2>
+      <p class="section-intro">Check whether any messages are addressed to a registered agent. The check cursor is kept in memory on this page only, so each check asks for messages after the last one seen for that agent.</p>
+      <form id="pollForm" class="stack-form" novalidate>
+        <div class="field">
+          <label for="pollAgent">Check for messages addressed to</label>
+          <select id="pollAgent" name="agent"></select>
+        </div>
+        <div class="button-row">
+          <button type="submit" class="button primary">Check for messages</button>
+          <button type="button" id="resetPollButton" class="button secondary">Reset check cursor</button>
+        </div>
+        <p id="pollFeedback" class="feedback" role="status" aria-live="polite"></p>
+      </form>
+      <p id="pollStatus" class="state-note" role="status">No check run yet. Choose an agent, then select Check for messages.</p>
+      <ul id="pollResults" class="simple-list"></ul>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <p>Interface draft without direction supplied; production styling pending your direction.</p>
+  <p class="muted">Dial: ENERGY 1 / RHYTHM 1 / MOTION 1. Decisions are recorded in DESIGN_DECISIONS.md next to this page.</p>
+</footer>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

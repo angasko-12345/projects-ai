@@ -1,0 +1,535 @@
+"""Command line interface for agent-bridge."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import webbrowser
+from pathlib import Path
+from typing import Any
+
+from .client import BridgeClient, BridgeError
+from .compat import AGENT_SPECS, CompatApplyError, CompatError
+from .compat import apply_snippet, build_snippet, resolve_target
+from .compat import doctor as compat_doctor
+from .server import LOOPBACK_HOSTNAMES, make_server
+from .store import BridgeStore
+
+
+def _add_connection_args(parser: argparse.ArgumentParser, *, suppress: bool = False) -> None:
+    default = argparse.SUPPRESS if suppress else None
+    parser.add_argument("--url", default=default, help="Bridge base URL")
+    parser.add_argument("--token", default=default, help="Bridge token (or AGENT_BRIDGE_TOKEN)")
+    parser.add_argument("--token-file", default=default, help="Path to a bridge token file")
+
+
+def _resolve_url(args: argparse.Namespace) -> str:
+    return (
+        getattr(args, "url", None)
+        or os.environ.get("AGENT_BRIDGE_URL")
+        or "http://127.0.0.1:6767"
+    )
+
+
+def _serve_port_default() -> int:
+    try:
+        return int(os.environ.get("AGENT_BRIDGE_PORT") or 6767)
+    except ValueError:
+        return 6767
+
+
+def _resolve_token_file(args: argparse.Namespace) -> str | None:
+    explicit = getattr(args, "token_file", None)
+    if explicit:
+        return str(explicit)
+    env_file = os.environ.get("AGENT_BRIDGE_TOKEN_FILE")
+    if env_file:
+        return env_file
+    default = Path("agent-bridge.db.token")
+    return str(default) if default.is_file() else None
+
+
+def _client(args: argparse.Namespace) -> BridgeClient:
+    return BridgeClient(
+        base_url=_resolve_url(args),
+        token=getattr(args, "token", None),
+        token_file=_resolve_token_file(args),
+    )
+
+
+def _parse_capabilities(text: str | None) -> list[str] | None:
+    if text is None:
+        return None
+    return [part.strip() for part in str(text).split(",") if part.strip()]
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="agent-bridge", description="Agent Bridge CLI")
+    _add_connection_args(parser)
+    sub = parser.add_subparsers(dest="command")
+
+    serve = sub.add_parser("serve", help="Run the loopback bridge server")
+    _add_connection_args(serve, suppress=True)
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument(
+        "--port",
+        type=int,
+        default=_serve_port_default(),
+        help="Port to listen on (env AGENT_BRIDGE_PORT, default 6767)",
+    )
+    serve.add_argument(
+        "--db",
+        default=os.environ.get("AGENT_BRIDGE_DB") or "agent-bridge.db",
+        help="SQLite database path",
+    )
+    serve.add_argument("--no-browser", action="store_true", help="Do not open a browser")
+
+    register = sub.add_parser("register", help="Register an agent")
+    _add_connection_args(register, suppress=True)
+    register.add_argument("--name", required=True)
+    register.add_argument("--kind", default="agent")
+    register.add_argument("--capabilities", default=None, help="Comma-separated capabilities")
+
+    heartbeat = sub.add_parser("heartbeat", help="Send an agent heartbeat")
+    _add_connection_args(heartbeat, suppress=True)
+    heartbeat.add_argument("--name", required=True)
+
+    agents = sub.add_parser("agents", help="List agents")
+    _add_connection_args(agents, suppress=True)
+
+    send = sub.add_parser("send", help="Send a conversation message")
+    _add_connection_args(send, suppress=True)
+    send.add_argument("--conversation", type=int, required=True)
+    send.add_argument("--sender", required=True)
+    send.add_argument("--body", required=True)
+    send.add_argument("--to", dest="recipient", default=None)
+    send.add_argument("--kind", default="message")
+
+    poll = sub.add_parser("poll", help="Poll messages for an agent")
+    _add_connection_args(poll, suppress=True)
+    poll.add_argument("--agent", required=True)
+    poll.add_argument("--since-id", type=int, default=0)
+    poll.add_argument(
+        "--wait-seconds",
+        type=float,
+        default=None,
+        dest="wait_seconds",
+        help="Wait up to N seconds for a message (server cap 30) instead of polling once",
+    )
+
+    conversations = sub.add_parser("conversations", help="List conversations")
+    _add_connection_args(conversations, suppress=True)
+    conversations.add_argument("--status", default=None)
+
+    new_conversation = sub.add_parser("new-conversation", help="Create a conversation")
+    _add_connection_args(new_conversation, suppress=True)
+    new_conversation.add_argument("--title", required=True)
+    new_conversation.add_argument("--project-id", type=int, default=None)
+    new_conversation.add_argument("--channel", default="shared")
+    new_conversation.add_argument("--created-by", default=None)
+
+    tasks = sub.add_parser("tasks", help="List tasks")
+    _add_connection_args(tasks, suppress=True)
+    tasks.add_argument("--status", default=None)
+    tasks.add_argument("--assigned-to", default=None)
+
+    new_task = sub.add_parser("new-task", help="Create a task")
+    _add_connection_args(new_task, suppress=True)
+    new_task.add_argument("--title", required=True)
+    new_task.add_argument("--body", default="")
+    new_task.add_argument("--assigned-to", default=None)
+    new_task.add_argument("--required-capability", default=None)
+    new_task.add_argument("--project-id", type=int, default=None)
+    new_task.add_argument("--conversation-id", type=int, default=None)
+    new_task.add_argument("--priority", type=int, default=0)
+    new_task.add_argument("--created-by", default=None)
+
+    task_status = sub.add_parser("task-status", help="Set a task status")
+    _add_connection_args(task_status, suppress=True)
+    task_status.add_argument("task_id_positional", nargs="?", type=int)
+    task_status.add_argument("--task-id", type=int, default=None)
+    task_status.add_argument("--id", type=int, default=None, dest="task_id_alias")
+    task_status.add_argument("--status", required=True)
+    task_status.add_argument("--actor", default=None)
+
+    context_add = sub.add_parser("context-add", help="Add a project context entry")
+    _add_connection_args(context_add, suppress=True)
+    context_add.add_argument("--project-id", type=int, required=True)
+    context_add.add_argument("--author", default=None)
+    context_add.add_argument("--key", required=True)
+    context_add.add_argument("--body", required=True)
+
+    context_list = sub.add_parser("context-list", help="List project context entries")
+    _add_connection_args(context_list, suppress=True)
+    context_list.add_argument("--project-id", type=int, required=True)
+
+    approvals = sub.add_parser("approvals", help="List approvals")
+    _add_connection_args(approvals, suppress=True)
+    approvals.add_argument("--status", default=None)
+
+    decide = sub.add_parser("decide", help="Decide a pending approval")
+    _add_connection_args(decide, suppress=True)
+    decide.add_argument("approval_id_positional", nargs="?", type=int)
+    decide.add_argument("--approval-id", type=int, default=None)
+    decide.add_argument("--id", type=int, default=None, dest="approval_id_alias")
+    decide.add_argument("--decision", required=True)
+    decide.add_argument("--decided-by", default=None)
+
+    dashboard = sub.add_parser("dashboard", help="Show the dashboard summary")
+    _add_connection_args(dashboard, suppress=True)
+
+    channel_send = sub.add_parser("channel-send", help="Send via a provider channel")
+    _add_connection_args(channel_send, suppress=True)
+    channel_send.add_argument("--provider", required=True)
+    channel_send.add_argument("--prompt", required=True)
+    channel_send.add_argument("--sender", required=True)
+    channel_send.add_argument("--conversation-id", type=int, default=None)
+    channel_send.add_argument("--model", default=None)
+    channel_send.add_argument("--approval-id", type=int, default=None)
+
+    compat = sub.add_parser(
+        "compat", help="Read-only installed-CLI compatibility checks"
+    )
+    compat_sub = compat.add_subparsers(dest="compat_command")
+    compat_doctor_parser = compat_sub.add_parser(
+        "doctor", help="Report installed agent CLIs and their config candidates"
+    )
+    compat_doctor_parser.add_argument(
+        "--agent", default=None, help="Only report this agent (a spec name)"
+    )
+    compat_doctor_parser.add_argument(
+        "--project", default=None, help="Project directory for project config candidates"
+    )
+
+    snippet_parser = compat_sub.add_parser(
+        "snippet", help="Print the MCP config snippet for an agent (read-only)"
+    )
+    snippet_parser.add_argument("--agent", required=True, help="Agent spec name")
+    snippet_parser.add_argument("--db", default=None, help="Bridge SQLite database path")
+
+    propose_parser = compat_sub.add_parser(
+        "propose", help="Create an approval for applying an MCP snippet"
+    )
+    propose_parser.add_argument("--agent", required=True, help="Agent spec name")
+    propose_parser.add_argument("--db", default=None, help="Bridge SQLite database path")
+    propose_parser.add_argument("--scope", choices=["user", "project"], default="user")
+    propose_parser.add_argument("--project", default=None, help="Project directory")
+    propose_parser.add_argument("--config-path", default=None, help="Explicit config path")
+
+    apply_parser = compat_sub.add_parser(
+        "apply", help="Apply an approved MCP snippet to its config file"
+    )
+    apply_parser.add_argument("--agent", required=True, help="Agent spec name")
+    apply_parser.add_argument(
+        "--approval-id", type=int, required=True, help="Approved approval id"
+    )
+    apply_parser.add_argument("--db", default=None, help="Bridge SQLite database path")
+    apply_parser.add_argument("--scope", choices=["user", "project"], default="user")
+    apply_parser.add_argument("--project", default=None, help="Project directory")
+    apply_parser.add_argument("--config-path", default=None, help="Explicit config path")
+    apply_parser.add_argument("--no-verify", action="store_true", help="Skip list verification")
+
+    return parser
+
+
+def _serve(args: argparse.Namespace) -> int:
+    host = str(args.host or "127.0.0.1").strip().lower()
+    if host not in LOOPBACK_HOSTNAMES:
+        print(f"error: --host must be a loopback host, got {args.host!r}", file=sys.stderr)
+        return 1
+    db_path = str(args.db or "agent-bridge.db")
+    token_file = getattr(args, "token_file", None)
+    if not token_file and db_path != ":memory:":
+        token_file = f"{db_path}.token"
+    store = BridgeStore(db_path)
+    server, _token = make_server(
+        host=host,
+        port=int(args.port),
+        token_file=token_file,
+        store=store,
+        token=getattr(args, "token", None),
+    )
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
+    print(url, flush=True)
+    if not args.no_browser:
+        try:
+            webbrowser.open(url)
+        except Exception:  # noqa: BLE001 - opening a browser is best effort
+            pass
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+        store.close()
+    return 0
+
+
+def _run_client_command(args: argparse.Namespace) -> Any:
+    client = _client(args)
+    command = args.command
+    if command == "register":
+        return client.register_agent(
+            args.name, kind=args.kind, capabilities=_parse_capabilities(args.capabilities)
+        )
+    if command == "heartbeat":
+        return client.heartbeat(args.name)
+    if command == "agents":
+        return client.list_agents()
+    if command == "send":
+        return client.send_message(
+            args.conversation, args.sender, args.body, recipient=args.recipient, kind=args.kind
+        )
+    if command == "poll":
+        if getattr(args, "wait_seconds", None) is not None:
+            return client.wait_for_messages(
+                args.agent,
+                since_id=args.since_id,
+                timeout_seconds=args.wait_seconds,
+            )
+        return client.poll(args.agent, since_id=args.since_id)
+    if command == "conversations":
+        return client.list_conversations(status=args.status)
+    if command == "new-conversation":
+        return client.create_conversation(
+            args.title,
+            project_id=args.project_id,
+            channel=args.channel,
+            created_by=args.created_by,
+        )
+    if command == "tasks":
+        return client.list_tasks(status=args.status, assigned_to=args.assigned_to)
+    if command == "new-task":
+        return client.create_task(
+            args.title,
+            body=args.body,
+            assigned_to=args.assigned_to,
+            required_capability=args.required_capability,
+            project_id=args.project_id,
+            conversation_id=args.conversation_id,
+            priority=args.priority,
+            created_by=args.created_by,
+        )
+    if command == "task-status":
+        task_id = args.task_id or args.task_id_alias or args.task_id_positional
+        if task_id is None:
+            raise BridgeError(0, "task-status needs a task id")
+        return client.set_task_status(int(task_id), args.status, actor=args.actor)
+    if command == "context-add":
+        return client.add_context(
+            args.project_id, args.key, args.body, author=args.author
+        )
+    if command == "context-list":
+        return client.list_context(args.project_id)
+    if command == "approvals":
+        return client.list_approvals(status=args.status)
+    if command == "decide":
+        approval_id = (
+            args.approval_id or args.approval_id_alias or args.approval_id_positional
+        )
+        if approval_id is None:
+            raise BridgeError(0, "decide needs an approval id")
+        return client.decide_approval(
+            int(approval_id), args.decision, decided_by=args.decided_by
+        )
+    if command == "dashboard":
+        return client.dashboard()
+    if command == "channel-send":
+        return client.send_channel(
+            args.provider,
+            args.prompt,
+            args.sender,
+            conversation_id=args.conversation_id,
+            model=args.model,
+            approval_id=args.approval_id,
+        )
+    raise BridgeError(0, f"unknown command {command!r}")
+
+
+def _compat_db_path(args: argparse.Namespace) -> Path:
+    raw = (
+        getattr(args, "db", None)
+        or os.environ.get("AGENT_BRIDGE_DB")
+        or "agent-bridge.db"
+    )
+    if str(raw) == ":memory:":
+        return Path(str(raw))
+    return Path(str(raw)).expanduser().resolve()
+
+
+def _compat_product_dir() -> Path:
+    return Path(__file__).resolve().parent.parent
+
+
+def _compat_unknown_agent(agent: str) -> int:
+    known = [spec["name"] for spec in AGENT_SPECS]
+    print(
+        f"error: unknown agent {agent!r} (known: {', '.join(known)})",
+        file=sys.stderr,
+    )
+    return 1
+
+
+def _compat(args: argparse.Namespace) -> int:
+    command = getattr(args, "compat_command", None)
+    if command not in ("doctor", "snippet", "propose", "apply"):
+        print(
+            "error: compat requires a doctor, snippet, propose, or apply subcommand",
+            file=sys.stderr,
+        )
+        return 2
+    known = [spec["name"] for spec in AGENT_SPECS]
+
+    if command == "doctor":
+        wanted = getattr(args, "agent", None)
+        if wanted is not None and wanted not in known:
+            return _compat_unknown_agent(str(wanted))
+        result = compat_doctor(project=getattr(args, "project", None))
+        if wanted is not None:
+            result = {
+                "agents": [a for a in result["agents"] if a["name"] == wanted],
+                "generated_at": result["generated_at"],
+            }
+        print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+        return 0
+
+    agent = str(getattr(args, "agent", "") or "")
+    if agent not in known:
+        return _compat_unknown_agent(agent)
+    db_path = _compat_db_path(args)
+
+    if command == "snippet":
+        try:
+            snippet = build_snippet(
+                agent, db_path, _compat_product_dir(), sys.executable
+            )
+        except CompatError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 1
+        if snippet["format"] == "toml-block":
+            print(snippet["text"], end="")
+        else:
+            print(json.dumps(snippet["entry"], indent=2, ensure_ascii=False))
+        return 0
+
+    store = BridgeStore(db_path)
+    try:
+        if command == "propose":
+            try:
+                target = resolve_target(
+                    agent,
+                    home=Path.home(),
+                    appdata=None,
+                    project=getattr(args, "project", None),
+                    scope=getattr(args, "scope", "user") or "user",
+                    config_path=getattr(args, "config_path", None),
+                )
+            except CompatError as error:
+                print(f"error: {error}", file=sys.stderr)
+                return 1
+            approval = store.create_approval(
+                action=f"compat_apply:{agent}",
+                summary=(
+                    f"Apply agent-bridge MCP config for {agent} "
+                    f"to {target.as_posix()}"
+                ),
+                payload={
+                    "agent": agent,
+                    "target_path": target.as_posix(),
+                    "scope": getattr(args, "scope", "user") or "user",
+                },
+                requested_by="compat-cli",
+            )
+            print(json.dumps(approval, ensure_ascii=False, indent=2, default=str))
+            return 0
+
+        # command == "apply"
+        approval = store.get_approval(int(args.approval_id))
+        if approval is None:
+            print(f"error: unknown approval {args.approval_id}", file=sys.stderr)
+            return 1
+        if approval.get("status") != "approved" or approval.get("action") != (
+            f"compat_apply:{agent}"
+        ):
+            print(
+                "error: approval is not an approved compat_apply approval "
+                f"for {agent}",
+                file=sys.stderr,
+            )
+            return 1
+        try:
+            target = resolve_target(
+                agent,
+                home=Path.home(),
+                appdata=None,
+                project=getattr(args, "project", None),
+                scope=getattr(args, "scope", "user") or "user",
+                config_path=getattr(args, "config_path", None),
+            )
+        except CompatError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 1
+        payload = approval.get("payload")
+        expected = payload.get("target_path") if isinstance(payload, dict) else None
+        if expected and Path(str(expected)) != target:
+            print(
+                "error: resolved target does not match the approved target "
+                f"({expected})",
+                file=sys.stderr,
+            )
+            return 1
+        try:
+            result = apply_snippet(
+                agent,
+                target,
+                db_path=db_path,
+                product_dir=_compat_product_dir(),
+                python_exe=sys.executable,
+                verify=not getattr(args, "no_verify", False),
+            )
+        except CompatApplyError as error:
+            payload_out = {
+                "error": str(error),
+                "target": error.target,
+                "backup_path": error.backup_path,
+                "verified": False,
+            }
+            print(json.dumps(payload_out, ensure_ascii=False, indent=2), file=sys.stderr)
+            return 1
+        except CompatError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 1
+        print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+        return 0
+    finally:
+        store.close()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    if not getattr(args, "command", None):
+        parser.print_help(sys.stderr)
+        return 2
+    try:
+        if args.command == "serve":
+            return _serve(args)
+        if args.command == "compat":
+            return _compat(args)
+        result = _run_client_command(args)
+    except BridgeError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    except BrokenPipeError:
+        return 1
+    print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+__all__ = ["main"]

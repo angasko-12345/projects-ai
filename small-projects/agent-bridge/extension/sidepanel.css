@@ -1,0 +1,251 @@
+/* System font stack: no web fonts are downloaded, and the stack matches the local operating system. */
+:root {
+  --bg: #f6f7f6;
+  --surface: #ffffff;
+  --surface-muted: #eef1ef;
+  --ink: #171b1a;
+  --ink-muted: #3d4946;
+  --line: #c3ccc8;
+  --line-strong: #8fa29b;
+  --accent: #0b5f57;
+  --accent-dark: #084a44;
+  --accent-tint: #e3efec;
+  --error-ink: #7f1d1d;
+  --error-bg: #fbf0f0;
+  --error-line: #c98a8a;
+  --ok-ink: #173d2b;
+  --radius: 4px;
+  --radius-panel: 6px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line-strong);
+  padding: 0.95rem 1rem 0.8rem;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+
+.header p {
+  margin: 0.3rem 0 0;
+  color: var(--ink-muted);
+}
+
+.stack {
+  display: grid;
+  gap: 0.85rem;
+  padding: 0.85rem;
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  padding: 0.9rem;
+  min-width: 0;
+}
+
+.panel h2 {
+  margin: 0 0 0.55rem;
+  font-size: 1.08rem;
+  line-height: 1.3;
+}
+
+.stack-form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.field label {
+  font-weight: 700;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+  padding: 0.55rem 0.65rem;
+}
+
+textarea {
+  resize: vertical;
+}
+
+.field-note {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+}
+
+.state-note {
+  color: var(--ink-muted);
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.6rem 0.7rem;
+  margin: 0 0 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.state-note.is-error {
+  color: var(--error-ink);
+  background: var(--error-bg);
+  border-color: var(--error-line);
+}
+
+.feedback {
+  margin: 0;
+  min-height: 1.4rem;
+  font-weight: 600;
+}
+
+.feedback:empty {
+  display: none;
+}
+
+.feedback.is-error {
+  color: var(--error-ink);
+  background: var(--error-bg);
+  border: 1px solid var(--error-line);
+  border-radius: var(--radius);
+  padding: 0.55rem 0.7rem;
+}
+
+.feedback.is-success {
+  color: var(--ok-ink);
+  background: var(--accent-tint);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 0.55rem 0.7rem;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.6rem 0.9rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.button.primary {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.button.primary:hover:not(:disabled) {
+  background: var(--accent-dark);
+}
+
+.button.secondary {
+  background: #ffffff;
+  color: var(--accent-dark);
+}
+
+.button.secondary:hover:not(:disabled) {
+  background: var(--accent-tint);
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.button.small {
+  width: auto;
+}
+
+.connection-row {
+  margin-top: 0.8rem;
+}
+
+.simple-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.simple-list > li {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  padding: 0.75rem;
+  min-width: 0;
+}
+
+.entry-title {
+  margin: 0 0 0.25rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.entry-meta {
+  margin: 0 0 0.5rem;
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.copy-box {
+  margin: 0 0 0.6rem;
+  background: var(--surface-muted);
+}
+
+.footer {
+  padding: 0 1rem 1.25rem;
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+}
+
+.footer p {
+  margin: 0 0 0.3rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none;
+    animation: none;
+  }
+}

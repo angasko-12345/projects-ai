@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Bridge Companion</title>
+<link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+<header class="header">
+  <h1>Agent Bridge Companion</h1>
+  <p>Manual relay only: does not read your chat tab.</p>
+  <p>1. Save the server URL and token. 2. Copy a message here and paste it into the chat yourself. 3. Paste the reply here and post it.</p>
+</header>
+
+<main class="stack">
+  <section class="panel" aria-labelledby="settingsHeading">
+    <h2 id="settingsHeading">Settings</h2>
+    <form id="settingsForm" class="stack-form" novalidate>
+      <div class="field">
+        <label for="serverUrlInput">Server URL</label>
+        <input id="serverUrlInput" type="url" value="http://127.0.0.1:6767" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="tokenInput">Token</label>
+        <input id="tokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the token from the Agent Bridge page">
+      </div>
+      <p class="field-note">Saved with chrome.storage.local on this machine only. The token survives server restarts; update it only after rotating in the GUI.</p>
+      <p id="settingsFeedback" class="feedback" role="status" aria-live="polite"></p>
+      <button type="submit" class="button primary">Save settings</button>
+    </form>
+    <div class="connection-row">
+      <button type="button" id="checkConnectionButton" class="button secondary">Check connection</button>
+    </div>
+    <p id="connectionStatus" class="state-note" role="status">Connection not checked yet. Select Check connection after saving settings.</p>
+  </section>
+
+  <section class="panel" aria-labelledby="channelHeading">
+    <h2 id="channelHeading">Current tab</h2>
+    <p id="channelStatus" class="state-note" role="status">Detecting the channel in this tab.</p>
+    <p class="field-note">Channel detection uses only the tab URL hostname. That is metadata, not chat data. The companion does not read page content.</p>
+    <div class="connection-row">
+      <button type="button" id="detectChannelButton" class="button secondary">Detect channel in this tab</button>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="pendingHeading">
+    <h2 id="pendingHeading">Messages for this channel</h2>
+    <p class="field-note">Chosen approach: the panel polls for the detected channel name and for browser-companion, then merges the results and deduplicates them by message id. Only messages in conversations for this channel are listed.</p>
+    <p id="pendingStatus" class="state-note" role="status">No channel detected yet.</p>
+    <ul id="pendingList" class="simple-list"></ul>
+    <p id="pendingEmpty" class="state-note" hidden>No messages waiting for this channel. Post a message addressed to the channel in Agent Bridge, then select Refresh messages.</p>
+    <div class="connection-row">
+      <button type="button" id="refreshMessagesButton" class="button secondary" disabled>Refresh messages for this channel</button>
+    </div>
+    <p id="copyFeedback" class="feedback" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="panel" aria-labelledby="replyHeading">
+    <h2 id="replyHeading">Post a reply you received</h2>
+    <p class="field-note">You paste the reply in. The companion never reads the chat page and never sends anything inside ChatGPT, Claude, Gemini, or AI Studio.</p>
+    <form id="replyForm" class="stack-form" novalidate>
+      <div class="field">
+        <label for="replyConversation">Conversation</label>
+        <select id="replyConversation"></select>
+      </div>
+      <p id="replyStatus" class="state-note" role="status">Detect a channel to load its conversations.</p>
+      <div class="field">
+        <label for="replyBody">Paste the reply you received here</label>
+        <textarea id="replyBody" rows="5"></textarea>
+      </div>
+      <p class="field-note">If you copied a message above, the reply is addressed to that message's sender. Otherwise no recipient is set.</p>
+      <p id="replyFeedback" class="feedback" role="status" aria-live="polite"></p>
+      <button type="submit" id="replySubmit" class="button primary" disabled>Post reply to conversation</button>
+    </form>
+  </section>
+</main>
+
+<footer class="footer">
+  <p>Interface draft without direction supplied; production styling pending your direction.</p>
+  <p>Dial: ENERGY 1 / RHYTHM 1 / MOTION 1.</p>
+</footer>
+
+<script src="sidepanel.js"></script>
+</body>
+</html>

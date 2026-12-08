@@ -1,0 +1,829 @@
+"""Loopback HTTP presentation adapter over BridgeStore.
+
+Host check first (DNS rebinding), then Origin, then token auth. The static
+page and health entry points are unauthenticated; every other API route
+needs the bridge token by header or by the HttpOnly session cookie. The
+token persists across restarts when resolved from a token file.
+"""
+
+from __future__ import annotations
+
+import hmac
+import json
+import logging
+import mimetypes
+import os
+import secrets
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
+
+from . import channels
+from .store import BridgeStore
+
+logger = logging.getLogger(__name__)
+
+TOKEN_HEADER = "X-Agent-Bridge-Token"
+COOKIE_NAME = "agent_bridge_session"
+STATIC_ROOT = Path(__file__).resolve().parent / "static"
+MAX_BODY_BYTES = 1_000_000
+LOOPBACK_HOSTNAMES: frozenset[str] = frozenset({"127.0.0.1", "localhost", "::1"})
+
+CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; font-src 'self'; connect-src 'self'; "
+    "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+)
+SECURITY_HEADERS: tuple[tuple[str, str], ...] = (
+    ("Content-Security-Policy", CSP),
+    ("X-Frame-Options", "DENY"),
+    ("Cross-Origin-Opener-Policy", "same-origin"),
+    ("Cross-Origin-Resource-Policy", "same-origin"),
+    ("X-Content-Type-Options", "nosniff"),
+    ("Referrer-Policy", "no-referrer"),
+    ("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()"),
+)
+
+INDEX_FALLBACK = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agent-bridge</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+         font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 40rem; padding: 2rem; }
+</style></head>
+<body><main>
+  <h1>agent-bridge is running</h1>
+  <p>The API is live at <code>/api/health</code>. The web client has not been
+  placed in the static directory yet.</p>
+</main></body></html>
+"""
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = int(status)
+        self.message = message
+
+
+def _read_token_file(path: Path) -> str | None:
+    try:
+        text = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return text or None
+
+
+class BridgeHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(
+        self,
+        address: tuple[str, int],
+        handler: type[BaseHTTPRequestHandler],
+        *,
+        store: BridgeStore,
+        token: str | None = None,
+        token_file: str | Path | None = None,
+        static_root: Path | None = None,
+    ) -> None:
+        super().__init__(address, handler)
+        self.store = store
+        self._token_lock = threading.RLock()
+        self._token_file = Path(token_file) if token_file is not None else None
+        # Precedence: explicit argument, then env, then existing token file,
+        # then a freshly generated token.
+        env_token = os.environ.get("AGENT_BRIDGE_TOKEN", "").strip()
+        file_token = _read_token_file(self._token_file) if self._token_file else None
+        if token:
+            resolved = str(token)
+        elif env_token:
+            resolved = env_token
+        elif file_token:
+            resolved = file_token
+        else:
+            resolved = secrets.token_urlsafe(32)
+        self._token = resolved
+        self.static_root = Path(static_root or STATIC_ROOT).resolve()
+        if self._token_file is not None:
+            self._write_token_file(resolved)
+
+    @property
+    def token(self) -> str:
+        with self._token_lock:
+            return self._token
+
+    @token.setter
+    def token(self, value: str) -> None:
+        with self._token_lock:
+            self._token = str(value)
+
+    def rotate_token(self) -> str:
+        """Atomically replace the token and rewrite the token file if set."""
+        with self._token_lock:
+            new_token = secrets.token_urlsafe(32)
+            self._token = new_token
+            self._write_token_file(new_token)
+            return new_token
+
+    def _write_token_file(self, value: str) -> None:
+        if self._token_file is None:
+            return
+        target = self._token_file
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temp = target.with_name(f".{target.name}.tmp")
+        temp.write_text(value, encoding="utf-8")
+        os.replace(temp, target)
+
+
+# Friendly alias matching the contract name.
+BridgeServer = BridgeHTTPServer
+
+
+def _split_host(value: str) -> tuple[str, int] | None:
+    text = (value or "").strip()
+    if not text or any(c in text for c in "/\\@?#, "):
+        return None
+    if text.startswith("["):
+        end = text.find("]")
+        if end < 0:
+            return None
+        host = text[1:end]
+        rest = text[end + 1 :]
+        if rest and not rest.startswith(":"):
+            return None
+        port_text = rest[1:] if rest else ""
+    else:
+        if text.count(":") > 1:
+            return None
+        host, _, port_text = text.partition(":")
+    host = host.lower().rstrip(".")
+    if host not in LOOPBACK_HOSTNAMES:
+        return None
+    if not port_text:
+        port = 80
+    elif port_text.isdigit():
+        port = int(port_text)
+    else:
+        return None
+    if not 0 < port <= 65535:
+        return None
+    return host, port
+
+
+def _cookie(header: str, name: str) -> str:
+    for chunk in header.split(";"):
+        key, _, value = chunk.strip().partition("=")
+        if key == name:
+            return value
+    return ""
+
+
+def _query_value(query: dict[str, list[str]], name: str) -> str:
+    values = query.get(name)
+    return values[0] if values else ""
+
+
+def _int_query(query: dict[str, list[str]], name: str, default: int) -> int:
+    raw = _query_value(query, name)
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError as exc:
+        raise ApiError(400, f"Expected a number for {name}.") from exc
+
+
+def _opt_int(value: object) -> int | None:
+    if value is None or value == "":
+        return None
+    try:
+        return int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError) as exc:
+        raise ApiError(400, "Expected a number.") from exc
+
+
+def _int_field(payload: dict, name: str, default: int) -> int:
+    value = payload.get(name, default)
+    try:
+        return int(value)
+    except (TypeError, ValueError) as exc:
+        raise ApiError(400, f"Expected a number for {name}.") from exc
+
+
+def _str(payload: dict, name: str, default: str = "") -> str:
+    value = payload.get(name, default)
+    return "" if value is None else str(value)
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "AgentBridge/1.0"
+    server: BridgeHTTPServer
+
+    def do_GET(self) -> None:  # noqa: N802
+        self._route("GET")
+
+    def do_POST(self) -> None:  # noqa: N802
+        self._route("POST")
+
+    def do_PUT(self) -> None:  # noqa: N802
+        self._route("PUT")
+
+    def do_PATCH(self) -> None:  # noqa: N802
+        self._route("PATCH")
+
+    def do_DELETE(self) -> None:  # noqa: N802
+        self._route("DELETE")
+
+    def do_OPTIONS(self) -> None:  # noqa: N802 - no CORS is granted, ever.
+        self._route("OPTIONS")
+
+    def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+        logger.debug("bridge %s - %s", self.address_string(), format % args)
+
+    # -- dispatch -----------------------------------------------------------
+
+    def _route(self, method: str) -> None:
+        parsed = urlsplit(self.path)
+        path = unquote(parsed.path) or "/"
+        query = parse_qs(parsed.query)
+
+        # Host first, independently of Origin, so DNS rebinding cannot make
+        # the two headers agree with each other against an attacker host.
+        if not self._approved_host():
+            self._json(403, {"error": "The bridge only answers its loopback host."})
+            return
+        if not self._approved_origin():
+            self._json(403, {"error": "Cross-origin requests are refused."})
+            return
+
+        if method == "GET" and path == "/api/health":
+            self._json(200, {"ok": True, "service": "agent-bridge"})
+            return
+        if method == "GET" and path == "/api/session-bootstrap":
+            cookie = (
+                f"{COOKIE_NAME}={self.server.token}; Path=/; HttpOnly; SameSite=Strict"
+            )
+            self._json(200, {"ok": True}, extra_headers=[("Set-Cookie", cookie)])
+            return
+
+        if path.startswith("/api/"):
+            if path == "/api/token":
+                self._token_endpoint(method)
+                return
+            if path == "/api/token/rotate":
+                self._token_rotate_endpoint(method)
+                return
+            cookie_ok, header_ok = self._auth_flags()
+            if not (cookie_ok or header_ok):
+                self._json(401, {"error": "Missing or wrong bridge token."})
+                return
+            try:
+                status, body = self._api(method, path, query)
+            except ApiError as exc:
+                self._json(exc.status, {"error": exc.message})
+                return
+            except KeyError as exc:
+                self._json(404, {"error": str(exc).strip("'") or "Not found."})
+                return
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+                return
+            except Exception:  # noqa: BLE001 - report, never kill the server
+                logger.exception("bridge route failed: %s %s", method, path)
+                self._json(500, {"error": "The bridge failed to handle that request."})
+                return
+            self._json(status, body)
+            return
+
+        if method != "GET":
+            self._json(405, {"error": "Method not allowed."})
+            return
+        self._static(path)
+
+    def _token_endpoint(self, method: str) -> None:
+        if method != "GET":
+            self._json(405, {"error": "Method not allowed."})
+            return
+        cookie_ok, header_ok = self._auth_flags()
+        if cookie_ok:
+            self._json(200, {"token": self.server.token})
+        elif header_ok:
+            # A caller holding only the header must not be handed the token
+            # again (for example an extension exfiltrating it in a loop).
+            self._json(403, {"error": "This endpoint requires the session cookie."})
+        else:
+            self._json(401, {"error": "Missing or wrong bridge token."})
+
+    def _token_rotate_endpoint(self, method: str) -> None:
+        if method != "POST":
+            self._json(405, {"error": "Method not allowed."})
+            return
+        cookie_ok, header_ok = self._auth_flags()
+        if cookie_ok:
+            new_token = self.server.rotate_token()
+            cookie = (
+                f"{COOKIE_NAME}={new_token}; Path=/; HttpOnly; SameSite=Strict"
+            )
+            self._json(200, {"token": new_token}, extra_headers=[("Set-Cookie", cookie)])
+        elif header_ok:
+            # Header-only callers may not rotate, exactly like GET /api/token.
+            self._json(403, {"error": "This endpoint requires the session cookie."})
+        else:
+            self._json(401, {"error": "Missing or wrong bridge token."})
+
+    # -- auth ----------------------------------------------------------------
+
+    def _auth_flags(self) -> tuple[bool, bool]:
+        cookie_value = _cookie(self.headers.get("Cookie", ""), COOKIE_NAME)
+        header_value = self.headers.get(TOKEN_HEADER, "") or ""
+        current = self.server.token
+        cookie_ok = bool(cookie_value) and hmac.compare_digest(cookie_value, current)
+        header_ok = bool(header_value) and hmac.compare_digest(header_value, current)
+        return cookie_ok, header_ok
+
+    def _approved_host(self) -> bool:
+        parsed = _split_host(self.headers.get("Host", ""))
+        if parsed is None:
+            return False
+        return parsed[1] == self.server.server_address[1]
+
+    def _approved_origin(self) -> bool:
+        origin = self.headers.get("Origin")
+        if not origin:
+            return True
+        if origin.startswith("chrome-extension://"):
+            return True
+        try:
+            parts = urlsplit(origin)
+            port = parts.port
+        except ValueError:
+            return False
+        if parts.scheme != "http" or parts.username or parts.password:
+            return False
+        if parts.path not in ("", "/") or parts.query or parts.fragment:
+            return False
+        if parts.hostname is None:
+            return False
+        if parts.hostname.lower().rstrip(".") not in LOOPBACK_HOSTNAMES:
+            return False
+        return port == self.server.server_address[1]
+
+    # -- bodies --------------------------------------------------------------
+
+    def _read_json(self) -> dict:
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError as exc:
+            raise ApiError(400, "Bad Content-Length.") from exc
+        if length > MAX_BODY_BYTES:
+            raise ApiError(413, "That request is too large.")
+        if length <= 0:
+            return {}
+        raw = self.rfile.read(length)
+        try:
+            parsed = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ApiError(400, "The request body is not valid JSON.") from exc
+        if not isinstance(parsed, dict):
+            raise ApiError(400, "The request body must be a JSON object.")
+        return parsed
+
+    # -- API -----------------------------------------------------------------
+
+    def _api(self, method: str, path: str, query: dict[str, list[str]]) -> tuple[int, object]:
+        store = self.server.store
+        parts = [part for part in path.strip("/").split("/") if part]
+        head = parts[1:] if parts and parts[0] == "api" else parts
+        payload: dict = {}
+
+        def body() -> dict:
+            nonlocal payload
+            if not payload:
+                payload = self._read_json()
+            return payload
+
+        # Agents
+        if head == ["agents"] and method == "GET":
+            return 200, {"agents": store.list_agents()}
+        if head == ["agents"] and method == "POST":
+            data = body()
+            name = _str(data, "name").strip()
+            if not name:
+                raise ApiError(400, "Agent name is required.")
+            agent = store.register_agent(
+                name,
+                kind=_str(data, "kind", "agent") or "agent",
+                capabilities=data.get("capabilities"),
+                metadata=data.get("metadata") or {},
+                participant_id=_str(data, "participant_id") or None,
+                display_label=_str(data, "display_label") or None,
+                role=_str(data, "role") or None,
+                cwd=_str(data, "cwd") or None,
+                branch=_str(data, "branch") or None,
+            )
+            return 201, agent
+        if len(head) == 3 and head[0] == "agents" and head[2] == "heartbeat":
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            body()
+            agent = store.heartbeat(unquote(head[1]))
+            return 200, {"ok": True, "last_seen_at": agent["last_seen_at"]}
+
+        # Projects
+        if head == ["projects"] and method == "GET":
+            return 200, {"projects": store.list_projects()}
+        if head == ["projects"] and method == "POST":
+            data = body()
+            name = _str(data, "name").strip()
+            if not name:
+                raise ApiError(400, "Project name is required.")
+            project = store.upsert_project(name, _str(data, "root_path") or None)
+            return 201, project
+
+        # Conversations and messages
+        if head == ["conversations"] and method == "GET":
+            status = _query_value(query, "status") or None
+            return 200, {"conversations": store.list_conversations(status=status)}
+        if head == ["conversations"] and method == "POST":
+            data = body()
+            title = _str(data, "title").strip()
+            if not title:
+                raise ApiError(400, "Conversation title is required.")
+            conv = store.create_conversation(
+                title,
+                project_id=_opt_int(data.get("project_id")),
+                channel=_str(data, "channel", "shared") or "shared",
+                created_by=_str(data, "created_by") or None,
+            )
+            return 201, conv
+        if len(head) == 2 and head[0] == "conversations" and method == "GET":
+            cid = _opt_int(head[1])
+            conv = store.get_conversation(cid) if cid is not None else None
+            if conv is None:
+                raise ApiError(404, "Conversation not found.")
+            return 200, conv
+        if len(head) == 3 and head[0] == "conversations" and head[2] == "messages":
+            cid = _opt_int(head[1])
+            if cid is None:
+                raise ApiError(400, "Expected a number for conversation id.")
+            if method == "GET":
+                if store.get_conversation(cid) is None:
+                    raise ApiError(404, "Conversation not found.")
+                messages = store.list_messages(
+                    cid,
+                    since_id=_int_query(query, "since_id", 0),
+                    limit=_int_query(query, "limit", 100),
+                )
+                return 200, {"messages": messages}
+            if method == "POST":
+                data = body()
+                sender = _str(data, "sender").strip()
+                if not sender:
+                    raise ApiError(400, "Message sender is required.")
+                if "body" not in data:
+                    raise ApiError(400, "Message body is required.")
+                message = store.add_message(
+                    cid,
+                    sender,
+                    str(data.get("body") or ""),
+                    recipient=_str(data, "recipient") or None,
+                    kind=_str(data, "kind", "message") or "message",
+                    reply_to=_opt_int(data.get("reply_to")),
+                    to_participant=_str(data, "to_participant") or None,
+                )
+                return 201, message
+            raise ApiError(405, "Method not allowed.")
+        if head == ["messages", "poll"] and method == "POST":
+            data = body()
+            agent_name = _str(data, "agent").strip()
+            if not agent_name:
+                raise ApiError(400, "Poll agent is required.")
+            messages = store.poll_messages(
+                agent_name,
+                since_id=_int_field(data, "since_id", 0),
+                limit=_int_field(data, "limit", 100),
+            )
+            return 200, {"messages": messages}
+        if head == ["messages", "wait"] and method == "POST":
+            data = body()
+            agent_name = _str(data, "agent").strip()
+            if not agent_name:
+                raise ApiError(400, "Wait agent is required.")
+            timeout_raw = data.get("timeout_seconds", 25)
+            try:
+                timeout_value = float(timeout_raw)
+            except (TypeError, ValueError) as exc:
+                raise ApiError(400, "Expected a number for timeout_seconds.") from exc
+            result = store.wait_for_messages(
+                agent_name,
+                timeout_seconds=timeout_value,
+                since_id=_int_field(data, "since_id", 0),
+            )
+            return 200, result
+
+        # Relay (participant-targeted message approval)
+        if head == ["relay", "settings"] and method == "GET":
+            return 200, {"mode": store.get_relay_mode()}
+        if head == ["relay", "settings"] and method == "POST":
+            data = body()
+            mode = store.set_relay_mode(_str(data, "mode"))
+            return 200, {"mode": mode}
+        if head == ["relay", "pending"] and method == "GET":
+            return 200, {"messages": store.list_pending_relay()}
+        if len(head) == 3 and head[0] == "relay" and head[2] == "decide" and method == "POST":
+            mid = _opt_int(head[1])
+            if mid is None:
+                raise ApiError(400, "Expected a number for message id.")
+            data = body()
+            decision = _str(data, "decision").strip()
+            if not decision:
+                raise ApiError(400, "Relay decision is required.")
+            result = store.decide_relay(
+                mid,
+                decision,
+                body=_str(data, "body") or None,
+                guidance=_str(data, "guidance") or None,
+                decided_by=_str(data, "decided_by") or None,
+            )
+            return 200, result
+
+        # Tasks
+        if head == ["tasks"] and method == "GET":
+            tasks = store.list_tasks(
+                status=_query_value(query, "status") or None,
+                assigned_to=_query_value(query, "assigned_to") or None,
+            )
+            return 200, {"tasks": tasks}
+        if head == ["tasks"] and method == "POST":
+            data = body()
+            title = _str(data, "title").strip()
+            if not title:
+                raise ApiError(400, "Task title is required.")
+            task = store.create_task(
+                title,
+                body=_str(data, "body"),
+                assigned_to=_str(data, "assigned_to") or None,
+                required_capability=_str(data, "required_capability") or None,
+                project_id=_opt_int(data.get("project_id")),
+                conversation_id=_opt_int(data.get("conversation_id")),
+                priority=int(data.get("priority") or 0),
+                created_by=_str(data, "created_by") or None,
+            )
+            return 201, task
+        if len(head) == 3 and head[0] == "tasks" and head[2] == "status" and method == "POST":
+            tid = _opt_int(head[1])
+            if tid is None:
+                raise ApiError(400, "Expected a number for task id.")
+            data = body()
+            status_value = _str(data, "status").strip()
+            if not status_value:
+                raise ApiError(400, "Task status is required.")
+            return 200, store.set_task_status(
+                tid, status_value, actor=_str(data, "actor") or None
+            )
+
+        # Context
+        if head == ["context"] and method == "GET":
+            pid_raw = _query_value(query, "project_id")
+            if not pid_raw:
+                raise ApiError(400, "project_id query parameter is required.")
+            pid = _opt_int(pid_raw)
+            return 200, {"entries": store.list_context(pid or 0)}
+        if head == ["context"] and method == "POST":
+            data = body()
+            pid = _opt_int(data.get("project_id"))
+            if pid is None:
+                raise ApiError(400, "project_id is required.")
+            entry = store.add_context(
+                pid,
+                _str(data, "key"),
+                _str(data, "body"),
+                author=_str(data, "author") or None,
+            )
+            return 201, entry
+
+        # Approvals
+        if head == ["approvals"] and method == "GET":
+            status = _query_value(query, "status") or None
+            return 200, {"approvals": store.list_approvals(status=status)}
+        if head == ["approvals"] and method == "POST":
+            data = body()
+            action = _str(data, "action").strip()
+            summary = _str(data, "summary").strip()
+            if not action or not summary:
+                raise ApiError(400, "Approval action and summary are required.")
+            approval = store.create_approval(
+                action,
+                summary,
+                payload=data.get("payload") or {},
+                requested_by=_str(data, "requested_by") or None,
+            )
+            return 201, approval
+        if len(head) == 2 and head[0] == "approvals" and method == "GET":
+            aid = _opt_int(head[1])
+            approval = store.get_approval(aid) if aid is not None else None
+            if approval is None:
+                raise ApiError(404, "Approval not found.")
+            return 200, approval
+        if len(head) == 3 and head[0] == "approvals" and head[2] == "decide" and method == "POST":
+            aid = _opt_int(head[1])
+            if aid is None:
+                raise ApiError(400, "Expected a number for approval id.")
+            data = body()
+            decision = _str(data, "decision").strip()
+            if not decision:
+                raise ApiError(400, "Approval decision is required.")
+            return 200, store.decide_approval(
+                aid, decision, decided_by=_str(data, "decided_by") or None
+            )
+
+        # Channel send with approval gate
+        if len(head) == 3 and head[0] == "channels" and head[2] == "send" and method == "POST":
+            return self._channel_send(unquote(head[1]).lower(), body())
+
+        if head == ["dashboard"] and method == "GET":
+            return 200, store.dashboard()
+
+        raise ApiError(404, "No such endpoint.")
+
+    def _channel_send(self, provider: str, data: dict) -> tuple[int, object]:
+        store = self.server.store
+        sender = _str(data, "sender").strip()
+        prompt = _str(data, "prompt")
+        if not sender:
+            raise ApiError(400, "Channel sender is required.")
+        if not prompt.strip():
+            raise ApiError(400, "Channel prompt is required.")
+        model = _str(data, "model") or None
+        conversation_id = _opt_int(data.get("conversation_id"))
+        approval_id = _opt_int(data.get("approval_id"))
+        action = f"api_send:{provider}"
+
+        approved = False
+        if approval_id is not None:
+            existing = store.get_approval(approval_id)
+            if (
+                existing is not None
+                and existing.get("status") == "approved"
+                and existing.get("action") == action
+            ):
+                approved = True
+        if not approved:
+            approval = store.create_approval(
+                action,
+                f"Send a prompt via {provider} ({len(prompt)} chars)",
+                payload={"provider": provider, "prompt_len": len(prompt), "model": model},
+                requested_by=sender,
+            )
+            return 202, {"approval_required": True, "approval": approval}
+
+        if conversation_id is not None and store.get_conversation(conversation_id) is None:
+            raise ApiError(404, "Conversation not found.")
+        try:
+            result = channels.send_via_provider(provider, prompt, model=model)
+        except channels.ChannelNotConfigured as exc:
+            raise ApiError(503, str(exc)) from exc
+        except channels.ChannelError as exc:
+            raise ApiError(502, str(exc)) from exc
+
+        if conversation_id is None:
+            conv = store.create_conversation(
+                f"API {provider}",
+                channel=f"api:{provider}",
+                created_by=sender,
+            )
+            conversation_id = int(conv["id"])
+        message = store.add_message(
+            conversation_id,
+            f"api:{provider}",
+            result.text,
+            recipient=sender,
+            kind="response",
+        )
+        return 201, {"message": message, "provider": provider, "model": result.model}
+
+    # -- responses -----------------------------------------------------------
+
+    def _json(
+        self,
+        status: int,
+        payload: object,
+        extra_headers: list[tuple[str, str]] | None = None,
+    ) -> None:
+        body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+        self._send(status, body, "application/json; charset=utf-8", extra_headers)
+
+    def _send(
+        self,
+        status: int,
+        body: bytes,
+        content_type: str,
+        extra_headers: list[tuple[str, str]] | None = None,
+    ) -> None:
+        self.send_response(int(status))
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        for name, value in SECURITY_HEADERS:
+            self.send_header(name, value)
+        for name, value in extra_headers or []:
+            self.send_header(name, value)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    # -- static --------------------------------------------------------------
+
+    def _static(self, path: str) -> None:
+        root = self.server.static_root
+        if path in ("/", "/index.html"):
+            index = root / "index.html"
+            if not index.is_file():
+                self._send(200, INDEX_FALLBACK.encode("utf-8"), "text/html; charset=utf-8")
+                return
+            self._serve_file(index)
+            return
+        if path.startswith("/static/"):
+            relative = path[len("/static/") :]
+            if not relative:
+                self._json(404, {"error": "Not found."})
+                return
+            candidate = (root / relative).resolve()
+            if not candidate.is_relative_to(root):
+                self._json(404, {"error": "Not found."})
+                return
+            if not candidate.is_file():
+                self._json(404, {"error": "Not found."})
+                return
+            self._serve_file(candidate)
+            return
+        self._json(404, {"error": "Not found."})
+
+    def _serve_file(self, candidate: Path) -> None:
+        body = candidate.read_bytes()
+        content_type, _encoding = mimetypes.guess_type(candidate.name)
+        self._send(200, body, content_type or "application/octet-stream")
+
+
+def make_server(
+    host: str = "127.0.0.1",
+    port: int = 6767,
+    db_path: str | Path | None = None,
+    token_file: str | Path | None = None,
+    store: BridgeStore | None = None,
+    token: str | None = None,
+) -> tuple[BridgeHTTPServer, str]:
+    """Create a loopback server. Returns (server, token).
+
+    Token precedence: explicit token argument, then AGENT_BRIDGE_TOKEN,
+    then an existing token file, then a newly generated token.
+    """
+    owned_store = store or BridgeStore(db_path or "agent-bridge.db")
+    server = BridgeHTTPServer(
+        (str(host), int(port)),
+        Handler,
+        store=owned_store,
+        token=token,
+        token_file=token_file,
+    )
+    return server, server.token
+
+
+def serve(
+    host: str = "127.0.0.1",
+    port: int = 6767,
+    db_path: str | Path | None = None,
+    token_file: str | Path | None = None,
+    token: str | None = None,
+) -> int:
+    server, _token = make_server(
+        host=host, port=port, db_path=db_path, token_file=token_file, token=token
+    )
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
+    print(f"agent-bridge listening on {url}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nagent-bridge stopped.")
+    finally:
+        server.server_close()
+    return 0
+
+
+__all__ = [
+    "COOKIE_NAME",
+    "LOOPBACK_HOSTNAMES",
+    "MAX_BODY_BYTES",
+    "STATIC_ROOT",
+    "TOKEN_HEADER",
+    "BridgeHTTPServer",
+    "BridgeServer",
+    "Handler",
+    "make_server",
+    "serve",
+]

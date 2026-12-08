@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-bridge"
+version = "0.1.0"
+description = "Loopback bridge for local agents to message, coordinate tasks, share context, and request approvals"
+readme = "AGENTS.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+agent-bridge = "agent_bridge.__main__:main"
+agent-bridge-mcp = "agent_bridge.mcp_server:main"
+
+[tool.setuptools.packages.find]
+include = ["agent_bridge*"]

@@ -1,0 +1,1620 @@
+"use strict";
+
+const CHANNELS = [
+  "shared",
+  "consumer:chatgpt",
+  "consumer:claude",
+  "consumer:gemini",
+  "consumer:aistudio",
+  "api:openai",
+  "api:anthropic",
+  "api:gemini"
+];
+
+const TASK_ORDER = ["open", "in_progress", "blocked", "done", "cancelled"];
+const TASK_TRANSITIONS = {
+  open: ["in_progress", "blocked", "cancelled"],
+  in_progress: ["blocked", "done", "cancelled"],
+  blocked: ["in_progress", "cancelled"],
+  done: [],
+  cancelled: []
+};
+const TASK_BUTTON_LABELS = {
+  in_progress: "Set to in progress",
+  blocked: "Set to blocked",
+  done: "Set to done",
+  cancelled: "Set to cancelled"
+};
+
+const state = {
+  conversations: [],
+  agents: [],
+  projects: [],
+  selectedConversationId: null,
+  selectedProjectId: null,
+  pollCursors: {},
+  taskFilter: "",
+  activeTab: "chats",
+  rotateTimerId: null,
+  rotateArmed: false,
+  pendingApprovalsCount: 0,
+  pendingRelayCount: 0,
+  approvalsCountKnown: false,
+  relayCountKnown: false,
+  relayMessages: [],
+  relayMode: "pending_approval"
+};
+
+const TAB_IDS = ["chats", "waiting", "connections", "tasks"];
+const TAB_STORAGE_KEY = "agentBridgeActiveTab";
+
+const elements = {};
+
+function byId(id) {
+  return document.getElementById(id);
+}
+
+function make(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function clearNode(node) {
+  while (node.firstChild) node.removeChild(node.firstChild);
+}
+
+function identity() {
+  const value = elements.identityInput.value.trim();
+  return value || "user";
+}
+
+function idValue(value) {
+  if (value === "") return value;
+  if (/^\d+$/.test(String(value))) return Number(value);
+  return value;
+}
+
+function formatTime(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleString();
+}
+
+function setNote(node, text, isError) {
+  node.textContent = text;
+  node.classList.toggle("is-error", Boolean(isError));
+  node.hidden = !text;
+}
+
+function setFeedback(node, text, kind) {
+  node.textContent = text || "";
+  node.classList.remove("is-success");
+  node.classList.remove("is-error");
+  node.classList.remove("is-approval");
+  if (kind) node.classList.add(kind);
+}
+
+async function parseJson(response) {
+  const text = await response.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { error: "Server returned a response that was not valid JSON." };
+  }
+}
+
+async function api(path, options) {
+  const settings = options || {};
+  const response = await fetch(path, {
+    method: settings.method || "GET",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: settings.body === undefined ? undefined : JSON.stringify(settings.body)
+  });
+  const data = await parseJson(response);
+  if (!response.ok) {
+    throw new Error(data.error || "Request failed with status " + response.status + ".");
+  }
+  return data;
+}
+
+function captureFocusKey(container) {
+  const active = document.activeElement;
+  if (active && container.contains(active) && active.dataset && active.dataset.focusKey) {
+    return active.dataset.focusKey;
+  }
+  return "";
+}
+
+function restoreFocusKey(container, key) {
+  if (!key) return;
+  const target = container.querySelector("[data-focus-key]");
+  const nodes = container.querySelectorAll("[data-focus-key]");
+  for (const node of nodes) {
+    if (node.dataset.focusKey === key) {
+      node.focus();
+      return;
+    }
+  }
+  void target;
+}
+
+function rebuildSelect(select, options, keepValue) {
+  const previous = keepValue ? select.value : "";
+  clearNode(select);
+  for (const option of options) {
+    const node = make("option", "", option.label);
+    node.value = String(option.value);
+    select.appendChild(node);
+  }
+  if (previous && Array.from(select.options).some(function (item) { return item.value === previous; })) {
+    select.value = previous;
+  }
+}
+
+async function copyText(text, feedbackNode, successText, fallbackField) {
+  if (!text) {
+    setFeedback(feedbackNode, "Nothing to copy yet. Load the value first, then try again.", "is-error");
+    return false;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    setFeedback(feedbackNode, successText, "is-success");
+    return true;
+  } catch {
+    if (fallbackField) {
+      fallbackField.select();
+      try {
+        const copied = document.execCommand("copy");
+        if (copied) {
+          setFeedback(feedbackNode, successText, "is-success");
+          return true;
+        }
+      } catch {
+        fallbackField.select();
+      }
+    }
+    setFeedback(feedbackNode, "Copy failed. The value is selected in its field, so copy it manually and paste it where it is needed.", "is-error");
+    return false;
+  }
+}
+
+function updateWaitingBadge() {
+  if (!elements.approvalsBadge) return;
+  const waitingTab = byId("tab-waiting");
+  if (!state.approvalsCountKnown || !state.relayCountKnown) {
+    elements.approvalsBadge.textContent = "0";
+    elements.approvalsBadge.hidden = true;
+    if (waitingTab) waitingTab.setAttribute("aria-label", "Waiting on You, pending count unavailable");
+    return;
+  }
+  const total = state.pendingApprovalsCount + state.pendingRelayCount;
+  elements.approvalsBadge.textContent = String(total);
+  elements.approvalsBadge.hidden = total === 0;
+  if (waitingTab) {
+    waitingTab.setAttribute("aria-label", total === 1 ? "Waiting on You, 1 item waiting" : "Waiting on You, " + total + " items waiting");
+  }
+}
+
+function updateApprovalsBadge(count) {
+  state.pendingApprovalsCount = Number(count) || 0;
+  state.approvalsCountKnown = true;
+  updateWaitingBadge();
+}
+
+function updateRelayBadge(count) {
+  state.pendingRelayCount = Number(count) || 0;
+  state.relayCountKnown = true;
+  updateWaitingBadge();
+}
+
+function setApprovalBadgeUnavailable() {
+  state.approvalsCountKnown = false;
+  updateWaitingBadge();
+}
+
+function setRelayBadgeUnavailable() {
+  state.relayCountKnown = false;
+  updateWaitingBadge();
+}
+
+async function loadApprovalBadge() {
+  const results = await Promise.allSettled([
+    api("/api/approvals?status=pending"),
+    api("/api/relay/pending")
+  ]);
+  if (results[0].status === "fulfilled") {
+    const approvals = Array.isArray(results[0].value.approvals) ? results[0].value.approvals : [];
+    state.pendingApprovalsCount = approvals.length;
+    state.approvalsCountKnown = true;
+  } else {
+    state.approvalsCountKnown = false;
+  }
+  if (results[1].status === "fulfilled") {
+    const messages = Array.isArray(results[1].value.messages) ? results[1].value.messages : [];
+    state.pendingRelayCount = messages.length;
+    state.relayCountKnown = true;
+  } else {
+    state.relayCountKnown = false;
+  }
+  updateWaitingBadge();
+}
+
+async function loadTabData(tab, quiet) {
+  if (tab === "waiting") {
+    await Promise.allSettled([
+      loadApprovals({ quiet: quiet }),
+      loadRelayPending({ quiet: quiet }),
+      loadRelaySettings()
+    ]);
+    return;
+  }
+  if (tab === "connections") {
+    await loadAgents({ quiet: quiet });
+    return;
+  }
+  if (tab === "tasks") {
+    await Promise.allSettled([
+      loadTasks({ quiet: quiet }),
+      loadProjects({ quiet: quiet })
+    ]);
+    if (elements.contextProject && (elements.contextProject.value || state.selectedProjectId)) {
+      await loadContext({ quiet: quiet });
+    }
+    return;
+  }
+  await loadConversations({ quiet: quiet });
+  if (selectedConversation()) await loadThread({ quiet: quiet });
+}
+
+function activateTab(tab, options) {
+  const settings = options || {};
+  const nextTab = TAB_IDS.includes(tab) ? tab : "chats";
+  state.activeTab = nextTab;
+  try {
+    localStorage.setItem(TAB_STORAGE_KEY, nextTab);
+  } catch {
+    void 0;
+  }
+  for (const id of TAB_IDS) {
+    const button = byId("tab-" + id);
+    const panel = byId("panel-" + id);
+    const selected = id === nextTab;
+    if (button) {
+      button.setAttribute("aria-selected", selected ? "true" : "false");
+      button.tabIndex = selected ? 0 : -1;
+    }
+    if (panel) panel.hidden = !selected;
+  }
+  if (elements.skipLink) elements.skipLink.setAttribute("href", "#panel-" + nextTab);
+  if (settings.focusTab) {
+    const button = byId("tab-" + nextTab);
+    if (button) button.focus();
+  }
+  if (settings.load !== false) {
+    loadTabData(nextTab, true);
+  }
+}
+
+function handleTabKeydown(event) {
+  const keys = ["ArrowRight", "ArrowLeft", "Home", "End"];
+  if (!keys.includes(event.key)) return;
+  const target = event.target && event.target.closest ? event.target.closest('[role="tab"]') : null;
+  const focusedId = target && target.id ? target.id.replace("tab-", "") : state.activeTab;
+  let index = TAB_IDS.indexOf(focusedId);
+  if (index < 0) index = TAB_IDS.indexOf(state.activeTab);
+  let nextIndex = index;
+  if (event.key === "ArrowRight") nextIndex = (index + 1) % TAB_IDS.length;
+  if (event.key === "ArrowLeft") nextIndex = (index - 1 + TAB_IDS.length) % TAB_IDS.length;
+  if (event.key === "Home") nextIndex = 0;
+  if (event.key === "End") nextIndex = TAB_IDS.length - 1;
+  event.preventDefault();
+  activateTab(TAB_IDS[nextIndex], { focusTab: true, load: true });
+}
+
+async function checkHealth() {
+  elements.connectionState.textContent = "Checking connection";
+  elements.connectionState.className = "connection-state";
+  elements.connectionService.textContent = "";
+  try {
+    const data = await api("/api/health");
+    elements.connectionState.textContent = "Connected";
+    elements.connectionState.classList.add("is-online");
+    elements.connectionService.textContent = data.service ? "Service: " + data.service : "";
+    return true;
+  } catch (error) {
+    elements.connectionState.textContent = "Offline";
+    elements.connectionState.classList.add("is-offline");
+    elements.connectionService.textContent = "Cause: " + error.message + " Next action: start the server, then select Retry health check.";
+    return false;
+  }
+}
+
+function renderConnectionServiceNote() {
+  return elements.connectionService.textContent;
+}
+
+async function loadAgents(options) {
+  const quiet = Boolean(options && options.quiet);
+  if (!quiet) setNote(elements.agentsStatus, "Loading agents.", false);
+  try {
+    const data = await api("/api/agents");
+    state.agents = Array.isArray(data.agents) ? data.agents : [];
+    renderAgents();
+    populateAgentSelects();
+    if (!quiet || elements.agentsStatus.classList.contains("is-error")) {
+      setNote(elements.agentsStatus, state.agents.length + " agents loaded.", false);
+    }
+  } catch (error) {
+    setNote(elements.agentsStatus, "Agents could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then wait for the next automatic refresh or reload the page.", true);
+  }
+}
+
+function renderAgents() {
+  clearNode(elements.agentList);
+  elements.agentsEmpty.hidden = state.agents.length !== 0;
+  for (const agent of state.agents) {
+    const item = make("li");
+    const title = make("p", "entry-title", agent.name || "Unnamed agent");
+    const metaParts = [];
+    if (agent.kind) metaParts.push("Kind: " + agent.kind);
+    if (Array.isArray(agent.capabilities) && agent.capabilities.length) {
+      metaParts.push("Capabilities: " + agent.capabilities.join(", "));
+    }
+    if (agent.last_seen_at) metaParts.push("Last seen: " + formatTime(agent.last_seen_at));
+    const meta = make("p", "entry-meta", metaParts.join(". "));
+    item.appendChild(title);
+    if (typeof agent.online === "boolean") {
+      const stateLine = make("p", "entry-meta");
+      const dot = make("span", "status-dot" + (agent.online ? " is-online" : ""));
+      dot.setAttribute("aria-hidden", "true");
+      stateLine.appendChild(dot);
+      stateLine.appendChild(document.createTextNode(agent.online ? "Online" : "Offline"));
+      item.appendChild(stateLine);
+    } else if (agent.last_seen_at) {
+      item.appendChild(make("p", "entry-meta", "Online state was not reported by the server. Last seen is shown above."));
+    }
+    if (meta.textContent) item.appendChild(meta);
+    elements.agentList.appendChild(item);
+  }
+}
+
+function populateAgentSelects() {
+  const recipientSelect = elements.composeRecipient;
+  const previousRecipient = recipientSelect.value;
+  clearNode(recipientSelect);
+  const noRecipient = make("option", "", "No recipient");
+  noRecipient.value = "";
+  recipientSelect.appendChild(noRecipient);
+  if (state.agents.length) {
+    const group = document.createElement("optgroup");
+    group.label = "Agents";
+    for (const agent of state.agents) {
+      const option = make("option", "", agent.name || String(agent.id || ""));
+      option.value = String(agent.name || "");
+      group.appendChild(option);
+    }
+    recipientSelect.appendChild(group);
+  }
+  const channelGroup = document.createElement("optgroup");
+  channelGroup.label = "Channels";
+  for (const channel of CHANNELS) {
+    const option = make("option", "", channel);
+    option.value = channel;
+    channelGroup.appendChild(option);
+  }
+  recipientSelect.appendChild(channelGroup);
+  if (previousRecipient && Array.from(recipientSelect.options).some(function (item) { return item.value === previousRecipient; })) {
+    recipientSelect.value = previousRecipient;
+  }
+
+  rebuildSelect(elements.pollAgent, state.agents.map(function (agent) {
+    return { value: agent.name || "", label: agent.name || "Unnamed agent" };
+  }), true);
+  if (!state.agents.length) {
+    rebuildSelect(elements.pollAgent, [{ value: "", label: "No agents registered" }], false);
+  }
+
+  clearNode(elements.agentNameList);
+  for (const agent of state.agents) {
+    if (!agent.name) continue;
+    const option = document.createElement("option");
+    option.value = agent.name;
+    elements.agentNameList.appendChild(option);
+  }
+}
+
+function populateProjectSelects() {
+  rebuildSelect(elements.newConvProject, [
+    { value: "", label: "No project" }
+  ].concat(state.projects.map(function (project) {
+    return { value: project.id, label: project.name || ("Project " + project.id) };
+  })), true);
+
+  rebuildSelect(elements.taskProject, [
+    { value: "", label: "No project" }
+  ].concat(state.projects.map(function (project) {
+    return { value: project.id, label: project.name || ("Project " + project.id) };
+  })), true);
+
+  const contextOptions = state.projects.length
+    ? [{ value: "", label: "Select a project" }].concat(state.projects.map(function (project) {
+        return { value: project.id, label: project.name || ("Project " + project.id) };
+      }))
+    : [{ value: "", label: "No projects yet" }];
+  if (state.selectedProjectId !== null && state.selectedProjectId !== undefined && state.selectedProjectId !== "") {
+    const found = state.projects.some(function (project) { return String(project.id) === String(state.selectedProjectId); });
+    if (!found) state.selectedProjectId = null;
+  }
+  rebuildSelect(elements.contextProject, contextOptions, false);
+  if (state.selectedProjectId !== null && state.selectedProjectId !== "") {
+    elements.contextProject.value = String(state.selectedProjectId);
+  }
+}
+
+async function loadProjects(options) {
+  const quiet = Boolean(options && options.quiet);
+  if (!quiet) setNote(elements.projectsStatus, "Loading projects.", false);
+  try {
+    const data = await api("/api/projects");
+    state.projects = Array.isArray(data.projects) ? data.projects : [];
+    if (!state.selectedProjectId && state.projects.length && !quiet) {
+      state.selectedProjectId = state.projects[0].id;
+    }
+    populateProjectSelects();
+    if (!quiet || elements.projectsStatus.classList.contains("is-error")) {
+      setNote(elements.projectsStatus, state.projects.length ? state.projects.length + " projects loaded." : "No projects yet. Create one below, then select it for context entries.", false);
+    }
+  } catch (error) {
+    setNote(elements.projectsStatus, "Projects could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then wait for the next automatic refresh or reload the page.", true);
+  }
+}
+
+async function loadConversations(options) {
+  const quiet = Boolean(options && options.quiet);
+  if (!quiet) setNote(elements.conversationListStatus, "Loading conversations.", false);
+  const focusKey = captureFocusKey(elements.conversationList);
+  try {
+    const data = await api("/api/conversations?status=open");
+    state.conversations = Array.isArray(data.conversations) ? data.conversations : [];
+    renderConversations();
+    restoreFocusKey(elements.conversationList, focusKey);
+    populateConversationSelects();
+    const stillThere = state.selectedConversationId !== null && state.conversations.some(function (item) {
+      return String(item.id) === String(state.selectedConversationId);
+    });
+    if (state.selectedConversationId !== null && !stillThere) {
+      state.selectedConversationId = null;
+      renderThreadEmpty("The previously selected conversation is no longer in the open list. Select a conversation to read its messages.");
+    }
+    if (!quiet || elements.conversationListStatus.classList.contains("is-error")) {
+      setNote(elements.conversationListStatus, state.conversations.length + " open conversations loaded.", false);
+    }
+  } catch (error) {
+    setNote(elements.conversationListStatus, "Conversations could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then wait for the next automatic refresh or reload the page.", true);
+  }
+}
+
+function renderConversations() {
+  clearNode(elements.conversationList);
+  elements.conversationListEmpty.hidden = state.conversations.length !== 0;
+  for (const conversation of state.conversations) {
+    const item = make("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "conversation-item-button";
+    button.dataset.conversationId = String(conversation.id);
+    button.dataset.focusKey = "conv-" + conversation.id;
+    const title = conversation.title || ("Conversation " + conversation.id);
+    const parts = [title];
+    if (conversation.channel) parts.push(conversation.channel);
+    const updated = conversation.updated_at || conversation.created_at;
+    if (updated) parts.push(formatTime(updated));
+    if (typeof conversation.message_count === "number") parts.push(conversation.message_count + " messages");
+    if (typeof conversation.pending_count === "number") parts.push(conversation.pending_count + " pending");
+    button.textContent = parts.join(". ");
+    if (String(conversation.id) === String(state.selectedConversationId)) {
+      button.setAttribute("aria-current", "true");
+    }
+    button.addEventListener("click", function () {
+      selectConversation(conversation.id, true);
+    });
+    item.appendChild(button);
+    elements.conversationList.appendChild(item);
+  }
+}
+
+function populateConversationSelects() {
+  rebuildSelect(elements.taskConversation, [
+    { value: "", label: "No conversation" }
+  ].concat(state.conversations.map(function (conversation) {
+    return { value: conversation.id, label: conversation.title || ("Conversation " + conversation.id) };
+  })), true);
+}
+
+function selectedConversation() {
+  return state.conversations.find(function (item) {
+    return String(item.id) === String(state.selectedConversationId);
+  }) || null;
+}
+
+function renderThreadEmpty(message) {
+  elements.threadTitle.textContent = "No conversation selected";
+  elements.threadMeta.textContent = "Select a conversation from the list to read its messages.";
+  clearNode(elements.threadMessages);
+  setNote(elements.threadStatus, message || "No thread loaded yet.", false);
+  elements.composeSubmit.disabled = true;
+  elements.composeNote.textContent = "Select a conversation before sending.";
+  elements.apiSendContext.textContent = "No conversation selected, so this send will not be attached to a thread.";
+}
+
+function updateThreadChrome(conversation) {
+  elements.threadTitle.textContent = conversation.title || ("Conversation " + conversation.id);
+  const parts = [];
+  if (conversation.channel) parts.push("Channel: " + conversation.channel);
+  if (conversation.status) parts.push("Status: " + conversation.status);
+  if (conversation.project_id !== undefined && conversation.project_id !== null && conversation.project_id !== "") {
+    parts.push("Project: " + conversation.project_id);
+  }
+  if (conversation.created_by) parts.push("Created by: " + conversation.created_by);
+  const updated = conversation.updated_at || conversation.created_at;
+  if (updated) parts.push("Updated: " + formatTime(updated));
+  elements.threadMeta.textContent = parts.join(". ");
+  elements.composeSubmit.disabled = false;
+  elements.composeNote.textContent = "Sending as " + identity() + " in the selected conversation.";
+  elements.apiSendContext.textContent = "Selected conversation: " + (conversation.title || conversation.id) + ". The API reply will be attached to this thread if the server returns one.";
+}
+
+async function loadThread(options) {
+  const quiet = Boolean(options && options.quiet);
+  const conversation = selectedConversation();
+  if (!conversation) {
+    if (!quiet) renderThreadEmpty();
+    return;
+  }
+  updateThreadChrome(conversation);
+  if (!quiet) setNote(elements.threadStatus, "Loading messages.", false);
+  try {
+    const data = await api("/api/conversations/" + encodeURIComponent(conversation.id) + "/messages?since_id=0");
+    const messages = Array.isArray(data.messages) ? data.messages : [];
+    renderMessages(messages);
+    if (!quiet || elements.threadStatus.classList.contains("is-error")) {
+      setNote(elements.threadStatus, messages.length ? messages.length + " messages loaded." : "No messages in this conversation yet. Send the first message with the form below.", false);
+    }
+  } catch (error) {
+    clearNode(elements.threadMessages);
+    setNote(elements.threadStatus, "Messages could not be loaded. Cause: " + error.message + " Next action: check the server connection, then select this conversation again or wait for the next automatic refresh.", true);
+  }
+}
+
+function renderMessages(messages) {
+  clearNode(elements.threadMessages);
+  for (const message of messages) {
+    const item = document.createElement("li");
+    const meta = make("p", "message-meta");
+    const sender = make("span", "message-sender", message.sender || "Unknown sender");
+    meta.appendChild(sender);
+    if (message.recipient) meta.appendChild(document.createTextNode(" to " + message.recipient));
+    const details = [];
+    if (message.kind) details.push(message.kind);
+    if (message.created_at) details.push(formatTime(message.created_at));
+    if (message.status) details.push(message.status);
+    if (details.length) meta.appendChild(document.createTextNode(". " + details.join(". ")));
+    if (message.reply_to !== undefined && message.reply_to !== null && message.reply_to !== "") {
+      meta.appendChild(document.createTextNode(". Reply to: " + message.reply_to));
+    }
+    item.appendChild(meta);
+    item.appendChild(make("p", "message-body", message.body || ""));
+    elements.threadMessages.appendChild(item);
+  }
+}
+
+async function selectConversation(id, focusThread) {
+  if (state.activeTab !== "chats") activateTab("chats", { focusTab: false, load: false });
+  state.selectedConversationId = id;
+  renderConversations();
+  populateConversationSelects();
+  await loadThread({ quiet: false });
+  if (focusThread) elements.conversationsHeading.focus();
+}
+
+async function loadTasks(options) {
+  const quiet = Boolean(options && options.quiet);
+  if (!quiet) setNote(elements.tasksStatus, "Loading tasks.", false);
+  const focusKey = captureFocusKey(elements.taskList);
+  try {
+    const query = state.taskFilter ? "?status=" + encodeURIComponent(state.taskFilter) : "";
+    const data = await api("/api/tasks" + query);
+    const tasks = Array.isArray(data.tasks) ? data.tasks : [];
+    renderTasks(tasks);
+    restoreFocusKey(elements.taskList, focusKey);
+    if (!quiet || elements.tasksStatus.classList.contains("is-error")) {
+      setNote(elements.tasksStatus, tasks.length + " tasks loaded.", false);
+    }
+  } catch (error) {
+    setNote(elements.tasksStatus, "Tasks could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then wait for the next automatic refresh or reload the page.", true);
+  }
+}
+
+function renderTasks(tasks) {
+  clearNode(elements.taskList);
+  elements.tasksEmpty.hidden = tasks.length !== 0;
+  const groups = new Map();
+  for (const task of tasks) {
+    const key = task.status || "open";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(task);
+  }
+  const groupKeys = [];
+  for (const key of TASK_ORDER) {
+    if (groups.has(key)) groupKeys.push(key);
+  }
+  for (const key of groups.keys()) {
+    if (!groupKeys.includes(key)) groupKeys.push(key);
+  }
+  for (const key of groupKeys) {
+    if (!state.taskFilter) {
+      const heading = make("h3", "task-group-heading", key);
+      elements.taskList.appendChild(heading);
+    }
+    const list = make("ul", "simple-list");
+    for (const task of groups.get(key)) {
+      list.appendChild(renderTask(task));
+    }
+    elements.taskList.appendChild(list);
+  }
+}
+
+function renderTask(task) {
+  const item = make("li");
+  item.appendChild(make("p", "entry-title", task.title || ("Task " + task.id)));
+  const metaParts = [];
+  metaParts.push("Status: " + (task.status || "open"));
+  metaParts.push(task.assigned_to ? "Assignee: " + task.assigned_to : "Assignee: unassigned");
+  if (task.priority !== undefined && task.priority !== null && task.priority !== "") metaParts.push("Priority: " + task.priority);
+  if (task.required_capability) metaParts.push("Required capability: " + task.required_capability);
+  if (task.created_at) metaParts.push("Created: " + formatTime(task.created_at));
+  if (task.updated_at) metaParts.push("Updated: " + formatTime(task.updated_at));
+  item.appendChild(make("p", "entry-meta", metaParts.join(". ")));
+  if (task.body) item.appendChild(make("p", "entry-body", task.body));
+  const nextStates = TASK_TRANSITIONS[task.status] || [];
+  if (nextStates.length) {
+    const row = make("div", "button-row");
+    for (const next of nextStates) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "button secondary small";
+      button.dataset.focusKey = "task-" + task.id + "-" + next;
+      button.textContent = TASK_BUTTON_LABELS[next] || ("Set to " + next);
+      button.addEventListener("click", function () {
+        setTaskStatus(task.id, next, button);
+      });
+      row.appendChild(button);
+    }
+    item.appendChild(row);
+  }
+  return item;
+}
+
+async function setTaskStatus(taskId, status, button) {
+  const original = button.textContent;
+  button.disabled = true;
+  button.textContent = "Updating status";
+  try {
+    await api("/api/tasks/" + encodeURIComponent(taskId) + "/status", {
+      method: "POST",
+      body: { status: status, actor: identity() }
+    });
+    setNote(elements.tasksStatus, "Task " + taskId + " set to " + status + ".", false);
+    await loadTasks({ quiet: true });
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = original;
+    setNote(elements.tasksStatus, "Status change failed. Cause: " + error.message + " Next action: check the server connection, then try the status button again.", true);
+  }
+}
+
+async function loadApprovals(options) {
+  const quiet = Boolean(options && options.quiet);
+  if (!quiet) setNote(elements.approvalsStatus, "Loading pending approvals.", false);
+  const focusKey = captureFocusKey(elements.approvalList);
+  try {
+    const data = await api("/api/approvals?status=pending");
+    const approvals = Array.isArray(data.approvals) ? data.approvals : [];
+    renderApprovals(approvals);
+    restoreFocusKey(elements.approvalList, focusKey);
+    if (!quiet || elements.approvalsStatus.classList.contains("is-error")) {
+      setNote(elements.approvalsStatus, approvals.length ? approvals.length + " pending approvals loaded." : "No pending approvals right now.", false);
+    }
+  } catch (error) {
+    setApprovalBadgeUnavailable();
+    setNote(elements.approvalsStatus, "Approvals could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then wait for the next automatic refresh or reload the page.", true);
+  }
+}
+
+function renderApprovals(approvals) {
+  updateApprovalsBadge(approvals.length);
+  clearNode(elements.approvalList);
+  elements.approvalsEmpty.hidden = approvals.length !== 0;
+  for (const approval of approvals) {
+    const item = make("li");
+    item.appendChild(make("p", "entry-title", approval.action || ("Approval " + approval.id)));
+    const metaParts = [];
+    if (approval.id !== undefined) metaParts.push("Approval id: " + approval.id);
+    if (approval.summary) metaParts.push(approval.summary);
+    if (approval.requested_by) metaParts.push("Requested by: " + approval.requested_by);
+    if (approval.created_at) metaParts.push(formatTime(approval.created_at));
+    if (approval.status) metaParts.push("Status: " + approval.status);
+    item.appendChild(make("p", "entry-meta", metaParts.join(". ")));
+    const row = make("div", "button-row");
+    const approve = document.createElement("button");
+    approve.type = "button";
+    approve.className = "button primary small";
+    approve.dataset.focusKey = "approval-" + approval.id + "-approved";
+    approve.textContent = "Approve request";
+    approve.addEventListener("click", function () {
+      decideApproval(approval.id, "approved", approve);
+    });
+    const reject = document.createElement("button");
+    reject.type = "button";
+    reject.className = "button secondary small";
+    reject.dataset.focusKey = "approval-" + approval.id + "-rejected";
+    reject.textContent = "Reject request";
+    reject.addEventListener("click", function () {
+      decideApproval(approval.id, "rejected", reject);
+    });
+    row.appendChild(approve);
+    row.appendChild(reject);
+    item.appendChild(row);
+    elements.approvalList.appendChild(item);
+  }
+}
+
+async function decideApproval(approvalId, decision, button) {
+  const row = button.parentNode;
+  const buttons = row ? row.querySelectorAll("button") : [button];
+  for (const item of buttons) item.disabled = true;
+  try {
+    await api("/api/approvals/" + encodeURIComponent(approvalId) + "/decide", {
+      method: "POST",
+      body: { decision: decision, decided_by: identity() }
+    });
+    setNote(elements.approvalsStatus, "Approval " + approvalId + " " + (decision === "approved" ? "approved" : "rejected") + " by " + identity() + ".", false);
+    await loadApprovals({ quiet: true });
+  } catch (error) {
+    for (const item of buttons) item.disabled = false;
+    setNote(elements.approvalsStatus, "Decision failed. Cause: " + error.message + " Next action: check the server connection, then try Approve request or Reject request again.", true);
+  }
+}
+
+async function loadRelaySettings() {
+  try {
+    const data = await api("/api/relay/settings");
+    const mode = data.mode === "direct" ? "direct" : "pending_approval";
+    state.relayMode = mode;
+    if (elements.relayMode && document.activeElement !== elements.relayMode) {
+      elements.relayMode.value = mode;
+    }
+  } catch (error) {
+    setFeedback(elements.relaySettingsFeedback, "Relay mode could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then reopen the Waiting on You tab or reload the page.", "is-error");
+  }
+}
+
+function harvestRelayDrafts() {
+  const drafts = {};
+  if (!elements.relayList) return drafts;
+  for (const item of elements.relayList.children) {
+    const id = item.dataset ? item.dataset.relayId : "";
+    if (!id) continue;
+    const editBox = item.querySelector(".relay-edit-box");
+    const guidanceBox = item.querySelector(".relay-guidance-box");
+    const feedback = item.querySelector(".relay-feedback");
+    drafts[id] = {
+      edit: editBox ? editBox.value : null,
+      guidance: guidanceBox ? guidanceBox.value : null,
+      feedbackText: feedback ? feedback.textContent : "",
+      feedbackKind: feedback && feedback.classList.contains("is-error") ? "is-error" : (feedback && feedback.classList.contains("is-success") ? "is-success" : "")
+    };
+  }
+  return drafts;
+}
+
+function currentRelayIds() {
+  if (!elements.relayList) return [];
+  return Array.from(elements.relayList.children).map(function (item) {
+    return item.dataset && item.dataset.relayId ? item.dataset.relayId : "";
+  });
+}
+
+async function loadRelayPending(options) {
+  const quiet = Boolean(options && options.quiet);
+  if (!quiet) setNote(elements.relayStatus, "Loading relay messages.", false);
+  const focusKey = captureFocusKey(elements.relayList);
+  try {
+    const data = await api("/api/relay/pending");
+    const messages = Array.isArray(data.messages) ? data.messages : [];
+    state.relayMessages = messages;
+    updateRelayBadge(messages.length);
+    const incomingIds = messages.map(function (message) { return String(message.id); });
+    if (incomingIds.join("|") !== currentRelayIds().join("|")) {
+      renderRelayMessages(messages);
+      restoreFocusKey(elements.relayList, focusKey);
+    }
+    if (!quiet || elements.relayStatus.classList.contains("is-error")) {
+      setNote(elements.relayStatus, messages.length ? messages.length + " relay messages waiting for a decision." : "No relay messages are waiting for a decision right now.", false);
+    }
+  } catch (error) {
+    setRelayBadgeUnavailable();
+    clearNode(elements.relayList);
+    elements.relayEmpty.hidden = true;
+    setNote(elements.relayStatus, "Relay messages could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then wait for the next automatic refresh or reload the page.", true);
+  }
+}
+
+function renderRelayMessages(messages) {
+  updateRelayBadge(messages.length);
+  const drafts = harvestRelayDrafts();
+  clearNode(elements.relayList);
+  elements.relayEmpty.hidden = messages.length !== 0;
+  messages.forEach(function (message, index) {
+    const item = make("li");
+    item.dataset.relayId = String(message.id);
+    item.appendChild(make("p", "entry-title", message.sender || "Unknown sender"));
+    const metaParts = [];
+    if (message.recipient) metaParts.push("Recipient: " + message.recipient);
+    if (message.to_participant) metaParts.push("Participant: " + message.to_participant);
+    if (message.conversation_id !== undefined && message.conversation_id !== null) metaParts.push("Conversation: " + message.conversation_id);
+    if (message.kind) metaParts.push("Kind: " + message.kind);
+    if (message.created_at) metaParts.push(formatTime(message.created_at));
+    item.appendChild(make("p", "entry-meta", metaParts.join(". ")));
+    if (message.body) item.appendChild(make("p", "entry-body", message.body));
+
+    const draft = drafts[String(message.id)];
+    const safeId = String(message.id !== undefined ? message.id : index).replace(/[^A-Za-z0-9_-]/g, "-");
+
+    const editField = make("div", "field relay-field");
+    const editLabel = document.createElement("label");
+    const editId = "relay-edit-" + safeId + "-" + index;
+    editLabel.htmlFor = editId;
+    editLabel.textContent = "Edit before sending (optional)";
+    const editBox = document.createElement("textarea");
+    editBox.id = editId;
+    editBox.className = "relay-edit-box";
+    editBox.rows = 3;
+    editBox.value = draft && draft.edit !== null ? draft.edit : (message.body || "");
+    editBox.dataset.focusKey = "relay-" + message.id + "-edit";
+    editField.appendChild(editLabel);
+    editField.appendChild(editBox);
+    item.appendChild(editField);
+
+    const guidanceField = make("div", "field relay-field");
+    const guidanceLabel = document.createElement("label");
+    const guidanceId = "relay-guidance-" + safeId + "-" + index;
+    guidanceLabel.htmlFor = guidanceId;
+    guidanceLabel.textContent = "Guidance for the receiving session (optional)";
+    const guidanceBox = document.createElement("textarea");
+    guidanceBox.id = guidanceId;
+    guidanceBox.className = "relay-guidance-box";
+    guidanceBox.rows = 2;
+    guidanceBox.value = draft && draft.guidance !== null ? draft.guidance : "";
+    guidanceBox.dataset.focusKey = "relay-" + message.id + "-guidance";
+    guidanceField.appendChild(guidanceLabel);
+    guidanceField.appendChild(guidanceBox);
+    item.appendChild(guidanceField);
+
+    const feedback = make("p", "feedback relay-feedback");
+    feedback.setAttribute("role", "status");
+    feedback.setAttribute("aria-live", "polite");
+    if (draft && draft.feedbackText) setFeedback(feedback, draft.feedbackText, draft.feedbackKind || "");
+    item.appendChild(feedback);
+
+    const row = make("div", "button-row");
+    const approveButton = document.createElement("button");
+    approveButton.type = "button";
+    approveButton.className = "button primary small";
+    approveButton.dataset.focusKey = "relay-" + message.id + "-approve";
+    approveButton.setAttribute("data-relay-approve", "true");
+    approveButton.textContent = "Approve";
+    const rejectButton = document.createElement("button");
+    rejectButton.type = "button";
+    rejectButton.className = "button secondary small";
+    rejectButton.dataset.focusKey = "relay-" + message.id + "-reject";
+    rejectButton.textContent = "Reject";
+    const editButton = document.createElement("button");
+    editButton.type = "button";
+    editButton.className = "button secondary small";
+    editButton.dataset.focusKey = "relay-" + message.id + "-edit-approve";
+    editButton.textContent = "Approve with edits";
+    editButton.disabled = !editBox.value.trim();
+    row.appendChild(approveButton);
+    row.appendChild(rejectButton);
+    row.appendChild(editButton);
+    item.appendChild(row);
+
+    const controls = {
+      editBox: editBox,
+      guidanceBox: guidanceBox,
+      feedback: feedback,
+      buttons: [approveButton, rejectButton, editButton],
+      editButton: editButton,
+      itemIndex: index
+    };
+    editBox.addEventListener("input", function () {
+      editButton.disabled = !editBox.value.trim();
+      if (!editBox.value.trim()) return;
+      if (feedback.classList.contains("is-error")) setFeedback(feedback, "", "");
+    });
+    approveButton.addEventListener("click", function () {
+      decideRelay(message, "approve", controls);
+    });
+    rejectButton.addEventListener("click", function () {
+      decideRelay(message, "reject", controls);
+    });
+    editButton.addEventListener("click", function () {
+      decideRelay(message, "edit", controls);
+    });
+    elements.relayList.appendChild(item);
+  });
+}
+
+async function decideRelay(message, decision, controls) {
+  const editBox = controls.editBox;
+  const guidanceBox = controls.guidanceBox;
+  const feedback = controls.feedback;
+  if (decision === "edit" && !editBox.value.trim()) {
+    setFeedback(feedback, "Edited message is empty. Type the message to send in Edit before sending, or select Approve to send the original text.", "is-error");
+    editBox.focus();
+    return;
+  }
+  const payload = {
+    decision: decision,
+    decided_by: identity()
+  };
+  if (decision === "edit") {
+    payload.body = editBox.value;
+    if (guidanceBox.value.trim()) payload.guidance = guidanceBox.value;
+  }
+  for (const button of controls.buttons) button.disabled = true;
+  setFeedback(feedback, "", "");
+  let succeeded = false;
+  try {
+    const data = await api("/api/relay/" + encodeURIComponent(message.id) + "/decide", {
+      method: "POST",
+      body: payload
+    });
+    succeeded = true;
+    let text;
+    if (decision === "reject") {
+      text = "Relay message " + message.id + " rejected by " + identity() + ".";
+    } else if (decision === "edit") {
+      text = "Relay message " + message.id + " approved with edits by " + identity() + ".";
+    } else {
+      text = "Relay message " + message.id + " approved by " + identity() + ".";
+    }
+    if (data && data.guidance_message && data.guidance_message.id !== undefined) {
+      text += " Guidance message " + data.guidance_message.id + " was created.";
+    }
+    setNote(elements.relayStatus, text, false);
+    await loadRelayPending({ quiet: true });
+    const remaining = elements.relayList.querySelectorAll("[data-relay-approve]");
+    if (remaining.length) {
+      const target = remaining[Math.min(controls.itemIndex, remaining.length - 1)];
+      if (target && target.focus) target.focus();
+    } else if (elements.relayHeading) {
+      elements.relayHeading.focus();
+    }
+  } catch (error) {
+    setFeedback(feedback, "Relay decision was not sent. Cause: " + error.message + " Next action: check the server connection, then try again. Your edits are still in the boxes above.", "is-error");
+    setNote(elements.relayStatus, "Relay decision for message " + message.id + " was not sent. Cause: " + error.message + " Next action: check the server connection in the header, then select Approve, Reject, or Approve with edits again.", true);
+  } finally {
+    if (!succeeded) {
+      for (const button of controls.buttons) button.disabled = false;
+      controls.editButton.disabled = !editBox.value.trim();
+    }
+  }
+}
+
+async function loadContext(options) {
+  const quiet = Boolean(options && options.quiet);
+  const projectId = elements.contextProject.value || state.selectedProjectId || "";
+  clearNode(elements.contextList);
+  elements.contextEmpty.hidden = true;
+  if (!projectId) {
+    setNote(elements.contextStatus, "No project selected. Create a project above or select one, then context entries for it will load here.", false);
+    elements.addContextSubmit.disabled = true;
+    return;
+  }
+  elements.addContextSubmit.disabled = false;
+  if (!quiet) setNote(elements.contextStatus, "Loading context entries.", false);
+  try {
+    const data = await api("/api/context?project_id=" + encodeURIComponent(projectId));
+    const entries = Array.isArray(data.entries) ? data.entries : [];
+    for (const entry of entries) {
+      const item = make("li");
+      item.appendChild(make("p", "entry-title", entry.key || ("Entry " + entry.id)));
+      const metaParts = [];
+      if (entry.author) metaParts.push("Author: " + entry.author);
+      if (entry.created_at) metaParts.push(formatTime(entry.created_at));
+      item.appendChild(make("p", "entry-meta", metaParts.join(". ")));
+      item.appendChild(make("p", "entry-body", entry.body || ""));
+      elements.contextList.appendChild(item);
+    }
+    elements.contextEmpty.hidden = entries.length !== 0;
+    if (!quiet || elements.contextStatus.classList.contains("is-error")) {
+      setNote(elements.contextStatus, entries.length + " context entries loaded for the selected project.", false);
+    }
+  } catch (error) {
+    setNote(elements.contextStatus, "Context entries could not be loaded. Cause: " + error.message + " Next action: check the project selection and server connection, then select the project again.", true);
+  }
+}
+
+async function loadToken() {
+  setNote(elements.tokenStatus, "Loading token.", false);
+  try {
+    const data = await api("/api/token");
+    if (!data.token) {
+      elements.tokenField.value = "";
+      setNote(elements.tokenStatus, "The server response did not include a token. Next action: reload this page or select Load token again. If it keeps failing, restart the server.", true);
+      return;
+    }
+    elements.tokenField.value = String(data.token);
+    setNote(elements.tokenStatus, "Token loaded. Copy it, then paste it into the companion Settings.", false);
+  } catch (error) {
+    elements.tokenField.value = "";
+    setNote(elements.tokenStatus, "Token could not be loaded. Cause: " + error.message + " Next action: start the server, then select Load token again.", true);
+  }
+}
+
+function requiredValue(input, label) {
+  return input.value.trim();
+}
+
+function resetRotateButton() {
+  if (state.rotateTimerId) {
+    clearTimeout(state.rotateTimerId);
+    state.rotateTimerId = null;
+  }
+  state.rotateArmed = false;
+  const button = elements.rotateTokenButton;
+  if (!button) return;
+  button.disabled = false;
+  button.textContent = "Rotate token";
+  button.classList.remove("is-armed");
+}
+
+async function rotateToken() {
+  const button = elements.rotateTokenButton;
+  if (!button || button.disabled) return;
+  if (!state.rotateArmed) {
+    state.rotateArmed = true;
+    button.textContent = "Click again to rotate";
+    button.classList.add("is-armed");
+    state.rotateTimerId = setTimeout(function () {
+      resetRotateButton();
+    }, 5000);
+    return;
+  }
+  if (state.rotateTimerId) {
+    clearTimeout(state.rotateTimerId);
+    state.rotateTimerId = null;
+  }
+  state.rotateArmed = false;
+  button.disabled = true;
+  button.textContent = "Rotating token";
+  button.classList.remove("is-armed");
+  setFeedback(elements.tokenFeedback, "", "");
+  try {
+    const data = await api("/api/token/rotate", { method: "POST" });
+    if (!data.token) throw new Error("The server response did not include a token.");
+    elements.tokenField.value = String(data.token);
+    await bootstrapSession();
+    setNote(elements.tokenStatus, "Token rotated. Copy the new token, then paste it into the companion Settings.", false);
+    setFeedback(elements.tokenFeedback, "Token rotated. Paste the new token into the extension Settings.", "is-success");
+  } catch (error) {
+    setFeedback(elements.tokenFeedback, "Token rotation failed. Cause: " + error.message + " Next action: check the server connection in the header, then try Rotate token again and confirm, or reload the page to start a fresh session.", "is-error");
+  } finally {
+    resetRotateButton();
+  }
+}
+
+function bindEvents() {
+  elements.viewTabs.addEventListener("keydown", handleTabKeydown);
+  for (const tab of TAB_IDS) {
+    const button = byId("tab-" + tab);
+    if (button) {
+      button.addEventListener("click", function () {
+        activateTab(tab, { focusTab: false, load: true });
+      });
+    }
+  }
+  elements.identityInput.addEventListener("change", function () {
+    let value = elements.identityInput.value.trim();
+    if (!value) value = "user";
+    elements.identityInput.value = value;
+    try {
+      localStorage.setItem("agentBridgeIdentity", value);
+    } catch {
+      setNote(elements.connectionService, "Identity could not be saved in this browser. Messages will still use the value shown.", true);
+    }
+    elements.contextAuthor.value = value;
+    const conversation = selectedConversation();
+    if (conversation) updateThreadChrome(conversation);
+  });
+
+  elements.retryHealthButton.addEventListener("click", function () {
+    checkHealth();
+  });
+
+  elements.relayMode.addEventListener("change", async function () {
+    const previousMode = state.relayMode;
+    const nextMode = elements.relayMode.value === "direct" ? "direct" : "pending_approval";
+    elements.relayMode.disabled = true;
+    setFeedback(elements.relaySettingsFeedback, "", "");
+    try {
+      const data = await api("/api/relay/settings", {
+        method: "POST",
+        body: { mode: nextMode }
+      });
+      const savedMode = data.mode === "direct" ? "direct" : nextMode;
+      state.relayMode = savedMode;
+      elements.relayMode.value = savedMode;
+      setFeedback(elements.relaySettingsFeedback, savedMode === "direct" ? "Targeted session messages will be sent directly." : "Targeted session messages will wait for your approval.", "is-success");
+      await loadRelayPending({ quiet: true });
+    } catch (error) {
+      elements.relayMode.value = previousMode;
+      setFeedback(elements.relaySettingsFeedback, "Relay mode was not changed. Cause: " + error.message + " Next action: check the server connection in the header, then select the mode again.", "is-error");
+    } finally {
+      elements.relayMode.disabled = false;
+    }
+  });
+
+  elements.taskStatusFilter.addEventListener("change", function () {
+    state.taskFilter = elements.taskStatusFilter.value;
+    loadTasks({ quiet: false });
+  });
+
+  elements.contextProject.addEventListener("change", function () {
+    state.selectedProjectId = elements.contextProject.value || null;
+    loadContext({ quiet: false });
+  });
+
+  elements.showTokenCheckbox.addEventListener("change", function () {
+    elements.tokenField.type = elements.showTokenCheckbox.checked ? "text" : "password";
+  });
+
+  elements.copyTokenButton.addEventListener("click", function () {
+    copyText(elements.tokenField.value, elements.tokenFeedback, "Token copied. Paste it into the companion Settings, then select Save settings there.", elements.tokenField);
+  });
+
+  elements.loadTokenButton.addEventListener("click", function () {
+    setFeedback(elements.tokenFeedback, "", "");
+    loadToken();
+  });
+
+  elements.rotateTokenButton.addEventListener("click", function () {
+    rotateToken();
+  });
+
+  elements.resetPollButton.addEventListener("click", function () {
+    const agent = elements.pollAgent.value;
+    if (!agent) {
+      setFeedback(elements.pollFeedback, "Choose an agent first, then reset its check cursor.", "is-error");
+      return;
+    }
+    delete state.pollCursors[agent];
+    clearNode(elements.pollResults);
+    setFeedback(elements.pollFeedback, "Check cursor reset for " + agent + ". The next check will ask for messages from the start.", "is-success");
+    setNote(elements.pollStatus, "No check run since the reset. Select Check for messages to load messages addressed to " + agent + ".", false);
+  });
+
+  elements.composeForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const conversation = selectedConversation();
+    if (!conversation) {
+      setFeedback(elements.composeFeedback, "Select a conversation before sending a message.", "is-error");
+      return;
+    }
+    const body = requiredValue(elements.composeBody, "Message body");
+    if (!body) {
+      setFeedback(elements.composeFeedback, "Write a message body first, then select Send message.", "is-error");
+      elements.composeBody.focus();
+      return;
+    }
+    const payload = {
+      sender: identity(),
+      kind: elements.composeKind.value || "message",
+      body: body
+    };
+    if (elements.composeRecipient.value) payload.recipient = elements.composeRecipient.value;
+    elements.composeSubmit.disabled = true;
+    try {
+      await api("/api/conversations/" + encodeURIComponent(conversation.id) + "/messages", {
+        method: "POST",
+        body: payload
+      });
+      setFeedback(elements.composeFeedback, "Message sent to this conversation.", "is-success");
+      elements.composeBody.value = "";
+      await loadThread({ quiet: true });
+      await loadConversations({ quiet: true });
+    } catch (error) {
+      setFeedback(elements.composeFeedback, "Message was not sent. Cause: " + error.message + " Next action: check the server connection, then select Send message again. Your text is still in the box.", "is-error");
+    } finally {
+      elements.composeSubmit.disabled = !selectedConversation();
+    }
+  });
+
+  elements.newConversationForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const title = elements.newConvTitle.value.trim();
+    if (!title) {
+      setFeedback(elements.newConversationFeedback, "Give the conversation a title first, then select Create conversation.", "is-error");
+      elements.newConvTitle.focus();
+      return;
+    }
+    const payload = {
+      title: title,
+      channel: elements.newConvChannel.value,
+      created_by: identity()
+    };
+    if (elements.newConvProject.value) payload.project_id = idValue(elements.newConvProject.value);
+    try {
+      const data = await api("/api/conversations", { method: "POST", body: payload });
+      const created = data.conversation || data;
+      setFeedback(elements.newConversationFeedback, "Conversation created. It is now selected below.", "is-success");
+      elements.newConvTitle.value = "";
+      await loadConversations({ quiet: true });
+      const newId = created && created.id !== undefined ? created.id : (state.conversations.length ? state.conversations[0].id : null);
+      if (newId !== null && newId !== undefined) {
+        state.selectedConversationId = newId;
+        renderConversations();
+        await loadThread({ quiet: false });
+      }
+    } catch (error) {
+      setFeedback(elements.newConversationFeedback, "Conversation was not created. Cause: " + error.message + " Next action: check the server connection and the form fields, then select Create conversation again.", "is-error");
+    }
+  });
+
+  elements.registerAgentForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const name = elements.agentName.value.trim();
+    if (!name) {
+      setFeedback(elements.registerAgentFeedback, "Give the agent a name first, then select Register agent.", "is-error");
+      elements.agentName.focus();
+      return;
+    }
+    const capabilities = elements.agentCapabilities.value.split(",").map(function (item) { return item.trim(); }).filter(Boolean);
+    try {
+      await api("/api/agents", {
+        method: "POST",
+        body: { name: name, kind: elements.agentKind.value, capabilities: capabilities }
+      });
+      setFeedback(elements.registerAgentFeedback, "Agent " + name + " registered.", "is-success");
+      elements.agentName.value = "";
+      elements.agentCapabilities.value = "";
+      await loadAgents({ quiet: true });
+    } catch (error) {
+      setFeedback(elements.registerAgentFeedback, "Agent was not registered. Cause: " + error.message + " Next action: check the server connection and the agent name, then select Register agent again.", "is-error");
+    }
+  });
+
+  elements.pollForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const agent = elements.pollAgent.value;
+    if (!agent) {
+      setFeedback(elements.pollFeedback, "No agent is selected. Register an agent first, then check for messages addressed to it.", "is-error");
+      setNote(elements.pollStatus, "No check run yet. Register an agent above, then select Check for messages.", true);
+      return;
+    }
+    setFeedback(elements.pollFeedback, "", "");
+    setNote(elements.pollStatus, "Checking for messages addressed to " + agent + ".", false);
+    clearNode(elements.pollResults);
+    const sinceId = state.pollCursors[agent] || 0;
+    try {
+      const data = await api("/api/messages/poll", {
+        method: "POST",
+        body: { agent: agent, since_id: sinceId, limit: 50 }
+      });
+      const messages = Array.isArray(data.messages) ? data.messages : [];
+      let maxId = sinceId;
+      for (const message of messages) {
+        const numeric = Number(message.id);
+        if (!Number.isNaN(numeric) && numeric > Number(maxId || 0)) maxId = numeric;
+        if (Number.isNaN(numeric) && message.id !== undefined) maxId = message.id;
+      }
+      state.pollCursors[agent] = maxId;
+      renderPollResults(messages, agent);
+      if (messages.length) {
+        setNote(elements.pollStatus, messages.length + " messages found for " + agent + ". Select Open conversation on a result to read it in the thread above.", false);
+      } else {
+        setNote(elements.pollStatus, "No new messages for " + agent + " since the last check. Send a message addressed to " + agent + ", then select Check for messages again.", false);
+      }
+    } catch (error) {
+      clearNode(elements.pollResults);
+      setNote(elements.pollStatus, "Check failed. Cause: " + error.message + " Next action: check the server connection and that " + agent + " is registered, then select Check for messages again.", true);
+      setFeedback(elements.pollFeedback, "Check for messages failed. Your cursor was not advanced.", "is-error");
+    }
+  });
+
+  elements.createTaskForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const title = elements.taskTitle.value.trim();
+    const body = elements.taskBody.value.trim();
+    if (!title || !body) {
+      setFeedback(elements.createTaskFeedback, "Give the task a title and a body first, then select Create task.", "is-error");
+      if (!title) elements.taskTitle.focus(); else elements.taskBody.focus();
+      return;
+    }
+    const payload = {
+      title: title,
+      body: body,
+      created_by: identity()
+    };
+    if (elements.taskAssignee.value.trim()) payload.assigned_to = elements.taskAssignee.value.trim();
+    if (elements.taskCapability.value.trim()) payload.required_capability = elements.taskCapability.value.trim();
+    const priorityRaw = elements.taskPriority.value.trim();
+    if (priorityRaw) {
+      const priorityValue = Number(priorityRaw);
+      if (!Number.isInteger(priorityValue) || priorityValue < 0) {
+        setFeedback(elements.createTaskFeedback, "Priority must be a whole number of 0 or more. Fix the priority field, then select Create task again.", "is-error");
+        elements.taskPriority.focus();
+        return;
+      }
+      payload.priority = priorityValue;
+    }
+    if (elements.taskProject.value) payload.project_id = idValue(elements.taskProject.value);
+    if (elements.taskConversation.value) payload.conversation_id = idValue(elements.taskConversation.value);
+    try {
+      await api("/api/tasks", { method: "POST", body: payload });
+      setFeedback(elements.createTaskFeedback, "Task created.", "is-success");
+      elements.taskTitle.value = "";
+      elements.taskBody.value = "";
+      elements.taskAssignee.value = "";
+      elements.taskCapability.value = "";
+      elements.taskPriority.value = "";
+      await loadTasks({ quiet: true });
+    } catch (error) {
+      setFeedback(elements.createTaskFeedback, "Task was not created. Cause: " + error.message + " Next action: check the server connection and the form fields, then select Create task again.", "is-error");
+    }
+  });
+
+  elements.createProjectForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const name = elements.projectName.value.trim();
+    const rootPath = elements.projectRootPath.value.trim();
+    if (!name || !rootPath) {
+      setFeedback(elements.createProjectFeedback, "Give the project a name and a root path first, then select Create project.", "is-error");
+      if (!name) elements.projectName.focus(); else elements.projectRootPath.focus();
+      return;
+    }
+    try {
+      const data = await api("/api/projects", {
+        method: "POST",
+        body: { name: name, root_path: rootPath }
+      });
+      setFeedback(elements.createProjectFeedback, "Project created.", "is-success");
+      elements.projectName.value = "";
+      elements.projectRootPath.value = "";
+      const created = data.project || data;
+      if (created && created.id !== undefined) state.selectedProjectId = created.id;
+      await loadProjects({ quiet: true });
+      if (state.selectedProjectId) elements.contextProject.value = String(state.selectedProjectId);
+      await loadContext({ quiet: false });
+    } catch (error) {
+      setFeedback(elements.createProjectFeedback, "Project was not created. Cause: " + error.message + " Next action: check the server connection and the root path, then select Create project again.", "is-error");
+    }
+  });
+
+  elements.addContextForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const projectId = elements.contextProject.value || state.selectedProjectId || "";
+    if (!projectId) {
+      setFeedback(elements.addContextFeedback, "Select or create a project first, then add a context entry.", "is-error");
+      elements.contextProject.focus();
+      return;
+    }
+    const key = elements.contextKey.value.trim();
+    const body = elements.contextBody.value.trim();
+    if (!key || !body) {
+      setFeedback(elements.addContextFeedback, "Give the entry a key and a body first, then select Add context entry.", "is-error");
+      if (!key) elements.contextKey.focus(); else elements.contextBody.focus();
+      return;
+    }
+    const author = elements.contextAuthor.value.trim() || identity();
+    try {
+      await api("/api/context", {
+        method: "POST",
+        body: { project_id: idValue(projectId), author: author, key: key, body: body }
+      });
+      setFeedback(elements.addContextFeedback, "Context entry added.", "is-success");
+      elements.contextKey.value = "";
+      elements.contextBody.value = "";
+      await loadContext({ quiet: true });
+    } catch (error) {
+      setFeedback(elements.addContextFeedback, "Context entry was not added. Cause: " + error.message + " Next action: check the selected project and server connection, then select Add context entry again.", "is-error");
+    }
+  });
+
+  elements.apiSendForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const prompt = elements.apiPrompt.value.trim();
+    if (!prompt) {
+      setFeedback(elements.apiFeedback, "Write a prompt first, then select Send via official API.", "is-error");
+      elements.apiPrompt.focus();
+      return;
+    }
+    const provider = elements.apiProvider.value;
+    const payload = {
+      sender: identity(),
+      prompt: prompt
+    };
+    const model = elements.apiModel.value.trim();
+    if (model) payload.model = model;
+    const approvalIdRaw = elements.apiApprovalId.value.trim();
+    if (approvalIdRaw) {
+      const approvalIdValue = Number(approvalIdRaw);
+      if (!Number.isInteger(approvalIdValue) || approvalIdValue < 1) {
+        setFeedback(elements.apiFeedback, "Approved approval id must be a whole number of 1 or more. Fix that field, or leave it blank to create a new pending approval.", "is-error");
+        elements.apiApprovalId.focus();
+        return;
+      }
+      payload.approval_id = approvalIdValue;
+    }
+    const conversation = selectedConversation();
+    if (conversation) payload.conversation_id = conversation.id;
+    setFeedback(elements.apiFeedback, "", "");
+    try {
+      const response = await fetch("/api/channels/" + encodeURIComponent(provider) + "/send", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await parseJson(response);
+      if (response.status === 202) {
+        const approval = data.approval || {};
+        const approvalId = approval && approval.id !== undefined ? approval.id : "unknown";
+        const summary = approval && approval.summary ? " Summary: " + approval.summary : "";
+        setFeedback(elements.apiFeedback, "Approval required. Nothing was sent yet. A pending approval (" + approvalId + ") was created." + summary + " Next action: open the Approvals panel and choose Approve request or Reject request.", "is-approval");
+        await loadApprovals({ quiet: true });
+        return;
+      }
+      if (!response.ok) {
+        throw new Error(data.error || ("API send failed with status " + response.status + "."));
+      }
+      const sentModel = data.model || model || "the server default model";
+      const sentMessage = data.message || {};
+      setFeedback(elements.apiFeedback, "Sent via " + (data.provider || provider) + " with " + sentModel + "." + (sentMessage && sentMessage.id !== undefined ? " Message id: " + sentMessage.id + "." : ""), "is-success");
+      elements.apiPrompt.value = "";
+      elements.apiApprovalId.value = "";
+      await loadApprovals({ quiet: true });
+      if (conversation && sentMessage && String(sentMessage.conversation_id) === String(conversation.id)) {
+        await loadThread({ quiet: true });
+      }
+      await loadConversations({ quiet: true });
+    } catch (error) {
+      setFeedback(elements.apiFeedback, "API send failed. Cause: " + error.message + " Next action: check the server connection and the server-side API key setup, then select Send via official API again. Your prompt is still in the box.", "is-error");
+    }
+  });
+}
+
+function renderPollResults(messages, agent) {
+  clearNode(elements.pollResults);
+  for (const message of messages) {
+    const item = make("li");
+    item.appendChild(make("p", "entry-title", message.sender || "Unknown sender"));
+    const metaParts = [];
+    if (message.conversation_id !== undefined) metaParts.push("Conversation: " + message.conversation_id);
+    if (message.kind) metaParts.push(message.kind);
+    if (message.created_at) metaParts.push(formatTime(message.created_at));
+    if (message.recipient) metaParts.push("Addressed to: " + message.recipient);
+    item.appendChild(make("p", "entry-meta", metaParts.join(". ")));
+    item.appendChild(make("p", "entry-body", message.body || ""));
+    if (message.conversation_id !== undefined && message.conversation_id !== null) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "button secondary small";
+      button.textContent = "Open conversation " + message.conversation_id;
+      const conversationId = message.conversation_id;
+      button.addEventListener("click", function () {
+        selectConversation(conversationId, true);
+        setFeedback(elements.pollFeedback, "Opened conversation " + conversationId + " from the check results for " + agent + ".", "is-success");
+      });
+      item.appendChild(button);
+    }
+    elements.pollResults.appendChild(item);
+  }
+}
+
+async function refreshQuiet() {
+  if (document.hidden) return;
+  await checkHealth();
+  await loadTabData(state.activeTab, true);
+  if (state.activeTab !== "waiting") await loadApprovalBadge();
+}
+
+async function bootstrapSession() {
+  try {
+    await fetch("/api/session-bootstrap", { credentials: "same-origin" });
+  } catch {
+    elements.connectionService.textContent = "Session bootstrap did not reach the server. The health check below shows the current connection state.";
+  }
+}
+
+async function init() {
+  const ids = [
+    "identityInput", "connectionState", "connectionService", "retryHealthButton",
+    "conversationListStatus", "conversationList", "conversationListEmpty",
+    "threadTitle", "threadMeta", "threadStatus", "threadMessages",
+    "composeForm", "composeBody", "composeRecipient", "composeKind", "composeNote", "composeFeedback", "composeSubmit",
+    "apiSendForm", "apiProvider", "apiModel", "apiPrompt", "apiApprovalId", "apiFeedback", "apiSendContext",
+    "newConversationForm", "newConvTitle", "newConvProject", "newConvChannel", "newConversationFeedback",
+    "agentsStatus", "agentList", "agentsEmpty", "registerAgentForm", "agentName", "agentKind", "agentCapabilities", "registerAgentFeedback",
+    "pollForm", "pollAgent", "pollFeedback", "pollStatus", "pollResults", "resetPollButton",
+    "taskStatusFilter", "tasksStatus", "taskList", "tasksEmpty", "createTaskForm", "taskTitle", "taskBody", "taskAssignee", "agentNameList",
+    "taskCapability", "taskPriority", "taskProject", "taskConversation", "createTaskFeedback",
+    "approvalsStatus", "approvalList", "approvalsEmpty",
+    "relayHeading", "relayMode", "relaySettingsFeedback", "relayStatus", "relayList", "relayEmpty",
+    "createProjectForm", "projectName", "projectRootPath", "createProjectFeedback",
+    "contextProject", "projectsStatus", "contextStatus", "contextList", "contextEmpty",
+    "addContextForm", "contextAuthor", "contextKey", "contextBody", "addContextFeedback", "addContextSubmit",
+    "tokenStatus", "tokenField", "showTokenCheckbox", "tokenFeedback", "copyTokenButton", "loadTokenButton", "rotateTokenButton",
+    "skipLink", "viewTabs", "approvalsBadge", "tab-chats", "tab-waiting", "tab-connections", "tab-tasks",
+    "panel-chats", "panel-waiting", "panel-connections", "panel-tasks",
+    "conversationsHeading"
+  ];
+  for (const id of ids) elements[id] = byId(id);
+
+  let savedIdentity = "user";
+  try {
+    savedIdentity = localStorage.getItem("agentBridgeIdentity") || "user";
+  } catch {
+    savedIdentity = "user";
+  }
+  elements.identityInput.value = savedIdentity;
+  elements.contextAuthor.value = savedIdentity;
+
+  let savedTab = "chats";
+  try {
+    savedTab = localStorage.getItem(TAB_STORAGE_KEY) || "chats";
+  } catch {
+    savedTab = "chats";
+  }
+  if (!TAB_IDS.includes(savedTab)) savedTab = "chats";
+
+  bindEvents();
+  activateTab(savedTab, { focusTab: false, load: false });
+  renderThreadEmpty();
+  await bootstrapSession();
+  await checkHealth();
+
+  await Promise.allSettled([
+    loadAgents({ quiet: false }),
+    loadProjects({ quiet: false }),
+    loadConversations({ quiet: false }),
+    loadTasks({ quiet: false }),
+    loadApprovals({ quiet: false }),
+    loadRelayPending({ quiet: false }),
+    loadRelaySettings(),
+    loadToken()
+  ]);
+  if (!state.selectedProjectId && state.projects.length) {
+    state.selectedProjectId = state.projects[0].id;
+    elements.contextProject.value = String(state.selectedProjectId);
+  }
+  await loadContext({ quiet: false });
+  if (state.conversations.length && !state.selectedConversationId) {
+    state.selectedConversationId = state.conversations[0].id;
+    renderConversations();
+    await loadThread({ quiet: false });
+  }
+
+  setInterval(function () {
+    refreshQuiet();
+  }, 5000);
+}
+
+document.addEventListener("DOMContentLoaded", init);
