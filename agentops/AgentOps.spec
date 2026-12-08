@@ -59,7 +59,10 @@ exe = EXE(
     # UPX corrupts Qt DLLs; compression stays off.
     upx=False,
     upx_exclude=[],
-    runtime_tmpdir="",
+    # None (not "") lets the bootloader use the system temp directory
+    # (TEMP/TMP). An empty string embeds a pyi-runtime-tmpdir option that
+    # resolves to the current working directory instead.
+    runtime_tmpdir=None,
     # Windowed: double-clicking opens the GUI without a console window.
     console=False,
     # Last-resort traceback dialog if startup fails outside our own handler.
