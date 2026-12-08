@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-08T07:55:07+00:00",
-  "commit": "9de0a4399a8bc05a9fef52a8a87f6893a859584f",
-  "python": "3.14.7",
-  "platform": "Windows 11 (AMD64)",
-  "measured_in": "a clean clone of 9de0a4399a8b",
+  "generated_at": "2026-12-08T13:57:13+00:00",
+  "commit": "92b9e2b89160880d2097418c870b50a5b5f729bc",
+  "python": "3.12.3",
+  "platform": "Linux 7.0.0-38-generic (x86_64)",
+  "measured_in": "a clean clone of 92b9e2b89160",
   "clean_checkout": true,
   "command_note": "Every command runs from its own product directory with the interpreter that ran this script. There is no repository-wide test command and these products share no dependencies.",
   "excluded": {
@@ -14,9 +14,9 @@
     {
       "product": "agentops",
       "directory": "agentops",
-      "commit": "9de0a4399a8bc05a9fef52a8a87f6893a859584f",
+      "commit": "92b9e2b89160880d2097418c870b50a5b5f729bc",
       "command": [
-        "C:\\Python314\\python.exe",
+        "/home/icy/projects-ai/agentops/.venv/bin/python",
         "-m",
         "unittest",
         "discover",
@@ -24,14 +24,14 @@
         "tests"
       ],
       "dirty_paths": [],
-      "total": 1389,
-      "duration_seconds": 277.289,
-      "skipped": 174,
+      "total": 1446,
+      "duration_seconds": 807.144,
+      "skipped": 21,
       "failures": 0,
       "errors": 0,
       "summary": [
-        "Ran 1389 tests in 277.289s",
-        "OK (skipped=174)"
+        "Ran 1446 tests in 807.144s",
+        "OK (skipped=21)"
       ],
       "result": "pass"
     },
