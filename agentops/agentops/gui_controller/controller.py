@@ -40,6 +40,7 @@ class AgentOpsController(
     _cancel_event: threading.Event = field(default_factory=threading.Event, init=False, repr=False)
     _operation_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
     _active: bool = field(default=False, init=False, repr=False)
+    _operation_thread: threading.Thread | None = field(default=None, init=False, repr=False)
     _root_cache: dict[str, str] = field(default_factory=dict, init=False, repr=False)
     _root_cache_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
     # Config resolution state (base.ControllerBase). The target directory is

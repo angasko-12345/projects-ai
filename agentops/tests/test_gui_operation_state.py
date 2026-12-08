@@ -1,4 +1,5 @@
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -37,6 +38,47 @@ class OperationIdentityTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             controller._begin_operation()
         self.assertTrue(controller._active)
+
+
+class OperationJoinTests(unittest.TestCase):
+    """Bounded worker join used by the shell close path (no Qt)."""
+
+    def test_join_with_no_worker_is_immediately_true(self):
+        controller = AgentOpsController()
+        self.assertIsNone(controller.operation_thread)
+        self.assertTrue(controller.join_operation(timeout=0.1))
+
+    def test_cooperative_worker_joins_after_cancel(self):
+        controller = AgentOpsController()
+        event = controller._begin_operation()
+        thread = threading.Thread(target=lambda: event.wait(10), daemon=True)
+        controller._operation_thread = thread
+        self.assertIs(controller.operation_thread, thread)
+        thread.start()
+        controller.cancel()
+        started = time.monotonic()
+        self.assertTrue(controller.join_operation(timeout=5))
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertFalse(thread.is_alive())
+
+    def test_stuck_worker_join_times_out_false_and_stays_alive(self):
+        controller = AgentOpsController()
+        controller._begin_operation()
+        release = threading.Event()
+        thread = threading.Thread(target=lambda: release.wait(10), daemon=True)
+        controller._operation_thread = thread
+        thread.start()
+        try:
+            started = time.monotonic()
+            self.assertFalse(controller.join_operation(timeout=0.2))
+            elapsed = time.monotonic() - started
+            self.assertGreaterEqual(elapsed, 0.15)
+            self.assertLess(elapsed, 2)
+            self.assertTrue(thread.is_alive())
+        finally:
+            release.set()
+            thread.join(timeout=5)
+        self.assertFalse(thread.is_alive())
 
 
 class RootCacheSingleFlightTests(unittest.TestCase):

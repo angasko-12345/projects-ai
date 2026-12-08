@@ -8,6 +8,7 @@ graceful shutdown. Views live in ``views`` and receive everything through
 
 from __future__ import annotations
 
+import threading
 import time
 from pathlib import Path
 
@@ -76,6 +77,14 @@ _RAIL_ICONS: dict[str, str] = {
     "settings": "settings",
 }
 RAIL_WIDTH = 52
+
+# Bounded join for the operation worker on window close.  Five seconds is
+# long enough for a cooperative cancel (runtime polls cancellation every
+# 50 ms and cleans up its tree) to persist the cancelled outcome, and
+# short enough that a stuck worker never freezes the window: past the
+# bound the close still proceeds, process exit closes any Windows job
+# handles (KILL_ON_JOB_CLOSE), and Phase 3 recovery reaps persisted rows.
+OPERATION_CLOSE_JOIN_TIMEOUT_SECONDS = 5.0
 
 # The contextual sidebar (thread list from Phase C) belongs to these views;
 # elsewhere the content uses the full width. 296px from 1280px wide, else 248.
@@ -1230,6 +1239,22 @@ class MainWindow(QMainWindow, AsyncMixin):
             # child processes instead of leaving them behind the window.
             try:
                 self._controller.cancel()
+            except Exception:  # noqa: BLE001 - shutdown must not raise
+                pass
+            # Strictly bounded join on the GUI thread: a cooperative worker
+            # finishes and persists its cancelled outcome; a stuck one is
+            # abandoned after the bound (never freeze, never terminate the
+            # QApplication from here) because process exit closes job
+            # handles, whose KILL_ON_JOB_CLOSE cleans descendants, and
+            # Phase 3 recovery remains the backstop for persisted rows.
+            try:
+                join_operation = getattr(self._controller, "join_operation", None)
+                if callable(join_operation):
+                    join_operation(OPERATION_CLOSE_JOIN_TIMEOUT_SECONDS)
+                else:
+                    thread = getattr(self._controller, "operation_thread", None)
+                    if thread is not None and thread is not threading.current_thread():
+                        thread.join(OPERATION_CLOSE_JOIN_TIMEOUT_SECONDS)
             except Exception:  # noqa: BLE001 - shutdown must not raise
                 pass
         self._persist_window_state()

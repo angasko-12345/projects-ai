@@ -39,12 +39,14 @@ class AgentsMixin:
         callback: EventCallback,
     ) -> None:
         event = self._begin_operation()
-        threading.Thread(
+        thread = threading.Thread(
             target=self._run_agent_operation,
             args=(agent_name, prompt, Path(directory), event, callback),
             daemon=True,
             name="agentops-agent-run",
-        ).start()
+        )
+        self._operation_thread = thread
+        thread.start()
 
     def _run_agent_operation(
         self,
