@@ -117,11 +117,84 @@ class WorktreesMixin:
         finally:
             self._state_checkin(state)
 
+    def _sandbox_for_workflow(self, directory: str | Path, workflow_id: str):
+        """Registered sandbox for ``workflow_id`` under ``directory``'s target."""
+        resolution = self._workspace_resolution(directory)
+        target = (
+            resolution.target if resolution.mode is _ns.WorkspaceMode.NONGIT else Path(directory)
+        )
+        # Registry lives at <target>/.agentops; _operation_root already
+        # resolves a Git root, and a non-Git directory is its own target.
+        return _ns.find_sandbox(self._operation_root(directory), workflow_id) or _ns.find_sandbox(
+            target, workflow_id
+        )
+
+    def copy_back_preview(
+        self, directory: str | Path, workflow_id: str, max_bytes: int = 262144
+    ) -> dict[str, object]:
+        """Copy-back preview for a READY non-Git workflow (GUI confirmation seam).
+
+        Returns the workspace preview dict: ``entries`` (added / modified /
+        deleted vs the copy-in manifest), ``files_changed``, sandbox git
+        ``diff`` text vs the initial snapshot commit, and identifiers.
+        Raises ``KeyError`` when no sandbox is registered for the workflow.
+        """
+        sandbox = self._sandbox_for_workflow(directory, workflow_id)
+        if sandbox is None:
+            raise KeyError(f"No registered sandbox for workflow: {workflow_id}")
+        preview = _ns.preview_copy_back(sandbox, max_bytes=max_bytes)
+        return {"workflow_id": workflow_id, "mode": "nongit", **preview.to_dict()}
+
+    def confirm_copy_back(
+        self, directory: str | Path, workflow_id: str, max_bytes: int = 262144
+    ) -> dict[str, object]:
+        """Explicitly confirm copy-back of a READY sandbox into its target.
+
+        Per-file conflicts (target changed/missing/appeared since the
+        snapshot) are refused and reported; the rest copies.  The sandbox is
+        removed when nothing was refused; on a partial refusal it stays
+        registered (status ``copy_back_partial``) for inspection/discard and
+        ``sandbox_removed`` is False.  Raises ``KeyError`` when no sandbox
+        is registered for the workflow.
+        """
+        sandbox = self._sandbox_for_workflow(directory, workflow_id)
+        if sandbox is None:
+            raise KeyError(f"No registered sandbox for workflow: {workflow_id}")
+        outcome = _ns.copy_back(sandbox, confirmed=True, max_bytes=max_bytes)
+        removed = False
+        if not outcome.refused:
+            removed = _ns.cleanup_sandbox(sandbox)
+        else:
+            _ns.register_sandbox_workflow(sandbox, workflow_id, status="copy_back_partial")
+        return {
+            "workflow_id": workflow_id,
+            "mode": "nongit",
+            "sandbox_removed": removed,
+            "sandbox": str(sandbox.path),
+            **outcome.to_dict(),
+        }
+
+    def discard_sandbox(self, directory: str | Path, workflow_id: str) -> dict[str, object]:
+        """Discard a registered sandbox without copying anything back."""
+        sandbox = self._sandbox_for_workflow(directory, workflow_id)
+        if sandbox is None:
+            raise KeyError(f"No registered sandbox for workflow: {workflow_id}")
+        removed = _ns.cleanup_sandbox(sandbox)
+        return {
+            "workflow_id": workflow_id,
+            "mode": "nongit",
+            "sandbox_removed": removed,
+            "sandbox": str(sandbox.path),
+        }
+
     def workflow_diff(
         self, directory: str | Path, workflow_id: str, max_bytes: int = 262144
     ) -> dict[str, object]:
         """Read-only diff for the diff pane, from the best source still on disk.
 
+        0. ``sandbox`` (non-Git workflows): a registered sandbox still on
+           disk, so ``git -C <sandbox> diff <initial_commit>`` plus the
+           manifest ``entries`` (which also list added untracked files).
         1. ``worktree``: the managed worktree is still registered, so
            ``git -C <path> diff <base_commit>`` (committed and uncommitted edits).
         2. ``branch``: the ``agentops/*`` branch still exists, so
@@ -148,6 +221,26 @@ class WorktreesMixin:
             "branch": ref.branch if ref else None,
             "path": ref.path if ref else None,
         }
+        sandbox = self._sandbox_for_workflow(directory, workflow_id)
+        if sandbox is not None and sandbox.path.is_dir():
+            manager = _ns.GitWorktreeManager()
+            text, truncated = manager.diff_against(
+                sandbox.path, sandbox.base_commit, None, max_bytes
+            )
+            preview = _ns.preview_copy_back(sandbox, max_bytes=max_bytes)
+            return {
+                **payload,
+                "source": "sandbox",
+                "text": text,
+                "truncated": truncated,
+                "base_commit": sandbox.base_commit,
+                "branch": sandbox.branch,
+                "path": str(sandbox.path),
+                "sandbox_id": sandbox.id,
+                "mode": "nongit",
+                "entries": [entry.to_dict() for entry in preview.entries],
+                "files_changed": [entry.path for entry in preview.entries],
+            }
         if ref is not None:
             manager = _ns.GitWorktreeManager()
             if manager.managed_worktree(root, ref.path) is not None:

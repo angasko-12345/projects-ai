@@ -167,6 +167,15 @@ class ControllerBase:
             self._root_cache[key] = str(root)
             return root
 
+    def _workspace_resolution(self, directory: str | Path):
+        """Mode resolution for a run target (``git`` vs throwaway sandbox).
+
+        Git mode resolves to the repository root exactly as
+        :meth:`_operation_root` does; non-Git mode's target is the directory
+        itself.  State always stays under ``<target>/.agentops`` either way.
+        """
+        return _ns.resolve_workspace_mode(directory)
+
     def _state_path(self, directory: str | Path) -> Path:
         if self.state_path is not None:
             return self.state_path

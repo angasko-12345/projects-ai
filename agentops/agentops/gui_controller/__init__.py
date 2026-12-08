@@ -51,6 +51,25 @@ from ..execution_model import assess_workflow_readiness
 from ..failure import Failure
 from ..verification_model import VerificationCheck, VerificationReport, VerificationRun
 from ..workflow import WorkflowEngine, STANDARD_TASK_ROLES, verdict_summary_for_task
+from ..workspace import (
+    CopyBackConfirmationRequired,
+    PolicyTier,
+    WorkspaceConfirmationRequired,
+    WorkspaceError,
+    WorkspaceHardBlocked,
+    WorkspaceHardRefused,
+    WorkspaceMode,
+    WorkspacePolicyError,
+    check_workspace_policy,
+    cleanup_sandbox,
+    copy_back,
+    create_sandbox,
+    find_sandbox,
+    preview_copy_back,
+    register_sandbox_workflow,
+    resolve_workspace_mode,
+    sweep_sandboxes,
+)
 from .serializers import (
     serialize_failure,
     serialize_task,

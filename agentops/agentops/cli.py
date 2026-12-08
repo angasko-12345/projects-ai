@@ -23,7 +23,7 @@ from .finalize import (
     record_worktree_provenance,
     retry_merge_for_worktree,
 )
-from .git import GitError, GitWorktreeManager
+from .git import GitError, GitWorktreeManager, Worktree
 from .registry import AgentRegistry
 from .logging import LogManager
 from .persistence import DegradationRecorder, event_emitter
@@ -188,6 +188,7 @@ def build_parser() -> argparse.ArgumentParser:
     task = subcommands.add_parser("task", help="Execute a high-level task workflow")
     task.add_argument("description")
     task.add_argument("--cwd", type=Path, default=Path.cwd())
+    _add_nongit_confirmation_args(task)
     logs = subcommands.add_parser("logs", help="Inspect saved task and runner logs")
     logs.add_argument("--task")
     logs.add_argument("--tail", type=int, default=30)
@@ -246,7 +247,55 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path.cwd(),
         help="Working directory of the target repository (defaults to cwd)",
     )
+    _add_nongit_confirmation_args(workflow)
+    copy_back = subcommands.add_parser(
+        "copy-back",
+        help="Preview (or with --yes, confirm) copying a READY non-Git sandbox back",
+    )
+    copy_back.add_argument(
+        "--cwd",
+        type=Path,
+        default=Path.cwd(),
+        help="Non-Git target directory holding .agentops/sandboxes.json (default: cwd)",
+    )
+    copy_back.add_argument(
+        "--workflow",
+        default=None,
+        help="Workflow id whose sandbox to copy back (default: the only registered one)",
+    )
+    copy_back.add_argument(
+        "--yes",
+        action="store_true",
+        help="Actually copy back; without it only the preview is printed",
+    )
     return parser
+
+
+def _add_nongit_confirmation_args(parser: argparse.ArgumentParser) -> None:
+    """Non-Git sandbox confirmations for task/workflow (Git targets ignore them).
+
+    ``--confirm-nongit`` answers the policy gate (scratch roots and the
+    10 MiB / 500-file confirmation tier).  ``--copy-back`` authorises copying
+    a READY sandbox's changes into the target when the run finishes.
+    ``--yes`` is shorthand for both.  Without the relevant flag the run
+    fails (policy) or preserves the sandbox awaiting ``agentops copy-back``
+    (READY) -- nothing is ever copied back unconfirmed.
+    """
+    parser.add_argument(
+        "--confirm-nongit",
+        action="store_true",
+        help="Confirm creating a non-Git sandbox for a policy-gated target",
+    )
+    parser.add_argument(
+        "--copy-back",
+        action="store_true",
+        help="Confirm copying a READY non-Git sandbox's changes back to the target",
+    )
+    parser.add_argument(
+        "--yes",
+        action="store_true",
+        help="Confirm both non-Git sandbox creation and copy-back",
+    )
 
 
 def _print_text(text: str) -> None:
@@ -321,6 +370,69 @@ def _cmd_init(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_copy_back(args: argparse.Namespace) -> int:
+    """``agentops copy-back``: preview, or with --yes confirm, a sandbox copy-back.
+
+    Without ``--yes`` this prints the preview and exits 2 having copied
+    nothing.  With ``--yes`` per-file conflicts are refused and reported
+    (exit 1 when any file was refused, the rest still copied); the sandbox
+    is removed only when nothing was refused.
+    """
+    from .workspace import (
+        WorkspaceError,
+        cleanup_sandbox,
+        copy_back,
+        find_sandbox,
+        load_sandbox_registry,
+        preview_copy_back,
+    )
+
+    target = Path(args.cwd)
+    workflow_id = args.workflow
+    if not workflow_id:
+        records = load_sandbox_registry(target)
+        candidates = [record for record in records if record.get("workflow_id")]
+        if len(candidates) != 1:
+            print(
+                "ERROR: copy-back needs --workflow: "
+                f"{len(candidates)} registered sandbox(es) under {target}/.agentops"
+            )
+            return 2
+        workflow_id = str(candidates[0]["workflow_id"])
+    sandbox = find_sandbox(target, workflow_id)
+    if sandbox is None:
+        print(f"ERROR: no registered sandbox for workflow {workflow_id} under {target}")
+        return 2
+    try:
+        preview = preview_copy_back(sandbox)
+    except WorkspaceError as error:
+        print(f"ERROR: {error}")
+        return 1
+    if not args.yes:
+        print(
+            f"Copy-back confirmation required for workflow {workflow_id}: "
+            f"{len(preview.entries)} changed file(s) in {sandbox.path} "
+            f"would be copied into {target}."
+        )
+        for entry in preview.entries:
+            print(f"  {entry.kind:<9} {entry.path}")
+        print("Re-run with --yes to copy these files back.")
+        return 2
+    outcome = copy_back(sandbox, confirmed=True)
+    for relpath in outcome.copied:
+        print(f"copied {relpath}")
+    for relpath in outcome.deleted:
+        print(f"deleted {relpath}")
+    for refusal in outcome.refused:
+        print(f"REFUSED {refusal.path}: {refusal.reason}")
+    if outcome.refused:
+        print(f"Sandbox preserved at {sandbox.path} for inspection (some files refused).")
+        return 1
+    cleanup_sandbox(sandbox)
+    print(f"copied back {len(outcome.copied)} file(s), deleted {len(outcome.deleted)} file(s)")
+    return 0
+
+
 def _cmd_doctor(args: argparse.Namespace) -> int:
     """``agentops doctor``: read-only readiness report; exit 1 on any blocker."""
     import json
@@ -353,6 +465,8 @@ def main(argv: list[str] | None = None, services: CliServices | None = None) -> 
         return _cmd_init(args)
     if args.command == "doctor":
         return _cmd_doctor(args)
+    if args.command == "copy-back":
+        return _cmd_copy_back(args)
     try:
         # The injected bundle is used as-is; only an absent one gets the
         # production wiring, so a test that passes fakes never touches the
@@ -371,15 +485,43 @@ def main(argv: list[str] | None = None, services: CliServices | None = None) -> 
             print(f"{name:<14} {agent.status:<10} {detail}")
         return 0
     command_base = getattr(args, "cwd", None) or Path.cwd()
+    workspace_mode = "git"
+    workspace_target = Path(command_base)
+    workspace_decision = None
     if args.command in ("task", "workflow"):
         # Worktrees require a Git repository, so resolve the canonical root
         # up front: state, logs, and worktree then share one location, and a
         # non-repository directory fails fast without stray .agentops files.
+        # A directory outside any Git repository instead enters non-Git
+        # sandbox mode: the policy gate runs here (before any state exists)
+        # and state lives at <target>/.agentops.  A directory the filesystem
+        # walk calls Git but the manager cannot resolve keeps the old error.
         try:
             state_root = services.worktree_manager().repository_root(command_base) / ".agentops"
         except GitError as error:
-            print(f"ERROR: {error}")
-            return 1
+            from .workspace import (
+                WorkspaceMode,
+                WorkspacePolicyError,
+                check_workspace_policy,
+                resolve_workspace_mode,
+            )
+
+            resolution = resolve_workspace_mode(command_base)
+            if resolution.mode is WorkspaceMode.GIT:
+                print(f"ERROR: {error}")
+                return 1
+            workspace_mode = "nongit"
+            workspace_target = resolution.target
+            confirmed = bool(getattr(args, "yes", False) or getattr(args, "confirm_nongit", False))
+            try:
+                workspace_decision = check_workspace_policy(workspace_target, confirmed=confirmed)
+            except WorkspacePolicyError as policy_error:
+                print(f"ERROR: {policy_error}")
+                return 1
+            except OSError as policy_error:
+                print(f"ERROR: {policy_error}")
+                return 1
+            state_root = workspace_target / ".agentops"
     else:
         state_root = _resolve_state_base(command_base, services.worktree_manager) / ".agentops"
     logs = services.log_manager(state_root / "logs")
@@ -760,7 +902,10 @@ def main(argv: list[str] | None = None, services: CliServices | None = None) -> 
     )
     manager = services.worktree_manager()
     worktree = None
-    workflow_id = None
+    sandbox = None
+    sandbox_pending_copy_back = False
+    sandbox_copied_back = False
+    sandbox_refused: tuple[object, ...] = ()
     remove_worktree = False
     # SIGINT -> cooperative cancel for this executing command only.  The
     # prior handler is restored in the finally below on every exit path
@@ -782,9 +927,29 @@ def main(argv: list[str] | None = None, services: CliServices | None = None) -> 
             except ValueError as error:
                 print(f"ERROR: invalid workflow tasks: {error}")
                 return 2
-        worktree = manager.create(args.cwd, description)
+        if workspace_mode == "nongit":
+            from .workspace import create_sandbox, register_sandbox_workflow
+
+            sandbox = create_sandbox(
+                workspace_target,
+                confirmed=True,
+                estimate=workspace_decision.estimate if workspace_decision else None,
+            )
+            worktree = Worktree(
+                workspace_target,
+                sandbox.path,
+                sandbox.branch,
+                sandbox.branch,
+                sandbox.base_commit,
+            )
+        else:
+            worktree = manager.create(args.cwd, description)
         if specifications is not None:
             workflow_id, _ = engine.create_workflow(description, specifications)
+            if sandbox is not None:
+                from .workspace import register_sandbox_workflow
+
+                register_sandbox_workflow(sandbox, workflow_id)
             asyncio.run(engine.execute(workflow_id, worktree.path, cancel_event))
             # Custom DAGs get the same READY contract as the standard flow:
             # passed+verified verification, a passed review, and evidence.
@@ -803,6 +968,10 @@ def main(argv: list[str] | None = None, services: CliServices | None = None) -> 
             workflow_id,
             DegradationRecorder(emit=event_emitter(state.record_typed_event)),
         )
+        if sandbox is not None:
+            from .workspace import register_sandbox_workflow
+
+            register_sandbox_workflow(sandbox, workflow_id)
         finalization = WorktreeFinalization(changed=False, merged=False, conflict_error=None)
         # One authoritative rule, shared with the desktop client:
         # READY merges; not READY commits and PRESERVES the worktree. Unverified
@@ -816,7 +985,26 @@ def main(argv: list[str] | None = None, services: CliServices | None = None) -> 
         # `UNVERIFIED` was introduced to prevent one layer up.
         changed = False
         merged = False
-        if result.ready or _implementation_passed(state, workflow_id):
+        if sandbox is not None:
+            # Non-Git finalize mirrors the controller: checkpoint-commit in
+            # the sandbox only, never merge.  READY without --copy-back
+            # preserves the sandbox awaiting `agentops copy-back --yes`.
+            if result.ready or _implementation_passed(state, workflow_id):
+                changed = manager.commit_changes(worktree, f"agentops: {description}")
+                if result.ready:
+                    confirm_copy_back = bool(
+                        getattr(args, "yes", False) or getattr(args, "copy_back", False)
+                    )
+                    if confirm_copy_back:
+                        from .workspace import copy_back
+
+                        outcome = copy_back(sandbox, confirmed=True)
+                        sandbox_copied_back = True
+                        sandbox_refused = outcome.refused
+                        changed = bool(outcome.copied or outcome.deleted)
+                    else:
+                        sandbox_pending_copy_back = True
+        elif result.ready or _implementation_passed(state, workflow_id):
             finalization = services.finalize(
                 manager,
                 state,
@@ -856,7 +1044,19 @@ def main(argv: list[str] | None = None, services: CliServices | None = None) -> 
                     f"rather than verified. `agentops verify --run {run.id}` "
                     f"lists each reason."
                 )
-        if merged:
+        if sandbox is not None and sandbox_copied_back:
+            print("copied sandbox changes back to the target")
+            for refusal in sandbox_refused:
+                print(
+                    f"REFUSED {getattr(refusal, 'path', refusal)}: "
+                    f"{getattr(refusal, 'reason', 'target changed since snapshot')}"
+                )
+        elif sandbox is not None and sandbox_pending_copy_back:
+            print(
+                "READY: sandbox preserved awaiting copy-back confirmation at "
+                f"{sandbox.path} (run `agentops copy-back --workflow {workflow_id} --yes`)"
+            )
+        elif merged:
             print("merged worktree changes")
         elif changed:
             # Limbo: committed to the agentops branch, deliberately not merged.
@@ -868,7 +1068,16 @@ def main(argv: list[str] | None = None, services: CliServices | None = None) -> 
         return 1
     finally:
         _restore_sigint_cancel(sigint_prior)
-        if worktree is not None and remove_worktree:
+        if sandbox is not None:
+            if sandbox_pending_copy_back:
+                print(f"Sandbox preserved at {sandbox.path} awaiting copy-back confirmation.")
+            elif sandbox_copied_back and sandbox_refused:
+                print(f"Sandbox preserved at {sandbox.path} for inspection (files refused).")
+            else:
+                from .workspace import cleanup_sandbox
+
+                cleanup_sandbox(sandbox)
+        elif worktree is not None and remove_worktree:
             try:
                 manager.remove(worktree)
             except GitError as error:
