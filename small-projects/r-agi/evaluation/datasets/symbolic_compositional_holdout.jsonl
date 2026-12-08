@@ -1,0 +1,32 @@
+{"id": "sym.001", "input": "solve 2x + 1 = 5", "category": "equation", "expect": {"kind": "math", "contains": ["x = 2"]}}
+{"id": "sym.002", "input": "solve x^2 - 4 = 0", "category": "equation", "expect": {"kind": "math", "contains": ["x = -2, x = 2"]}}
+{"id": "sym.003", "input": "what is x if 3x = 12", "category": "equation", "expect": {"kind": "math", "contains": ["x = 4"]}}
+{"id": "sym.004", "input": "solve x/2 = 7", "category": "equation", "expect": {"kind": "math", "contains": ["x = 14"]}}
+{"id": "sym.005", "input": "find x if x + 9 = 4", "category": "equation", "expect": {"kind": "math", "contains": ["x = -5"]}}
+{"id": "sym.006", "input": "2x + 1 = 5", "category": "equation", "expect": {"kind": "math", "contains": ["x = 2"]}}
+{"id": "sym.007", "input": "solve x + y = 3 and x - y = 1", "category": "system", "expect": {"kind": "math", "contains": ["x = 2, y = 1"], "meta": {"math_kind": "solve_system"}}}
+{"id": "sym.008", "input": "2x + y = 4, x - y = 1", "category": "system", "expect": {"kind": "math", "contains": ["x = 5/3, y = 2/3"], "meta": {"math_kind": "solve_system"}}}
+{"id": "sym.009", "input": "solve 3x + y = 9, x + 2y = 8", "category": "system", "expect": {"kind": "math", "contains": ["x = 2, y = 3"], "meta": {"math_kind": "solve_system"}}}
+{"id": "sym.010", "input": "solve x + y = 3 and x + y = 4", "category": "system", "expect": {"kind": "math", "contains": ["No solution"]}}
+{"id": "sym.011", "input": "evaluate 2x + 1 > 2", "category": "inequality", "expect": {"kind": "math", "contains": ["x > 1/2"]}}
+{"id": "sym.012", "input": "solve 2x + 1 > 2", "category": "inequality", "expect": {"kind": "math", "contains": ["x > 1/2"]}}
+{"id": "sym.013", "input": "solve x^2 - 4 <= 0", "category": "inequality", "expect": {"kind": "math", "contains": ["-2 ≤ x ≤ 2"]}}
+{"id": "sym.014", "input": "solve 2x - 4 < 0", "category": "inequality", "expect": {"kind": "math", "contains": ["x < 2"]}}
+{"id": "sym.015", "input": "evaluate 3 > 5", "category": "inequality", "expect": {"kind": "math", "contains": ["That statement is false."]}}
+{"id": "sym.016", "input": "solve 5 >= 5", "category": "inequality", "expect": {"kind": "math", "contains": ["That statement is true."]}}
+{"id": "sym.017", "input": "solve x + 1 = x + 1", "category": "identity", "expect": {"kind": "math", "contains": ["All real numbers are solutions"]}}
+{"id": "sym.018", "input": "solve x + 1 = x + 2", "category": "identity", "expect": {"kind": "math", "contains": ["No solution", "empty"]}}
+{"id": "sym.019", "input": "compute 2+3*4 and sqrt(16)", "category": "compositional", "expect": {"kind": "math", "contains": ["```\n14\n```", "```\n4\n```"], "meta": {"compositional": true, "clause_kinds": ["math", "math"]}}}
+{"id": "sym.020", "input": "compute 2+3*4; sqrt(16)", "category": "compositional", "expect": {"kind": "math", "contains": ["```\n14\n```", "```\n4\n```"], "meta": {"compositional": true, "clause_kinds": ["math", "math"]}}}
+{"id": "sym.021", "input": "solve 2x + 1 = 5 and 3x = 9", "category": "compositional", "expect": {"kind": "math", "contains": ["x = 2", "x = 3"], "meta": {"compositional": true, "clause_kinds": ["math", "math"]}}}
+{"id": "sym.022", "input": "compute 2+2 and what is gravity", "category": "compositional", "expect": {"kind": "knowledge", "contains": ["Gravity", "```\n4\n```"], "meta": {"compositional": true, "clause_kinds": ["math", "knowledge"]}, "sources_include": ["math", "knowledge"]}}
+{"id": "sym.023", "input": "what is gravity and compute 2+2", "category": "compositional", "expect": {"kind": "knowledge", "contains": ["Gravity", "```\n4\n```"], "meta": {"compositional": true, "clause_kinds": ["knowledge", "math"]}, "sources_include": ["knowledge", "math"]}}
+{"id": "sym.024", "input": "what is the capital of France and compute 2+2", "category": "compositional", "expect": {"kind": "knowledge", "contains": ["Paris"], "meta": {"compositional": true, "clause_kinds": ["fact", "math"]}, "sources_include": ["fact", "math"]}}
+{"id": "sym.r01", "input": "solve x + y > 3", "category": "refusal-inequality", "expect": {"refused": true, "kind_in": ["error"], "contains": ["several variables"]}}
+{"id": "sym.r02", "input": "evaluate x + y > 2", "category": "refusal-inequality", "expect": {"refused": true, "kind_in": ["error"], "contains": ["several variables"]}}
+{"id": "sym.r03", "input": "solve x + y = 3", "category": "refusal-underdetermined", "expect": {"refused": true, "kind_in": ["error"], "contains": ["several variables", "infinitely many"]}}
+{"id": "sym.r04", "input": "solve 2x =", "category": "refusal-missing-side", "expect": {"refused": true, "kind_in": ["error"], "contains": ["missing one side"]}}
+{"id": "sym.r05", "input": "solve x + y = 3 and compute sqrt(9)", "category": "refusal-compositional", "expect": {"refused": true, "kind_in": ["error"], "contains": ["can't be answered on its own"], "meta": {"compositional_failed_clause": "solve x + y = 3"}}}
+{"id": "sym.r06", "input": "compute 2+2 and multiply it by 3", "category": "refusal-pronoun", "expect": {"refused": true, "kind_in": ["error"], "contains": ["Mathematics"]}}
+{"id": "sym.r07", "input": "solve 2x + = 5", "category": "refusal-unparseable", "expect": {"refused": true, "kind_in": ["error"], "contains": ["parse"]}}
+{"id": "sym.r08", "input": "what is x if x + y = 3", "category": "refusal-underdetermined", "expect": {"refused": true, "kind_in": ["error"], "contains": ["infinitely many"]}}

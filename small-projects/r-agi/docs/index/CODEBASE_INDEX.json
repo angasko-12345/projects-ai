@@ -2,21 +2,21 @@
   "generator": "scripts/docs_index.py",
   "note": "Generated from the working tree by scripts/docs_index.py. Do not hand-edit; run the generator instead.",
   "counts": {
-    "python_files": 173,
-    "python_files_production": 106,
-    "python_files_tests": 54,
+    "python_files": 175,
+    "python_files_production": 107,
+    "python_files_tests": 55,
     "python_files_evaluation": 5,
     "python_files_scripts": 2,
     "python_files_root": 3,
-    "source_lines": 47217,
-    "source_lines_production": 34338,
-    "source_lines_tests": 8034,
+    "source_lines": 48005,
+    "source_lines_production": 34907,
+    "source_lines_tests": 8253,
     "source_lines_evaluation": 2188,
     "classes": 225,
-    "methods": 1057,
-    "functions": 354,
-    "test_files": 53,
-    "test_functions": 552,
+    "methods": 1061,
+    "functions": 359,
+    "test_files": 54,
+    "test_functions": 562,
     "knowledge_entries": 200,
     "knowledge_notes": 200,
     "knowledge_tags": 39,
@@ -975,6 +975,38 @@
       }
     },
     {
+      "path": "core/compositional.py",
+      "group": "production",
+      "lines": 132,
+      "docstring": "Deterministic multi-clause decomposition (no model, no recursion).",
+      "classes": 0,
+      "methods": 0,
+      "functions": 2,
+      "test_functions": 0,
+      "fixtures": 0,
+      "project_imports": [],
+      "external_imports": [],
+      "stdlib_imports": [
+        "__future__",
+        "re"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "split_clauses",
+            "line": 70,
+            "decorators": []
+          },
+          {
+            "name": "_flush",
+            "line": 129,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
       "path": "core/context.py",
       "group": "production",
       "lines": 151,
@@ -1330,7 +1362,7 @@
     {
       "path": "core/intent.py",
       "group": "production",
-      "lines": 705,
+      "lines": 725,
       "docstring": "Rule-based intent classification.",
       "classes": 3,
       "methods": 5,
@@ -1412,17 +1444,17 @@
           },
           {
             "name": "_looks_like_math",
-            "line": 667,
+            "line": 671,
             "decorators": []
           },
           {
             "name": "_looks_like_question",
-            "line": 684,
+            "line": 704,
             "decorators": []
           },
           {
             "name": "_strip_lead_ins",
-            "line": 688,
+            "line": 708,
             "decorators": []
           }
         ]
@@ -1866,16 +1898,17 @@
     {
       "path": "core/router.py",
       "group": "production",
-      "lines": 1590,
+      "lines": 1821,
       "docstring": "Explicit, inspectable turn routing.",
       "classes": 4,
-      "methods": 69,
-      "functions": 0,
+      "methods": 72,
+      "functions": 1,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [
         "config",
         "core.answer",
+        "core.compositional",
         "core.context",
         "core.errors",
         "core.feedback",
@@ -1888,6 +1921,7 @@
         "engines.commands",
         "engines.conversation",
         "engines.knowledge",
+        "engines.math_notation",
         "engines.mathematics",
         "engines.reasoning.explain",
         "features.codeintel.query",
@@ -1907,36 +1941,36 @@
         "classes": [
           {
             "name": "TurnHost",
-            "line": 101,
+            "line": 151,
             "methods": [
               {
                 "name": "contexts",
-                "line": 105,
+                "line": 155,
                 "decorators": [
                   "property"
                 ]
               },
               {
                 "name": "current_conversation",
-                "line": 107,
+                "line": 157,
                 "decorators": []
               }
             ]
           },
           {
             "name": "Turn",
-            "line": 111,
+            "line": 161,
             "methods": [
               {
                 "name": "sentiment",
-                "line": 120,
+                "line": 170,
                 "decorators": [
                   "property"
                 ]
               },
               {
                 "name": "intent",
-                "line": 124,
+                "line": 174,
                 "decorators": [
                   "property"
                 ]
@@ -1945,347 +1979,368 @@
           },
           {
             "name": "Route",
-            "line": 129,
+            "line": 179,
             "methods": [
               {
                 "name": "claims",
-                "line": 141,
+                "line": 191,
                 "decorators": []
               }
             ]
           },
           {
             "name": "Router",
-            "line": 145,
+            "line": 195,
             "methods": [
               {
                 "name": "__init__",
-                "line": 148,
+                "line": 198,
                 "decorators": []
               },
               {
                 "name": "dispatch",
-                "line": 155,
+                "line": 208,
                 "decorators": []
               },
               {
                 "name": "describe",
-                "line": 172,
+                "line": 225,
                 "decorators": []
               },
               {
                 "name": "route_names",
-                "line": 184,
+                "line": 237,
                 "decorators": []
               },
               {
                 "name": "_build_routes",
-                "line": 188,
+                "line": 241,
                 "decorators": []
               },
               {
                 "name": "_route_pending_clarification",
-                "line": 323,
+                "line": 383,
                 "decorators": []
               },
               {
                 "name": "_route_riddle",
-                "line": 335,
+                "line": 395,
                 "decorators": []
               },
               {
                 "name": "_route_facts",
-                "line": 338,
+                "line": 398,
                 "decorators": []
               },
               {
                 "name": "_named_fact_sources",
-                "line": 361,
+                "line": 421,
                 "decorators": []
               },
               {
                 "name": "_route_relations",
-                "line": 377,
+                "line": 437,
                 "decorators": []
               },
               {
                 "name": "_route_reasoning",
-                "line": 420,
+                "line": 480,
                 "decorators": []
               },
               {
                 "name": "_route_patch",
-                "line": 457,
+                "line": 517,
+                "decorators": []
+              },
+              {
+                "name": "_route_compositional",
+                "line": 538,
+                "decorators": []
+              },
+              {
+                "name": "_compositional_clause_kind",
+                "line": 648,
+                "decorators": []
+              },
+              {
+                "name": "_compositional_clause_reply",
+                "line": 673,
                 "decorators": []
               },
               {
                 "name": "_route_semantic",
-                "line": 478,
+                "line": 709,
                 "decorators": []
               },
               {
                 "name": "_route_fallback",
-                "line": 489,
+                "line": 720,
                 "decorators": []
               },
               {
                 "name": "_bare_topic_reply",
-                "line": 508,
+                "line": 739,
                 "decorators": []
               },
               {
                 "name": "_route_command",
-                "line": 543,
+                "line": 774,
                 "decorators": []
               },
               {
                 "name": "_route_social",
-                "line": 546,
+                "line": 777,
                 "decorators": []
               },
               {
                 "name": "_route_joke",
-                "line": 569,
+                "line": 800,
                 "decorators": []
               },
               {
                 "name": "_route_riddle_start",
-                "line": 572,
+                "line": 803,
                 "decorators": []
               },
               {
                 "name": "_route_math",
-                "line": 583,
+                "line": 814,
                 "decorators": []
               },
               {
                 "name": "_route_plot",
-                "line": 586,
+                "line": 817,
                 "decorators": []
               },
               {
                 "name": "_route_memory",
-                "line": 589,
+                "line": 820,
                 "decorators": []
               },
               {
                 "name": "_route_documents",
-                "line": 610,
+                "line": 841,
                 "decorators": []
               },
               {
                 "name": "_route_knowledge",
-                "line": 618,
+                "line": 849,
                 "decorators": []
               },
               {
                 "name": "_route_clock",
-                "line": 623,
+                "line": 854,
                 "decorators": []
               },
               {
                 "name": "_route_diagnostics",
-                "line": 628,
+                "line": 859,
                 "decorators": []
               },
               {
                 "name": "_route_follow_up",
-                "line": 636,
+                "line": 867,
                 "decorators": []
               },
               {
                 "name": "_route_social_reply",
-                "line": 639,
+                "line": 870,
                 "decorators": []
               },
               {
                 "name": "_math_reply",
-                "line": 657,
+                "line": 888,
                 "decorators": []
               },
               {
                 "name": "_plot_reply",
-                "line": 675,
+                "line": 906,
                 "decorators": []
               },
               {
                 "name": "_memory_save",
-                "line": 693,
+                "line": 924,
                 "decorators": []
               },
               {
                 "name": "_memory_forget",
-                "line": 711,
-                "decorators": []
-              },
-              {
-                "name": "_active_document",
-                "line": 741,
-                "decorators": []
-              },
-              {
-                "name": "_document_summary",
-                "line": 744,
-                "decorators": []
-              },
-              {
-                "name": "_document_search",
-                "line": 766,
-                "decorators": []
-              },
-              {
-                "name": "_document_question",
-                "line": 793,
-                "decorators": []
-              },
-              {
-                "name": "_knowledge_answer",
-                "line": 878,
-                "decorators": []
-              },
-              {
-                "name": "_pending_choice",
-                "line": 910,
-                "decorators": []
-              },
-              {
-                "name": "_clarify_knowledge",
                 "line": 942,
                 "decorators": []
               },
               {
+                "name": "_active_document",
+                "line": 972,
+                "decorators": []
+              },
+              {
+                "name": "_document_summary",
+                "line": 975,
+                "decorators": []
+              },
+              {
+                "name": "_document_search",
+                "line": 997,
+                "decorators": []
+              },
+              {
+                "name": "_document_question",
+                "line": 1024,
+                "decorators": []
+              },
+              {
+                "name": "_knowledge_answer",
+                "line": 1109,
+                "decorators": []
+              },
+              {
+                "name": "_pending_choice",
+                "line": 1141,
+                "decorators": []
+              },
+              {
+                "name": "_clarify_knowledge",
+                "line": 1173,
+                "decorators": []
+              },
+              {
                 "name": "_knowledge_reply",
-                "line": 969,
+                "line": 1200,
                 "decorators": []
               },
               {
                 "name": "_refusal_reply",
-                "line": 1027,
+                "line": 1258,
                 "decorators": []
               },
               {
                 "name": "_time_reply",
-                "line": 1052,
+                "line": 1283,
                 "decorators": []
               },
               {
                 "name": "_date_reply",
-                "line": 1063,
+                "line": 1294,
                 "decorators": []
               },
               {
                 "name": "_follow_up",
-                "line": 1071,
+                "line": 1302,
                 "decorators": []
               },
               {
                 "name": "_joke_reply",
-                "line": 1146,
+                "line": 1377,
                 "decorators": []
               },
               {
                 "name": "set_riddle",
-                "line": 1164,
+                "line": 1395,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "clear_riddle",
-                "line": 1171,
+                "line": 1402,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "_riddle_interaction",
-                "line": 1177,
-                "decorators": []
-              },
-              {
-                "name": "_register_commands",
-                "line": 1278,
-                "decorators": []
-              },
-              {
-                "name": "_handle_command",
-                "line": 1395,
-                "decorators": []
-              },
-              {
-                "name": "_cmd_help",
                 "line": 1408,
                 "decorators": []
               },
               {
+                "name": "_register_commands",
+                "line": 1509,
+                "decorators": []
+              },
+              {
+                "name": "_handle_command",
+                "line": 1626,
+                "decorators": []
+              },
+              {
+                "name": "_cmd_help",
+                "line": 1639,
+                "decorators": []
+              },
+              {
                 "name": "_cmd_about",
-                "line": 1411,
+                "line": 1642,
                 "decorators": []
               },
               {
                 "name": "_cmd_time",
-                "line": 1424,
+                "line": 1655,
                 "decorators": []
               },
               {
                 "name": "_cmd_date",
-                "line": 1427,
+                "line": 1658,
                 "decorators": []
               },
               {
                 "name": "_cmd_math",
-                "line": 1430,
+                "line": 1661,
                 "decorators": []
               },
               {
                 "name": "_cmd_history",
-                "line": 1448,
+                "line": 1679,
                 "decorators": []
               },
               {
                 "name": "_cmd_clear",
-                "line": 1475,
+                "line": 1706,
                 "decorators": []
               },
               {
                 "name": "_cmd_feedback",
-                "line": 1492,
+                "line": 1723,
                 "decorators": []
               },
               {
                 "name": "_cmd_remember",
-                "line": 1536,
+                "line": 1767,
                 "decorators": []
               },
               {
                 "name": "_cmd_recall",
-                "line": 1553,
+                "line": 1784,
                 "decorators": []
               },
               {
                 "name": "_cmd_forget",
-                "line": 1560,
+                "line": 1791,
                 "decorators": []
               },
               {
                 "name": "_cmd_diagnostics",
-                "line": 1571,
+                "line": 1802,
                 "decorators": []
               },
               {
                 "name": "_cmd_settings",
-                "line": 1579,
+                "line": 1810,
                 "decorators": []
               },
               {
                 "name": "_cmd_exit",
-                "line": 1585,
+                "line": 1816,
                 "decorators": []
               }
             ]
           }
         ],
-        "functions": []
+        "functions": [
+          {
+            "name": "_compositional_subject",
+            "line": 133,
+            "decorators": []
+          }
+        ]
       }
     },
     {
@@ -7166,11 +7221,11 @@
     {
       "path": "engines/math_notation.py",
       "group": "production",
-      "lines": 573,
+      "lines": 665,
       "docstring": "The front door to the symbolic engine: notation, tokens and typed requests.",
       "classes": 3,
       "methods": 1,
-      "functions": 11,
+      "functions": 13,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [],
@@ -7242,22 +7297,32 @@
           },
           {
             "name": "parse_request",
-            "line": 312,
+            "line": 317,
+            "decorators": []
+          },
+          {
+            "name": "_split_top_level_and",
+            "line": 565,
+            "decorators": []
+          },
+          {
+            "name": "_system_equations",
+            "line": 596,
             "decorators": []
           },
           {
             "name": "_has_relation",
-            "line": 533,
+            "line": 625,
             "decorators": []
           },
           {
             "name": "_extract_values",
-            "line": 546,
+            "line": 638,
             "decorators": []
           },
           {
             "name": "_split_comparison",
-            "line": 568,
+            "line": 660,
             "decorators": []
           }
         ]
@@ -7266,10 +7331,10 @@
     {
       "path": "engines/mathematics.py",
       "group": "production",
-      "lines": 1821,
+      "lines": 1915,
       "docstring": "Symbolic mathematics engine built on SymPy.",
       "classes": 4,
-      "methods": 27,
+      "methods": 28,
       "functions": 16,
       "test_functions": 0,
       "fixtures": 0,
@@ -7344,113 +7409,120 @@
               },
               {
                 "name": "_derivative",
-                "line": 504,
+                "line": 563,
                 "decorators": []
               },
               {
                 "name": "_integral",
-                "line": 548,
+                "line": 607,
                 "decorators": []
               },
               {
                 "name": "_transform",
-                "line": 614,
+                "line": 673,
                 "decorators": []
               },
               {
                 "name": "_substitute",
-                "line": 650,
+                "line": 709,
                 "decorators": []
               },
               {
+                "name": "_solve_symbol",
+                "line": 751,
+                "decorators": [
+                  "staticmethod"
+                ]
+              },
+              {
                 "name": "_pick_symbol",
-                "line": 692,
+                "line": 768,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "_solve_inequality",
-                "line": 709,
+                "line": 785,
                 "decorators": []
               },
               {
                 "name": "_solve_system",
-                "line": 774,
+                "line": 868,
                 "decorators": []
               },
               {
                 "name": "_limit",
-                "line": 840,
+                "line": 934,
                 "decorators": []
               },
               {
                 "name": "_domain_or_range",
-                "line": 883,
+                "line": 977,
                 "decorators": []
               },
               {
                 "name": "_number_theory",
-                "line": 917,
+                "line": 1011,
                 "decorators": []
               },
               {
                 "name": "_statistics",
-                "line": 1021,
+                "line": 1115,
                 "decorators": []
               },
               {
                 "name": "_parse_matrix",
-                "line": 1109,
+                "line": 1203,
                 "decorators": []
               },
               {
                 "name": "_matrix",
-                "line": 1124,
+                "line": 1218,
                 "decorators": []
               },
               {
                 "name": "_compare",
-                "line": 1176,
+                "line": 1270,
                 "decorators": []
               },
               {
                 "name": "_approximate_expression",
-                "line": 1225,
+                "line": 1319,
                 "decorators": []
               },
               {
                 "name": "_integral_definite",
-                "line": 1248,
+                "line": 1342,
                 "decorators": []
               },
               {
                 "name": "_sanitise",
-                "line": 1294,
+                "line": 1388,
                 "decorators": []
               },
               {
                 "name": "_parse",
-                "line": 1351,
+                "line": 1445,
                 "decorators": []
               },
               {
                 "name": "_symbol_for",
-                "line": 1394,
+                "line": 1488,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "_sample",
-                "line": 1415,
+                "line": 1509,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "_render_figure",
-                "line": 1450,
+                "line": 1544,
                 "decorators": []
               }
             ]
@@ -7464,77 +7536,77 @@
           },
           {
             "name": "_format",
-            "line": 1507,
+            "line": 1601,
             "decorators": []
           },
           {
             "name": "_parse_relations",
-            "line": 1550,
+            "line": 1644,
             "decorators": []
           },
           {
             "name": "_format_relations",
-            "line": 1574,
+            "line": 1668,
             "decorators": []
           },
           {
             "name": "_limit_point",
-            "line": 1578,
+            "line": 1672,
             "decorators": []
           },
           {
             "name": "_format_set",
-            "line": 1589,
-            "decorators": []
-          },
-          {
-            "name": "_solution_text",
-            "line": 1619,
-            "decorators": []
-          },
-          {
-            "name": "_format_matrix",
-            "line": 1642,
-            "decorators": []
-          },
-          {
-            "name": "_format_factorint",
-            "line": 1650,
-            "decorators": []
-          },
-          {
-            "name": "_approximate",
-            "line": 1663,
-            "decorators": []
-          },
-          {
-            "name": "_num",
-            "line": 1677,
-            "decorators": []
-          },
-          {
-            "name": "_has_nested_factorial",
             "line": 1683,
             "decorators": []
           },
           {
+            "name": "_solution_text",
+            "line": 1713,
+            "decorators": []
+          },
+          {
+            "name": "_format_matrix",
+            "line": 1736,
+            "decorators": []
+          },
+          {
+            "name": "_format_factorint",
+            "line": 1744,
+            "decorators": []
+          },
+          {
+            "name": "_approximate",
+            "line": 1757,
+            "decorators": []
+          },
+          {
+            "name": "_num",
+            "line": 1771,
+            "decorators": []
+          },
+          {
+            "name": "_has_nested_factorial",
+            "line": 1777,
+            "decorators": []
+          },
+          {
             "name": "_guard_expression",
-            "line": 1714,
+            "line": 1808,
             "decorators": []
           },
           {
             "name": "_break_discontinuities",
-            "line": 1750,
+            "line": 1844,
             "decorators": []
           },
           {
             "name": "_robust_ylim",
-            "line": 1786,
+            "line": 1880,
             "decorators": []
           },
           {
             "name": "_rule_name",
-            "line": 1801,
+            "line": 1895,
             "decorators": []
           }
         ]
@@ -15858,7 +15930,7 @@
     {
       "path": "tests/test_router.py",
       "group": "tests",
-      "lines": 165,
+      "lines": 174,
       "docstring": "Tests for the explicit routing table (P1).",
       "classes": 0,
       "methods": 0,
@@ -15884,52 +15956,52 @@
         "functions": [
           {
             "name": "_turn",
-            "line": 51,
-            "decorators": []
-          },
-          {
-            "name": "test_route_order_is_the_documented_precedence",
             "line": 60,
             "decorators": []
           },
           {
+            "name": "test_route_order_is_the_documented_precedence",
+            "line": 69,
+            "decorators": []
+          },
+          {
             "name": "test_every_intent_is_claimed_by_exactly_one_route",
-            "line": 68,
+            "line": 77,
             "decorators": []
           },
           {
             "name": "test_describe_mirrors_the_route_table",
-            "line": 86,
+            "line": 95,
             "decorators": []
           },
           {
             "name": "test_dispatch_records_the_route_it_used",
-            "line": 94,
+            "line": 103,
             "decorators": []
           },
           {
             "name": "test_router_raises_when_the_table_cannot_answer",
-            "line": 101,
+            "line": 110,
             "decorators": []
           },
           {
             "name": "test_the_router_registers_every_command",
-            "line": 114,
+            "line": 123,
             "decorators": []
           },
           {
             "name": "test_a_command_clears_a_pending_clarification",
-            "line": 119,
+            "line": 128,
             "decorators": []
           },
           {
             "name": "test_the_router_flag_is_mirrored_to_preferences",
-            "line": 143,
+            "line": 152,
             "decorators": []
           },
           {
             "name": "test_timings_name_the_stage_and_the_route",
-            "line": 156,
+            "line": 165,
             "decorators": []
           }
         ]
@@ -16625,6 +16697,101 @@
           {
             "name": "test_every_feature_switch_has_a_web_control",
             "line": 61,
+            "decorators": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "tests/test_symbolic_compositional.py",
+      "group": "tests",
+      "lines": 210,
+      "docstring": "Tests for NL-to-SymPy upgrades and deterministic compositional turns.",
+      "classes": 0,
+      "methods": 0,
+      "functions": 12,
+      "test_functions": 10,
+      "fixtures": 1,
+      "project_imports": [
+        "core.compositional",
+        "core.intent",
+        "engines.mathematics"
+      ],
+      "external_imports": [
+        "pytest"
+      ],
+      "stdlib_imports": [
+        "__future__",
+        "json",
+        "pathlib"
+      ],
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "_benchmark_cases",
+            "line": 32,
+            "decorators": []
+          },
+          {
+            "name": "engine",
+            "line": 41,
+            "decorators": [
+              "pytest.fixture(scope='module')"
+            ]
+          },
+          {
+            "name": "test_symbolic_phrasings",
+            "line": 73,
+            "decorators": [
+              "pytest.mark.parametrize(('text', 'expected'), [('solve 2x + 1 = 5', 'x = 2'), ('solve x^2 - 4 = 0', 'x = -2, x = 2'), ('what is x if 3x = 12', 'x = 4'), ('find x if x + 9 = 4', 'x = -5'), ('solve x + y = 3 and x - y = 1', 'x = 2, y = 1'), ('2x + y = 4, x - y = 1', 'x = 5/3, y = 2/3'), ('evaluate 2x + 1 > 2', 'x > 1/2'), ('solve 2x + 1 > 2', 'x > 1/2'), ('solve x^2 - 4 <= 0', '-2 ≤ x ≤ 2'), ('evaluate 3 > 5', 'That statement is false.'), ('solve 5 >= 5', 'That statement is true.'), ('solve x + 1 = x + 1', 'All real numbers are solutions (x ∈ ℝ): both sides are identical.'), ('solve x + 1 = x + 2', 'No solution — the solution set is empty (∅): the two sides always differ by -1.')])"
+            ]
+          },
+          {
+            "name": "test_ambiguous_math_is_refused_not_guessed",
+            "line": 87,
+            "decorators": [
+              "pytest.mark.parametrize('text', ['solve x + y > 3', 'evaluate x + y > 2', 'solve x + y = 3', 'solve 2x =', 'what is x if x + y = 3'])"
+            ]
+          },
+          {
+            "name": "test_bare_system_is_routed_to_math",
+            "line": 92,
+            "decorators": []
+          },
+          {
+            "name": "test_splitter_joins_on_and_and_semicolon_only_at_top_level",
+            "line": 101,
+            "decorators": []
+          },
+          {
+            "name": "test_splitter_declines_pronouns_dependents_and_runaway_counts",
+            "line": 117,
+            "decorators": []
+          },
+          {
+            "name": "test_system_joined_by_and_is_not_decomposed",
+            "line": 133,
+            "decorators": []
+          },
+          {
+            "name": "test_compound_math_turn_keeps_per_clause_provenance",
+            "line": 142,
+            "decorators": []
+          },
+          {
+            "name": "test_pronoun_compound_turn_is_not_decomposed",
+            "line": 151,
+            "decorators": []
+          },
+          {
+            "name": "test_benchmark_dataset_is_well_formed",
+            "line": 161,
+            "decorators": []
+          },
+          {
+            "name": "test_symbolic_compositional_holdout",
+            "line": 174,
             "decorators": []
           }
         ]

@@ -23,6 +23,14 @@ from engines.knowledge import KnowledgeEngine, KnowledgeEntry
 #: `semantic`. A question such as "what causes tides" must consult the curated
 #: edge table before the semantic layer treats it as a list or a comparison, but
 #: after a structured fact lookup, which owns plain attribute questions.
+#:
+#: Deliberate change (symbolic/compositional): `compositional` was inserted
+#: between `patch` and `semantic`. A ';'/'and'-joined turn whose clauses are
+#: each independently answerable (at least one of them math) must be split
+#: before the semantic layer, whose tokeniser mangles math operators, but
+#: after the fact/relations/reasoning routes, which keep priority for the
+#: single-request turns they already own. A turn the splitter declines
+#: passes through unchanged.
 PRECEDENCE = (
     "pending_clarification",
     "riddle",
@@ -30,6 +38,7 @@ PRECEDENCE = (
     "relations",
     "reasoning",
     "patch",
+    "compositional",
     "semantic",
     "command",
     "social",
