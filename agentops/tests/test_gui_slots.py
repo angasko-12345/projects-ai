@@ -127,8 +127,16 @@ class FreeTierWindowTest(unittest.TestCase):
         with patch("agentops.gui.views.workflows._confirm", return_value=True):
             pane._apply_merge.click()
             self.assertTrue(wait_until(lambda: bool(self.called("retry_merge"))))
+            # The merge callback refreshes the payload, which re-applies the
+            # canned running state and re-arms the guard. Re-settle right
+            # before the discard click (same GUI-thread turn, so no payload
+            # delivery can interleave) instead of racing the refresh.
+            pane.set_running(False)
+            view._live_running = False
             pane._discard.click()
-            self.assertTrue(wait_until(lambda: bool(self.called("cleanup_worktree"))))
+            self.assertTrue(
+                wait_until(lambda: bool(self.called("cleanup_worktree")), timeout_ms=5000)
+            )
 
 
 if __name__ == "__main__":
