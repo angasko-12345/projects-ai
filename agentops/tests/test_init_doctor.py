@@ -474,6 +474,10 @@ class DoctorSeamTests(unittest.TestCase):
             {"git": "/usr/bin/git", "kilo": "/usr/bin/kilo", "python": "/usr/bin/python"}
         ).to_json()
         self.assertEqual(data["schema"], SCHEMA)
+        # Pin adjusted with justification (PR2 non-Git sandbox): the doctor
+        # JSON schema gains exactly one additive top-level key, "workspace"
+        # (mode/estimate/policy), so non-Git targets can report their sandbox
+        # outcome; every pre-existing key keeps its shape.
         self.assertEqual(
             set(data),
             {
@@ -483,11 +487,13 @@ class DoctorSeamTests(unittest.TestCase):
                 "repository_root",
                 "platform",
                 "config",
+                "workspace",
                 "counts",
                 "agents",
                 "checks",
             },
         )
+        self.assertEqual(data["workspace"], {"mode": "git", "estimate": None, "policy": None})
         self.assertEqual(set(data["counts"]), {OK, WARN, BLOCK})
         self.assertEqual(set(data["config"]), {"source", "path"})
         self.assertEqual(set(data["checks"][0]), {"id", "status", "message", "fix"})
@@ -510,14 +516,14 @@ class DoctorSeamTests(unittest.TestCase):
         json.dumps(data)
 
     def test_broken_setups_block(self):
+        # Pin adjusted with justification (PR2): "not a repo" no longer
+        # blocks -- a non-Git target reports sandbox mode + estimate +
+        # policy outcome instead (covered in test_workspace_nongit.py).
+        # Only hard policy outcomes (drive root / profile / over hard caps)
+        # still block a non-Git target.
         self._config({"kilo": {"command": "kilo"}}, [self.UNITTEST_CHECK])
         cases = {
             "no git": ({"kilo": "/k", "python": "/p"}, {}, "git"),
-            "not a repo": (
-                {"git": "/g", "kilo": "/k", "python": "/p"},
-                {"run": _scripted_git(toplevel=None)},
-                "repository",
-            ),
             "no commits": (
                 {"git": "/g", "kilo": "/k", "python": "/p"},
                 {"run": _scripted_git(toplevel=str(self.repo), head=False)},
