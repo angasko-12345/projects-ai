@@ -396,6 +396,45 @@ def strip_reasoning(text: str) -> str:
     return out.strip()
 
 
+def generation_truncation(completion_tokens, max_new_tokens, ended_with_eos=None) -> dict:
+    """Truncation telemetry for one generation (pure, torch-free).
+
+    The cap is a generation budget, never a model-context limit (see
+    ``smf_runner.DEFAULT_PLANNER_MAX_NEW_TOKENS``). A generation is
+    truncated when it consumes the whole cap without ending on EOS: its
+    would-be length is then unknowable, so ``original_tokens`` is ``None``
+    and ``kept_tokens`` records what was actually emitted. Ending exactly
+    at the cap *with* EOS is a complete answer, not a truncation.
+    """
+    kept = int(completion_tokens or 0)
+    cap = int(max_new_tokens or 0) or None
+    truncated = bool(cap and kept >= cap and ended_with_eos is not True)
+    return {
+        "truncated": truncated,
+        "original_tokens": None if truncated else kept,
+        "kept_tokens": kept,
+        "max_new_tokens": cap,
+        "finish_reason": "length" if truncated else "stop",
+    }
+
+
+def ensure_rec_truncation(rec: dict, max_new_tokens=None) -> dict:
+    """Fill truncation telemetry into a generation record when absent.
+
+    Records produced by :class:`Generator` already carry explicit fields
+    (with EOS knowledge); any other/fake generator record gets the same
+    fields derived from its token count, so the planner/specialist suite
+    records can never silently omit truncation. Existing explicit values
+    are never overwritten.
+    """
+    out = dict(rec or {})
+    cap = out.get("max_new_tokens") or max_new_tokens
+    derived = generation_truncation(out.get("completion_tokens"), cap)
+    for key, value in derived.items():
+        out.setdefault(key, value)
+    return out
+
+
 def template_supports(tokenizer, kwarg: str) -> bool:
     tmpl = getattr(tokenizer, "chat_template", None) or ""
     if isinstance(tmpl, dict):
@@ -458,12 +497,17 @@ class Generator:
         gen_ids = out[0][prompt_len:]
         completion = self.tokenizer.decode(gen_ids, skip_special_tokens=True)
         n_tok = int(gen_ids.shape[0])
+        eos_id = getattr(self.tokenizer, "eos_token_id", None)
+        eos_ids = {int(e) for e in eos_id} if isinstance(eos_id, (list, tuple)) \
+            else ({int(eos_id)} if eos_id is not None else set())
+        ended_with_eos = bool(n_tok and eos_ids and int(gen_ids[-1]) in eos_ids)
         rec = {
             "prompt_tokens": int(prompt_len),
             "completion_tokens": n_tok,
             "latency_s": round(dt, 3),
             "tokens_per_s": round(n_tok / dt, 2) if dt > 0 else None,
             "peak_vram_gb": round(torch.cuda.max_memory_allocated() / 1e9, 3) if torch.cuda.is_available() else None,
+            **generation_truncation(n_tok, n_new, ended_with_eos),
         }
         self.records.append(rec)
         return completion, rec
@@ -500,4 +544,7 @@ def summarise(step_records: list[dict]) -> dict:
         "avg_tokens_per_s": round(sum(tps) / len(tps), 2) if tps else None,
         "peak_vram_gb": max(vram) if vram else None,
         "total_completion_tokens": sum(r.get("completion_tokens") or 0 for r in step_records),
+        "truncated_steps": sum(1 for r in step_records if r.get("truncated")),
+        "truncation_rate": round(
+            sum(1 for r in step_records if r.get("truncated")) / n, 4) if n else 0.0,
     }

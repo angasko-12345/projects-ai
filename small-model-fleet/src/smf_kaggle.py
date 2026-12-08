@@ -224,7 +224,9 @@ def run_suite(gen, kind, max_new_tokens=None, tools_kwarg=True, native_tool_role
             max_new_tokens=max_new_tokens or 512,
         )
     else:
-        records, per_case = runner.run_planner_suite(gen, cases_file, meta, system_prompt, max_new_tokens=max_new_tokens or 4096)
+        records, per_case = runner.run_planner_suite(
+            gen, cases_file, meta, system_prompt,
+            max_new_tokens=max_new_tokens or runner.DEFAULT_PLANNER_MAX_NEW_TOKENS)
     metrics = runner.suite_metrics(records, per_case)
     metrics["suite"] = cases_file.get("suite")
     metrics["suite_version"] = cases_file.get("version")
