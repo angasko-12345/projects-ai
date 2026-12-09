@@ -207,10 +207,27 @@
           <input id="remoteEnabled" type="checkbox">
           <label for="remoteEnabled">Enable Remote MCP on port 6768</label>
         </div>
+        <div class="tunnel-controls">
+          <div class="button-row">
+            <button type="button" id="startTunnelButton" class="button primary">Start tunnel automatically</button>
+            <button type="button" id="stopTunnelButton" class="button secondary" hidden>Stop tunnel</button>
+          </div>
+          <p id="tunnelStatus" class="state-note" role="status" aria-live="polite">Loading tunnel status.</p>
+          <div id="mcpUrlBlock" class="mcp-url-block" hidden>
+            <div class="field">
+              <label for="mcpUrlField">MCP URL</label>
+              <input id="mcpUrlField" type="text" readonly autocomplete="off" spellcheck="false">
+            </div>
+            <div class="button-row">
+              <button type="button" id="copyMcpButton" class="button secondary">Copy MCP URL</button>
+              <p id="copyMcpFeedback" class="feedback" role="status" aria-live="polite"></p>
+            </div>
+          </div>
+        </div>
         <div class="field">
           <label for="remoteTunnelHost">Tunnel host</label>
           <input id="remoteTunnelHost" type="text" autocomplete="off" spellcheck="false" placeholder="abc.trycloudflare.com">
-          <p class="field-note">Leave empty until cloudflared prints your hostname.</p>
+          <p class="field-note">Filled automatically when you start the tunnel.</p>
         </div>
         <button type="submit" id="saveTunnelHostButton" class="button secondary">Save tunnel host</button>
         <div class="checkbox-row">

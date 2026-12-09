@@ -90,9 +90,11 @@ class BridgeHTTPServer(ThreadingHTTPServer):
         token: str | None = None,
         token_file: str | Path | None = None,
         static_root: Path | None = None,
+        tunnel_manager: object | None = None,
     ) -> None:
         super().__init__(address, handler)
         self.store = store
+        self.tunnel_manager = tunnel_manager
         self._token_lock = threading.RLock()
         self._token_file = Path(token_file) if token_file is not None else None
         # Precedence: explicit argument, then env, then existing token file,
@@ -693,10 +695,23 @@ class Handler(BaseHTTPRequestHandler):
                     )
             return 200, store.set_remote_settings(**kwargs)
 
+        if head == ["remote", "tunnel", "start"] and method == "POST":
+            return 200, self._tunnel_manager().start()
+        if head == ["remote", "tunnel", "stop"] and method == "POST":
+            return 200, self._tunnel_manager().stop()
+        if head == ["remote", "tunnel", "status"] and method == "GET":
+            return 200, self._tunnel_manager().status()
+
         if head == ["dashboard"] and method == "GET":
             return 200, store.dashboard()
 
         raise ApiError(404, "No such endpoint.")
+
+    def _tunnel_manager(self) -> object:
+        manager = getattr(self.server, "tunnel_manager", None)
+        if manager is None:
+            raise ApiError(503, "tunnel_unavailable")
+        return manager
 
     def _channel_send(self, provider: str, data: dict) -> tuple[int, object]:
         store = self.server.store
@@ -824,6 +839,7 @@ def make_server(
     token_file: str | Path | None = None,
     store: BridgeStore | None = None,
     token: str | None = None,
+    tunnel_manager: object | None = None,
 ) -> tuple[BridgeHTTPServer, str]:
     """Create a loopback server. Returns (server, token).
 
@@ -837,6 +853,7 @@ def make_server(
         store=owned_store,
         token=token,
         token_file=token_file,
+        tunnel_manager=tunnel_manager,
     )
     return server, server.token
 

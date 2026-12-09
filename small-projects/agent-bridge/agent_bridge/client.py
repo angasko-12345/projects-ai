@@ -364,5 +364,14 @@ class BridgeClient:
             payload["auto_approve"] = auto_approve
         return self._request("POST", "/api/remote/settings", payload)
 
+    def start_tunnel(self) -> Any:
+        return self._request("POST", "/api/remote/tunnel/start", {})
+
+    def stop_tunnel(self) -> Any:
+        return self._request("POST", "/api/remote/tunnel/stop", {})
+
+    def tunnel_status(self) -> Any:
+        return self._request("GET", "/api/remote/tunnel/status")
+
 
 __all__ = ["BridgeClient", "BridgeError", "DEFAULT_BASE_URL"]
