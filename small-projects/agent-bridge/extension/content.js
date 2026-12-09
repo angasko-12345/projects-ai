@@ -467,6 +467,10 @@
 
   chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
     if (!message) return false;
+    if (message.type === "relay-ping") {
+      sendResponse({ ok: true });
+      return false;
+    }
     if (message.type === "inject-message") {
       handleInjectMessage(message.message || {}).then(function (result) {
         sendResponse(result);

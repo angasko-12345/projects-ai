@@ -2,7 +2,7 @@
 
 const DEFAULT_SERVER = "http://127.0.0.1:6767";
 const POLL_INTERVAL_MS = 4000;
-const INJECT_ACK_TIMEOUT_MS = 8000;
+const INJECT_ACK_TIMEOUT_MS = 15000;
 const CONVERSATION_CACHE_MS = 15000;
 const DEFAULT_COOLDOWN_SEC = 8;
 const SITE_CHANNELS = {
@@ -212,6 +212,14 @@ function restoreRelayStates() {
           await ensureTabIdentity(tabId, site);
         } catch {
           // Keep the restored fields; registration below is best effort.
+        }
+        const ping = await sendToTabWithAck(tabId, { type: "relay-ping" }, 5000);
+        if (!ping || !ping.ok) {
+          if (ping && ping.noReceiver) {
+            delete persistedRelayStates[tabIdStr];
+            markStopped(tabId, "This tab lost its connection to the extension. Reload this chat tab, then turn Auto-relay on again.");
+          }
+          continue;
         }
         setAutoDiscardable(tabId, false);
         try {
@@ -490,10 +498,17 @@ function sendToTabWithAck(tabId, message, timeoutMs) {
     }, timeoutMs);
     try {
       chrome.tabs.sendMessage(Number(tabId), message, function (response) {
-        void chrome.runtime.lastError;
+        const lastError = chrome.runtime && chrome.runtime.lastError;
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        if (lastError) {
+          const text = String(lastError.message || "");
+          const noReceiver = text.indexOf("Receiving end does not exist") !== -1
+            || text.indexOf("Could not establish connection") !== -1;
+          resolve(noReceiver ? { ok: false, noReceiver: true, reason: text } : null);
+          return;
+        }
         resolve(response || null);
       });
     } catch {
@@ -651,6 +666,9 @@ async function pollTab(tabId) {
         state.lastInjectAt = Date.now();
         state.injectFailures = 0;
         persistRelayStates();
+      } else if (ack && ack.noReceiver) {
+        markStopped(key, "This tab lost its connection to the extension. Reload this chat tab, then turn Auto-relay on again.");
+        break;
       } else {
         state.injectFailures += 1;
         if (state.injectFailures >= 3) {
