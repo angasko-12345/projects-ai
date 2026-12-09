@@ -37,6 +37,10 @@ const state = {
   activeTab: "chats",
   rotateTimerId: null,
   rotateArmed: false,
+  deleteTimerId: null,
+  deleteArmed: false,
+  deleteConversationId: null,
+  deleteBusy: false,
   pendingApprovalsCount: 0,
   pendingRelayCount: 0,
   approvalsCountKnown: false,
@@ -858,6 +862,12 @@ function renderAutoControls(conversation) {
     elements.stopAutoButton.hidden = !(has && (autoState === "on" || autoState === "paused"));
     elements.stopAutoButton.disabled = !has;
   }
+  if (elements.deleteChatButton) {
+    const armedForThis = has && state.deleteArmed
+      && String(state.deleteConversationId) === String(conversation.id);
+    if (!has || (state.deleteArmed && !armedForThis)) resetDeleteChatButton();
+    elements.deleteChatButton.disabled = !has || state.deleteBusy;
+  }
   if (elements.kickoffButton) elements.kickoffButton.disabled = !has;
   if (elements.pauseBanner) {
     elements.pauseBanner.hidden = !(has && autoState === "paused");
@@ -923,6 +933,67 @@ async function stopConversationAuto() {
   const conversation = selectedConversation();
   if (!conversation) return;
   await stopAutoForConversation(conversation.id, elements.autoFeedback);
+}
+
+function resetDeleteChatButton() {
+  if (state.deleteTimerId) {
+    clearTimeout(state.deleteTimerId);
+    state.deleteTimerId = null;
+  }
+  state.deleteArmed = false;
+  state.deleteConversationId = null;
+  const button = elements.deleteChatButton;
+  if (!button) return;
+  button.textContent = "Delete chat";
+  button.classList.remove("is-armed");
+}
+
+async function deleteSelectedChat() {
+  const button = elements.deleteChatButton;
+  if (!button || button.disabled) return;
+  const conversation = selectedConversation();
+  if (!conversation) {
+    showFeedback(elements.autoFeedback, "Select a conversation first, then delete it.", "is-error");
+    return;
+  }
+  if (!state.deleteArmed || String(state.deleteConversationId) !== String(conversation.id)) {
+    state.deleteArmed = true;
+    state.deleteConversationId = conversation.id;
+    button.textContent = "Click again to delete";
+    button.classList.add("is-armed");
+    showFeedback(elements.autoFeedback, "Chat not deleted yet. Select Delete chat again within 5 seconds to delete it.", "is-approval");
+    state.deleteTimerId = setTimeout(function () {
+      resetDeleteChatButton();
+      if (elements.autoFeedback && String(elements.autoFeedback.textContent || "").indexOf("Chat not deleted yet.") === 0) {
+        setFeedback(elements.autoFeedback, "", "");
+      }
+      renderAutoControls(selectedConversation());
+    }, 5000);
+    return;
+  }
+  if (state.deleteTimerId) {
+    clearTimeout(state.deleteTimerId);
+    state.deleteTimerId = null;
+  }
+  state.deleteArmed = false;
+  state.deleteConversationId = null;
+  state.deleteBusy = true;
+  button.disabled = true;
+  button.textContent = "Deleting chat";
+  button.classList.remove("is-armed");
+  try {
+    await api("/api/conversations/" + encodeURIComponent(conversation.id) + "/delete", { method: "POST", body: {} });
+    state.selectedConversationId = null;
+    renderThreadEmpty();
+    await loadConversations({ quiet: true });
+    showFeedback(elements.autoFeedback, "Chat deleted.", "is-success");
+  } catch (error) {
+    showFeedback(elements.autoFeedback, "Chat was not deleted. Cause: " + error.message + " Next action: check the server connection in the header, then select Delete chat again and confirm.", "is-error");
+  } finally {
+    state.deleteBusy = false;
+    resetDeleteChatButton();
+    renderAutoControls(selectedConversation());
+  }
 }
 
 async function copyKickoffPrompt() {
@@ -1811,6 +1882,11 @@ function bindEvents() {
       stopConversationAuto();
     });
   }
+  if (elements.deleteChatButton) {
+    elements.deleteChatButton.addEventListener("click", function () {
+      deleteSelectedChat();
+    });
+  }
   if (elements.stopAutoBannerButton) {
     elements.stopAutoBannerButton.addEventListener("click", function () {
       stopConversationAuto();
@@ -2337,7 +2413,7 @@ async function init() {
     "tokenStatus", "tokenField", "showTokenCheckbox", "tokenFeedback", "copyTokenButton", "loadTokenButton", "rotateTokenButton", "rotateTokenStatus",
     "serverPillDot", "tunnelPillDot", "tunnelPillText", "copyGeminiHeaderButton", "headerCopyFeedback", "agentsPillDot", "agentsCount",
     "conversationSearch", "conversationsErrorBanner", "conversationsErrorText", "conversationRetryButton",
-    "participantList", "autoToggle", "kickoffFirstToggle", "maxTurnsInput", "turnCounter", "stopAutoButton", "kickoffButton", "kickoffFeedback",
+    "participantList", "autoToggle", "kickoffFirstToggle", "maxTurnsInput", "turnCounter", "stopAutoButton", "deleteChatButton", "kickoffButton", "kickoffFeedback",
     "autoFeedback", "pauseBanner", "pauseBannerText", "continueAutoButton", "stopAutoBannerButton",
     "skipLink", "viewTabs", "approvalsBadge", "tab-chats", "tab-waiting", "tab-connections", "tab-tasks",
     "panel-chats", "panel-waiting", "panel-connections", "panel-tasks",

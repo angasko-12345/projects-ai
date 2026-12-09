@@ -821,6 +821,22 @@ class BridgeStore:
                 conversations.append(conversation)
         return conversations
 
+    def delete_conversation(self, conversation_id: int) -> dict | None:
+        """Soft-delete a conversation, keeping its rows for recovery."""
+        with self._lock:
+            row = self.connection.execute(
+                "SELECT id FROM conversations WHERE id = ?",
+                (int(conversation_id),),
+            ).fetchone()
+            if row is None:
+                raise KeyError(f"unknown conversation {conversation_id}")
+            self.connection.execute(
+                "UPDATE conversations SET status = ?, auto_relay = 0, "
+                "updated_at = ? WHERE id = ?",
+                ("deleted", _utc_now(), int(conversation_id)),
+            )
+        return self.get_conversation(int(conversation_id))
+
     def set_conversation_auto(
         self,
         conversation_id: int,

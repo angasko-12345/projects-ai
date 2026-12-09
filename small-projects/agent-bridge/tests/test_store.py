@@ -349,6 +349,36 @@ class StoreTests(unittest.TestCase):
         self.assertFalse(result2["timed_out"])
         self.assertEqual([m["body"] for m in result2["messages"]], ["arrived late"])
 
+    def test_delete_conversation_soft_deletes_and_preserves_rows(self):
+        self.store.register_agent("a")
+        self.store.register_agent("b")
+        conv = self.store.create_conversation(
+            "Delete me", pair_participants=["a", "b"]
+        )
+        message = self.store.add_message(conv["id"], "a", "keep me", recipient="b")
+        self.store.set_conversation_auto(conv["id"], auto_relay=True, max_turns=5)
+        before = self.store.get_conversation(conv["id"])
+        self.assertTrue(before["auto_relay"])
+
+        deleted = self.store.delete_conversation(conv["id"])
+        self.assertEqual(deleted["status"], "deleted")
+        self.assertFalse(deleted["auto_relay"])
+        self.assertEqual(deleted["auto_turns_used"], before["auto_turns_used"])
+        self.assertEqual(deleted["participants"], before["participants"])
+
+        fetched = self.store.get_conversation(conv["id"])
+        self.assertEqual(fetched["status"], "deleted")
+        self.assertFalse(fetched["auto_relay"])
+        open_ids = [item["id"] for item in self.store.list_conversations(status="open")]
+        self.assertNotIn(conv["id"], open_ids)
+        self.assertIn(conv["id"], [item["id"] for item in self.store.list_conversations()])
+        self.assertEqual(
+            [item["id"] for item in self.store.list_messages(conv["id"])],
+            [message["id"]],
+        )
+        with self.assertRaises(KeyError):
+            self.store.delete_conversation(9999)
+
     def test_memory_store(self):
         mem = BridgeStore(":memory:")
         try:

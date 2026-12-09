@@ -584,6 +584,10 @@ async function registerTab(tabId, site) {
 
 function evaluateConversation(tabId, conversation) {
   const conv = conversation || {};
+  if (conv.status === "deleted") {
+    markStopped(tabId, "That conversation was deleted in Agent Bridge.");
+    return false;
+  }
   if (conv.auto_relay === false) {
     markStopped(tabId, "Auto-relay was turned off in Agent Bridge.");
     return false;
