@@ -42,7 +42,10 @@ const state = {
   approvalsCountKnown: false,
   relayCountKnown: false,
   relayMessages: [],
-  relayMode: "pending_approval"
+  relayMode: "pending_approval",
+  remoteSettings: { enabled: false, tunnel_host: null, auto_approve: false },
+  tunnel: { state: "off", url: "", tunnel_host: null, error: null, verified: false },
+  tunnelBusy: false
 };
 
 const TAB_IDS = ["chats", "waiting", "connections", "tasks"];
@@ -297,6 +300,10 @@ function activateTab(tab, options) {
   }
   if (settings.load !== false) {
     loadTabData(nextTab, true);
+    if (nextTab === "connections") {
+      loadRemoteSettings();
+      loadTunnelStatus();
+    }
   }
 }
 
@@ -804,6 +811,181 @@ async function loadRelaySettings() {
   }
 }
 
+function renderRemoteSettings(settings) {
+  state.remoteSettings = {
+    enabled: Boolean(settings && settings.enabled),
+    tunnel_host: settings && settings.tunnel_host ? String(settings.tunnel_host) : null,
+    auto_approve: Boolean(settings && settings.auto_approve)
+  };
+  if (elements.remoteEnabled) elements.remoteEnabled.checked = state.remoteSettings.enabled;
+  if (elements.remoteAutoApprove) elements.remoteAutoApprove.checked = state.remoteSettings.auto_approve;
+  if (elements.remoteTunnelHost && document.activeElement !== elements.remoteTunnelHost) {
+    elements.remoteTunnelHost.value = state.remoteSettings.tunnel_host || "";
+  }
+  let statusText;
+  if (!state.remoteSettings.enabled) {
+    statusText = "Remote MCP is off.";
+  } else if (state.remoteSettings.tunnel_host) {
+    statusText = "Remote MCP is on. Tunnel host: " + state.remoteSettings.tunnel_host + ".";
+  } else {
+    statusText = "Remote MCP is on, tunnel host not set yet.";
+  }
+  if (elements.remoteStatus) setNote(elements.remoteStatus, statusText, false);
+}
+
+async function loadRemoteSettings() {
+  try {
+    const data = await api("/api/remote/settings");
+    renderRemoteSettings(data);
+    return data;
+  } catch (error) {
+    if (elements.remoteStatus) {
+      setNote(elements.remoteStatus, "Remote MCP status is unavailable until settings load. Check the server connection, then reopen this tab.", true);
+    }
+    setFeedback(elements.remoteFeedback, "Remote MCP settings could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then reopen the Connections tab or reload the page.", "is-error");
+    return null;
+  }
+}
+
+async function saveRemoteSettings(patch, successText) {
+  const controls = [elements.remoteEnabled, elements.remoteTunnelHost, elements.remoteAutoApprove, elements.saveTunnelHostButton];
+  for (const control of controls) {
+    if (control) control.disabled = true;
+  }
+  setFeedback(elements.remoteFeedback, "", "");
+  try {
+    const data = await api("/api/remote/settings", { method: "POST", body: patch });
+    renderRemoteSettings(data);
+    setFeedback(elements.remoteFeedback, successText, "is-success");
+    return true;
+  } catch (error) {
+    setFeedback(elements.remoteFeedback, "Remote MCP setting was not saved. Cause: " + error.message + " Next action: check the server connection in the header, then try again. The previous setting is still in effect.", "is-error");
+    return false;
+  } finally {
+    for (const control of controls) {
+      if (control) control.disabled = false;
+    }
+  }
+}
+
+const TUNNEL_STATES = ["off", "starting", "running", "failed"];
+
+function tunnelMcpUrl(data) {
+  if (data && typeof data.url === "string" && data.url.trim()) return data.url.trim();
+  const host = data && data.tunnel_host ? String(data.tunnel_host).trim() : "";
+  return host ? "https://" + host + "/mcp" : "";
+}
+
+function renderTunnelStatus(data) {
+  const rawState = data && typeof data.state === "string" ? data.state : "off";
+  const tunnelState = TUNNEL_STATES.includes(rawState) ? rawState : "off";
+  const host = data && data.tunnel_host ? String(data.tunnel_host) : "";
+  const error = data && data.error ? String(data.error) : "";
+  const verified = Boolean(data && data.verified);
+  const url = tunnelMcpUrl(data);
+  const previousUrl = state.tunnel.url;
+  state.tunnel = {
+    state: tunnelState,
+    url: url,
+    tunnel_host: host || null,
+    error: error || null,
+    verified: verified
+  };
+
+  if (elements.tunnelStatus) {
+    let text;
+    let isError = false;
+    if (tunnelState === "starting") {
+      text = "Starting tunnel. Waiting for cloudflared to publish a hostname.";
+    } else if (tunnelState === "running" && url) {
+      text = verified
+        ? "Tunnel running. MCP URL: " + url
+        : "Tunnel running, verification still pending. MCP URL: " + url + " Open the URL in a browser to check it responds.";
+    } else if (tunnelState === "running") {
+      text = "The tunnel is running but no hostname was reported yet. Next action: select Start tunnel automatically again, or type the host cloudflared printed into the tunnel host field below.";
+    } else if (tunnelState === "failed") {
+      text = "Tunnel failed: " + (error || "the server reported no cause") + " Next action: select Start tunnel automatically again; if it fails the same way, check that cloudflared is installed and can reach the network.";
+      isError = true;
+    } else {
+      text = "Tunnel stopped.";
+    }
+    setNote(elements.tunnelStatus, text, isError);
+  }
+
+  const busy = Boolean(state.tunnelBusy);
+  const active = tunnelState === "running" || tunnelState === "starting";
+
+  if (elements.startTunnelButton) {
+    elements.startTunnelButton.disabled = busy || tunnelState === "starting";
+    elements.startTunnelButton.textContent = state.tunnelBusy === "start" ? "Starting tunnel..." : "Start tunnel automatically";
+  }
+  if (elements.stopTunnelButton) {
+    elements.stopTunnelButton.hidden = !active;
+    elements.stopTunnelButton.disabled = busy;
+  }
+  if (elements.mcpUrlBlock) {
+    elements.mcpUrlBlock.hidden = !(tunnelState === "running" && Boolean(url));
+  }
+  if (elements.mcpUrlField && document.activeElement !== elements.mcpUrlField) {
+    elements.mcpUrlField.value = url;
+  }
+  if (elements.copyMcFeedback && previousUrl !== url) {
+    setFeedback(elements.copyMcFeedback, "", "");
+  }
+}
+
+async function loadTunnelStatus() {
+  try {
+    const data = await api("/api/remote/tunnel/status");
+    renderTunnelStatus(data);
+  } catch (error) {
+    if (elements.tunnelStatus) {
+      setNote(elements.tunnelStatus, "Tunnel status is unavailable. Cause: " + error.message + " Next action: check the server connection in the header, then reopen the Connections tab or reload the page.", true);
+    }
+  }
+}
+
+async function startTunnel() {
+  if (state.tunnelBusy) return;
+  const previous = state.tunnel;
+  state.tunnelBusy = "start";
+  renderTunnelStatus({ state: "starting", url: null, tunnel_host: previous.tunnel_host, error: null, verified: false });
+  setFeedback(elements.remoteFeedback, "", "");
+  try {
+    // The server can spend up to 60 seconds publishing and verifying, so no client timeout is set here.
+    const data = await api("/api/remote/tunnel/start", { method: "POST", body: {} });
+    state.tunnelBusy = false;
+    renderTunnelStatus(data);
+    if (state.tunnel.state !== "running" && state.tunnel.state !== "failed") {
+      setFeedback(elements.remoteFeedback, "The tunnel did not reach a running state. Next action: read the tunnel status line above, then select Start tunnel automatically again.", "is-error");
+    }
+    await loadRemoteSettings();
+  } catch (error) {
+    state.tunnelBusy = false;
+    renderTunnelStatus(previous);
+    setFeedback(elements.remoteFeedback, "The tunnel did not start. Cause: " + error.message + " Next action: check the server connection in the header, then select Start tunnel automatically again.", "is-error");
+  } finally {
+    state.tunnelBusy = false;
+    renderTunnelStatus(state.tunnel);
+  }
+}
+
+async function stopTunnel() {
+  if (state.tunnelBusy) return;
+  state.tunnelBusy = "stop";
+  renderTunnelStatus(state.tunnel);
+  setFeedback(elements.remoteFeedback, "", "");
+  try {
+    const data = await api("/api/remote/tunnel/stop", { method: "POST", body: {} });
+    renderTunnelStatus(data);
+  } catch (error) {
+    setFeedback(elements.remoteFeedback, "The tunnel did not stop. Cause: " + error.message + " Next action: check the server connection in the header, then select Stop tunnel again.", "is-error");
+  } finally {
+    state.tunnelBusy = false;
+    renderTunnelStatus(state.tunnel);
+  }
+}
+
 function harvestRelayDrafts() {
   const drafts = {};
   if (!elements.relayList) return drafts;
@@ -1147,6 +1329,52 @@ function bindEvents() {
 
   elements.retryHealthButton.addEventListener("click", function () {
     checkHealth();
+  });
+
+  elements.remoteEnabled.addEventListener("change", async function () {
+    const previous = state.remoteSettings.enabled;
+    const next = elements.remoteEnabled.checked;
+    const saved = await saveRemoteSettings({ enabled: next }, next ? "Remote MCP enabled on port 6768." : "Remote MCP disabled.");
+    if (!saved) {
+      elements.remoteEnabled.checked = previous;
+    } else {
+      elements.remoteEnabled.checked = state.remoteSettings.enabled;
+    }
+  });
+
+  elements.remoteAutoApprove.addEventListener("change", async function () {
+    const previous = state.remoteSettings.auto_approve;
+    const next = elements.remoteAutoApprove.checked;
+    const saved = await saveRemoteSettings({ auto_approve: next }, next ? "Auto-approve Remote MCP proposals is on. Proposals are delivered immediately." : "Auto-approve Remote MCP proposals is off. Proposals will wait in Waiting on You.");
+    if (!saved) {
+      elements.remoteAutoApprove.checked = previous;
+    } else {
+      elements.remoteAutoApprove.checked = state.remoteSettings.auto_approve;
+    }
+  });
+
+  elements.remoteSettingsForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const previous = state.remoteSettings.tunnel_host;
+    const value = elements.remoteTunnelHost.value.trim();
+    const saved = await saveRemoteSettings({ tunnel_host: value }, value ? "Tunnel host saved: " + value + "." : "Tunnel host cleared.");
+    if (!saved) {
+      elements.remoteTunnelHost.value = previous || "";
+    } else {
+      elements.remoteTunnelHost.value = state.remoteSettings.tunnel_host || "";
+    }
+  });
+
+  elements.startTunnelButton.addEventListener("click", function () {
+    startTunnel();
+  });
+
+  elements.stopTunnelButton.addEventListener("click", function () {
+    stopTunnel();
+  });
+
+  elements.copyMcpButton.addEventListener("click", function () {
+    copyText(elements.mcpUrlField.value, elements.copyMcpFeedback, "Copied.", elements.mcpUrlField);
   });
 
   elements.relayMode.addEventListener("change", async function () {
@@ -1558,6 +1786,8 @@ async function init() {
     "taskCapability", "taskPriority", "taskProject", "taskConversation", "createTaskFeedback",
     "approvalsStatus", "approvalList", "approvalsEmpty",
     "relayHeading", "relayMode", "relaySettingsFeedback", "relayStatus", "relayList", "relayEmpty",
+    "remoteSettingsForm", "remoteEnabled", "remoteTunnelHost", "remoteAutoApprove", "remoteStatus", "remoteFeedback", "saveTunnelHostButton",
+    "startTunnelButton", "stopTunnelButton", "tunnelStatus", "mcpUrlBlock", "mcpUrlField", "copyMcpButton", "copyMcpFeedback",
     "createProjectForm", "projectName", "projectRootPath", "createProjectFeedback",
     "contextProject", "projectsStatus", "contextStatus", "contextList", "contextEmpty",
     "addContextForm", "contextAuthor", "contextKey", "contextBody", "addContextFeedback", "addContextSubmit",
@@ -1599,6 +1829,8 @@ async function init() {
     loadApprovals({ quiet: false }),
     loadRelayPending({ quiet: false }),
     loadRelaySettings(),
+    loadRemoteSettings(),
+    loadTunnelStatus(),
     loadToken()
   ]);
   if (!state.selectedProjectId && state.projects.length) {

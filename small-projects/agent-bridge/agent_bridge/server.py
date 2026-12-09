@@ -90,9 +90,11 @@ class BridgeHTTPServer(ThreadingHTTPServer):
         token: str | None = None,
         token_file: str | Path | None = None,
         static_root: Path | None = None,
+        tunnel_manager: object | None = None,
     ) -> None:
         super().__init__(address, handler)
         self.store = store
+        self.tunnel_manager = tunnel_manager
         self._token_lock = threading.RLock()
         self._token_file = Path(token_file) if token_file is not None else None
         # Precedence: explicit argument, then env, then existing token file,
@@ -213,6 +215,28 @@ def _int_field(payload: dict, name: str, default: int) -> int:
         return int(value)
     except (TypeError, ValueError) as exc:
         raise ApiError(400, f"Expected a number for {name}.") from exc
+
+
+def _valid_tunnel_host(value: str) -> bool:
+    """True for a bare hostname[:port] with no scheme, path, or userinfo."""
+    text = str(value or "").strip()
+    if not text or "://" in text or "/" in text or "\\" in text or "@" in text:
+        return False
+    if any(character.isspace() for character in text):
+        return False
+    host, sep, port_text = text.rpartition(":")
+    if sep:
+        if not port_text.isdigit() or not 1 <= int(port_text) <= 65535:
+            return False
+    else:
+        host = text
+    if not host or host.startswith(".") or host.endswith("."):
+        return False
+    return all(
+        label and not label.startswith("-") and not label.endswith("-")
+        and all(c.isalnum() or c == "-" for c in label)
+        for label in host.split(".")
+    )
 
 
 def _str(payload: dict, name: str, default: str = "") -> str:
@@ -646,10 +670,48 @@ class Handler(BaseHTTPRequestHandler):
         if len(head) == 3 and head[0] == "channels" and head[2] == "send" and method == "POST":
             return self._channel_send(unquote(head[1]).lower(), body())
 
+        if head == ["remote", "settings"] and method == "GET":
+            return 200, store.get_remote_settings()
+        if head == ["remote", "settings"] and method == "POST":
+            data = body()
+            kwargs: dict[str, object] = {}
+            if "enabled" in data:
+                if not isinstance(data["enabled"], bool):
+                    raise ApiError(400, "enabled must be a boolean.")
+                kwargs["enabled"] = data["enabled"]
+            if "auto_approve" in data:
+                if not isinstance(data["auto_approve"], bool):
+                    raise ApiError(400, "auto_approve must be a boolean.")
+                kwargs["auto_approve"] = data["auto_approve"]
+            if "tunnel_host" in data:
+                tunnel_value = data["tunnel_host"]
+                if tunnel_value is None:
+                    kwargs["tunnel_host"] = None
+                elif isinstance(tunnel_value, str) and _valid_tunnel_host(tunnel_value):
+                    kwargs["tunnel_host"] = tunnel_value.strip()
+                else:
+                    raise ApiError(
+                        400, "tunnel_host must be a bare hostname[:port] with no scheme."
+                    )
+            return 200, store.set_remote_settings(**kwargs)
+
+        if head == ["remote", "tunnel", "start"] and method == "POST":
+            return 200, self._tunnel_manager().start()
+        if head == ["remote", "tunnel", "stop"] and method == "POST":
+            return 200, self._tunnel_manager().stop()
+        if head == ["remote", "tunnel", "status"] and method == "GET":
+            return 200, self._tunnel_manager().status()
+
         if head == ["dashboard"] and method == "GET":
             return 200, store.dashboard()
 
         raise ApiError(404, "No such endpoint.")
+
+    def _tunnel_manager(self) -> object:
+        manager = getattr(self.server, "tunnel_manager", None)
+        if manager is None:
+            raise ApiError(503, "tunnel_unavailable")
+        return manager
 
     def _channel_send(self, provider: str, data: dict) -> tuple[int, object]:
         store = self.server.store
@@ -777,6 +839,7 @@ def make_server(
     token_file: str | Path | None = None,
     store: BridgeStore | None = None,
     token: str | None = None,
+    tunnel_manager: object | None = None,
 ) -> tuple[BridgeHTTPServer, str]:
     """Create a loopback server. Returns (server, token).
 
@@ -790,6 +853,7 @@ def make_server(
         store=owned_store,
         token=token,
         token_file=token_file,
+        tunnel_manager=tunnel_manager,
     )
     return server, server.token
 

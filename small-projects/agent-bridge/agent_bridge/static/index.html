@@ -200,7 +200,44 @@
 
     <div id="gemini-developer-mode" class="ruled-top tab-section">
       <h2>Gemini Developer Mode</h2>
-      <p class="state-note">Not connected yet. Remote MCP arrives in Step 3.</p>
+      <h3>Remote MCP (Gemini)</h3>
+      <form id="remoteSettingsForm" class="stack-form" novalidate>
+        <p id="remoteStatus" class="state-note" role="status">Loading Remote MCP settings.</p>
+        <div class="checkbox-row">
+          <input id="remoteEnabled" type="checkbox">
+          <label for="remoteEnabled">Enable Remote MCP on port 6768</label>
+        </div>
+        <div class="tunnel-controls">
+          <div class="button-row">
+            <button type="button" id="startTunnelButton" class="button primary">Start tunnel automatically</button>
+            <button type="button" id="stopTunnelButton" class="button secondary" hidden>Stop tunnel</button>
+          </div>
+          <p id="tunnelStatus" class="state-note" role="status" aria-live="polite">Loading tunnel status.</p>
+          <div id="mcpUrlBlock" class="mcp-url-block" hidden>
+            <div class="field">
+              <label for="mcpUrlField">MCP URL</label>
+              <input id="mcpUrlField" type="text" readonly autocomplete="off" spellcheck="false">
+            </div>
+            <div class="button-row">
+              <button type="button" id="copyMcpButton" class="button secondary">Copy MCP URL</button>
+              <p id="copyMcpFeedback" class="feedback" role="status" aria-live="polite"></p>
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <label for="remoteTunnelHost">Tunnel host</label>
+          <input id="remoteTunnelHost" type="text" autocomplete="off" spellcheck="false" placeholder="abc.trycloudflare.com">
+          <p class="field-note">Filled automatically when you start the tunnel.</p>
+        </div>
+        <button type="submit" id="saveTunnelHostButton" class="button secondary">Save tunnel host</button>
+        <div class="checkbox-row">
+          <input id="remoteAutoApprove" type="checkbox">
+          <label for="remoteAutoApprove">Auto-approve Remote MCP proposals</label>
+        </div>
+        <p class="field-note">Off: proposals wait in Waiting on You. On: proposals are delivered immediately.</p>
+        <p id="remoteFeedback" class="feedback" role="status" aria-live="polite"></p>
+        <p class="field-note">Run cloudflared tunnel --url http://127.0.0.1:6768 and paste its hostname above. Port 6767 (GUI) is never exposed.</p>
+      </form>
     </div>
 
     <div class="ruled-top tab-section">

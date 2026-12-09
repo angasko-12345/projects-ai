@@ -12,6 +12,8 @@ from typing import Any
 
 DEFAULT_BASE_URL = "http://127.0.0.1:6767"
 
+_UNSET: Any = object()
+
 
 class BridgeError(RuntimeError):
     def __init__(self, status: int, message: str) -> None:
@@ -343,6 +345,33 @@ class BridgeClient:
 
     def dashboard(self) -> Any:
         return self._request("GET", "/api/dashboard")
+
+    def get_remote_settings(self) -> Any:
+        return self._request("GET", "/api/remote/settings")
+
+    def set_remote_settings(
+        self,
+        enabled: bool | None = None,
+        tunnel_host: Any = _UNSET,
+        auto_approve: bool | None = None,
+    ) -> Any:
+        payload: dict[str, Any] = {}
+        if enabled is not None:
+            payload["enabled"] = enabled
+        if tunnel_host is not _UNSET:
+            payload["tunnel_host"] = tunnel_host
+        if auto_approve is not None:
+            payload["auto_approve"] = auto_approve
+        return self._request("POST", "/api/remote/settings", payload)
+
+    def start_tunnel(self) -> Any:
+        return self._request("POST", "/api/remote/tunnel/start", {})
+
+    def stop_tunnel(self) -> Any:
+        return self._request("POST", "/api/remote/tunnel/stop", {})
+
+    def tunnel_status(self) -> Any:
+        return self._request("GET", "/api/remote/tunnel/status")
 
 
 __all__ = ["BridgeClient", "BridgeError", "DEFAULT_BASE_URL"]

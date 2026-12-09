@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import sys
+import threading
 import webbrowser
 from pathlib import Path
 from typing import Any
@@ -14,8 +15,11 @@ from .client import BridgeClient, BridgeError
 from .compat import AGENT_SPECS, CompatApplyError, CompatError
 from .compat import apply_snippet, build_snippet, resolve_target
 from .compat import doctor as compat_doctor
+from .remote_server import make_remote_server
+from .remote_store import RemoteStore
 from .server import LOOPBACK_HOSTNAMES, make_server
 from .store import BridgeStore
+from .tunnel import TunnelManager
 
 
 def _add_connection_args(parser: argparse.ArgumentParser, *, suppress: bool = False) -> None:
@@ -38,6 +42,24 @@ def _serve_port_default() -> int:
         return int(os.environ.get("AGENT_BRIDGE_PORT") or 6767)
     except ValueError:
         return 6767
+
+
+def _remote_port_default() -> int:
+    try:
+        return int(os.environ.get("AGENT_BRIDGE_REMOTE_PORT") or 6768)
+    except ValueError:
+        return 6768
+
+
+def _serve_db_default() -> str:
+    """Prefer the explicit env path, then the shared bridge database."""
+    env_db = os.environ.get("AGENT_BRIDGE_DB")
+    if env_db:
+        return env_db
+    shared = Path("D:/admin/code/projects/small-projects/agent-bridge/agent-bridge.db")
+    if shared.is_file():
+        return shared.as_posix()
+    return "agent-bridge.db"
 
 
 def _resolve_token_file(args: argparse.Namespace) -> str | None:
@@ -81,8 +103,27 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     serve.add_argument(
         "--db",
-        default=os.environ.get("AGENT_BRIDGE_DB") or "agent-bridge.db",
-        help="SQLite database path",
+        default=_serve_db_default(),
+        help=(
+            "SQLite database path (env AGENT_BRIDGE_DB; defaults to the shared "
+            "agent-bridge.db when it exists, else ./agent-bridge.db)"
+        ),
+    )
+    serve.add_argument(
+        "--remote-port",
+        type=int,
+        default=_remote_port_default(),
+        help="Remote MCP port to listen on (env AGENT_BRIDGE_REMOTE_PORT, default 6768)",
+    )
+    serve.add_argument(
+        "--no-tunnel",
+        action="store_true",
+        help="Do not start a cloudflared quick tunnel automatically",
+    )
+    serve.add_argument(
+        "--cloudflared",
+        default=None,
+        help="Path to the cloudflared executable (env CLOUDFLARED, else auto)",
     )
     serve.add_argument("--no-browser", action="store_true", help="Do not open a browser")
 
@@ -234,6 +275,18 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _start_tunnel(manager: TunnelManager) -> None:
+    result = manager.start()
+    if result.get("state") == "running" and result.get("url"):
+        print(
+            f"remote MCP (tunnel): {result['url']} verified={bool(result.get('verified'))}",
+            flush=True,
+        )
+    else:
+        error = result.get("error") or "unknown error"
+        print(f"remote MCP (tunnel) failed: {error}", flush=True)
+
+
 def _serve(args: argparse.Namespace) -> int:
     host = str(args.host or "127.0.0.1").strip().lower()
     if host not in LOOPBACK_HOSTNAMES:
@@ -244,15 +297,49 @@ def _serve(args: argparse.Namespace) -> int:
     if not token_file and db_path != ":memory:":
         token_file = f"{db_path}.token"
     store = BridgeStore(db_path)
+    remote_port = int(getattr(args, "remote_port", 6768))
+    tunnel_manager = TunnelManager(
+        store,
+        remote_port,
+        cloudflared_cmd=getattr(args, "cloudflared", None),
+    )
     server, _token = make_server(
         host=host,
         port=int(args.port),
         token_file=token_file,
         store=store,
         token=getattr(args, "token", None),
+        tunnel_manager=tunnel_manager,
     )
+    remote_db_text = ":memory:" if db_path == ":memory:" else f"{db_path}.remote.db"
+    remote_store = RemoteStore(remote_db_text)
+    remote_server = make_remote_server(
+        port=remote_port,
+        main_store=store,
+        remote_store=remote_store,
+        token_provider=lambda: server.token,
+    )
+    remote_thread = threading.Thread(
+        target=remote_server.serve_forever, daemon=True, name="agent-bridge-remote"
+    )
+    remote_thread.start()
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(url, flush=True)
+    print(
+        f"remote MCP: http://127.0.0.1:{remote_server.server_address[1]}/mcp "
+        "(disabled until enabled in remote settings)",
+        flush=True,
+    )
+    auto_tunnel = not getattr(args, "no_tunnel", False)
+    if os.environ.get("AGENT_BRIDGE_TUNNEL", "").strip() == "0":
+        auto_tunnel = False
+    if auto_tunnel:
+        threading.Thread(
+            target=_start_tunnel,
+            args=(tunnel_manager,),
+            daemon=True,
+            name="agent-bridge-tunnel",
+        ).start()
     if not args.no_browser:
         try:
             webbrowser.open(url)
@@ -263,6 +350,10 @@ def _serve(args: argparse.Namespace) -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        tunnel_manager.stop()
+        remote_server.shutdown()
+        remote_server.server_close()
+        remote_store.close()
         server.server_close()
         store.close()
     return 0

@@ -97,6 +97,18 @@ async function api(path, options) {
   return data;
 }
 
+function migrateLegacyServerUrl(value) {
+  if (!value) return "";
+  try {
+    const parsed = new URL(value);
+    const loopback = parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
+    if (loopback && parsed.port === "8765") return DEFAULT_SERVER;
+  } catch (error) {
+    return "";
+  }
+  return "";
+}
+
 function storageGet(callback) {
   if (!chrome.storage || !chrome.storage.local) {
     callback(new Error("Extension storage is not available in this context."));
@@ -504,7 +516,13 @@ async function init() {
     if (error) {
       setFeedback(elements.settingsFeedback, "Saved settings could not be loaded. Cause: " + error.message + " Next action: enter the server URL and token, then select Save settings.", "is-error");
     } else if (items) {
-      if (items.serverUrl) elements.serverUrlInput.value = String(items.serverUrl);
+      const migrated = migrateLegacyServerUrl(items.serverUrl ? String(items.serverUrl) : "");
+      if (migrated) {
+        storageSet({ serverUrl: migrated }, function () {});
+        elements.serverUrlInput.value = migrated;
+      } else if (items.serverUrl) {
+        elements.serverUrlInput.value = String(items.serverUrl);
+      }
       if (items.token) elements.tokenInput.value = String(items.token);
     }
     detectChannel();
