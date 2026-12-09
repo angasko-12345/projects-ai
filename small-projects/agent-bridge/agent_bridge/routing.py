@@ -57,6 +57,29 @@ def relay_gate(mode: Any, has_to_participant: bool, sender_is_user: bool) -> boo
     return bool(has_to_participant) and normalized != "direct" and not sender_is_user
 
 
+def auto_turn_decision(
+    auto_on: bool,
+    used: int,
+    max_turns: int,
+    has_target: bool,
+    sender_is_user: bool,
+) -> str:
+    """Return how a targeted message should be routed under Auto-Talk.
+
+    ``"deliver"`` is stored with no approval state and spends one turn,
+    ``"pend"`` is held for approval, and ``"gate"`` defers to the existing
+    relay gate behavior. User-sent and untargeted messages never spend a
+    turn, and Auto-Talk only applies while it is on with budget left.
+    """
+    if not has_target or sender_is_user:
+        return "gate"
+    if not auto_on:
+        return "gate"
+    if int(used) < int(max_turns):
+        return "deliver"
+    return "pend"
+
+
 def _parse_time(value: Any) -> datetime | None:
     if value is None:
         return None
@@ -191,6 +214,7 @@ __all__ = [
     "RELAY_MODES",
     "TASK_STATUSES",
     "TASK_TRANSITIONS",
+    "auto_turn_decision",
     "can_transition",
     "choose_task_assignee",
     "presence_is_online",

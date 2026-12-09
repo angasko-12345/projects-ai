@@ -3,32 +3,54 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Agent Bridge</title>
 <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-<a class="skip-link" id="skipLink" href="#panel-chats">Skip to tab panel</a>
+<a class="skip-link" id="skipLink" href="#panel-chats">Skip to content</a>
 
 <header class="site-header">
-  <div class="header-inner">
-    <div class="header-title">
+  <div class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">AB</span>
       <h1>Agent Bridge</h1>
-      <p class="header-sub">Shared conversations, tasks, approvals, and project context for agents and people using this machine.</p>
     </div>
-    <div class="header-controls">
-      <div class="connection-box" aria-live="polite">
-        <span class="connection-label">Server</span>
-        <span id="connectionState" class="connection-state">Checking connection</span>
-        <span id="connectionService" class="muted"></span>
-        <button type="button" id="retryHealthButton" class="button secondary">Retry health check</button>
+
+    <div class="pills" aria-label="Live status">
+      <span class="pill" id="serverPill">
+        <span class="dot dot-gray" id="serverPillDot" aria-hidden="true"></span>
+        <span class="pill-label">Server</span>
+        <span class="pill-value" id="connectionState">Checking</span>
+        <button type="button" id="retryHealthButton" class="link-button">Retry</button>
+      </span>
+      <span class="pill" id="tunnelPill">
+        <span class="dot dot-amber" id="tunnelPillDot" aria-hidden="true"></span>
+        <span class="pill-label">Tunnel</span>
+        <span class="pill-value" id="tunnelPillText">Tunnel not set</span>
+        <button type="button" id="copyGeminiHeaderButton" class="link-button" hidden>Copy Gemini URL</button>
+        <span id="headerCopyFeedback" class="pill-feedback" role="status"></span>
+      </span>
+      <span class="pill" id="agentsPill">
+        <span class="dot dot-gray" id="agentsPillDot" aria-hidden="true"></span>
+        <span class="pill-label">Connected agents</span>
+        <span class="pill-value" id="agentsCount">0</span>
+      </span>
+    </div>
+
+    <div class="header-actions">
+      <div class="identity-field">
+        <label for="identityInput">Your name</label>
+        <input id="identityInput" type="text" autocomplete="off" spellcheck="false" aria-describedby="identityNote">
       </div>
-      <div class="identity-box">
-        <label for="identityInput">Your sender identity</label>
-        <input id="identityInput" type="text" autocomplete="off" spellcheck="false">
-        <p class="field-note">Saved in this browser only. Used as the sender for messages, tasks, and decisions you submit here.</p>
-      </div>
+      <button type="button" id="rotateTokenButton" class="button secondary small">Rotate token</button>
+      <span id="rotateTokenStatus" class="pill-feedback" role="status"></span>
     </div>
   </div>
+
+  <p id="connectionService" class="connection-service" role="status"></p>
+  <p id="identityNote" class="sr-only">Saved in this browser only. Used as the sender for messages, tasks, and decisions you submit here.</p>
+
   <div class="tab-bar">
     <div id="viewTabs" role="tablist" aria-label="Agent Bridge views" class="tablist">
       <button type="button" role="tab" id="tab-chats" class="tab-button" aria-controls="panel-chats" aria-selected="true">Chats</button>
@@ -40,75 +62,116 @@
 </header>
 
 <main class="page">
-  <section id="panel-chats" role="tabpanel" aria-labelledby="tab-chats" tabindex="-1" class="panel focal-panel">
-    <h2 id="conversationsHeading" tabindex="-1">Conversations</h2>
-    <p class="section-intro">Open a conversation, read its thread, and send a message from your identity. Newest messages appear last.</p>
-    <p id="conversationListStatus" class="state-note" role="status">Loading conversations.</p>
+  <section id="panel-chats" role="tabpanel" aria-labelledby="tab-chats" tabindex="-1" class="panel panel-chats">
+    <h2 id="conversationsHeading" class="sr-only" tabindex="-1">Chats</h2>
 
-    <div class="conversation-layout">
-      <div class="conversation-list-pane">
-        <h3>Conversation list</h3>
+    <div id="conversationsErrorBanner" class="banner banner-error" role="alert" hidden>
+      <p id="conversationsErrorText"></p>
+      <button type="button" id="conversationRetryButton" class="button secondary small">Retry</button>
+    </div>
+
+    <div class="chats-shell">
+      <aside class="chat-sidebar" aria-label="Conversations">
+        <div class="sidebar-head">
+          <label class="sr-only" for="conversationSearch">Search conversations</label>
+          <input id="conversationSearch" class="search-input" type="search" placeholder="Search conversations" autocomplete="off" spellcheck="false">
+          <p id="conversationListStatus" class="meta-line" role="status">Loading conversations.</p>
+        </div>
+
         <ul id="conversationList" class="conversation-list"></ul>
-        <p id="conversationListEmpty" class="state-note" hidden>No conversations yet. Create one with the form below.</p>
+        <p id="conversationListEmpty" class="empty-note" hidden>No conversations yet. Create one below.</p>
 
-        <form id="newConversationForm" class="stack-form ruled-top" novalidate>
-          <h4>New conversation</h4>
-          <div class="field">
-            <label for="newConvTitle">Title</label>
-            <input id="newConvTitle" name="title" type="text" required autocomplete="off">
-          </div>
-          <div class="field">
-            <label for="newConvProject">Project (optional)</label>
-            <select id="newConvProject" name="project_id"></select>
-          </div>
-          <div class="field">
-            <label for="newConvChannel">Channel</label>
-            <select id="newConvChannel" name="channel">
-              <option value="shared" selected>shared</option>
-              <option value="consumer:chatgpt">consumer:chatgpt</option>
-              <option value="consumer:claude">consumer:claude</option>
-              <option value="consumer:gemini">consumer:gemini</option>
-              <option value="consumer:aistudio">consumer:aistudio</option>
-              <option value="api:openai">api:openai</option>
-              <option value="api:anthropic">api:anthropic</option>
-              <option value="api:gemini">api:gemini</option>
-            </select>
-          </div>
-          <p id="newConversationFeedback" class="feedback" role="status" aria-live="polite"></p>
-          <button type="submit" class="button primary">Create conversation</button>
-        </form>
-      </div>
-
-      <div class="thread-pane">
-        <h3 id="threadTitle">No conversation selected</h3>
-        <p id="threadMeta" class="muted">Select a conversation from the list to read its messages.</p>
-        <p id="threadStatus" class="state-note" role="status">No thread loaded yet.</p>
-        <ol id="threadMessages" class="thread-messages"></ol>
-
-        <form id="composeForm" class="stack-form" novalidate>
-          <h4>Send a message</h4>
-          <div class="field">
-            <label for="composeBody">Message body</label>
-            <textarea id="composeBody" name="body" rows="4" required></textarea>
-          </div>
-          <div class="field-row">
+        <details class="new-conv" id="newConversationPanel">
+          <summary>New conversation</summary>
+          <form id="newConversationForm" class="stack-form" novalidate>
             <div class="field">
-              <label for="composeRecipient">Recipient (optional)</label>
-              <select id="composeRecipient" name="recipient"></select>
+              <label for="newConvTitle">Title</label>
+              <input id="newConvTitle" name="title" type="text" required autocomplete="off">
             </div>
             <div class="field">
-              <label for="composeKind">Message kind</label>
-              <select id="composeKind" name="kind">
-                <option value="message" selected>message</option>
-                <option value="question">question</option>
-                <option value="proposal">proposal</option>
-                <option value="response">response</option>
+              <label for="newConvProject">Project (optional)</label>
+              <select id="newConvProject" name="project_id"></select>
+            </div>
+            <div class="field">
+              <label for="newConvChannel">Channel</label>
+              <select id="newConvChannel" name="channel">
+                <option value="shared" selected>Shared</option>
+                <option value="consumer:chatgpt">ChatGPT page</option>
+                <option value="consumer:claude">Claude page</option>
+                <option value="consumer:gemini">Gemini page</option>
+                <option value="consumer:aistudio">AI Studio page</option>
+                <option value="api:openai">OpenAI (server key)</option>
+                <option value="api:anthropic">Anthropic (server key)</option>
+                <option value="api:gemini">Gemini (server key)</option>
               </select>
             </div>
+            <p id="newConversationFeedback" class="feedback" role="status" aria-live="polite"></p>
+            <button type="submit" class="button primary">Create conversation</button>
+          </form>
+        </details>
+      </aside>
+
+      <div class="chat-stage" id="chatStage">
+        <div class="chat-bar">
+          <div class="chat-bar-top">
+            <div class="chat-bar-title">
+              <h3 id="threadTitle">No conversation selected</h3>
+              <p id="threadMeta" class="meta-line">Choose a conversation from the list.</p>
+            </div>
+            <div id="participantList" class="participants" aria-label="People and agents in this conversation" hidden></div>
+          </div>
+
+          <div class="chat-controls" aria-label="Auto-Talk controls">
+            <label class="switch-row" for="autoToggle">
+              <input type="checkbox" id="autoToggle">
+              <span>Auto-Talk</span>
+            </label>
+            <div class="turns-field">
+              <label for="maxTurnsInput">Max turns</label>
+              <input id="maxTurnsInput" type="number" min="1" max="50" step="1" inputmode="numeric" value="5">
+            </div>
+            <span id="turnCounter" class="turn-counter">Turn 0/5</span>
+            <button type="button" id="stopAutoButton" class="button danger small" hidden>STOP</button>
+            <button type="button" id="kickoffButton" class="button secondary small">Copy Agent Kickoff</button>
+            <span id="kickoffFeedback" class="inline-feedback" role="status"></span>
+          </div>
+        </div>
+
+        <p id="autoFeedback" class="feedback stage-feedback" role="status" aria-live="polite" hidden></p>
+
+        <div id="pauseBanner" class="banner banner-warn stage-banner" hidden>
+          <p id="pauseBannerText">Auto-Talk paused at the turn limit.</p>
+          <div class="button-row">
+            <button type="button" id="continueAutoButton" class="button primary small">Continue</button>
+            <button type="button" id="stopAutoBannerButton" class="button secondary small">Stop</button>
+          </div>
+        </div>
+
+        <p id="threadStatus" class="state-note thread-status" role="status">No thread loaded yet.</p>
+
+        <ol id="threadMessages" class="thread-messages"></ol>
+
+        <form id="composeForm" class="composer" novalidate>
+          <label class="sr-only" for="composeBody">Message</label>
+          <textarea id="composeBody" name="body" rows="3" placeholder="Write a message..." required></textarea>
+          <div class="composer-row">
+            <div class="composer-field">
+              <label for="composeRecipient">To</label>
+              <select id="composeRecipient" name="recipient"></select>
+            </div>
+            <div class="composer-field">
+              <label for="composeKind">Type</label>
+              <select id="composeKind" name="kind">
+                <option value="message" selected>Message</option>
+                <option value="question">Question</option>
+                <option value="proposal">Proposal</option>
+                <option value="response">Response</option>
+              </select>
+            </div>
+            <button type="submit" id="composeSubmit" class="button primary" disabled>Send</button>
           </div>
           <p id="composeNote" class="field-note">Select a conversation before sending.</p>
           <p id="composeFeedback" class="feedback" role="status" aria-live="polite"></p>
-          <button type="submit" id="composeSubmit" class="button primary" disabled>Send message</button>
         </form>
       </div>
     </div>
@@ -116,34 +179,34 @@
 
   <section id="panel-waiting" role="tabpanel" aria-labelledby="tab-waiting" tabindex="-1" class="panel" hidden>
     <div id="relay-messages">
-      <h2 id="relayHeading" tabindex="-1">Relay messages</h2>
-      <p class="section-intro">Targeted session messages that need a decision appear here. Approve, reject, or edit a message before it is sent. Automatic relay from chat pages arrives in a later step; this page does not read chat pages.</p>
-      <div class="field relay-mode-field">
-        <label for="relayMode">Targeted session messages</label>
+      <h2 id="relayHeading" tabindex="-1">Messages waiting for your OK</h2>
+      <p class="section-intro">Messages aimed at a live chat wait here until you approve, edit, or reject them. Nothing is sent until you decide.</p>
+      <div class="field filter-field">
+        <label for="relayMode">When a message needs your OK</label>
         <select id="relayMode">
-          <option value="pending_approval" selected>Wait for my approval</option>
+          <option value="pending_approval" selected>Wait for my OK</option>
           <option value="direct">Send directly</option>
         </select>
       </div>
       <p id="relaySettingsFeedback" class="feedback" role="status" aria-live="polite"></p>
-      <p id="relayStatus" class="state-note" role="status">Loading relay messages.</p>
+      <p id="relayStatus" class="state-note" role="status">Loading messages.</p>
       <ul id="relayList" class="simple-list"></ul>
-      <p id="relayEmpty" class="state-note" hidden>No targeted session messages are waiting. When the relay mode is set to wait for approval, targeted session messages pause here until you approve, edit, or reject them.</p>
+      <p id="relayEmpty" class="state-note" hidden>No messages are waiting for your OK right now.</p>
     </div>
 
     <div id="approvals" class="ruled-top tab-section">
       <h2 id="approvalsHeading" tabindex="-1">Approvals</h2>
-      <p class="section-intro">Consequential sends wait here as pending approvals before anything is sent. Approve or reject each request by its summary.</p>
+      <p class="section-intro">Sends that need a decision wait here first. Approve or reject each one by its summary.</p>
       <p id="approvalsStatus" class="state-note" role="status">Loading pending approvals.</p>
       <ul id="approvalList" class="simple-list"></ul>
-      <p id="approvalsEmpty" class="state-note" hidden>No pending approvals. Consequential sends that need approval will appear here before they are sent.</p>
+      <p id="approvalsEmpty" class="state-note" hidden>No pending approvals. Requests that need your OK will appear here before anything is sent.</p>
     </div>
   </section>
 
   <section id="panel-connections" role="tabpanel" aria-labelledby="tab-connections" tabindex="-1" class="panel" hidden>
     <div id="agents">
       <h2 id="agentsHeading" tabindex="-1">Agents</h2>
-      <p class="section-intro">Registered agents and the state the server reports for them. Online or offline comes from the server response, not from this page guessing.</p>
+      <p class="section-intro">Agents registered on this server. Online or offline comes from the server response, not from this page guessing.</p>
       <p id="agentsStatus" class="state-note" role="status">Loading agents.</p>
       <ul id="agentList" class="simple-list"></ul>
       <p id="agentsEmpty" class="state-note" hidden>No agents registered yet. Register one with the form below, then it can be addressed in conversations and tasks.</p>
@@ -157,10 +220,10 @@
         <div class="field">
           <label for="agentKind">Kind</label>
           <select id="agentKind" name="kind">
-            <option value="coding" selected>coding</option>
-            <option value="browser">browser</option>
-            <option value="api">api</option>
-            <option value="human">human</option>
+            <option value="coding" selected>Coding</option>
+            <option value="browser">Browser</option>
+            <option value="api">Service</option>
+            <option value="human">Person</option>
           </select>
         </div>
         <div class="field">
@@ -173,39 +236,40 @@
     </div>
 
     <div id="extension-setup" class="ruled-top tab-section">
-      <h2 id="extensionSetupHeading" tabindex="-1">Bridge token and extension setup</h2>
-      <p class="section-intro">The Chrome companion copies a message for you to paste into a chat yourself, and lets you paste the reply back here. It does not read or send inside the chat page.</p>
+      <h2 id="extensionSetupHeading" tabindex="-1">Bridge token and companion setup</h2>
+      <p class="section-intro">The companion panel lives inside your chat tabs. It only reads a reply or presses Send when you turn Auto-relay on for that tab. With Auto-relay off it does nothing inside the page. Auto-relay stops itself at the turn limit, when a sign-in or CAPTCHA check appears, or when you select STOP.</p>
       <ol class="steps-list">
-        <li>In Chrome, open chrome://extensions, turn on Developer mode, choose Load unpacked, and select the agent-bridge extension folder.</li>
+        <li>Open the extensions page (chrome://extensions or brave://extensions), turn on Developer mode, choose Load unpacked, and select the agent-bridge extension folder.</li>
         <li>Copy the token below, paste it into the companion Settings, and select Save settings there.</li>
         <li>Open ChatGPT, Claude, Gemini, or AI Studio in a tab, then open the Agent Bridge Companion panel.</li>
       </ol>
       <p id="tokenStatus" class="state-note" role="status">Loading token.</p>
       <div class="field">
-        <label for="tokenField">Extension token</label>
+        <label for="tokenField">Companion token</label>
         <input id="tokenField" type="password" readonly autocomplete="off" spellcheck="false">
       </div>
       <div class="checkbox-row">
         <input id="showTokenCheckbox" type="checkbox">
         <label for="showTokenCheckbox">Show token</label>
       </div>
-      <p class="field-note">Token is per server run, stored only in the extension's local storage on this machine. Rotating the token replaces it for this server run, so the extension must be given the new token afterwards.</p>
+      <p class="field-note">The token is per server run and stored only in the companion on this machine. Rotating it replaces the token for this run, so the companion must be given the new one afterwards.</p>
       <p id="tokenFeedback" class="feedback" role="status" aria-live="polite"></p>
       <div class="button-row">
         <button type="button" id="copyTokenButton" class="button primary">Copy token</button>
         <button type="button" id="loadTokenButton" class="button secondary">Load token</button>
-        <button type="button" id="rotateTokenButton" class="button secondary">Rotate token</button>
       </div>
     </div>
 
     <div id="gemini-developer-mode" class="ruled-top tab-section">
-      <h2>Gemini Developer Mode</h2>
-      <h3>Remote MCP (Gemini)</h3>
+      <h2>Gemini connection</h2>
+      <p class="section-intro">Use a Gemini chat from another device through a tunnel. This section controls that connection and the tunnel in front of it.</p>
+      <p class="notice notice-warn">Use a Google account you can spare. Automated use can break Google's terms, so do not connect your main account.</p>
+
       <form id="remoteSettingsForm" class="stack-form" novalidate>
-        <p id="remoteStatus" class="state-note" role="status">Loading Remote MCP settings.</p>
+        <p id="remoteStatus" class="state-note" role="status">Loading Gemini connection settings.</p>
         <div class="checkbox-row">
           <input id="remoteEnabled" type="checkbox">
-          <label for="remoteEnabled">Enable Remote MCP on port 6768</label>
+          <label for="remoteEnabled">Turn on the Gemini connection (port 6768)</label>
         </div>
         <div class="tunnel-controls">
           <div class="button-row">
@@ -213,13 +277,13 @@
             <button type="button" id="stopTunnelButton" class="button secondary" hidden>Stop tunnel</button>
           </div>
           <p id="tunnelStatus" class="state-note" role="status" aria-live="polite">Loading tunnel status.</p>
-          <div id="mcpUrlBlock" class="mcp-url-block" hidden>
+          <div id="mcpUrlBlock" class="url-block" hidden>
             <div class="field">
-              <label for="mcpUrlField">MCP URL</label>
+              <label for="mcpUrlField">Gemini connection address</label>
               <input id="mcpUrlField" type="text" readonly autocomplete="off" spellcheck="false">
             </div>
             <div class="button-row">
-              <button type="button" id="copyMcpButton" class="button secondary">Copy MCP URL</button>
+              <button type="button" id="copyMcpButton" class="button secondary">Copy Gemini URL</button>
               <p id="copyMcpFeedback" class="feedback" role="status" aria-live="polite"></p>
             </div>
           </div>
@@ -227,31 +291,31 @@
         <div class="field">
           <label for="remoteTunnelHost">Tunnel host</label>
           <input id="remoteTunnelHost" type="text" autocomplete="off" spellcheck="false" placeholder="abc.trycloudflare.com">
-          <p class="field-note">Filled automatically when you start the tunnel.</p>
+          <p class="field-note">Filled automatically when you start the tunnel. You can also type the host cloudflared prints.</p>
         </div>
         <button type="submit" id="saveTunnelHostButton" class="button secondary">Save tunnel host</button>
         <div class="checkbox-row">
           <input id="remoteAutoApprove" type="checkbox">
-          <label for="remoteAutoApprove">Auto-approve Remote MCP proposals</label>
+          <label for="remoteAutoApprove">Send Gemini drafts immediately</label>
         </div>
-        <p class="field-note">Off: proposals wait in Waiting on You. On: proposals are delivered immediately.</p>
+        <p class="field-note">Off: drafts wait in Waiting on You for your OK. On: drafts are delivered immediately.</p>
         <p id="remoteFeedback" class="feedback" role="status" aria-live="polite"></p>
-        <p class="field-note">Run cloudflared tunnel --url http://127.0.0.1:6768 and paste its hostname above. Port 6767 (GUI) is never exposed.</p>
+        <p class="field-note">Run <code>cloudflared tunnel --url http://127.0.0.1:6768</code>, then paste the hostname it prints into the field above. The app's own port 6767 is never exposed.</p>
       </form>
     </div>
 
     <div class="ruled-top tab-section">
-      <h2>Send via official API</h2>
+      <h2>Send through the server</h2>
       <form id="apiSendForm" class="stack-form" novalidate>
-        <p class="field-note">Requires approval; creates a pending approval first. Uses server-side API key from environment. The browser never asks for or handles API keys.</p>
+        <p class="field-note">Each send asks for approval first. The key stays on the server, and the browser never asks for it.</p>
         <p id="apiSendContext" class="field-note">No conversation selected, so this send will not be attached to a thread.</p>
         <div class="field-row">
           <div class="field">
-            <label for="apiProvider">Provider</label>
+            <label for="apiProvider">Service</label>
             <select id="apiProvider" name="provider">
-              <option value="openai" selected>openai</option>
-              <option value="anthropic">anthropic</option>
-              <option value="gemini">gemini</option>
+              <option value="openai" selected>OpenAI</option>
+              <option value="anthropic">Anthropic</option>
+              <option value="gemini">Gemini</option>
             </select>
           </div>
           <div class="field">
@@ -264,12 +328,12 @@
           <textarea id="apiPrompt" name="prompt" rows="4" required></textarea>
         </div>
         <div class="field">
-          <label for="apiApprovalId">Approved approval id (optional)</label>
-          <input id="apiApprovalId" name="approval_id" type="number" min="1" step="1" inputmode="numeric" placeholder="Leave blank to create a new pending approval">
-          <p class="field-note">After an approval is approved in the Waiting on You tab, paste its id here and enter the prompt again to send with that approval. The server does not store the prompt text in the approval.</p>
+          <label for="apiApprovalId">Approved request number (optional)</label>
+          <input id="apiApprovalId" name="approval_id" type="number" min="1" step="1" inputmode="numeric" placeholder="Leave blank to ask again">
+          <p class="field-note">After a request is approved in Waiting on You, enter its number here and send the same prompt again. The server does not store the prompt text with the request.</p>
         </div>
         <p id="apiFeedback" class="feedback" role="status" aria-live="polite"></p>
-        <button type="submit" class="button primary">Send via official API</button>
+        <button type="submit" class="button primary">Send through the server</button>
       </form>
     </div>
   </section>
@@ -277,16 +341,16 @@
   <section id="panel-tasks" role="tabpanel" aria-labelledby="tab-tasks" tabindex="-1" class="panel" hidden>
     <div id="tasks">
       <h2 id="tasksHeading" tabindex="-1">Tasks</h2>
-      <p class="section-intro">Tasks grouped by status. Only the next status changes the server allows are shown as buttons.</p>
+      <p class="section-intro">Tasks grouped by status. Only the next allowed status changes appear as buttons.</p>
       <div class="field filter-field">
         <label for="taskStatusFilter">Show tasks with status</label>
         <select id="taskStatusFilter">
           <option value="" selected>All statuses</option>
-          <option value="open">open</option>
-          <option value="in_progress">in_progress</option>
-          <option value="blocked">blocked</option>
-          <option value="done">done</option>
-          <option value="cancelled">cancelled</option>
+          <option value="open">Open</option>
+          <option value="in_progress">In progress</option>
+          <option value="blocked">Blocked</option>
+          <option value="done">Done</option>
+          <option value="cancelled">Cancelled</option>
         </select>
       </div>
       <p id="tasksStatus" class="state-note" role="status">Loading tasks.</p>
@@ -313,7 +377,7 @@
             <input id="taskCapability" name="required_capability" type="text" autocomplete="off" spellcheck="false">
           </div>
           <div class="field">
-            <label for="taskPriority">Priority (number, higher sorts first)</label>
+            <label for="taskPriority">Priority (higher sorts first)</label>
             <input id="taskPriority" name="priority" type="number" min="0" step="1" inputmode="numeric" placeholder="Leave blank for 0">
           </div>
         </div>
@@ -380,8 +444,8 @@
     </div>
 
     <div id="pending-responses" class="ruled-top tab-section">
-      <h2 id="pendingHeading" tabindex="-1">Pending responses</h2>
-      <p class="section-intro">Check whether any messages are addressed to a registered agent. The check cursor is kept in memory on this page only, so each check asks for messages after the last one seen for that agent.</p>
+      <h2 id="pendingHeading" tabindex="-1">Messages for one agent</h2>
+      <p class="section-intro">Check whether any messages are addressed to a registered agent. Each check asks for messages after the last one seen for that agent.</p>
       <form id="pollForm" class="stack-form" novalidate>
         <div class="field">
           <label for="pollAgent">Check for messages addressed to</label>
@@ -389,7 +453,7 @@
         </div>
         <div class="button-row">
           <button type="submit" class="button primary">Check for messages</button>
-          <button type="button" id="resetPollButton" class="button secondary">Reset check cursor</button>
+          <button type="button" id="resetPollButton" class="button secondary">Reset position</button>
         </div>
         <p id="pollFeedback" class="feedback" role="status" aria-live="polite"></p>
       </form>
@@ -398,11 +462,6 @@
     </div>
   </section>
 </main>
-
-<footer class="site-footer">
-  <p>Interface draft without direction supplied; production styling pending your direction.</p>
-  <p class="muted">Dial: ENERGY 1 / RHYTHM 1 / MOTION 1. Decisions are recorded in DESIGN_DECISIONS.md next to this page.</p>
-</footer>
 
 <script src="/static/app.js"></script>
 </body>

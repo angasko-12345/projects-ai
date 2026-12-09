@@ -175,6 +175,35 @@ class BridgeClient:
     def get_conversation(self, conversation_id: int) -> Any:
         return self._request("GET", f"/api/conversations/{int(conversation_id)}")
 
+    def set_conversation_auto(
+        self,
+        conversation_id: int,
+        auto_relay: bool | None = None,
+        max_turns: int | None = None,
+        reset_turns: bool | None = None,
+    ) -> Any:
+        return self._request(
+            "POST",
+            f"/api/conversations/{int(conversation_id)}/auto",
+            self._clean(
+                {
+                    "auto_relay": auto_relay,
+                    "max_turns": max_turns,
+                    "reset_turns": reset_turns,
+                }
+            ),
+        )
+
+    def stop_conversation(self, conversation_id: int) -> Any:
+        return self._request(
+            "POST", f"/api/conversations/{int(conversation_id)}/stop", {}
+        )
+
+    def get_kickoff_prompt(self, conversation_id: int) -> Any:
+        return self._request(
+            "GET", f"/api/conversations/{int(conversation_id)}/kickoff"
+        )
+
     def list_messages(self, conversation_id: int, since_id: int = 0, limit: int = 100) -> Any:
         path = (
             f"/api/conversations/{int(conversation_id)}/messages"

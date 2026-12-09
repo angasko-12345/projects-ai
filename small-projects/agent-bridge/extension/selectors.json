@@ -1,0 +1,134 @@
+{
+  "_comment": "Edit this file when a chat site changes its page. Each site key is a hostname. Each field is a list of CSS candidates; the extension tries them in order and uses the first one that matches. Keep the most reliable candidate first. Do not rename the keys. Save this file, then reload the extension in chrome://extensions. An empty or missing list stops auto-relay for that site instead of guessing.",
+  "chatgpt.com": {
+    "assistantMessage": [
+      "[data-message-author-role=\"assistant\"]",
+      "[data-testid^=\"conversation-turn\"] [data-message-author-role=\"assistant\"]",
+      "div.agent-turn"
+    ],
+    "composer": [
+      "#prompt-textarea",
+      "div[contenteditable=\"true\"][data-placeholder]",
+      "textarea[data-id=\"root\"]"
+    ],
+    "sendButton": [
+      "button[data-testid=\"send-button\"]",
+      "button[aria-label*=\"Send\" i]",
+      "button[aria-label*=\"send prompt\" i]"
+    ],
+    "streamingIndicator": [
+      "button[data-testid=\"stop-button\"]",
+      "button[aria-label*=\"Stop\" i]",
+      "button[aria-label*=\"stop generating\" i]"
+    ],
+    "loginMarker": [
+      "a[href*=\"/auth/login\"]",
+      "button[data-testid=\"login-button\"]",
+      "a[href*=\"login\"]"
+    ],
+    "captchaMarker": [
+      "iframe[src*=\"captcha\"]",
+      "iframe[src*=\"challenges.cloudflare.com\"]",
+      "[data-testid=\"captcha\"]"
+    ]
+  },
+  "claude.ai": {
+    "assistantMessage": [
+      ".font-claude-message",
+      "[data-testid=\"assistant-message\"]",
+      "div[data-is-streaming] .font-claude-message",
+      ".font-claude-response"
+    ],
+    "composer": [
+      "div[contenteditable=\"true\"].ProseMirror",
+      "fieldset div[contenteditable=\"true\"]",
+      "div[contenteditable=\"true\"]"
+    ],
+    "sendButton": [
+      "button[aria-label=\"Send Message\"]",
+      "button[aria-label*=\"Send\" i]",
+      "button[data-testid=\"send-button\"]"
+    ],
+    "streamingIndicator": [
+      "button[aria-label=\"Stop response\"]",
+      "button[aria-label*=\"Stop\" i]",
+      "button[data-testid=\"stop-button\"]"
+    ],
+    "loginMarker": [
+      "a[href*=\"/login\"]",
+      "button[data-testid=\"login-button\"]",
+      "a[href*=\"claude.ai/login\"]"
+    ],
+    "captchaMarker": [
+      "iframe[src*=\"captcha\"]",
+      "iframe[src*=\"challenges.cloudflare.com\"]",
+      "[data-testid=\"captcha\"]"
+    ]
+  },
+  "aistudio.google.com": {
+    "assistantMessage": [
+      "ms-chat-turn .model-response-text",
+      "ms-chat-turn[data-turn-role=\"Model\"]",
+      ".chat-turn-container.model",
+      "div[data-turn-role=\"Model\"]"
+    ],
+    "composer": [
+      "ms-prompt-box textarea",
+      "textarea[aria-label*=\"prompt\" i]",
+      "div[contenteditable=\"true\"]",
+      "textarea"
+    ],
+    "sendButton": [
+      "ms-prompt-box button[aria-label*=\"Send\" i]",
+      "button[aria-label*=\"Send\" i]",
+      "button[type=\"submit\"]"
+    ],
+    "streamingIndicator": [
+      "button[aria-label*=\"Stop\" i]",
+      "ms-prompt-box button[aria-label*=\"stop\" i]",
+      "button[data-testid=\"stop-button\"]"
+    ],
+    "loginMarker": [
+      "a[href*=\"accounts.google.com/ServiceLogin\"]",
+      "a[href*=\"accounts.google.com/signin\"]",
+      "button[data-testid=\"sign-in\"]"
+    ],
+    "captchaMarker": [
+      "iframe[src*=\"recaptcha\"]",
+      "iframe[src*=\"captcha\"]",
+      "[data-testid=\"captcha\"]"
+    ]
+  },
+  "gemini.google.com": {
+    "assistantMessage": [
+      "model-response message-content",
+      "model-response .markdown",
+      ".model-response-text"
+    ],
+    "composer": [
+      "rich-textarea div[contenteditable=\"true\"]",
+      "div.ql-editor[contenteditable=\"true\"]",
+      "textarea[aria-label*=\"prompt\" i]"
+    ],
+    "sendButton": [
+      "button[aria-label*=\"Send message\" i]",
+      "button.send-button",
+      "button[aria-label*=\"Send\" i]"
+    ],
+    "streamingIndicator": [
+      "button[aria-label*=\"Stop\" i]",
+      "button.stop-icon",
+      "button[data-testid=\"stop-button\"]"
+    ],
+    "loginMarker": [
+      "a[href*=\"accounts.google.com/ServiceLogin\"]",
+      "a[href*=\"accounts.google.com/signin\"]",
+      "button[aria-label*=\"Sign in\" i]"
+    ],
+    "captchaMarker": [
+      "iframe[src*=\"recaptcha\"]",
+      "iframe[src*=\"captcha\"]",
+      "[data-testid=\"captcha\"]"
+    ]
+  }
+}

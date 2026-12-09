@@ -25,7 +25,7 @@ Footer line in the GUI: "Interface draft without direction supplied; production 
 - Focus: a 3px teal outline on every focused control, because keyboard users must always see where focus is.
 - Audience note: light theme only in this draft, because no direction was supplied and a light neutral page is the readable default for a local tool; production styling is pending direction.
 - Responsive: panels and the conversation layout stack at breakpoints where columns would stop being readable, with controls full width on phones, because content must reflow instead of squeezing or scrolling sideways.
-- Extension: the companion is a manual copy and paste step with no page reading, because the user stays in control of gates, paste, and send inside each chat.
+- Extension: the companion reads and sends inside the four chat sites only when the user turns auto-relay on for that tab, because the user asked for a real hands-off relay with safety breakers instead of permanent manual copy and paste.
 - Icons: no decorative icons, because labels carry the meaning and a generic icon set would add a recognisable default look with no information.
 - Copy: plain specific labels and sentences, because copy must describe the real action and state, and manager review of wording comes after this build without changing the visuals for copy fixes.
 - Tab split into Chats, Waiting on You, Connections, and Tasks and Notes: one job per tab keeps the focal thread free of setup and operations clutter, and only the active tab re-renders on the refresh cycle so polling never rebuilds panels the user is not looking at.
@@ -36,3 +36,11 @@ Footer line in the GUI: "Interface draft without direction supplied; production 
 - Remote MCP settings placement under the Gemini Developer Mode heading in Connections: remote access is connection setup for a specific provider surface, so it belongs with agents, token, and API settings rather than with chat work or waiting decisions.
 - Cloudflared command shown in page next to the tunnel host field: the user has to run that command on this machine and bring the printed hostname back to this exact field, so putting the instruction at the point of need prevents a docs hunt and keeps the GUI port confusion out of the step.
 - Automatic tunnel start placed above the tunnel host field: the button writes that field, so the result appears directly beneath the control that caused it and manual entry still reads as the second path for the same value.
+- Dark-first workspace (deep slate page, panel cards, one teal accent): a chat tool used in long sessions needs low glare and one unmistakable action color, so everything except primary actions and focus stays slate.
+- Chats as sidebar plus stage: the conversation list is the navigation, so it stays fixed width with status dots while the thread owns the remaining space and the composer stays pinned.
+- Sender pills and right-aligned own messages: who said what must scan in under a second, so identity is a colored label on every bubble instead of small grey metadata text.
+- Status dots: green Auto ON, amber Paused, grey Idle, because the eye reads color before words and the limit state is the one that needs attention.
+- Pause banner inside the chat stage with Continue and Stop: the turn limit happens in this conversation, so the recovery action sits where the conversation stopped instead of in another tab.
+- Plain-English renaming (Gemini connection, Waiting for your OK, Auto-Talk): the person using the page never needs protocol words, so technical names stay out of every visible label.
+- Header status pills (Server, Tunnel, Connected agents): connection health is needed on every tab, so it lives in the header instead of behind the Connections tab.
+- Mobile collapse: sidebar becomes a horizontal strip above the stage under 900px, because chat reading order matters more than the list when width runs out.

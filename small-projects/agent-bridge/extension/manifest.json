@@ -1,21 +1,46 @@
 {
   "manifest_version": 3,
   "name": "Agent Bridge Companion",
-  "version": "0.1.0",
-  "description": "Manual companion for Agent Bridge. Copies messages for you to paste into a chat yourself, and posts replies you paste back.",
+  "version": "0.2.0",
+  "description": "Relays messages between Agent Bridge and the chat tab where you turn on auto-relay.",
   "permissions": [
     "sidePanel",
     "storage",
-    "tabs"
+    "tabs",
+    "notifications"
   ],
   "host_permissions": [
-    "http://127.0.0.1:6767/*"
+    "http://127.0.0.1:6767/*",
+    "https://chatgpt.com/*",
+    "https://claude.ai/*",
+    "https://aistudio.google.com/*",
+    "https://gemini.google.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://claude.ai/*",
+        "https://aistudio.google.com/*",
+        "https://gemini.google.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
   ],
   "side_panel": {
     "default_path": "sidepanel.html"
   },
   "action": {
-    "default_title": "Agent Bridge Companion"
+    "default_title": "Agent Bridge Companion",
+    "default_icon": {
+      "128": "icon128.png"
+    }
+  },
+  "icons": {
+    "128": "icon128.png"
   },
   "background": {
     "service_worker": "background.js"
