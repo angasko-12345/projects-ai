@@ -394,7 +394,7 @@
 
   function anchoredReply(current) {
     const injected = state.lastInjectedText || "";
-    if (!injected) return "";
+    if (injected.length < 12) return "";
     const at = current.indexOf(injected);
     if (at < 0) return "";
     return cleanReplySlice(current.slice(at + injected.length));
