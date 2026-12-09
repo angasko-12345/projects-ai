@@ -311,6 +311,7 @@
       return { ok: false, reason: reason4 };
     }
     state.lastSendAt = Date.now();
+    state.lastInjectedText = body;
     state.idleHash = '';
     if (Number.isFinite(messageId)) seenMessageIds.add(messageId);
     return { ok: true };
@@ -378,8 +379,29 @@
     return middle;
   }
 
+  function cleanReplySlice(text) {
+    let out = String(text || "");
+    const tailMarkers = ["\nAsk anything", "\nMessage ChatGPT", "\nChatGPT can make mistakes", "\nGemini can make mistakes"];
+    for (const marker of tailMarkers) {
+      const at = out.indexOf(marker);
+      if (at > 0) out = out.slice(0, at);
+    }
+    const lines = out.split("\n");
+    const labelRe = /^\s*(You said:|ChatGPT said:|Gemini said:|Assistant said:|Today\b.*|Yesterday\b.*|\d{1,2}:\d{2}\s*(AM|PM)?)\s*:?\s*$/i;
+    while (lines.length && (lines[0].trim() === "" || labelRe.test(lines[0]))) lines.shift();
+    return lines.join("\n").trim();
+  }
+
+  function anchoredReply(current) {
+    const injected = state.lastInjectedText || "";
+    if (!injected) return "";
+    const at = current.indexOf(injected);
+    if (at < 0) return "";
+    return cleanReplySlice(current.slice(at + injected.length));
+  }
+
   function runBodyTextFallback() {
-    if (!state.lastSendAt || Date.now() - state.lastSendAt > 120000) return;
+    if (!state.lastSendAt || Date.now() - state.lastSendAt > 600000) return;
     if (anyVisible("streamingIndicator")) {
       state.idleBodyText = "";
       state.idleBodySeenAt = 0;
@@ -402,11 +424,14 @@
       scheduleCheck(STREAM_CHECK_MS);
       return;
     }
-    const middle = bodyTextMiddle(state.baselineBodyText, current);
+    const anchored = anchoredReply(current);
+    const middle = anchored || bodyTextMiddle(state.baselineBodyText, current);
     if (middle.length < 30 || middle.length > 15000) return;
-    const hash = hashText(middle);
+    const cleaned = anchored ? middle : cleanReplySlice(middle);
+    if (cleaned.length < 30) return;
+    const hash = hashText(cleaned);
     if (hash === state.lastReportedHash) return;
-    postReport(middle, hash).catch(function () {});
+    postReport(cleaned, hash).catch(function () {});
   }
 
   function runResponseCheck() {
