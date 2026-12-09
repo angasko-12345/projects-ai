@@ -336,6 +336,11 @@
     }, delayMs);
   }
 
+  function scopedPageText() {
+    const scope = document.querySelector("main") || document.querySelector('[role="main"]') || document.body;
+    return scope ? (scope.innerText || "") : "";
+  }
+
   async function postReport(text, hash) {
     if (state.reportInFlight || !state.autoOn || !state.conversationId) return;
     state.reportInFlight = true;
@@ -348,7 +353,7 @@
       });
       if (response && response.ok) {
         state.lastReportedHash = hash;
-        state.baselineBodyText = document.body ? (document.body.innerText || "") : state.baselineBodyText;
+        state.baselineBodyText = scopedPageText() || state.baselineBodyText;
       } else if (response && response.status === 404) {
         stopRelay("The selected conversation no longer exists in Agent Bridge.");
       }
@@ -381,7 +386,7 @@
       scheduleCheck(STREAM_CHECK_MS);
       return;
     }
-    const current = document.body ? (document.body.innerText || "") : "";
+    const current = scopedPageText();
     if (!current) return;
     if (!state.baselineBodyText) {
       state.baselineBodyText = current;
@@ -456,7 +461,7 @@
     state.lastReportedHash = "";
     state.lastSendAt = 0;
     state.composerMisses = 0;
-    state.baselineBodyText = document.body ? (document.body.innerText || "") : "";
+    state.baselineBodyText = scopedPageText();
     state.idleBodyText = "";
     state.idleBodySeenAt = 0;
     seenMessageIds.clear();
