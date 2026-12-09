@@ -23,6 +23,11 @@ from typing import Any
 
 WhichFn = Callable[[str], str | None]
 
+
+def _posix_path(value: Any) -> str:
+    return Path(str(value).replace("\\", "/")).as_posix()
+
+
 _VERSION_RE = re.compile(r"\d+\.\d+\.\d+")
 OPENCODE_VERSION_FLOOR = (1, 18, 33)
 LOOPBACK_SHIM_SUFFIXES = (".cmd", ".exe", ".bat")
@@ -105,8 +110,8 @@ def resolve_binary(name: str, which_fn: WhichFn = shutil.which) -> dict[str, Any
     raw_path = Path(str(raw))
     result: dict[str, Any] = {
         "found": True,
-        "binary_path": raw_path.as_posix(),
-        "resolved_path": raw_path.as_posix(),
+        "binary_path": _posix_path(raw),
+        "resolved_path": _posix_path(raw),
         "shim_resolved": False,
         "notes": [],
     }
@@ -114,7 +119,7 @@ def resolve_binary(name: str, which_fn: WhichFn = shutil.which) -> dict[str, Any
         for suffix in LOOPBACK_SHIM_SUFFIXES:
             sibling = raw_path.with_suffix(suffix)
             if sibling.exists():
-                result["resolved_path"] = sibling.as_posix()
+                result["resolved_path"] = _posix_path(sibling)
                 result["shim_resolved"] = True
                 break
         else:
@@ -197,7 +202,7 @@ def doctor(
                 candidate_path = bases[base_name] / relative
             candidates.append(
                 {
-                    "path": candidate_path.as_posix(),
+                    "path": _posix_path(candidate_path),
                     "scope": scope,
                     "exists": candidate_path.exists(),
                 }
@@ -339,9 +344,9 @@ def build_snippet(
     """Build the MCP config snippet for one agent. All paths rendered posix."""
     if agent not in _SPEC_NAMES:
         raise CompatError(f"unknown agent {agent!r}")
-    db_posix = Path(db_path).as_posix()
-    product_posix = Path(product_dir).as_posix()
-    python_posix = Path(python_exe).as_posix()
+    db_posix = _posix_path(db_path)
+    product_posix = _posix_path(product_dir)
+    python_posix = _posix_path(python_exe)
     args = ["-m", "agent_bridge.mcp_server", "--db", db_posix]
     if agent == "opencode":
         # Match the rea schema opencode debug config resolves: a
@@ -673,7 +678,7 @@ def apply_snippet(
     if already_current:
         return {
             "agent": agent,
-            "target": target.as_posix(),
+            "target": _posix_path(target),
             "backup_path": None,
             "already_current": True,
             "verified": None,
@@ -705,14 +710,14 @@ def apply_snippet(
                 target.unlink()
             raise CompatApplyError(
                 f"verification failed for {agent}: agent-bridge not found in list output",
-                target=target.as_posix(),
-                backup_path=backup_path.as_posix() if backup_path else None,
+                target=_posix_path(target),
+                backup_path=_posix_path(backup_path) if backup_path else None,
             )
 
     return {
         "agent": agent,
-        "target": target.as_posix(),
-        "backup_path": backup_path.as_posix() if backup_path else None,
+        "target": _posix_path(target),
+        "backup_path": _posix_path(backup_path) if backup_path else None,
         "already_current": False,
         "verified": verified,
     }
