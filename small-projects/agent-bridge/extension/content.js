@@ -168,14 +168,38 @@
       return false;
     }
     if (!composerElement()) {
-      stopRelay("The message box was not found on this page. Auto-relay stopped.");
-      return false;
+      state.composerMisses = (state.composerMisses || 0) + 1;
+      if (state.composerMisses >= 3) {
+        stopRelay("The message box was not found on this page. Auto-relay stopped.");
+        return false;
+      }
+      return true;
     }
+    state.composerMisses = 0;
     if (!lastMatching("assistantMessage") && Date.now() - state.autoStartedAt > ASSISTANT_GRACE_MS) {
       stopRelay("No reply area was found on this page. Auto-relay stopped.");
       return false;
     }
     return true;
+  }
+
+  function markerOnlyOk() {
+    const marker = markerReason();
+    if (marker) {
+      stopRelay(marker);
+      return false;
+    }
+    return true;
+  }
+
+  async function waitForSendButton(timeoutMs) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() <= deadline) {
+      const button = findEnabledSendButton();
+      if (button) return button;
+      await new Promise(function (resolve) { setTimeout(resolve, 250); });
+    }
+    return null;
   }
 
   function stopRelay(reason) {
@@ -256,7 +280,7 @@
       stopRelay(reason2);
       return { ok: false, reason: reason2 };
     }
-    const sendButton = findEnabledSendButton();
+    const sendButton = await waitForSendButton(3000);
     if (!sendButton) {
       const reason3 = 'The Send button was not found on this page. Auto-relay stopped.';
       stopRelay(reason3);
@@ -317,7 +341,7 @@
 
   function runResponseCheck() {
     if (!state.autoOn) return;
-    if (!verifyPage()) return;
+    if (!markerOnlyOk()) return;
     const element = lastMatching("assistantMessage");
     if (!element) return;
     const text = readText(element);
@@ -363,6 +387,7 @@
     state.idleHash = "";
     state.lastReportedHash = "";
     state.lastSendAt = 0;
+    state.composerMisses = 0;
     seenMessageIds.clear();
     if (!verifyPage()) return;
     primeReportBaseline();
