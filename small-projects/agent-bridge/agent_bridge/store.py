@@ -17,7 +17,7 @@ from typing import Any
 
 from . import routing
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 TAB_PARTICIPANT_RE = re.compile(r"^tab:[a-z0-9][a-z0-9-]*$")
 
@@ -34,7 +34,7 @@ _MESSAGE_COLUMNS = (
 )
 _CONVERSATION_COLUMNS = (
     "id, project_id, title, channel, status, created_by, created_at, "
-    "updated_at, auto_relay, max_turns, auto_turns_used"
+    "updated_at, auto_relay, max_turns, auto_turns_used, kickoff_first"
 )
 
 _V1_STATEMENTS: tuple[str, ...] = (
@@ -157,6 +157,10 @@ _V4_STATEMENTS: tuple[str, ...] = (
     "ON conversation_participants(conversation_id, position)",
 )
 
+_V5_STATEMENTS: tuple[str, ...] = (
+    "ALTER TABLE conversations ADD COLUMN kickoff_first INTEGER NOT NULL DEFAULT 0",
+)
+
 _MIGRATIONS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
     (
         1,
@@ -178,6 +182,11 @@ _MIGRATIONS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
         4,
         "conversation participants: conversation_participants membership table",
         _V4_STATEMENTS,
+    ),
+    (
+        5,
+        "kickoff first: conversation kickoff_first",
+        _V5_STATEMENTS,
     ),
 )
 
@@ -357,6 +366,7 @@ class BridgeStore:
         conversation["auto_relay"] = bool(conversation.get("auto_relay"))
         conversation["max_turns"] = int(conversation.get("max_turns") or 5)
         conversation["auto_turns_used"] = int(conversation.get("auto_turns_used") or 0)
+        conversation["kickoff_first"] = bool(conversation.get("kickoff_first"))
         conversation["auto_state"] = cls._auto_state(
             conversation["auto_relay"],
             conversation["auto_turns_used"],
@@ -817,8 +827,11 @@ class BridgeStore:
         auto_relay: bool | None = None,
         max_turns: int | None = None,
         reset_turns: bool = False,
+        kickoff_first: bool | None = None,
     ) -> dict[str, Any]:
         """Update Auto-Talk settings and optionally reset the turn counter."""
+        if kickoff_first is not None and not isinstance(kickoff_first, bool):
+            raise ValueError("kickoff_first must be a boolean")
         if max_turns is not None:
             if isinstance(max_turns, bool) or not isinstance(max_turns, int):
                 raise ValueError("max_turns must be an integer between 1 and 50")
@@ -826,8 +839,8 @@ class BridgeStore:
                 raise ValueError("max_turns must be an integer between 1 and 50")
         with self._lock:
             row = self.connection.execute(
-                "SELECT auto_relay, max_turns, auto_turns_used FROM conversations "
-                "WHERE id = ?",
+                "SELECT auto_relay, max_turns, auto_turns_used, kickoff_first "
+                "FROM conversations WHERE id = ?",
                 (int(conversation_id),),
             ).fetchone()
             if row is None:
@@ -837,11 +850,16 @@ class BridgeStore:
             )
             next_max = int(row["max_turns"]) if max_turns is None else int(max_turns)
             next_used = 0 if reset_turns else int(row["auto_turns_used"])
+            next_kickoff = (
+                bool(row["kickoff_first"])
+                if kickoff_first is None
+                else bool(kickoff_first)
+            )
             self.connection.execute(
                 "UPDATE conversations SET auto_relay = ?, max_turns = ?, "
-                "auto_turns_used = ?, updated_at = ? WHERE id = ?",
-                (1 if next_relay else 0, next_max, next_used, _utc_now(),
-                 int(conversation_id)),
+                "auto_turns_used = ?, kickoff_first = ?, updated_at = ? WHERE id = ?",
+                (1 if next_relay else 0, next_max, next_used,
+                 1 if next_kickoff else 0, _utc_now(), int(conversation_id)),
             )
         conversation = self.get_conversation(int(conversation_id))
         assert conversation is not None
@@ -908,7 +926,7 @@ class BridgeStore:
         participant_text = str(to_participant).strip() if to_participant else ""
         with self._lock:
             conv = self.connection.execute(
-                "SELECT id, auto_relay, max_turns, auto_turns_used "
+                "SELECT id, auto_relay, max_turns, auto_turns_used, kickoff_first "
                 "FROM conversations WHERE id = ?",
                 (int(conversation_id),),
             ).fetchone()
@@ -951,6 +969,21 @@ class BridgeStore:
                         auto = routing.auto_target(members_before, sender_member)
                         if auto is not None:
                             effective_target = auto
+            is_kickoff = False
+            if (
+                is_user
+                and not participant_text
+                and not effective_target
+                and (effective_recipient is None or (
+                    isinstance(effective_recipient, str)
+                    and not effective_recipient.strip()
+                ))
+                and bool(conv["auto_relay"])
+                and bool(conv["kickoff_first"])
+                and members_before
+            ):
+                effective_target = members_before[0]
+                is_kickoff = True
             if effective_target:
                 agent_row = self.connection.execute(
                     "SELECT name FROM agents WHERE participant_id = ?",
@@ -967,20 +1000,25 @@ class BridgeStore:
                     effective_recipient = (
                         str(agent_row["name"]) if agent_row else effective_target
                     )
-                decision = self._consume_auto_turn_locked(
-                    int(conversation_id), is_user
-                )
-                if decision == "deliver":
+                if is_kickoff:
                     approval_state = None
-                elif decision == "pend":
-                    approval_state = "pending_approval"
                 else:
-                    needs_approval = routing.relay_gate(
-                        self.get_relay_mode(),
-                        True,
-                        is_user,
+                    decision = self._consume_auto_turn_locked(
+                        int(conversation_id), is_user
                     )
-                    approval_state = "pending_approval" if needs_approval else None
+                    if decision == "deliver":
+                        approval_state = None
+                    elif decision == "pend":
+                        approval_state = "pending_approval"
+                    else:
+                        needs_approval = routing.relay_gate(
+                            self.get_relay_mode(),
+                            True,
+                            is_user,
+                        )
+                        approval_state = (
+                            "pending_approval" if needs_approval else None
+                        )
             cursor = self.connection.execute(
                 "INSERT INTO messages(conversation_id, sender, recipient, kind, body, "
                 "reply_to, status, created_at, to_participant, approval_state) "

@@ -201,6 +201,7 @@ class BridgeClient:
         auto_relay: bool | None = None,
         max_turns: int | None = None,
         reset_turns: bool | None = None,
+        kickoff_first: bool | None = None,
     ) -> Any:
         return self._request(
             "POST",
@@ -210,6 +211,7 @@ class BridgeClient:
                     "auto_relay": auto_relay,
                     "max_turns": max_turns,
                     "reset_turns": reset_turns,
+                    "kickoff_first": kickoff_first,
                 }
             ),
         )
