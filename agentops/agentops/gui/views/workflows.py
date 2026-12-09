@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QMenu,
     QMessageBox,
+    QPushButton,
     QSplitter,
     QTabWidget,
     QVBoxLayout,
@@ -35,6 +36,7 @@ from ..tokens import DARK
 from ..transcript import ReadinessChip, TextLabel, Transcript, TranscriptScroll
 from ..widgets import (
     Badge,
+    Card,
     KeyValueGrid,
     LiveCard,
     LogText,
@@ -46,7 +48,9 @@ from ..widgets import (
     TableColumn,
     Tally,
     danger_button,
+    faint,
     ghost_button,
+    muted,
 )
 from .base import BaseView
 
@@ -123,6 +127,47 @@ _ARTIFACT_COLUMNS = (
     TableColumn("size_bytes", "Size", 90, format=format_size),
     TableColumn("created_at", "Created", 140, format=format_timestamp),
 )
+
+
+def _counted(count: int, singular: str) -> str:
+    """``1 file`` / ``2 files`` for copy-back summaries."""
+    return f"{count} {singular}" if count == 1 else f"{count} {singular}s"
+
+
+def _copy_back_summary(result: dict) -> str:
+    """Truthful one-block summary of a ``confirm_copy_back`` outcome."""
+    copied = [str(item) for item in result.get("copied") or result.get("copied_files") or ()]
+    deleted = [str(item) for item in result.get("deleted") or ()]
+    refused = [item for item in result.get("refused") or () if isinstance(item, dict)]
+    lines = [
+        f"Copied back: {_counted(len(copied), 'file')} copied, "
+        f"{_counted(len(deleted), 'file')} deleted."
+    ]
+    if refused:
+        lines.append(f"{_counted(len(refused), 'file')} refused:")
+        for item in refused:
+            kind = str(item.get("kind") or "")
+            reason = str(item.get("reason") or "")
+            detail = f" ({kind})" if kind else ""
+            suffix = f": {reason}" if reason else ""
+            lines.append(f"Refused {item.get('path')}{detail}{suffix}")
+    if result.get("sandbox_removed"):
+        lines.append("The sandbox was removed.")
+    elif refused:
+        lines.append("The sandbox was kept because some files were refused.")
+    else:
+        lines.append("The sandbox was not removed.")
+    return "\n".join(lines)
+
+
+def _discard_summary(result: dict) -> str:
+    """Truthful summary of a ``discard_sandbox`` outcome."""
+    if result.get("sandbox_removed"):
+        return "Sandbox discarded. Your original folder was not changed."
+    sandbox = str(result.get("sandbox") or "")
+    if sandbox:
+        return f"Sandbox discard finished, but the sandbox folder is still there: {sandbox}"
+    return "Sandbox discard finished, but the sandbox was not removed."
 
 
 class WorkflowsView(BaseView):
@@ -313,6 +358,7 @@ class WorkflowsView(BaseView):
         self._flow = StageFlow()
         self._flow.stage_selected.connect(self._select_stage)
         layout.addWidget(self._flow)
+        self._build_copyback_card(layout)
 
         self._records_page = QWidget()
         layout = QVBoxLayout(self._records_page)
@@ -326,6 +372,59 @@ class WorkflowsView(BaseView):
         self._tabs.addTab(self._build_failures_tab(), "Failures")
         self._tabs.addTab(self._build_worktree_tab(), "Worktree")
         layout.addWidget(self._tabs)
+
+    def _build_copyback_card(self, layout: QVBoxLayout) -> None:
+        """Non-Git copy-back card: hidden until a sandbox preview exists.
+
+        Shows the changed entries and the sandbox diff from the copy-back
+        preview, with Copy back / Discard actions. The result of either
+        action replaces the actions (partial refusals keep them, so a
+        retry or a discard stays possible).
+        """
+        self._copyback_workflow_id = ""
+        self._copyback_preview: dict | None = None
+        self._copyback_result: dict | None = None
+        self._copyback_busy = False
+        self._copyback_signature: tuple | None = None
+        self._copyback_card = Card("Copy back from the sandbox")
+        body = self._copyback_card.body()
+        self._copyback_status = muted(
+            "This workflow ran in a sandbox. Review the changes, then copy "
+            "them back into your folder or discard the sandbox."
+        )
+        self._copyback_status.setWordWrap(True)
+        body.addWidget(self._copyback_status)
+        self._copyback_entries = LogText()
+        self._copyback_entries.setMaximumHeight(130)
+        body.addWidget(self._copyback_entries)
+        self._copyback_diff = LogText()
+        self._copyback_diff.setMaximumHeight(180)
+        body.addWidget(self._copyback_diff)
+        self._copyback_skipped = faint("")
+        self._copyback_skipped.setWordWrap(True)
+        body.addWidget(self._copyback_skipped)
+        self._copyback_result_label = muted("")
+        self._copyback_result_label.setWordWrap(True)
+        self._copyback_result_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        body.addWidget(self._copyback_result_label)
+        actions = QHBoxLayout()
+        actions.setContentsMargins(0, 0, 0, 0)
+        actions.setSpacing(DARK.space_sm)
+        actions.addStretch(1)
+        self._copyback_discard_btn = danger_button("Discard sandbox")
+        self._copyback_discard_btn.clicked.connect(self._discard_sandbox)
+        actions.addWidget(self._copyback_discard_btn)
+        self._copyback_copy_btn = QPushButton("Copy back")
+        self._copyback_copy_btn.setProperty("variant", "primary")
+        self._copyback_copy_btn.clicked.connect(self._copy_back)
+        actions.addWidget(self._copyback_copy_btn)
+        self._copyback_actions = QWidget()
+        self._copyback_actions.setLayout(actions)
+        body.addWidget(self._copyback_actions)
+        self._copyback_card.setVisible(False)
+        layout.addWidget(self._copyback_card)
 
     def _toggle_records(self, shown: bool) -> None:
         if not self._pane_toggle.signalsBlocked():
@@ -570,7 +669,187 @@ class WorkflowsView(BaseView):
         """Hide the live overview and blank it (nothing is current)."""
         self._live.clear()
         self._flow.set_stages([])
+        self._copyback_card.setVisible(False)
         self._overview.setVisible(False)
+
+    # -- non-Git copy-back -------------------------------------------------
+    def _set_copyback_preview(self, workflow_id: str, preview: dict) -> None:
+        workflow_id = str(workflow_id or "")
+        if workflow_id and workflow_id != self._copyback_workflow_id:
+            self._copyback_result = None
+            self._copyback_workflow_id = workflow_id
+        self._copyback_preview = dict(preview)
+        self._render_copyback()
+
+    def _set_copyback_result(self, workflow_id: str, result: dict) -> None:
+        workflow_id = str(workflow_id or "")
+        if workflow_id and workflow_id != self._copyback_workflow_id:
+            self._copyback_preview = None
+            self._copyback_workflow_id = workflow_id
+        self._copyback_result = dict(result)
+        self._render_copyback()
+
+    def _render_copyback(self) -> None:
+        """Show the copy-back card from the current preview/result state."""
+        preview = self._copyback_preview if isinstance(self._copyback_preview, dict) else None
+        result = self._copyback_result if isinstance(self._copyback_result, dict) else None
+        # A finished action with the sandbox gone leaves only its summary;
+        # a discard always leaves only its summary.
+        if result is not None and (
+            result.get("kind") == "discard" or result.get("sandbox_removed")
+        ):
+            preview = None
+        signature = (
+            self._copyback_workflow_id,
+            repr(preview),
+            repr(result),
+            self._copyback_busy,
+        )
+        if signature == self._copyback_signature:
+            self._copyback_card.setVisible(bool(preview or result))
+            return
+        self._copyback_signature = signature
+        self._copyback_card.setVisible(bool(preview or result))
+        if not (preview or result):
+            return
+        if preview is not None:
+            entries = [item for item in preview.get("entries") or () if isinstance(item, dict)]
+            lines = []
+            for entry in entries[:100]:
+                size = entry.get("size")
+                suffix = f"  ({format_size(size)})" if size is not None else ""
+                lines.append(f"{entry.get('kind') or ''}  {entry.get('path') or ''}{suffix}")
+            if len(entries) > 100:
+                lines.append(f"... and {len(entries) - 100} more")
+            self._copyback_entries.set_log(
+                "\n".join(lines) if lines else "No files changed in the sandbox."
+            )
+            self._copyback_entries.setVisible(True)
+            diff = str(preview.get("diff") or "")
+            self._copyback_diff.set_log(diff)
+            self._copyback_diff.setVisible(bool(diff))
+            skipped_parts = []
+            symlinks = preview.get("skipped_symlinks") or ()
+            env_files = preview.get("skipped_env_files") or ()
+            if symlinks:
+                skipped_parts.append(f"{_counted(len(symlinks), 'symlink')} skipped")
+            if env_files:
+                skipped_parts.append(f"{_counted(len(env_files), '.env file')} skipped")
+            notes = []
+            if skipped_parts:
+                notes.append("Not copied into the sandbox: " + ", ".join(skipped_parts) + ".")
+            if preview.get("diff_truncated"):
+                notes.append("Diff was truncated.")
+            self._copyback_skipped.setText(" ".join(notes))
+            self._copyback_skipped.setVisible(bool(notes))
+        else:
+            self._copyback_entries.setVisible(False)
+            self._copyback_diff.setVisible(False)
+            self._copyback_skipped.setVisible(False)
+        if result is not None:
+            text = (
+                _discard_summary(result)
+                if result.get("kind") == "discard"
+                else _copy_back_summary(result)
+            )
+            self._copyback_result_label.setText(text)
+            self._copyback_result_label.setVisible(True)
+        else:
+            self._copyback_result_label.setText("")
+            self._copyback_result_label.setVisible(False)
+        # Actions stay after a partial copy-back (refused files remain in
+        # the sandbox), and go once the sandbox is gone or discarded.
+        actionable = result is None or (
+            result.get("kind") == "copy_back" and not result.get("sandbox_removed")
+        )
+        self._copyback_actions.setVisible(bool(actionable and preview is not None))
+        enabled = preview is not None and not self._copyback_busy
+        self._copyback_copy_btn.setEnabled(enabled)
+        self._copyback_discard_btn.setEnabled(enabled)
+
+    def _copy_back(self) -> None:
+        """Confirm, then copy the sandbox changes back through the controller."""
+        preview = self._copyback_preview if isinstance(self._copyback_preview, dict) else {}
+        workflow_id = self._current_id or str(preview.get("workflow_id") or "")
+        if not workflow_id:
+            return
+        entries = [item for item in preview.get("entries") or () if isinstance(item, dict)]
+        target = str(preview.get("target") or self.repository() or "")
+        if not _confirm(
+            "Copy back changes?",
+            f"Copy {_counted(len(entries), 'file')} back into your folder?\n\n"
+            "Files that changed in your folder since the snapshot will be "
+            "refused and listed. The rest will be copied."
+            f"\n\n{target}",
+        ):
+            return
+        repository = self.repository()
+        self._copyback_busy = True
+        self._render_copyback()
+
+        def done(payload: object) -> None:
+            self._copyback_busy = False
+            result = dict(payload) if isinstance(payload, dict) else {}
+            result.setdefault("kind", "copy_back")
+            self._set_copyback_result(workflow_id, result)
+            refused = result.get("refused") or ()
+            self.ctx.toast(
+                "Copy-back finished",
+                _copy_back_summary(result),
+                "warning" if refused else "success",
+            )
+            self.refresh()
+
+        def failed(message: str) -> None:
+            self._copyback_busy = False
+            self._copyback_signature = None
+            self._render_copyback()
+            self.ctx.toast("Copy-back failed", message, "error")
+
+        self.submit(
+            "copy-back",
+            lambda: self.ctx.controller.confirm_copy_back(repository, workflow_id),
+            done,
+            failed,
+        )
+
+    def _discard_sandbox(self) -> None:
+        """Confirm, then discard the sandbox without copying anything back."""
+        preview = self._copyback_preview if isinstance(self._copyback_preview, dict) else {}
+        workflow_id = self._current_id or str(preview.get("workflow_id") or "")
+        if not workflow_id:
+            return
+        if not _confirm(
+            "Discard sandbox?",
+            "Discard the sandbox and its changes?\n\nYour original folder will not change.",
+            danger=True,
+        ):
+            return
+        repository = self.repository()
+        self._copyback_busy = True
+        self._render_copyback()
+
+        def done(payload: object) -> None:
+            self._copyback_busy = False
+            result = dict(payload) if isinstance(payload, dict) else {}
+            result.setdefault("kind", "discard")
+            self._copyback_preview = None
+            self._set_copyback_result(workflow_id, result)
+            self.ctx.toast("Sandbox discarded", _discard_summary(result), "success")
+            self.refresh()
+
+        def failed(message: str) -> None:
+            self._copyback_busy = False
+            self._copyback_signature = None
+            self._render_copyback()
+            self.ctx.toast("Discard failed", message, "error")
+
+        self.submit(
+            "discard-sandbox",
+            lambda: self.ctx.controller.discard_sandbox(repository, workflow_id),
+            done,
+            failed,
+        )
 
     def refresh(self) -> None:
         repository = self.repository()
@@ -614,6 +893,14 @@ class WorkflowsView(BaseView):
         if not workflow_id:
             return
         self._current_id = workflow_id
+        if workflow_id != self._copyback_workflow_id:
+            # A preview/result carried by an operation event for this exact
+            # workflow survives; anything from another workflow does not.
+            self._copyback_preview = None
+            self._copyback_result = None
+            self._copyback_workflow_id = workflow_id
+            self._copyback_signature = None
+            self._render_copyback()
         self._cancel_requested = False
         self._threads.set_current(self.repository(), workflow_id)
         self._select_by_id(self._list, workflow_id)
@@ -644,12 +931,26 @@ class WorkflowsView(BaseView):
                 detail = controller.get_verification_run(repository, run_id) if run_id else None
                 if isinstance(detail, dict):
                     checks[run_id] = list(detail.get("checks") or [])
+            # Non-Git copy-back preview: present only while a sandbox is
+            # registered for this workflow (KeyError otherwise, and absent
+            # on controllers without the seam). A missing preview must not
+            # fail the whole workflow load.
+            copy_back_preview = None
+            preview_method = getattr(controller, "copy_back_preview", None)
+            if callable(preview_method):
+                try:
+                    preview = preview_method(repository, workflow_id)
+                except Exception:  # noqa: BLE001 - no sandbox, no card
+                    preview = None
+                if isinstance(preview, dict):
+                    copy_back_preview = preview
             return {
                 "checks": checks,
                 "payload": payload if isinstance(payload, dict) else {},
                 "artifacts": list(artifacts or []),
                 "events": list(events or []),
                 "readiness": readiness,
+                "copy_back_preview": copy_back_preview,
             }
 
         self.submit("current", load, self._on_payload)
@@ -746,6 +1047,23 @@ class WorkflowsView(BaseView):
         self._artifacts.set_rows(artifacts)
         self._retitle_tabs(tasks, runs, verifications, failures)
         self._apply_worktree(data.get("readiness"))
+        # Copy-back state for this workflow: a fresh preview from the load
+        # wins; a missing one keeps an event-carried preview for the same
+        # workflow (the reload can race the operation event), unless a
+        # finished action already removed the sandbox.
+        loaded_preview = data.get("copy_back_preview")
+        loaded_id = str(workflow.get("id") or self._current_id or "")
+        if loaded_id and loaded_id != self._copyback_workflow_id:
+            self._copyback_preview = None
+            self._copyback_result = None
+            self._copyback_workflow_id = loaded_id
+        if isinstance(loaded_preview, dict):
+            self._copyback_preview = loaded_preview
+        elif isinstance(self._copyback_result, dict) and self._copyback_result.get(
+            "sandbox_removed"
+        ):
+            self._copyback_preview = None
+        self._render_copyback()
         self._select_by_id(self._tasks, self._selected_task_id or "")
 
     def _apply_tally(self, tasks: list, runs: list, verifications: list, failures: list) -> None:
@@ -1133,6 +1451,16 @@ class WorkflowsView(BaseView):
         if kind in ("thread-finished", "workflow-result"):
             self._cancel_requested = False
         workflow_id = str(event.get("workflow_id") or "")
+        if kind == "workflow-result" and workflow_id:
+            # Carry the sandbox preview/result from the event itself so the
+            # card is right even before (or without) a reload finding it.
+            preview = event.get("copy_back_preview")
+            if isinstance(preview, dict) and (event.get("copy_back_pending") or preview):
+                self._set_copyback_preview(workflow_id, preview)
+            elif isinstance(event.get("copy_back_result"), dict):
+                result = dict(event["copy_back_result"])  # type: ignore[arg-type]
+                result.setdefault("kind", "copy_back")
+                self._set_copyback_result(workflow_id, result)
         if workflow_id and workflow_id != self._current_id:
             self.show_workflow(workflow_id)
         else:

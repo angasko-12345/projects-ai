@@ -14,6 +14,8 @@ from ..failure import (
     RepairPlan,
     new_failure_id,
 )
+from pathlib import Path
+
 from ..logging import redact_text
 from ..tasks import Task, TaskStatus
 from .support import _scrub_structured
@@ -108,8 +110,12 @@ class FailureRecordingMixin:
         tasks) and records a Failure row per recovered task with the matching
         interruption context. Never marks anything successful: recovered
         RUNNING tasks stay FAILED, recovered PENDING tasks stay BLOCKED, and
-        recovered runs stay TERMINATED/FAILED. Worktrees are preserved by
-        the caller (CLI/GUI never deletes on failure/conflict).
+        recovered runs stay TERMINATED/FAILED. Git worktrees are preserved
+        by the caller (CLI/GUI never deletes on failure/conflict); registered
+        non-Git sandboxes of the workflows this pass terminalised are swept
+        here instead (see ``_sweep_recovered_sandboxes``), because a sandbox
+        has no branch/worktree to preserve work in and its original was
+        never touched.
         """
         if workflow_id is None:
             summary = self.state.recover_all()
@@ -183,7 +189,42 @@ class FailureRecordingMixin:
                 )
         summary["recovery_states"] = states
         summary["failures_created"] = failures_created
+        # Non-Git sandboxes belonging to workflows THIS pass terminalised
+        # are swept (registered records only; active-workflow registry of
+        # this store is honoured by the sweep).  Idempotent: a repeat pass
+        # finds no record left to remove.  A sweep failure degrades loudly
+        # but never masks the recovery outcome itself.
+        terminalised = {
+            task.workflow_id
+            for task in tasks
+            if task.status in (TaskStatus.FAILED, TaskStatus.BLOCKED)
+            and task.result is not None
+            and "interrupted" in task.result.lower()
+        }
+        summary["sandboxes_removed"] = len(self._sweep_recovered_sandboxes(terminalised))
         return summary
+
+    def _sweep_recovered_sandboxes(self, workflow_ids: set[str]) -> list[Path]:
+        if not workflow_ids:
+            return []
+        database_path = str(getattr(self.state, "database_path", "") or "")
+        if not database_path or database_path == ":memory:":
+            return []
+        try:
+            from ..workspace import sweep_sandboxes
+
+            return sweep_sandboxes(
+                Path(database_path).parent,
+                terminal_workflow_ids=set(workflow_ids),
+                active_workflow_ids=self.state.active_workflow_ids(),
+            )
+        except Exception as error:
+            self.degradation.record(
+                "sandbox.sweep",
+                error,
+                workflow_id=sorted(workflow_ids)[0] if workflow_ids else None,
+            )
+            return []
 
     def _record_agent_failure(self, task: Task, result, *, repair_cycle: int = 0) -> None:
         try:

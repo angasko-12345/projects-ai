@@ -560,6 +560,33 @@ class Badge(QLabel):
             f"border: 1px solid {with_alpha(foreground, 0.35)}; }}"
         )
 
+    def set_workspace_mode(self, mode: object) -> None:
+        """Mode badge for the current workspace (Git worktree vs sandbox).
+
+        The label carries the meaning in words, never colour alone: the
+        muted pending tint for the normal Git path, the accent tint for
+        the sandbox path that asks for copy and copy-back confirmations.
+        An unknown mode (no folder chosen) clears and hides the badge.
+        """
+        key = str(getattr(mode, "value", mode) or "").strip().lower()
+        if key == "git":
+            self.set_status("pending")
+            self.setText("Git repository")
+            self.setToolTip("Tasks run in an isolated Git worktree and merge on READY.")
+        elif key == "nongit":
+            self.set_status("active")
+            self.setText("Non-Git sandbox")
+            self.setToolTip(
+                "Tasks run in a throwaway sandbox copy of this folder. "
+                "Your originals change only after you confirm copy-back."
+            )
+        else:
+            self.setText("")
+            self.setToolTip("")
+            self.setVisible(False)
+            return
+        self.setVisible(True)
+
 
 def _agent_hue(identifier: str) -> int:
     """Stable 0..359 hue for an agent id (crc32, not salted ``hash``)."""

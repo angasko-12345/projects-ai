@@ -425,8 +425,9 @@ class DoctorSeamTests(unittest.TestCase):
 
     def _doctor(self, which: dict[str, str], platform: str = "linux", **kwargs):
         run = kwargs.pop("run", None) or _scripted_git(toplevel=str(self.repo))
+        target = kwargs.pop("target", self.repo)
         return run_doctor(
-            self.repo,
+            target,
             self.config,
             platform=platform,
             which=_which_from(which),
@@ -474,6 +475,10 @@ class DoctorSeamTests(unittest.TestCase):
             {"git": "/usr/bin/git", "kilo": "/usr/bin/kilo", "python": "/usr/bin/python"}
         ).to_json()
         self.assertEqual(data["schema"], SCHEMA)
+        # Pin adjusted with justification (PR2 non-Git sandbox): the doctor
+        # JSON schema gains exactly one additive top-level key, "workspace"
+        # (mode/estimate/policy), so non-Git targets can report their sandbox
+        # outcome; every pre-existing key keeps its shape.
         self.assertEqual(
             set(data),
             {
@@ -483,11 +488,13 @@ class DoctorSeamTests(unittest.TestCase):
                 "repository_root",
                 "platform",
                 "config",
+                "workspace",
                 "counts",
                 "agents",
                 "checks",
             },
         )
+        self.assertEqual(data["workspace"], {"mode": "git", "estimate": None, "policy": None})
         self.assertEqual(set(data["counts"]), {OK, WARN, BLOCK})
         self.assertEqual(set(data["config"]), {"source", "path"})
         self.assertEqual(set(data["checks"][0]), {"id", "status", "message", "fix"})
@@ -510,14 +517,14 @@ class DoctorSeamTests(unittest.TestCase):
         json.dumps(data)
 
     def test_broken_setups_block(self):
+        # Pin adjusted with justification (PR2): "not a repo" no longer
+        # blocks -- a non-Git target reports sandbox mode + estimate +
+        # policy outcome instead (covered in test_workspace_nongit.py).
+        # Only hard policy outcomes (drive root / profile / over hard caps)
+        # still block a non-Git target.
         self._config({"kilo": {"command": "kilo"}}, [self.UNITTEST_CHECK])
         cases = {
             "no git": ({"kilo": "/k", "python": "/p"}, {}, "git"),
-            "not a repo": (
-                {"git": "/g", "kilo": "/k", "python": "/p"},
-                {"run": _scripted_git(toplevel=None)},
-                "repository",
-            ),
             "no commits": (
                 {"git": "/g", "kilo": "/k", "python": "/p"},
                 {"run": _scripted_git(toplevel=str(self.repo), head=False)},
@@ -541,6 +548,19 @@ class DoctorSeamTests(unittest.TestCase):
                 report = self._doctor(which, **extra)
                 self.assertFalse(report.ok)
                 self.assertEqual(self._status(report, finding), BLOCK, report.render_text())
+
+    def test_nongit_hard_block_still_blocks(self):
+        # PR2: a non-Git target is supported via sandbox mode, but a drive
+        # root remains a hard policy block (the walk is never taken).
+        self._config({"kilo": {"command": "kilo"}}, [self.UNITTEST_CHECK])
+        report = self._doctor(
+            {"git": "/g", "kilo": "/k", "python": "/p"},
+            run=_scripted_git(toplevel=None),
+            target=Path("/"),
+        )
+        self.assertFalse(report.ok, report.render_text())
+        self.assertEqual(self._status(report, "repository"), BLOCK, report.render_text())
+        self.assertIn("hard-blocked", report.render_text())
 
     def test_invalid_config_blocks(self):
         self.config.write_text("{not json", encoding="utf-8")
@@ -715,7 +735,15 @@ class DoctorEndToEndTests(unittest.TestCase):
         plain.mkdir()
         code, text = self._cli("doctor", "--cwd", str(plain))
         self.assertEqual(code, 1)
-        self.assertIn("[FAIL] repository", text)
+        # PR2: a non-Git target is no longer itself a failure; it reports
+        # sandbox mode, an estimate, and the policy outcome.  This fixture is
+        # still genuinely broken for a different reason: the bundled default
+        # check points at a "tests" directory that does not exist here, so a
+        # required check can never PASS.
+        self.assertIn("[ OK ] repository", text)
+        self.assertIn("non-Git sandbox mode is available", text)
+        self.assertIn("[ OK ] workspace-policy", text)
+        self.assertIn("[FAIL] check:tests", text)
         self.assertIn("Result: FAIL", text)
 
 

@@ -699,6 +699,28 @@ def find_repository_root(start: str | Path) -> Path | None:
     return None
 
 
+def find_workspace_root(start: str | Path) -> Path | None:
+    """Nearest ancestor that is a workspace root (successor to the .git walk).
+
+    A directory qualifies when it holds a ``.git`` entry *or* a non-Git
+    project's ``.agentops/config.yaml``.  Used only where Git detection found
+    nothing, so Git behaviour is unchanged; ``find_repository_root`` itself
+    keeps its original meaning for existing callers/tests.
+    """
+    try:
+        current = Path(start).resolve()
+    except OSError:
+        return None
+    for candidate in (current, *current.parents):
+        if (candidate / ".git").exists() or (candidate / REPO_CONFIG_RELATIVE).is_file():
+            return candidate
+    return None
+
+
+# Alias: the non-Git successor walk under the name callers naturally reach for.
+find_nongit_workspace_root = find_workspace_root
+
+
 def user_config_path(
     platform: str | None = None,
     environ: dict[str, str] | None = None,
@@ -729,8 +751,17 @@ def resolve_config_source(
     environ: dict[str, str] | None = None,
     home: Path | None = None,
 ) -> ConfigSource:
-    """Apply the precedence rule; never reads or validates the chosen file."""
-    root = find_repository_root(cwd if cwd is not None else Path.cwd())
+    """Apply the precedence rule; never reads or validates the chosen file.
+
+    Git targets resolve exactly as before.  For a non-Git target the
+    successor walk (``find_workspace_root``) additionally honours
+    ``<target>/.agentops/config.yaml`` -- including from a subdirectory of
+    the target -- instead of ignoring the project's own config.
+    """
+    start = cwd if cwd is not None else Path.cwd()
+    root = find_repository_root(start)
+    if root is None:
+        root = find_workspace_root(start)
     if explicit:
         return ConfigSource(Path(explicit), "flag", root)
     if root is not None:

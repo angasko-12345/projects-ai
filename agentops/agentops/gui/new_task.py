@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 
 from .tokens import DARK
 from .views.base import AsyncMixin, ViewContext
-from .widgets import agent_icon, divider, faint, ghost_button, label, muted
+from .widgets import Badge, agent_icon, divider, faint, ghost_button, label, muted
 
 _WARNING = "A description and repository are required to start a task."
 
@@ -86,6 +86,17 @@ class NewTaskDialog(QDialog, AsyncMixin):
         browse.clicked.connect(self._browse)
         repo_row.addWidget(browse)
         layout.addLayout(repo_row)
+        # Workspace mode for the folder typed above (Git worktree vs
+        # sandbox), synced from the same controller seam as the shell
+        # badge whenever the repository text changes.
+        self._workspace_badge = Badge("")
+        self._workspace_badge.set_workspace_mode(None)
+        self._workspace_badge.setAccessibleName("Workspace mode")
+        mode_row = QHBoxLayout()
+        mode_row.setContentsMargins(0, 0, 0, 0)
+        mode_row.addWidget(self._workspace_badge, alignment=Qt.AlignmentFlag.AlignLeft)
+        mode_row.addStretch(1)
+        layout.addLayout(mode_row)
 
         # -- description ----------------------------------------------
         layout.addWidget(label("What should the agents do?", "subtitle"))
@@ -224,6 +235,26 @@ class NewTaskDialog(QDialog, AsyncMixin):
         valid = has_description and has_repository
         self._start.setEnabled(valid)
         self._warning.setVisible(not valid)
+        self._sync_workspace_mode()
+
+    def _sync_workspace_mode(self) -> None:
+        """Refresh the mode badge for the repository text currently shown."""
+        badge = getattr(self, "_workspace_badge", None)
+        if badge is None:
+            return
+        mode: object = None
+        method = getattr(self.ctx.controller, "workspace_mode", None)
+        path = self._repository.currentText().strip()
+        if callable(method) and path:
+            try:
+                info = method(path)
+            except Exception:  # noqa: BLE001 - badge stays hidden on failure
+                info = None
+            if isinstance(info, dict):
+                mode = info.get("mode")
+            elif isinstance(info, str):
+                mode = info
+        badge.set_workspace_mode(mode)
 
     # -- starting --------------------------------------------------------
     def _attempt_start(self) -> None:

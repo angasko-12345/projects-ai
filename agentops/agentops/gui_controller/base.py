@@ -130,6 +130,21 @@ class ControllerBase:
                 self._root_cache.clear()
             return self.config_info(self._target_directory)
 
+    def workspace_mode(self, directory: str | Path | None = None) -> dict[str, object]:
+        """Workspace mode for ``directory`` (the current target when omitted).
+
+        Thin GUI-facing wrapper over the backend resolver: the shell badge
+        needs to say whether a run will use a Git worktree or a non-Git
+        sandbox before any task starts, and the GUI stays out of
+        ``agentops.workspace``. Returns ``mode`` (``git`` or ``nongit``;
+        ``None`` when no directory is known), ``target`` and
+        ``repository_root`` as posix paths.
+        """
+        target = Path(directory) if directory is not None else self._target_directory
+        if target is None or not str(target).strip():
+            return {"mode": None, "target": None, "repository_root": None}
+        return self._workspace_resolution(target).to_dict()
+
     def set_explicit_config(self, config_path: str | Path | None) -> dict[str, object]:
         """Set (or clear) the explicit config file and re-resolve.
 
@@ -166,6 +181,15 @@ class ControllerBase:
                 return Path(directory)
             self._root_cache[key] = str(root)
             return root
+
+    def _workspace_resolution(self, directory: str | Path):
+        """Mode resolution for a run target (``git`` vs throwaway sandbox).
+
+        Git mode resolves to the repository root exactly as
+        :meth:`_operation_root` does; non-Git mode's target is the directory
+        itself.  State always stays under ``<target>/.agentops`` either way.
+        """
+        return _ns.resolve_workspace_mode(directory)
 
     def _state_path(self, directory: str | Path) -> Path:
         if self.state_path is not None:

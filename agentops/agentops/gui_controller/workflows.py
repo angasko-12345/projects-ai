@@ -110,6 +110,8 @@ class WorkflowsMixin:
         *,
         agent: str | None = None,
         verification_profile: str | None = None,
+        confirm_nongit: bool = False,
+        confirm_copy_back: bool = False,
     ) -> None:
         """Start a high-level task workflow on a background thread.
 
@@ -121,11 +123,37 @@ class WorkflowsMixin:
         verification profile for this workflow instead of the configuration
         default; an unknown profile fails the operation with a clear error
         instead of silently running different checks.
+
+        Non-Git targets run in a throwaway sandbox (see
+        ``agentops.workspace``): ``confirm_nongit`` answers the policy
+        gate's confirmation tier synchronously -- a hard block/refusal or an
+        unconfirmed confirmation tier raises the typed
+        ``WorkspaceHardBlocked`` / ``WorkspaceHardRefused`` /
+        ``WorkspaceConfirmationRequired`` here, before any thread or state
+        exists, carrying the exact estimate and top-level listing for the
+        GUI confirmation surface.  ``confirm_copy_back`` additionally
+        authorises copying a READY sandbox's changes back into the target
+        when the run finishes; without it a READY sandbox is preserved
+        pending :meth:`confirm_copy_back`.
         """
+        target = Path(directory)
+        if target.is_dir():
+            resolution = self._workspace_resolution(target)
+            if resolution.mode is _ns.WorkspaceMode.NONGIT:
+                _ns.check_workspace_policy(resolution.target, confirmed=confirm_nongit)
         event = self._begin_operation()
         thread = threading.Thread(
             target=self._run_task_operation,
-            args=(description, Path(directory), event, callback, agent, verification_profile),
+            args=(
+                description,
+                Path(directory),
+                event,
+                callback,
+                agent,
+                verification_profile,
+                confirm_nongit,
+                confirm_copy_back,
+            ),
             daemon=True,
             name="agentops-task-run",
         )
@@ -140,10 +168,15 @@ class WorkflowsMixin:
         callback: EventCallback,
         agent: str | None = None,
         verification_profile: str | None = None,
+        confirm_nongit: bool = False,
+        confirm_copy_back: bool = False,
     ) -> None:
         state: StateStore | None = None
         manager: GitWorktreeManager | None = None
         worktree = None
+        sandbox = None
+        sandbox_pending_copy_back = False
+        workspace_decision = None
         remove_worktree = False
         try:
             if not directory.is_dir():
@@ -156,6 +189,16 @@ class WorkflowsMixin:
                 pinned_roles = set(config.role_preferences) | set(_ns.STANDARD_TASK_ROLES)
                 config = replace(config, role_preferences={role: (agent,) for role in pinned_roles})
             root = self._operation_root(directory)
+            # Non-Git mode branches here and only here: the policy gate runs
+            # before any state is created under the target, then a sandbox
+            # replaces the Git worktree below.  Git mode is untouched.
+            resolution = self._workspace_resolution(directory)
+            sandbox_target: Path | None = None
+            if resolution.mode is _ns.WorkspaceMode.NONGIT:
+                sandbox_target = resolution.target
+                workspace_decision = _ns.check_workspace_policy(
+                    sandbox_target, confirmed=confirm_nongit
+                )
             logs = _ns.LogManager(root / ".agentops" / "logs")
             state = _ns.StateStore(self._state_path(root))
             registry = _ns.AgentRegistry(config)
@@ -199,24 +242,77 @@ class WorkflowsMixin:
                 verification_kernel=verification_kernel,
             )
             manager = _ns.GitWorktreeManager()
-            worktree = manager.create(root, description)
-            callback(
-                {
-                    "kind": "workflow-started",
-                    "worktree": str(worktree.path),
-                    "base_branch": worktree.base_branch,
-                }
-            )
+            if sandbox_target is not None:
+                sandbox = _ns.create_sandbox(
+                    sandbox_target,
+                    confirmed=True,
+                    estimate=(
+                        workspace_decision.estimate if workspace_decision is not None else None
+                    ),
+                )
+                # A Worktree-shaped provenance carrier: the sandbox is its
+                # own Git repository (branch "main" at the snapshot commit),
+                # so provenance/diff/commit machinery works unchanged.  It
+                # is never merged -- there is no base repository.
+                worktree = _ns.Worktree(
+                    sandbox_target,
+                    sandbox.path,
+                    sandbox.branch,
+                    sandbox.branch,
+                    sandbox.base_commit,
+                )
+            else:
+                worktree = manager.create(root, description)
+            started: dict[str, object] = {
+                "kind": "workflow-started",
+                "worktree": str(worktree.path),
+                "base_branch": worktree.base_branch,
+            }
+            if sandbox is not None:
+                started.update(
+                    {
+                        "mode": "nongit",
+                        "sandbox": str(sandbox.path),
+                        "sandbox_id": sandbox.id,
+                        "target": str(sandbox_target),
+                    }
+                )
+            callback(started)
             result = asyncio.run(
                 engine.run_high_level(description, worktree.path, cancel_event=cancel_event)
             )
             # Phase 3: persist provenance against the real workflow id so
             # retry/merge validate against stored base even after restart.
             _ns.record_worktree_provenance(state, worktree, result.workflow_id, engine.degradation)
+            if sandbox is not None:
+                _ns.register_sandbox_workflow(sandbox, result.workflow_id)
             if cancel_event.is_set():
                 raise _ns.OperationCancelled
             changed = False
-            if result.ready or _ns.implementation_passed(state, result.workflow_id):
+            copy_back_preview: dict[str, object] | None = None
+            copy_back_result: dict[str, object] | None = None
+            if sandbox is not None:
+                # Non-Git finalize: checkpoint-commit inside the sandbox
+                # (never a merge -- the target is not a repository).  READY
+                # returns a copy-back preview state instead; the sandbox is
+                # preserved pending confirmation unless the caller already
+                # confirmed copy-back.  Not-READY work is not preserved
+                # (unlike a Git limbo worktree): the sandbox is removed in
+                # the finally below and the original stays untouched.
+                if result.ready or _ns.implementation_passed(state, result.workflow_id):
+                    changed = manager.commit_changes(worktree, f"agentops: {description}")
+                    if result.ready:
+                        preview = _ns.preview_copy_back(sandbox)
+                        copy_back_preview = preview.to_dict()
+                        if confirm_copy_back:
+                            outcome = _ns.copy_back(sandbox, confirmed=True)
+                            copy_back_result = outcome.to_dict()
+                        else:
+                            sandbox_pending_copy_back = True
+                            _ns.register_sandbox_workflow(
+                                sandbox, result.workflow_id, status="awaiting_copy_back"
+                            )
+            elif result.ready or _ns.implementation_passed(state, result.workflow_id):
                 # One authoritative rule (finalize.finalize_for_outcome): READY
                 # merges, not-READY commits and preserves. Previously the GUI
                 # merged only on `result.ready` while the CLI also merged on
@@ -243,24 +339,40 @@ class WorkflowsMixin:
                     return
                 changed = finalization.merged
                 remove_worktree = result.ready
-            callback(
-                {
-                    "kind": "workflow-result",
-                    "result": result,
-                    "ready": result.ready,
-                    "workflow_id": result.workflow_id,
-                    "worktree": str(worktree.path),
-                    "merged": changed,
-                }
-            )
+            result_event: dict[str, object] = {
+                "kind": "workflow-result",
+                "result": result,
+                "ready": result.ready,
+                "workflow_id": result.workflow_id,
+                "worktree": str(worktree.path),
+                "merged": changed if sandbox is None else False,
+            }
+            if sandbox is not None:
+                result_event.update(
+                    {
+                        "mode": "nongit",
+                        "sandbox": str(sandbox.path),
+                        "sandbox_id": sandbox.id,
+                        "target": str(sandbox_target),
+                        "copy_back_pending": sandbox_pending_copy_back,
+                        "copy_back_preview": copy_back_preview,
+                        "copy_back_result": copy_back_result,
+                    }
+                )
+            callback(result_event)
         except _ns.OperationCancelled:
             callback({"kind": "cancelled"})
+        except _ns.WorkspacePolicyError as error:
+            callback({"kind": "error", "error": error, "workspace_policy": error.to_dict()})
         except Exception as error:
             callback({"kind": "error", "error": error})
         finally:
             if state is not None:
                 state.close()
-            if worktree is not None and remove_worktree and manager is not None:
+            if sandbox is not None and not sandbox_pending_copy_back:
+                with suppress(Exception):
+                    _ns.cleanup_sandbox(sandbox)
+            elif worktree is not None and remove_worktree and manager is not None:
                 with suppress(_ns.GitError):
                     manager.remove(worktree)
             self._end_operation(cancel_event)

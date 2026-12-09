@@ -38,6 +38,7 @@ from typing import Any
 
 from .config import AppConfig, ConfigSource, load_config, resolve_config_source
 from .init_config import PLACEHOLDER_CHECK_PREFIX
+from .workspace import PolicyTier, evaluate_workspace_policy
 from .prompt_transport import (
     PROMPT_FILE_PLACEHOLDER,
     PromptTransportError,
@@ -94,6 +95,12 @@ class DoctorReport:
     platform: str
     findings: list[Finding] = field(default_factory=list)
     agents: list[AgentReport] = field(default_factory=list)
+    # Workspace mode ("git" | "nongit" | None when Git itself is missing) and,
+    # for non-Git targets, the sandbox estimate + policy outcome.  Serialised
+    # under the additive "workspace" key (schema key set grew by exactly one).
+    workspace_mode: str | None = None
+    workspace_estimate: dict[str, Any] | None = None
+    workspace_policy: dict[str, Any] | None = None
 
     def add(self, id: str, status: str, message: str, fix: str | None = None) -> None:
         self.findings.append(Finding(id, status, message, fix))
@@ -117,6 +124,11 @@ class DoctorReport:
             "repository_root": self.repository_root,
             "platform": self.platform,
             "config": {"source": self.config_source, "path": self.config_path},
+            "workspace": {
+                "mode": self.workspace_mode,
+                "estimate": self.workspace_estimate,
+                "policy": self.workspace_policy,
+            },
             "counts": self.counts,
             "agents": [asdict(agent) for agent in self.agents],
             "checks": [asdict(item) for item in self.findings],
@@ -237,13 +249,66 @@ def _check_git(
         report.add("git", BLOCK, f"git could not run: {error}")
         return None
     if top.returncode != 0:
-        report.add(
-            "repository",
-            BLOCK,
-            f"{target} is not inside a Git repository",
-            "run 'git init' and commit once, or pass --cwd <repo>",
+        # Non-Git target: sandbox mode is available instead of a blanket
+        # block.  Report the mode, the exact copy estimate, and the policy
+        # outcome; only hard policy outcomes block.
+        report.workspace_mode = "nongit"
+        # Policy first: hard blocks are decided before any walk, so a drive
+        # root or the user profile is never sized.  The decision carries the
+        # estimate for every tier that gets one.
+        try:
+            decision = evaluate_workspace_policy(target)
+        except OSError as error:
+            report.add(
+                "repository",
+                BLOCK,
+                f"{target} is not inside a Git repository and cannot be sized "
+                f"for a non-Git sandbox: {error}",
+                "pass --cwd <directory> inside an accessible project folder",
+            )
+            return None
+        estimate = decision.estimate
+        report.workspace_estimate = estimate.to_dict() if estimate is not None else None
+        report.workspace_policy = decision.to_dict()
+        scale = (
+            f"estimate: {estimate.accounted_files} files, {estimate.accounted_bytes} bytes"
+            if estimate is not None
+            else "estimate: not taken (hard-blocked before any walk)"
         )
-        return None
+        if decision.tier in (PolicyTier.HARD_BLOCK, PolicyTier.HARD_REFUSE):
+            report.add(
+                "repository",
+                BLOCK,
+                f"{target} is not inside a Git repository and non-Git sandbox "
+                f"mode is refused ({'; '.join(decision.reasons)}); {scale}",
+                "choose a smaller project folder that is not a drive root, "
+                "the user profile, or a scratch root",
+            )
+            return None
+        if decision.tier is PolicyTier.CONFIRMATION_REQUIRED:
+            report.add(
+                "repository",
+                OK,
+                f"{target} is not inside a Git repository; non-Git sandbox mode "
+                f"is available with explicit confirmation ({scale})",
+            )
+            report.add(
+                "workspace-policy",
+                WARN,
+                f"non-Git sandbox requires confirmation: {'; '.join(decision.reasons)}",
+                "confirm explicitly when starting the run (GUI confirmation or "
+                "CLI --confirm-nongit / --yes)",
+            )
+        else:
+            report.add(
+                "repository",
+                OK,
+                f"{target} is not inside a Git repository; non-Git sandbox mode "
+                f"is available ({scale})",
+            )
+            report.add("workspace-policy", OK, "non-Git sandbox policy allows this target")
+        return target
+    report.workspace_mode = "git"
     root = Path(top.stdout.strip())
     head = run([git, "rev-parse", "--verify", "-q", "HEAD"], root, 15)
     if head.returncode != 0:
