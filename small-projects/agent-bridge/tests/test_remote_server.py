@@ -462,7 +462,8 @@ class RemoteServerTests(unittest.TestCase):
         self.assertEqual(status, 401)
         gate_page = body.get("_text", "")
         self.assertIn('id="gateForm"', gate_page)
-        self.assertIn("fetch('/authorize'", gate_page)
+        self.assertIn('src="/gate.js"', gate_page)
+        self.assertNotIn("addEventListener", gate_page)
         self.assertIn('id="gateError"', gate_page)
 
         status, body, _ = self._remote(
@@ -475,8 +476,8 @@ class RemoteServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         page = body.get("_text", "")
         self.assertIn('id="approveForm"', page)
-        self.assertIn("X-Bridge-Fetch", page)
-        self.assertIn("window.location.href", page)
+        self.assertIn('src="/gate.js"', page)
+        self.assertNotIn("addEventListener", page)
 
         status, body, _ = self._remote(
             "POST",
@@ -509,6 +510,21 @@ class RemoteServerTests(unittest.TestCase):
         )
         self.assertEqual(status, 401)
         self.assertIn("did not match", body.get("_text", ""))
+
+    def test_gate_js_served_as_external_script(self):
+        self._enable()
+        status, body, headers = self._remote("GET", "/gate.js", host=TUNNEL_HOST)
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            headers.get("Content-Type"), "application/javascript; charset=utf-8"
+        )
+        script = body.get("_text", "")
+        self.assertIn("gateForm", script)
+        self.assertIn("approveForm", script)
+        self.assertIn("X-Bridge-Fetch", script)
+
+        status, _, _ = self._remote("POST", "/gate.js", host=TUNNEL_HOST)
+        self.assertEqual(status, 405)
 
     def test_token_exchange_pkce_wrong_then_correct_then_reuse(self):
         self._enable()
