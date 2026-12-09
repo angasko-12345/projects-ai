@@ -171,10 +171,6 @@
       stopRelay("The message box was not found on this page. Auto-relay stopped.");
       return false;
     }
-    if (!firstVisible("sendButton") && !findEnabledSendButton()) {
-      stopRelay("The Send button was not found on this page. Auto-relay stopped.");
-      return false;
-    }
     if (!lastMatching("assistantMessage") && Date.now() - state.autoStartedAt > ASSISTANT_GRACE_MS) {
       stopRelay("No reply area was found on this page. Auto-relay stopped.");
       return false;
