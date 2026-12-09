@@ -361,6 +361,16 @@ class RemoteServerTests(unittest.TestCase):
         )
         self.assertEqual(status, 401)
         self.assertIn("Local bridge token required", body.get("_text", ""))
+        self.assertIn("did not match", body.get("_text", ""))
+
+        padded = urlencode({"bridge_token": "  " + self.gui_token + "  "})
+        status, body, _ = self._remote(
+            "GET",
+            f"/authorize?{query}&{padded}",
+            host=TUNNEL_HOST,
+        )
+        self.assertEqual(status, 200)
+        self.assertIn("Approve agent-bridge access", body.get("_text", ""))
 
         status, body, _ = self._remote(
             "GET",
