@@ -36,7 +36,8 @@ import posixpath
 import re
 import shutil
 import sys
-from collections.abc import Callable
+import warnings
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -53,6 +54,7 @@ PROMPT_TRANSPORTS: frozenset[str] = frozenset(item.value for item in PromptTrans
 
 PROMPT_PLACEHOLDER = "{prompt}"
 PROMPT_FILE_PLACEHOLDER = "{prompt_file}"
+MODEL_PLACEHOLDER = "{model}"
 
 #: Characters cmd.exe interprets (or truncates at) while forwarding ``%*``.
 CMD_UNSAFE_CHARACTERS: frozenset[str] = frozenset('\r\n"&|<>^%')
@@ -205,6 +207,76 @@ def _substitute(args: tuple[str, ...], placeholder: str, value: str) -> tuple[st
     return tuple(argument.replace(placeholder, value) for argument in args)
 
 
+def model_arguments(
+    model_args: Sequence[str] | None,
+    model: str | None,
+    *,
+    agent_name: str = "agent",
+) -> tuple[str, ...]:
+    """Expand a ``model_args`` template, or drop it when no model is set.
+
+    ``{model}`` with no model is a no-op for this run, but never silent: the
+    flag is omitted (an empty ``--model`` argument would be worse) and a
+    ``UserWarning`` names the agent.  A per-task model override supplies the
+    model before this runs, so it does not warn.
+    """
+    if not model_args:
+        return ()
+    tokens = tuple(str(token) for token in model_args)
+    if any(PROMPT_PLACEHOLDER in token or PROMPT_FILE_PLACEHOLDER in token for token in tokens):
+        raise ValueError("model_args must not contain a prompt placeholder.")
+    if sum(token.count(MODEL_PLACEHOLDER) for token in tokens) != 1:
+        raise ValueError(f"model_args must contain exactly one {MODEL_PLACEHOLDER} placeholder.")
+    if not model:
+        warnings.warn(
+            f"Agent '{agent_name}' declares model_args containing "
+            f"{MODEL_PLACEHOLDER} but no model is configured; the model flag is "
+            "skipped for this run.",
+            UserWarning,
+            stacklevel=3,
+        )
+        return ()
+    return tuple(token.replace(MODEL_PLACEHOLDER, model) for token in tokens)
+
+
+def _model_insertion_index(args: tuple[str, ...]) -> int:
+    """Where the model tokens belong in one argument list.
+
+    Immediately before the element carrying the prompt (or prompt file),
+    except that an option introducing that element keeps its value adjacent:
+    ``-p {prompt}`` and ``--print {prompt}`` take the model flag before the
+    option, not between it and the prompt.  With no prompt element (stdin
+    delivery) the tokens go at the end.
+    """
+    for index, argument in enumerate(args):
+        if PROMPT_PLACEHOLDER in argument or PROMPT_FILE_PLACEHOLDER in argument:
+            if index > 0 and args[index - 1].startswith("-"):
+                return index - 1
+            return index
+    return len(args)
+
+
+def with_model_args(
+    args: tuple[str, ...],
+    tokens: tuple[str, ...],
+    *,
+    prompt_placeholder: str | None = None,
+    prompt_value: str | None = None,
+) -> tuple[str, ...]:
+    """Insert expanded model tokens, then substitute the prompt.
+
+    The insertion index is computed on the template (before substitution), so
+    a model value that itself contains ``{prompt}`` is never re-substituted.
+    """
+    index = _model_insertion_index(args)
+    resolved = (
+        _substitute(args, prompt_placeholder, prompt_value)
+        if prompt_placeholder is not None and prompt_value is not None
+        else args
+    )
+    return (*resolved[:index], *tokens, *resolved[index:])
+
+
 def _fix_hint(name: str) -> str:
     return (
         f'Fix: set agents.{name}.prompt_transport to "stdin" (with agents.{name}.stdin_args '
@@ -232,6 +304,8 @@ def prepare_prompt_delivery(
     transport: str = PromptTransport.AUTO,
     stdin_args: tuple[str, ...] | None = None,
     prompt_file: str | None = None,
+    model: str | None = None,
+    model_args: Sequence[str] | None = None,
     platform: str | None = None,
     machine: str | None = None,
     exists: Callable[[str], bool] | None = None,
@@ -252,10 +326,19 @@ def prepare_prompt_delivery(
     kind = executable_kind(executable)
     stdin_declared = stdin_args is not None
     file_declared = any(PROMPT_FILE_PLACEHOLDER in argument for argument in args)
+    model_tokens = model_arguments(model_args, model, agent_name=name)
 
     def argv_delivery(prefix: tuple[str, ...], resolution: str) -> PromptDelivery:
         return PromptDelivery(
-            argv=(*prefix, *_substitute(args, PROMPT_PLACEHOLDER, prompt)),
+            argv=(
+                *prefix,
+                *with_model_args(
+                    args,
+                    model_tokens,
+                    prompt_placeholder=PROMPT_PLACEHOLDER,
+                    prompt_value=prompt,
+                ),
+            ),
             transport=PromptTransport.ARGV,
             executable=prefix[0],
             executable_kind=executable_kind(prefix[0]),
@@ -269,7 +352,7 @@ def prepare_prompt_delivery(
                 f"agents.{name}: stdin transport arguments must not contain {PROMPT_PLACEHOLDER}."
             )
         return PromptDelivery(
-            argv=(*prefix, *selected),
+            argv=(*prefix, *with_model_args(selected, model_tokens)),
             transport=PromptTransport.STDIN,
             executable=prefix[0],
             executable_kind=executable_kind(prefix[0]),
@@ -281,7 +364,15 @@ def prepare_prompt_delivery(
         if prompt_file is None:
             raise ValueError("file transport needs a prompt_file path from the caller.")
         return PromptDelivery(
-            argv=(*prefix, *_substitute(args, PROMPT_FILE_PLACEHOLDER, prompt_file)),
+            argv=(
+                *prefix,
+                *with_model_args(
+                    args,
+                    model_tokens,
+                    prompt_placeholder=PROMPT_FILE_PLACEHOLDER,
+                    prompt_value=prompt_file,
+                ),
+            ),
             transport=PromptTransport.FILE,
             executable=prefix[0],
             executable_kind=executable_kind(prefix[0]),
@@ -354,6 +445,7 @@ def prepare_prompt_delivery(
 
 __all__ = [
     "CMD_UNSAFE_CHARACTERS",
+    "MODEL_PLACEHOLDER",
     "PROMPT_FILE_PLACEHOLDER",
     "PROMPT_PLACEHOLDER",
     "PROMPT_TRANSPORTS",
@@ -362,7 +454,9 @@ __all__ = [
     "PromptTransportError",
     "executable_kind",
     "is_cmd_safe",
+    "model_arguments",
     "prepare_prompt_delivery",
     "resolve_npm_shim",
     "resolve_opencode_native",
+    "with_model_args",
 ]

@@ -87,6 +87,7 @@ class WorkflowEngine(
         repo_inspector: RepositoryInspector | None = None,
         headroom_gate: HeadroomGate | None = None,
         clock: Callable[[], float] | None = None,
+        model_override: str | None = None,
     ):
         self.config = config
         self.state = state
@@ -95,6 +96,8 @@ class WorkflowEngine(
         self.verifier = verifier
         self.run_observer = run_observer
         self.metadata_collector = metadata_collector
+        # PR 3: one per-task model override applied at the agent-run seam.
+        self.model_override = model_override
         self.verification_kernel = verification_kernel
         self.router = router
         if self.router is None and getattr(config, "routing_enabled", True):

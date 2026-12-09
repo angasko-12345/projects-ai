@@ -390,6 +390,9 @@ class AgentCapabilityResolver:
         model = getattr(config, "model", None)
         if model:
             metadata.setdefault("model", model)
+        # Readiness is a fact about the template, not a promise: a model with
+        # no model_args can never reach the CLI (fail-closed at spawn).
+        metadata.setdefault("model_args_supported", bool(getattr(config, "model_args", None)))
         metadata.setdefault("command", getattr(config, "command", ""))
         metadata.setdefault("enabled", bool(getattr(config, "enabled", True)))
         return AgentProfile(

@@ -48,6 +48,28 @@ class AgentConfig:
     # CLI reads its prompt from stdin.  Only set it for a CLI verified to do so.
     prompt_transport: str = "auto"
     stdin_args: tuple[str, ...] | None = None
+    # Model flag template (PR 3): tokens such as ``("--model", "{model}")``.
+    # Expanded only when a model is set, and never carrying a prompt
+    # placeholder.  ``None`` means the CLI's model flag is not declared.
+    model_args: tuple[str, ...] | None = None
+
+
+MODEL_PLACEHOLDER = "{model}"
+
+
+def require_model_support(config: AgentConfig) -> None:
+    """Refuse a model that could never reach the CLI (fail closed).
+
+    A configured model without a ``model_args`` template used to be recorded
+    on the AgentRun while the process was spawned without any model flag:
+    durable metadata claiming something that never happened.  Both the
+    runner and the workflow seam call this before anything is spawned.
+    """
+    if config.model and not config.model_args:
+        raise ValueError(
+            f"Agent '{config.name}' does not declare a supported model flag; "
+            "unset the model or add model_args to its configuration."
+        )
 
 
 @dataclass(frozen=True)
@@ -311,6 +333,24 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         model = raw.get("model")
         if model is not None and not isinstance(model, str):
             raise ValueError(f"agents.{name}.model must be a string when provided.")
+        model_args_raw = raw.get("model_args")
+        model_args: tuple[str, ...] | None = None
+        if model_args_raw is not None:
+            if (
+                not isinstance(model_args_raw, list)
+                or not model_args_raw
+                or not all(isinstance(item, str) and item for item in model_args_raw)
+            ):
+                raise ValueError(f"agents.{name}.model_args must be a non-empty list of strings.")
+            if any("{prompt}" in item or "{prompt_file}" in item for item in model_args_raw):
+                raise ValueError(f"agents.{name}.model_args must not contain a prompt placeholder.")
+            occurrences = sum(item.count(MODEL_PLACEHOLDER) for item in model_args_raw)
+            if occurrences != 1:
+                raise ValueError(
+                    f"agents.{name}.model_args must contain exactly one "
+                    f"{MODEL_PLACEHOLDER} placeholder."
+                )
+            model_args = tuple(model_args_raw)
         capabilities = raw.get("capabilities", [])
         if not isinstance(capabilities, list) or not all(
             isinstance(item, str) and item.strip() for item in capabilities
@@ -386,6 +426,7 @@ def load_config(path: str | Path | None = None) -> AppConfig:
             boolean_fields["noninteractive_support"],
             prompt_transport,
             stdin_args,
+            model_args,
         )
     roles_raw = data.get("role_preferences", {})
     if not isinstance(roles_raw, dict):

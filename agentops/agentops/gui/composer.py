@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPlainTextEdit,
     QToolButton,
     QVBoxLayout,
@@ -43,6 +44,8 @@ class Composer(QWidget, AsyncMixin):
         self._agents_loaded = False
         self._options_loaded = False
         self._side = -1
+        # identifier -> (configured default model, model flag declared)
+        self._agent_models: dict[str, tuple[str | None, bool]] = {}
 
         self._outer = QVBoxLayout(self)
         self._outer.setSpacing(_T.space_sm)
@@ -75,8 +78,19 @@ class Composer(QWidget, AsyncMixin):
         row.setSpacing(_T.space_sm)
         self._agent = self._picker("Which agent should do this task")
         self._agent.addItem(qicon("bot", _T.text_muted, 14), "Auto routing", None)
+        self._model = QLineEdit()
+        self._model.setPlaceholderText("Auto (agent default)")
+        self._model.setAccessibleName("Model override for the pinned agent")
+        self._model.setToolTip(
+            "Model for this task. Only available with an explicitly pinned agent; "
+            "leave empty to use that agent's configured default."
+        )
+        self._model.setMinimumWidth(170)
+        self._model.setEnabled(False)
+        self._agent.currentIndexChanged.connect(self._sync_model)
         self._verification = self._picker("Verification profile for this task")
         row.addWidget(self._agent)
+        row.addWidget(self._model)
         row.addWidget(self._verification)
         row.addStretch(1)
         self._send = QToolButton()
@@ -151,15 +165,40 @@ class Composer(QWidget, AsyncMixin):
         current = self._agent.currentData()
         while self._agent.count() > 1:
             self._agent.removeItem(1)
+        self._agent_models = {}
         for profile in profiles:
             if not isinstance(profile, dict) or not profile.get("availability"):
                 continue
             identifier = str(profile.get("identifier") or "")
             display = str(profile.get("display_name") or identifier)
+            metadata = profile.get("metadata")
+            metadata = metadata if isinstance(metadata, dict) else {}
+            self._agent_models[identifier] = (
+                str(metadata.get("model") or "") or None,
+                bool(metadata.get("model_args_supported")),
+            )
             self._agent.addItem(agent_icon(identifier, display), display, identifier)
         index = self._agent.findData(current)
         self._agent.setCurrentIndex(index if index >= 0 else 0)
+        self._sync_model()
         self._agents_loaded = True
+
+    def _sync_model(self, *_args: object) -> None:
+        """The model field exists only for an explicitly pinned agent."""
+        identifier = self._agent.currentData()
+        pinned = bool(identifier)
+        self._model.setEnabled(pinned)
+        if not pinned:
+            self._model.clear()
+            self._model.setPlaceholderText("Auto (agent default)")
+            return
+        default, supported = self._agent_models.get(str(identifier), (None, False))
+        if not supported:
+            self._model.setPlaceholderText("No model flag declared")
+        elif default:
+            self._model.setPlaceholderText(default)
+        else:
+            self._model.setPlaceholderText("Agent default")
 
     def _on_options(self, options: object) -> None:
         if not isinstance(options, dict):
@@ -212,6 +251,9 @@ class Composer(QWidget, AsyncMixin):
             return
         agent = self._agent.currentData()
         profile = self._verification.currentData()
+        model = self._model.text().strip() if agent else ""
+        if not agent:
+            self._model.clear()
 
         def on_started() -> None:
             try:
@@ -225,6 +267,7 @@ class Composer(QWidget, AsyncMixin):
             self.ctx.repository() or None,
             str(agent) if agent else None,
             str(profile) if profile else None,
+            model=model or None,
             on_started=on_started,
             on_failed=lambda _message: None,
         )

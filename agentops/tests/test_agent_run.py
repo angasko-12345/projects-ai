@@ -7,6 +7,7 @@ import tempfile
 import threading
 import unittest
 from contextlib import redirect_stdout
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -76,6 +77,9 @@ def _agent(name="demo", timeout_seconds=30, model=None):
         True,
         model,
     )
+    if model:
+        # A recorded model must be one the CLI actually receives (PR 3).
+        config = replace(config, model_args=("--model", "{model}"))
     return DetectedAgent(config, True, sys.executable)
 
 

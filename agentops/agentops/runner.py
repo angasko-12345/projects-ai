@@ -174,6 +174,8 @@ class AgentRunner:
             transport=getattr(config, "prompt_transport", "auto"),
             stdin_args=getattr(config, "stdin_args", None),
             prompt_file=str(prompt_file) if prompt_file is not None else None,
+            model=getattr(config, "model", None),
+            model_args=getattr(config, "model_args", None),
             platform=self._platform,
         )
 

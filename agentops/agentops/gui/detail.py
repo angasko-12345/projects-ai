@@ -422,6 +422,7 @@ class AgentDetailPanel(DetailPanel):
         self._grid.add_row("Availability note", self._availability_note(row))
         self._grid.add_row("Priority", row.get("configured_priority"))
         self._grid.add_row("Model", self._model_of(row))
+        self._grid.add_row("Model flag", self._model_flag_of(row))
         self._grid.add_row("Roles", ", ".join(str(v) for v in row.get("roles") or []))
         self._grid.add_row("Capabilities", ", ".join(str(v) for v in row.get("capabilities") or []))
         self._grid.add_row(
@@ -437,8 +438,15 @@ class AgentDetailPanel(DetailPanel):
     def _model_of(row: dict) -> str:
         metadata = row.get("metadata")
         if isinstance(metadata, dict):
-            return str(metadata.get("model") or "unknown")
-        return "unknown"
+            return str(metadata.get("model") or "agent default")
+        return "agent default"
+
+    @staticmethod
+    def _model_flag_of(row: dict) -> str:
+        metadata = row.get("metadata")
+        if isinstance(metadata, dict) and metadata.get("model_args_supported"):
+            return "supported"
+        return "not declared"
 
     @staticmethod
     def _availability_note(row: dict) -> str:

@@ -10,6 +10,17 @@ from ..format import elide
 from ..widgets import TableColumn, ghost_button
 from .listdetail import ListDetailView
 
+
+def _format_model(value: object) -> str:
+    """Configured default plus whether a model flag is declared (read-only)."""
+    metadata = value if isinstance(value, dict) else {}
+    model = str(metadata.get("model") or "")
+    supported = bool(metadata.get("model_args_supported"))
+    if not model:
+        return "default" if supported else "default (no flag)"
+    return model if supported else f"{model} (no flag)"
+
+
 # Widths are compact on purpose: the nine columns before Executable must
 # fit beside the detail pane at common window widths, so Timeout (the
 # last fixed column) is never pushed off-screen.  TablePanel raises any
@@ -31,14 +42,7 @@ _COLUMNS = (
         sort=lambda value: float(value) if isinstance(value, (int, float)) else 1e9,
     ),
     TableColumn("detected_version", "Version", 95, format=lambda value: str(value or "") or "—"),
-    TableColumn(
-        "metadata",
-        "Model",
-        90,
-        format=lambda value: (
-            str((value or {}).get("model") or "") or "—" if isinstance(value, dict) else "—"
-        ),
-    ),
+    TableColumn("metadata", "Model", 110, format=lambda value: _format_model(value)),
     TableColumn("roles", "Roles", 95, format=lambda value: ", ".join(str(v) for v in value or [])),
     TableColumn(
         "capabilities",

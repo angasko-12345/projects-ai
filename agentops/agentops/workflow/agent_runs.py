@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import inspect
 import threading
+from dataclasses import replace
 from pathlib import Path
 from time import monotonic
 
+from ..config import require_model_support
 from ..agent_run import (
     AgentRun,
     AgentRunContext,
@@ -249,6 +251,13 @@ class AgentRunMixin:
         working_directory: str | Path,
         cancel_event: threading.Event | None = None,
     ) -> RunResult:
+        # PR 3: one effective agent config for the override.  The runner, its
+        # adapter and prompt transport, and the AgentRun context all read this
+        # same object, so the recorded model is the model actually passed.
+        override = getattr(self, "model_override", None)
+        if override:
+            agent = replace(agent, config=replace(agent.config, model=override))
+        require_model_support(agent.config)
         observer = self._run_observer_for_task()
         try:
             prompt = self._prompt_with_history(task, working_directory)

@@ -6,6 +6,10 @@
                 "run",
                 "{prompt}"
             ],
+            "model_args": [
+                "--model",
+                "{model}"
+            ],
             "roles": [
                 "architecture",
                 "implementation",
@@ -21,6 +25,10 @@
                 "workspace-write",
                 "{prompt}"
             ],
+            "model_args": [
+                "--model",
+                "{model}"
+            ],
             "roles": [
                 "architecture",
                 "implementation",
@@ -35,6 +43,10 @@
                 "--print",
                 "{prompt}"
             ],
+            "model_args": [
+                "--model",
+                "{model}"
+            ],
             "roles": [
                 "architecture",
                 "implementation",
@@ -47,6 +59,10 @@
             "args": [
                 "-p",
                 "{prompt}"
+            ],
+            "model_args": [
+                "--model",
+                "{model}"
             ],
             "roles": [
                 "architecture",
@@ -61,6 +77,10 @@
             "args": [
                 "-p",
                 "{prompt}"
+            ],
+            "model_args": [
+                "--model",
+                "{model}"
             ],
             "roles": [
                 "architecture",
@@ -88,6 +108,10 @@
                 "-p",
                 "{prompt}"
             ],
+            "model_args": [
+                "--model",
+                "{model}"
+            ],
             "roles": [
                 "architecture",
                 "implementation",
@@ -111,6 +135,10 @@
             "args": [
                 "run",
                 "{prompt}"
+            ],
+            "model_args": [
+                "--model",
+                "{model}"
             ],
             "roles": [
                 "architecture",
