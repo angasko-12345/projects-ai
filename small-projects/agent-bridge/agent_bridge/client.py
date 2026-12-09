@@ -221,6 +221,11 @@ class BridgeClient:
             "POST", f"/api/conversations/{int(conversation_id)}/stop", {}
         )
 
+    def delete_conversation(self, conversation_id: int) -> Any:
+        return self._request(
+            "POST", f"/api/conversations/{int(conversation_id)}/delete", {}
+        )
+
     def get_kickoff_prompt(self, conversation_id: int) -> Any:
         return self._request(
             "GET", f"/api/conversations/{int(conversation_id)}/kickoff"

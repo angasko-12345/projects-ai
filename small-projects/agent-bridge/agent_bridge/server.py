@@ -574,6 +574,14 @@ class Handler(BaseHTTPRequestHandler):
             if cid is None:
                 raise ApiError(400, "Expected a number for conversation id.")
             return 200, store.set_conversation_auto(cid, auto_relay=False)
+        if len(head) == 3 and head[0] == "conversations" and head[2] == "delete":
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            cid = _opt_int(head[1])
+            if cid is None:
+                raise ApiError(400, "Expected a number for conversation id.")
+            body()
+            return 200, store.delete_conversation(cid)
         if len(head) == 3 and head[0] == "conversations" and head[2] == "kickoff":
             if method != "GET":
                 raise ApiError(405, "Method not allowed.")

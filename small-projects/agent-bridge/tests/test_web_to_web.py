@@ -408,6 +408,24 @@ class WebToWebServerTests(unittest.TestCase):
             self.client.get_conversation(cid)["auto_turns_used"], 0
         )
 
+    def test_delete_conversation_http(self):
+        conv = self.client.create_conversation("Delete HTTP")
+        cid = conv["id"]
+        self.client.set_conversation_auto(cid, auto_relay=True, max_turns=5)
+        deleted = self.client.delete_conversation(cid)
+        self.assertEqual(deleted["status"], "deleted")
+        self.assertFalse(deleted["auto_relay"])
+        self.assertEqual(self.client.get_conversation(cid)["status"], "deleted")
+        open_ids = [
+            item["id"]
+            for item in self.client.list_conversations(status="open")["conversations"]
+        ]
+        self.assertNotIn(cid, open_ids)
+
+        with self.assertRaises(BridgeError) as ctx:
+            self.client.delete_conversation(9999)
+        self.assertEqual(ctx.exception.status, 404)
+
     def test_http_exchange_poll_and_stop(self):
         self.client.register_tab("tab:claude-1", "Claude 1", "claude.ai")
         self.client.register_tab("tab:claude-2", "Claude 2", "claude.ai")
