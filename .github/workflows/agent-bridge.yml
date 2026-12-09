@@ -1,0 +1,33 @@
+# CI for agent-bridge. See ../CI.md for what CI does and does not validate.
+# Stdlib-only at runtime: no dependencies to install. Tests bind loopback
+# port-0 servers only; no browser, tunnel, or provider keys are involved.
+name: agent-bridge
+
+on:
+  push:
+    paths:
+      - "small-projects/agent-bridge/**"
+      - ".github/workflows/agent-bridge.yml"
+      - ".github/CI.md"
+  pull_request:
+    paths:
+      - "small-projects/agent-bridge/**"
+      - ".github/workflows/agent-bridge.yml"
+      - ".github/CI.md"
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: small-projects/agent-bridge
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Run agent-bridge test suite
+        run: python -m unittest discover -s tests

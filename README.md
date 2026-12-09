@@ -31,6 +31,7 @@ experiments are listed there too.
 | [YouTube niche-scan](youtube-niche-scan/) | Read-only YouTube Data API v3 tool that ranks niches by RPM tier and small-channel win rate. |
 | [Small Model Fleet](small-model-fleet/) | Benchmark harness and Kaggle experiment kernels for a fleet of small specialised language models. |
 | [R-AGI](small-projects/r-agi/) | Local offline assistant with cited document Q&A: rule-based Python core, a local bridge server, and web/Qt clients. |
+| [Agent Bridge](small-projects/agent-bridge/) | Local-first bridge that lets coding agents, browser chats and local models exchange messages through one loopback server and SQLite database: MCP tools, a dark chat GUI, a Brave/Chrome auto-relay companion, and an opt-in Remote MCP connection for Gemini Developer Mode. |
 | [verytinyllm](small-projects/verytinyllm/), [tinyllm.py](small-projects/tinyllm.py) | Minimal from-scratch character-level PyTorch language models. |
 | [quickscripts](archive/quickscripts/), [Cube Timer](archive/Cube%20Timer.html) | Small utilities, archived (not maintained). |
 
@@ -69,7 +70,7 @@ python tasks.py format-check mini-llm   # ruff format --check on one product
 python tasks.py evidence ai-token-tracker   # regenerate + check verification evidence
 ```
 
-Product names: `agentops`, `ai-token-tracker` (`tracker`), `mini-llm`, `universal-game-agent` (`uga`), `privacy-audit`, `tiktok-slop-factory`, `history-yt` (`histyt`), `youtube-niche-scan` (`niche`), `r-agi` (`ragi`), `small-model-fleet` (`smf`).
+Product names: `agentops`, `ai-token-tracker` (`tracker`), `mini-llm`, `universal-game-agent` (`uga`), `privacy-audit`, `tiktok-slop-factory`, `history-yt` (`histyt`), `youtube-niche-scan` (`niche`), `r-agi` (`ragi`), `small-model-fleet` (`smf`), `agent-bridge`.
 
 ## Repository layout
 
@@ -82,7 +83,7 @@ history-yt/             History YouTube video pipeline
 youtube-niche-scan/     YouTube niche research tool
 tiktok-slop-factory/    Video generation experiment
 small-model-fleet/      Small-model benchmark harness and Kaggle kernels
-small-projects/         mini-llm, privacy audit tool, r-agi, verytinyllm, tinyllm.py
+small-projects/         mini-llm, privacy audit tool, r-agi, agent-bridge, verytinyllm, tinyllm.py
 archive/                Unmaintained standalone files (Cube Timer, quickscripts)
 tools/evidence/         Verification-evidence tooling used by CI
 tools/obsidian-sync/    One-way agent-memory mirror to Obsidian
