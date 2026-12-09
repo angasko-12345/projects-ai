@@ -609,7 +609,7 @@ function populateAgentSelects() {
     const group = document.createElement("optgroup");
     group.label = "Agents";
     for (const agent of state.agents) {
-      const option = make("option", "", agent.name || String(agent.id || ""));
+      const option = make("option", "", agent.display_label || agent.name || String(agent.id || ""));
       option.value = String(agent.name || "");
       group.appendChild(option);
     }
