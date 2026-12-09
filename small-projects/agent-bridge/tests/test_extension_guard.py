@@ -67,9 +67,13 @@ class ExtensionGuardTests(unittest.TestCase):
 
     def test_relay_safety_markers(self):
         content_js = (EXTENSION_DIR / "content.js").read_text(encoding="utf-8")
-        self.assertIn("SEND_COOLDOWN_MS = 5000", content_js)
         self.assertIn("captchaMarker", content_js)
         self.assertIn("loginMarker", content_js)
+        background_js = (EXTENSION_DIR / "background.js").read_text(encoding="utf-8")
+        self.assertIn("DEFAULT_COOLDOWN_SEC = 8", background_js)
+        self.assertIn("autoDiscardable", background_js)
+        self.assertIn("panel-kill-all", background_js)
+        self.assertIn('"tab:" + site.sitekey', background_js)
         panel_html = (EXTENSION_DIR / "sidepanel.html").read_text(encoding="utf-8")
         self.assertIn("secondary Google account", panel_html)
 

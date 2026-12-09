@@ -10,6 +10,7 @@
 <header class="header">
   <h1>Agent Bridge</h1>
   <p id="statusLine" class="status-line" role="status" aria-live="polite">Checking the server and this tab.</p>
+  <p id="tabChip" class="tab-chip" role="status">This tab: not assigned yet.</p>
 </header>
 
 <main class="stack">
@@ -21,6 +22,15 @@
         <option value="">Choose a conversation</option>
       </select>
     </div>
+    <div class="field">
+      <label for="tabLabelInput">Name for this tab</label>
+      <input id="tabLabelInput" type="text" autocomplete="off" spellcheck="false">
+    </div>
+    <button type="button" id="saveLabelButton" class="button secondary">Save label</button>
+    <div class="field relay-field">
+      <label for="cooldownInput">Seconds between sends (web-to-web)</label>
+      <input id="cooldownInput" type="number" min="5" max="60" step="1" value="8">
+    </div>
     <div class="toggle-row">
       <label class="toggle-label" for="autoToggle">Auto-relay</label>
       <input id="autoToggle" type="checkbox" role="switch" aria-describedby="turnCounter">
@@ -28,6 +38,7 @@
     <p id="turnCounter" class="turn-counter">Turn count shows while auto-relay is on.</p>
     <p id="relayMessage" class="feedback" role="status" aria-live="polite"></p>
     <button type="button" id="stopButton" class="kill-button">STOP auto-relay</button>
+    <button type="button" id="killAllButton" class="kill-button">KILL ALL AUTO-RELAY</button>
   </section>
 
   <section class="panel" aria-labelledby="settingsHeading">

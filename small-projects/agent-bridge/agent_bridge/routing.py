@@ -80,6 +80,22 @@ def auto_turn_decision(
     return "pend"
 
 
+def auto_target(members: list[str], sender_participant: str) -> str | None:
+    """Return the automatic target for a plain message from a member.
+
+    With exactly two members the target is the other member. With three or
+    more the target is the next member after the sender in join order,
+    wrapping to the first. Returns None when there are fewer than two
+    members or the sender is not a member.
+    """
+    roster = [str(member).strip() for member in (members or []) if str(member).strip()]
+    sender = str(sender_participant or "").strip()
+    if not sender or sender not in roster or len(roster) < 2:
+        return None
+    index = roster.index(sender)
+    return roster[(index + 1) % len(roster)]
+
+
 def _parse_time(value: Any) -> datetime | None:
     if value is None:
         return None
@@ -214,6 +230,7 @@ __all__ = [
     "RELAY_MODES",
     "TASK_STATUSES",
     "TASK_TRANSITIONS",
+    "auto_target",
     "auto_turn_decision",
     "can_transition",
     "choose_task_assignee",

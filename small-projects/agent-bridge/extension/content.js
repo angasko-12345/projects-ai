@@ -1,8 +1,6 @@
 "use strict";
 
 (function () {
-  const POLL_INTERVAL_MS = 5000;
-  const SEND_COOLDOWN_MS = 5000;
   const DEBOUNCE_MS = 1200;
   const STREAM_CHECK_MS = 1500;
   const ASSISTANT_GRACE_MS = 45000;
@@ -16,6 +14,7 @@
     autoStartedAt: 0,
     channel: "",
     label: "",
+    tabKey: "",
     selectors: null,
     serverUrl: "",
     token: "",
@@ -24,9 +23,7 @@
     idleSeenAt: 0,
     stopReason: "",
     reportInFlight: false,
-    sinceId: 0,
     lastSendAt: 0,
-    pollTimer: null,
     checkTimer: null,
     debounceTimer: null,
     generation: 0,
@@ -48,10 +45,6 @@
   }
 
   function clearTimers() {
-    if (state.pollTimer) {
-      clearInterval(state.pollTimer);
-      state.pollTimer = null;
-    }
     if (state.checkTimer) {
       clearTimeout(state.checkTimer);
       state.checkTimer = null;
@@ -218,139 +211,51 @@
     return false;
   }
 
-  async function refreshConversation() {
-    if (!state.conversationId) return false;
-    const response = await sendRuntime({
-      type: "relay-api",
-      method: "GET",
-      path: "/api/conversations/" + encodeURIComponent(state.conversationId)
-    });
-    if (!response) return false;
-    if (response.status === 404) {
-      stopRelay("The selected conversation no longer exists in Agent Bridge.");
-      return false;
-    }
-    if (!response.ok) return false;
-    const conversation = response.data || {};
-    if (conversation.auto_relay === false) {
-      stopRelay("Auto-relay was turned off in Agent Bridge.");
-      return false;
-    }
-    if (String(conversation.auto_state || "").toLowerCase() === "paused") {
-      stopRelay("Auto-relay is paused in Agent Bridge. Resume it there, then turn auto-relay on again here.");
-      return false;
-    }
-    return true;
-  }
-
   const seenMessageIds = new Set();
 
-  function isEligibleMessage(message) {
-    if (!message) return false;
-    const id = Number(message.id);
-    if (!Number.isFinite(id) || seenMessageIds.has(id)) return false;
-    const sender = String(message.sender || "");
-    if (sender === state.channel) return false;
-    if (state.label && sender === state.label) return false;
-    if (String(message.conversation_id) !== String(state.conversationId)) return false;
-    const createdAt = Date.parse(message.created_at || "");
-    if (Number.isFinite(createdAt) && createdAt < state.autoStartedAt - 2000) return false;
-    return true;
-  }
-
-  async function sendBridgeMessage(message) {
-    if (!state.autoOn) return false;
-    const stillAllowed = await refreshConversation();
-    if (!stillAllowed || !state.autoOn) return false;
+  async function handleInjectMessage(message) {
+    if (!state.autoOn) return { ok: false, reason: 'Auto-relay is off for this tab.' };
     const marker = markerReason();
     if (marker) {
       stopRelay(marker);
-      return false;
+      return { ok: false, reason: marker };
     }
-    const body = String(message.body || "").trim();
+    const body = String((message && message.body) || '').trim();
+    const messageId = Number(message && message.id);
     if (!body) {
-      seenMessageIds.add(Number(message.id));
-      return true;
+      if (Number.isFinite(messageId)) seenMessageIds.add(messageId);
+      return { ok: true };
     }
-    const composer = firstVisible("composer");
+    if (Number.isFinite(messageId) && seenMessageIds.has(messageId)) return { ok: true };
+    const composer = firstVisible('composer');
     if (!composer) {
-      stopRelay("The message box was not found on this page. Auto-relay stopped.");
-      return false;
+      const reason = 'The message box was not found on this page. Auto-relay stopped.';
+      stopRelay(reason);
+      return { ok: false, reason: reason };
     }
     const filled = fillComposer(composer, body);
     if (!filled) {
-      stopRelay("The message box could not be filled. Auto-relay stopped.");
-      return false;
+      const reason2 = 'The message box could not be filled. Auto-relay stopped.';
+      stopRelay(reason2);
+      return { ok: false, reason: reason2 };
     }
     const sendButton = findEnabledSendButton();
     if (!sendButton) {
-      stopRelay("The Send button was not found on this page. Auto-relay stopped.");
-      return false;
+      const reason3 = 'The Send button was not found on this page. Auto-relay stopped.';
+      stopRelay(reason3);
+      return { ok: false, reason: reason3 };
     }
     try {
       sendButton.click();
     } catch {
-      stopRelay("The Send button could not be pressed. Auto-relay stopped.");
-      return false;
+      const reason4 = 'The Send button could not be pressed. Auto-relay stopped.';
+      stopRelay(reason4);
+      return { ok: false, reason: reason4 };
     }
     state.lastSendAt = Date.now();
-    state.idleHash = "";
-    seenMessageIds.add(Number(message.id));
-    return true;
-  }
-
-  async function pollTick() {
-    if (!state.autoOn || !state.conversationId) return;
-    if (!verifyPage()) return;
-    const response = await sendRuntime({
-      type: "relay-api",
-      method: "POST",
-      path: "/api/messages/poll",
-      body: { agent: state.channel, since_id: state.sinceId }
-    });
-    if (!response || !response.ok || !state.autoOn) return;
-    const messages = response.data && Array.isArray(response.data.messages) ? response.data.messages : [];
-    if (!messages.length) return;
-    let maxId = state.sinceId;
-    for (const message of messages) {
-      const id = Number(message.id);
-      if (Number.isFinite(id) && id > maxId) maxId = id;
-    }
-    const candidate = messages.find(isEligibleMessage);
-    if (!candidate) {
-      state.sinceId = maxId;
-      return;
-    }
-    if (Date.now() - state.lastSendAt < SEND_COOLDOWN_MS) return;
-    const sent = await sendBridgeMessage(candidate);
-    if (sent) {
-      state.sinceId = Math.max(state.sinceId, Number(candidate.id) || 0);
-    }
-  }
-
-  function startPolling() {
-    if (state.pollTimer) clearInterval(state.pollTimer);
-    state.pollTimer = setInterval(function () {
-      pollTick().catch(function () {});
-    }, POLL_INTERVAL_MS);
-    pollTick().catch(function () {});
-  }
-
-  async function primeCursor() {
-    if (!state.conversationId) return;
-    const response = await sendRuntime({
-      type: "relay-api",
-      method: "GET",
-      path: "/api/conversations/" + encodeURIComponent(state.conversationId) + "/messages?since_id=0&limit=200"
-    });
-    if (!response || !response.ok) return;
-    const messages = response.data && Array.isArray(response.data.messages) ? response.data.messages : [];
-    let maxId = 0;
-    for (const message of messages) {
-      const id = Number(message.id);
-      if (Number.isFinite(id) && id > maxId) maxId = id;
-    }
-    state.sinceId = maxId;
+    state.idleHash = '';
+    if (Number.isFinite(messageId)) seenMessageIds.add(messageId);
+    return { ok: true };
   }
 
   function primeReportBaseline() {
@@ -381,7 +286,7 @@
         type: "relay-api",
         method: "POST",
         path: "/api/conversations/" + encodeURIComponent(state.conversationId) + "/messages",
-        body: { sender: state.label, body: text }
+        body: { sender: state.tabKey || state.label, body: text }
       });
       if (response && response.ok) {
         state.lastReportedHash = hash;
@@ -440,16 +345,10 @@
     state.stopReason = "";
     state.idleHash = "";
     state.lastReportedHash = "";
-    state.sinceId = 0;
     state.lastSendAt = 0;
     seenMessageIds.clear();
     if (!verifyPage()) return;
     primeReportBaseline();
-    primeCursor().then(function () {
-      if (state.autoOn) startPolling();
-    }).catch(function () {
-      if (state.autoOn) startPolling();
-    });
   }
 
   function disableRelay() {
@@ -501,6 +400,7 @@
     state.token = String(response.token || "");
     state.channel = String(response.channel || "");
     state.label = String(response.label || "");
+    state.tabKey = String(response.tabKey || "");
     state.selectors = response.selectors || null;
     state.ready = true;
     if (!selectorsComplete(state.selectors)) {
@@ -523,9 +423,21 @@
     }
   }
 
-  chrome.runtime.onMessage.addListener(function (message) {
-    if (!message || message.type !== "relay-state") return;
+  chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
+    if (!message) return false;
+    if (message.type === "inject-message") {
+      handleInjectMessage(message.message || {}).then(function (result) {
+        sendResponse(result);
+      }).catch(function (error) {
+        sendResponse({ ok: false, reason: error && error.message ? error.message : "This tab could not send that message." });
+      });
+      return true;
+    }
+    if (message.type !== "relay-state") return false;
+    if (message.tabKey) state.tabKey = String(message.tabKey);
+    if (message.label) state.label = String(message.label);
     applyRelayState(message);
+    return false;
   });
 
   if (chrome.storage && chrome.storage.onChanged) {

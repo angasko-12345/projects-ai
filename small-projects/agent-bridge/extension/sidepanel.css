@@ -60,6 +60,22 @@ body {
   overflow-wrap: anywhere;
 }
 
+.tab-chip {
+  display: inline-block;
+  margin: 0.5rem 0 0;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--accent-tint);
+  color: var(--accent-dark);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.relay-field {
+  margin-top: 0.7rem;
+}
+
 .stack {
   display: grid;
   gap: 0.85rem;

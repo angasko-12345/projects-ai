@@ -1,16 +1,23 @@
 "use strict";
 
 const DEFAULT_SERVER = "http://127.0.0.1:6767";
+const POLL_INTERVAL_MS = 4000;
+const INJECT_ACK_TIMEOUT_MS = 8000;
+const CONVERSATION_CACHE_MS = 15000;
+const DEFAULT_COOLDOWN_SEC = 8;
 const SITE_CHANNELS = {
-  "chatgpt.com": { channel: "consumer:chatgpt", label: "ChatGPT" },
-  "claude.ai": { channel: "consumer:claude", label: "Claude" },
-  "aistudio.google.com": { channel: "consumer:aistudio", label: "AI Studio" },
-  "gemini.google.com": { channel: "consumer:gemini", label: "Gemini" }
+  "chatgpt.com": { channel: "consumer:chatgpt", label: "ChatGPT", sitekey: "chatgpt" },
+  "claude.ai": { channel: "consumer:claude", label: "Claude", sitekey: "claude" },
+  "aistudio.google.com": { channel: "consumer:aistudio", label: "AI Studio", sitekey: "aistudio" },
+  "gemini.google.com": { channel: "consumer:gemini", label: "Gemini", sitekey: "gemini" }
 };
 
 const tabStates = new Map();
 let selectorsCache = null;
 let selectorsPromise = null;
+let persistedTabKeys = {};
+let persistedTabLabels = {};
+let identityLoadPromise = null;
 
 if (chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
   Promise.resolve(chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })).catch(function () {});
@@ -21,7 +28,12 @@ function siteForHostname(hostname) {
   if (!host) return null;
   for (const domain of Object.keys(SITE_CHANNELS)) {
     if (host === domain || host.endsWith("." + domain)) {
-      return { key: domain, channel: SITE_CHANNELS[domain].channel, label: SITE_CHANNELS[domain].label };
+      return {
+        key: domain,
+        channel: SITE_CHANNELS[domain].channel,
+        label: SITE_CHANNELS[domain].label,
+        sitekey: SITE_CHANNELS[domain].sitekey
+      };
     }
   }
   return null;
@@ -35,13 +47,126 @@ function hostnameOf(url) {
   }
 }
 
+function parseTabKey(tabKey) {
+  const match = /^tab:([a-z]+)-(\d+)$/.exec(String(tabKey || ""));
+  if (!match) return null;
+  return { sitekey: match[1], n: Number(match[2]) };
+}
+
+function defaultLabelFor(site, n) {
+  return site.label + (n > 1 ? " " + n : "");
+}
+
+function loadPersistedIdentity() {
+  if (identityLoadPromise) return identityLoadPromise;
+  identityLoadPromise = new Promise(function (resolve) {
+    try {
+      if (!chrome.storage || !chrome.storage.session || !chrome.storage.session.get) {
+        resolve();
+        return;
+      }
+      chrome.storage.session.get(["tabKeys", "tabLabels"], function (items) {
+        void chrome.runtime.lastError;
+        const stored = items || {};
+        persistedTabKeys = stored.tabKeys && typeof stored.tabKeys === "object" ? stored.tabKeys : {};
+        persistedTabLabels = stored.tabLabels && typeof stored.tabLabels === "object" ? stored.tabLabels : {};
+        resolve();
+      });
+    } catch {
+      resolve();
+    }
+  });
+  return identityLoadPromise;
+}
+
+function persistIdentity() {
+  try {
+    if (!chrome.storage || !chrome.storage.session || !chrome.storage.session.set) return;
+    chrome.storage.session.set({ tabKeys: persistedTabKeys, tabLabels: persistedTabLabels }, function () {
+      void chrome.runtime.lastError;
+    });
+  } catch {
+    // Session storage is best effort. The in-memory map still works this run.
+  }
+}
+
 function stateFor(tabId) {
   const key = Number(tabId);
   let state = tabStates.get(key);
   if (!state) {
-    state = { autoOn: false, conversationId: null, stoppedReason: "", autoStartedAt: 0 };
+    state = {
+      autoOn: false,
+      conversationId: null,
+      stoppedReason: "",
+      autoStartedAt: 0,
+      tabKey: "",
+      label: "",
+      sitekey: "",
+      cursor: 0,
+      lastInjectAt: 0,
+      injectFailures: 0,
+      convCacheAt: 0,
+      convCacheData: null,
+      polling: false
+    };
     tabStates.set(key, state);
   }
+  return state;
+}
+
+async function ensureTabIdentity(tabId, site) {
+  if (tabId === null || tabId === undefined || !site) return tabId === null || tabId === undefined ? null : stateFor(tabId);
+  await loadPersistedIdentity();
+  const key = Number(tabId);
+  const state = stateFor(key);
+  const idStr = String(key);
+  const parsedExisting = parseTabKey(state.tabKey);
+  if (parsedExisting && parsedExisting.sitekey === site.sitekey) {
+    if (!state.label) state.label = persistedTabLabels[idStr] || defaultLabelFor(site, parsedExisting.n);
+    state.sitekey = site.sitekey;
+    persistedTabKeys[idStr] = state.tabKey;
+    persistedTabLabels[idStr] = state.label;
+    persistIdentity();
+    return state;
+  }
+  const persistedKey = persistedTabKeys[idStr];
+  const parsedPersisted = parseTabKey(persistedKey);
+  if (parsedPersisted && parsedPersisted.sitekey === site.sitekey) {
+    let usedByOther = false;
+    for (const entry of tabStates.entries()) {
+      if (entry[0] !== key && entry[1].tabKey === persistedKey) {
+        usedByOther = true;
+        break;
+      }
+    }
+    if (!usedByOther) {
+      state.tabKey = persistedKey;
+      state.sitekey = site.sitekey;
+      state.label = persistedTabLabels[idStr] || defaultLabelFor(site, parsedPersisted.n);
+      persistedTabLabels[idStr] = state.label;
+      persistIdentity();
+      return state;
+    }
+  }
+  const used = new Set();
+  for (const entry of tabStates.entries()) {
+    if (entry[0] === key) continue;
+    const parsed = parseTabKey(entry[1].tabKey);
+    if (parsed && parsed.sitekey === site.sitekey) used.add(parsed.n);
+  }
+  for (const otherIdStr of Object.keys(persistedTabKeys)) {
+    if (otherIdStr === idStr) continue;
+    const parsed = parseTabKey(persistedTabKeys[otherIdStr]);
+    if (parsed && parsed.sitekey === site.sitekey) used.add(parsed.n);
+  }
+  let n = 1;
+  while (used.has(n)) n += 1;
+  state.tabKey = "tab:" + site.sitekey + "-" + n;
+  state.sitekey = site.sitekey;
+  state.label = persistedTabLabels[idStr] || defaultLabelFor(site, n);
+  persistedTabKeys[idStr] = state.tabKey;
+  persistedTabLabels[idStr] = state.label;
+  persistIdentity();
   return state;
 }
 
@@ -53,6 +178,9 @@ function publicState(tabId, site) {
     conversationId: state.conversationId,
     stoppedReason: state.stoppedReason,
     autoStartedAt: state.autoStartedAt,
+    tabKey: state.tabKey || "",
+    label: state.label || (site ? site.label : ""),
+    sitekey: state.sitekey || (site ? site.sitekey : ""),
     site: site || null
   };
 }
@@ -96,6 +224,22 @@ function readSettings() {
   });
 }
 
+function getCooldownSec() {
+  return new Promise(function (resolve) {
+    try {
+      chrome.storage.local.get(["relayCooldownSec"], function (items) {
+        void chrome.runtime.lastError;
+        let value = Number(items && items.relayCooldownSec);
+        if (!Number.isFinite(value)) value = DEFAULT_COOLDOWN_SEC;
+        value = Math.min(60, Math.max(5, value));
+        resolve(value);
+      });
+    } catch {
+      resolve(DEFAULT_COOLDOWN_SEC);
+    }
+  });
+}
+
 async function apiRequest(path, method, body) {
   const settings = await readSettings();
   const headers = { "Content-Type": "application/json" };
@@ -133,11 +277,21 @@ function clearBadge(tabId) {
   }
 }
 
+function setAutoDiscardable(tabId, value) {
+  try {
+    const result = chrome.tabs.update(Number(tabId), { autoDiscardable: Boolean(value) });
+    if (result && result.catch) result.catch(function () {});
+  } catch {
+    // Tab may be gone, or the browser refused. Nothing more to do.
+  }
+}
+
 function markStopped(tabId, reason) {
   const key = Number(tabId);
   const state = stateFor(key);
   state.autoOn = false;
   state.stoppedReason = reason;
+  setAutoDiscardable(key, true);
   try {
     chrome.action.setBadgeBackgroundColor({ tabId: key, color: "#B91C1C" }, function () {
       void chrome.runtime.lastError;
@@ -184,13 +338,42 @@ function sendToTab(tabId, message) {
   }
 }
 
+function sendToTabWithAck(tabId, message, timeoutMs) {
+  return new Promise(function (resolve) {
+    let settled = false;
+    const timer = setTimeout(function () {
+      if (!settled) {
+        settled = true;
+        resolve(null);
+      }
+    }, timeoutMs);
+    try {
+      chrome.tabs.sendMessage(Number(tabId), message, function (response) {
+        void chrome.runtime.lastError;
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(response || null);
+      });
+    } catch {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve(null);
+      }
+    }
+  });
+}
+
 function pushState(tabId, site) {
   const state = stateFor(tabId);
   sendToTab(tabId, {
     type: "relay-state",
     autoOn: Boolean(state.autoOn),
     conversationId: state.conversationId,
-    autoStartedAt: state.autoStartedAt
+    autoStartedAt: state.autoStartedAt,
+    tabKey: state.tabKey || "",
+    label: state.label || ""
   });
   broadcast({ type: "relay-state-changed", tabId: Number(tabId), state: publicState(tabId, site) });
 }
@@ -204,11 +387,18 @@ function setAuto(tabId, autoOn, conversationId, site) {
       state.conversationId = String(conversationId);
     }
     state.autoStartedAt = Date.now();
+    state.cursor = 0;
+    state.lastInjectAt = 0;
+    state.injectFailures = 0;
+    state.convCacheAt = 0;
+    state.convCacheData = null;
     clearBadge(tabId);
+    setAutoDiscardable(tabId, false);
   } else {
     state.autoOn = false;
     state.autoStartedAt = 0;
     clearBadge(tabId);
+    setAutoDiscardable(tabId, true);
   }
   pushState(tabId, site);
   return publicState(tabId, site);
@@ -223,20 +413,143 @@ async function siteForTab(tabId) {
   }
 }
 
+async function registerTab(tabId, site) {
+  const resolvedSite = site || await siteForTab(tabId);
+  if (!resolvedSite) return { ok: false, status: 0, data: null, error: "No supported chat in this tab." };
+  const state = await ensureTabIdentity(tabId, resolvedSite);
+  if (!state || !state.tabKey) return { ok: false, status: 0, data: null, error: "This tab has no id yet." };
+  return apiRequest("/api/tabs/register", "POST", {
+    participant_id: state.tabKey,
+    label: state.label,
+    site: resolvedSite.sitekey
+  });
+}
+
+function evaluateConversation(tabId, conversation) {
+  const conv = conversation || {};
+  if (conv.auto_relay === false) {
+    markStopped(tabId, "Auto-relay was turned off in Agent Bridge.");
+    return false;
+  }
+  if (String(conv.auto_state || "").toLowerCase() === "paused") {
+    markStopped(tabId, "Auto-relay is paused in Agent Bridge. Resume it there, then turn auto-relay on again here.");
+    return false;
+  }
+  return true;
+}
+
+async function checkConversationStillAuto(tabId) {
+  const state = stateFor(tabId);
+  if (!state.conversationId) return false;
+  const now = Date.now();
+  if (state.convCacheData && now - state.convCacheAt < CONVERSATION_CACHE_MS) {
+    return evaluateConversation(tabId, state.convCacheData);
+  }
+  const response = await apiRequest("/api/conversations/" + encodeURIComponent(state.conversationId), "GET");
+  if (!response.ok) {
+    if (response.status === 404) {
+      markStopped(tabId, "The selected conversation no longer exists in Agent Bridge.");
+    }
+    return false;
+  }
+  state.convCacheData = response.data || {};
+  state.convCacheAt = Date.now();
+  return evaluateConversation(tabId, state.convCacheData);
+}
+
+function isEligibleForTab(state, message) {
+  if (!message) return false;
+  if (String(message.conversation_id) !== String(state.conversationId)) return false;
+  if (String(message.sender || "") === state.tabKey) return false;
+  const createdAt = Date.parse(message.created_at || "");
+  if (!Number.isFinite(createdAt)) return false;
+  if (createdAt < state.autoStartedAt - 2000) return false;
+  return true;
+}
+
+async function pollTab(tabId) {
+  const key = Number(tabId);
+  const state = tabStates.get(key);
+  if (!state || !state.autoOn || !state.conversationId || state.polling) return;
+  state.polling = true;
+  try {
+    if (!state.tabKey) {
+      const site = await siteForTab(key);
+      if (site) await ensureTabIdentity(key, site);
+    }
+    if (!state.tabKey || !state.autoOn) return;
+    const response = await apiRequest("/api/messages/poll", "POST", { agent: state.tabKey, since_id: state.cursor });
+    if (!response || !response.ok || !state.autoOn) return;
+    const rawMessages = response.data && Array.isArray(response.data.messages) ? response.data.messages : [];
+    const messages = rawMessages.slice().sort(function (a, b) {
+      return Number(a && a.id) - Number(b && b.id);
+    });
+    for (const message of messages) {
+      if (!state.autoOn) break;
+      const id = Number(message && message.id);
+      if (!Number.isFinite(id)) continue;
+      if (!isEligibleForTab(state, message)) {
+        if (id > state.cursor) state.cursor = id;
+        continue;
+      }
+      const cooldownSec = await getCooldownSec();
+      if (state.lastInjectAt && Date.now() - state.lastInjectAt < cooldownSec * 1000) break;
+      const stillAuto = await checkConversationStillAuto(key);
+      if (!stillAuto || !state.autoOn) break;
+      const ack = await sendToTabWithAck(key, {
+        type: "inject-message",
+        message: { id: message.id, body: message.body, sender: message.sender }
+      }, INJECT_ACK_TIMEOUT_MS);
+      if (ack && ack.ok) {
+        state.cursor = id;
+        state.lastInjectAt = Date.now();
+        state.injectFailures = 0;
+      } else {
+        state.injectFailures += 1;
+        if (state.injectFailures >= 3) {
+          markStopped(key, "This tab stopped responding. Auto-relay stopped.");
+        }
+        break;
+      }
+      break;
+    }
+  } catch {
+    // A failed poll retries on the next cycle.
+  } finally {
+    state.polling = false;
+  }
+}
+
+function pollAllTabs() {
+  const tabIds = Array.from(tabStates.keys());
+  for (const tabId of tabIds) {
+    pollTab(tabId).catch(function () {});
+  }
+}
+
+setInterval(function () {
+  pollAllTabs();
+}, POLL_INTERVAL_MS);
+
 async function handleGetConfig(message, sender) {
   const tabId = sender && sender.tab ? sender.tab.id : null;
   const hostname = String(message.hostname || hostnameOf(sender && sender.tab ? sender.tab.url : "")).toLowerCase();
   const site = siteForHostname(hostname);
   const settings = await readSettings();
   const selectors = site ? await loadSelectors() : {};
-  const state = tabId === null ? { autoOn: false, conversationId: null, autoStartedAt: 0 } : stateFor(tabId);
+  let state = { autoOn: false, conversationId: null, autoStartedAt: 0, tabKey: "", label: "" };
+  if (tabId !== null && tabId !== undefined) {
+    state = stateFor(tabId);
+    if (site) await ensureTabIdentity(tabId, site);
+  }
   return {
     ok: Boolean(site),
     serverUrl: settings.serverUrl,
     token: settings.token,
     selectors: site && selectors ? selectors[site.key] || null : null,
     channel: site ? site.channel : "",
-    label: site ? site.label : "",
+    label: state.label || (site ? site.label : ""),
+    tabKey: state.tabKey || "",
     autoOn: Boolean(state.autoOn),
     conversationId: state.conversationId,
     autoStartedAt: state.autoStartedAt
@@ -287,7 +600,8 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
 
   if (type === "panel-get-state") {
     const tabId = Number(message.tabId);
-    siteForTab(tabId).then(function (site) {
+    siteForTab(tabId).then(async function (site) {
+      if (site) await ensureTabIdentity(tabId, site);
       if (message.conversationId !== undefined && message.conversationId !== null) {
         const state = stateFor(tabId);
         if (state.conversationId === null && message.conversationId !== "") {
@@ -303,9 +617,64 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
 
   if (type === "panel-set-auto") {
     const tabId = Number(message.tabId);
-    siteForTab(tabId).then(function (site) {
+    siteForTab(tabId).then(async function (site) {
+      if (Boolean(message.autoOn)) {
+        await registerTab(tabId, site).catch(function () { return null; });
+      }
       const state = setAuto(tabId, Boolean(message.autoOn), message.conversationId, site);
       sendResponse(state);
+    }).catch(function () {
+      sendResponse(publicState(tabId, null));
+    });
+    return true;
+  }
+
+  if (type === "panel-set-label") {
+    const tabId = Number(message.tabId);
+    const label = String(message.label || "").trim();
+    siteForTab(tabId).then(async function (site) {
+      const state = stateFor(tabId);
+      if (site) await ensureTabIdentity(tabId, site);
+      if (label) {
+        state.label = label;
+        persistedTabLabels[String(tabId)] = label;
+        if (state.tabKey) persistedTabKeys[String(tabId)] = state.tabKey;
+        persistIdentity();
+      }
+      if (site && state.tabKey) {
+        await registerTab(tabId, site).catch(function () { return null; });
+      }
+      const result = publicState(tabId, site);
+      broadcast({ type: "relay-state-changed", tabId: tabId, state: result });
+      sendResponse(result);
+    }).catch(function () {
+      sendResponse(publicState(tabId, null));
+    });
+    return true;
+  }
+
+  if (type === "panel-kill-all") {
+    (async function () {
+      const autoEntries = [];
+      for (const entry of tabStates.entries()) {
+        if (entry[1].autoOn) {
+          autoEntries.push({ tabId: entry[0], conversationId: entry[1].conversationId });
+        }
+      }
+      const distinctConversations = new Set();
+      for (const item of autoEntries) {
+        if (item.conversationId) distinctConversations.add(String(item.conversationId));
+      }
+      for (const item of autoEntries) {
+        const site = await siteForTab(item.tabId);
+        setAuto(item.tabId, false, null, site);
+      }
+      for (const conversationId of distinctConversations) {
+        await apiRequest("/api/conversations/" + encodeURIComponent(conversationId) + "/stop", "POST", {});
+      }
+      sendResponse({ ok: true, stoppedTabs: autoEntries.length });
+    })().catch(function () {
+      sendResponse({ ok: true, stoppedTabs: 0 });
     });
     return true;
   }
@@ -316,12 +685,17 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
     state.conversationId = message.conversationId === "" || message.conversationId === null
       ? null
       : String(message.conversationId);
-    siteForTab(tabId).then(function (site) {
+    state.convCacheAt = 0;
+    state.convCacheData = null;
+    siteForTab(tabId).then(async function (site) {
+      if (site) await ensureTabIdentity(tabId, site);
       sendToTab(tabId, {
         type: "relay-state",
         autoOn: Boolean(state.autoOn),
         conversationId: state.conversationId,
-        autoStartedAt: state.autoStartedAt
+        autoStartedAt: state.autoStartedAt,
+        tabKey: state.tabKey || "",
+        label: state.label || ""
       });
       sendResponse(publicState(tabId, site));
     });
@@ -344,7 +718,14 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
 });
 
 chrome.tabs.onRemoved.addListener(function (tabId) {
-  tabStates.delete(Number(tabId));
+  const key = Number(tabId);
+  setAutoDiscardable(key, true);
+  tabStates.delete(key);
+  loadPersistedIdentity().then(function () {
+    delete persistedTabKeys[String(key)];
+    delete persistedTabLabels[String(key)];
+    persistIdentity();
+  }).catch(function () {});
 });
 
 chrome.tabs.onUpdated.addListener(function (tabId, changeInfo) {
@@ -353,10 +734,22 @@ chrome.tabs.onUpdated.addListener(function (tabId, changeInfo) {
     state.autoOn = false;
     state.autoStartedAt = 0;
     state.stoppedReason = "";
+    state.tabKey = "";
+    state.sitekey = "";
+    state.label = "";
+    state.cursor = 0;
+    state.lastInjectAt = 0;
+    state.injectFailures = 0;
+    state.convCacheAt = 0;
+    state.convCacheData = null;
+    setAutoDiscardable(tabId, true);
     clearBadge(tabId);
   }
 });
 
 chrome.runtime.onInstalled.addListener(function () {
   loadSelectors();
+  loadPersistedIdentity();
 });
+
+loadPersistedIdentity();
