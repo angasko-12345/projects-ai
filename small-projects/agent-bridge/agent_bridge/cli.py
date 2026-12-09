@@ -88,7 +88,7 @@ def _parse_capabilities(text: str | None) -> list[str] | None:
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="agent-bridge", description="Agent Bridge CLI")
+    parser = argparse.ArgumentParser(prog="agent-bridge", description="Agent Bridge CLI", allow_abbrev=False)
     _add_connection_args(parser)
     sub = parser.add_subparsers(dest="command")
 
@@ -140,7 +140,7 @@ def _build_parser() -> argparse.ArgumentParser:
     agents = sub.add_parser("agents", help="List agents")
     _add_connection_args(agents, suppress=True)
 
-    send = sub.add_parser("send", help="Send a conversation message")
+    send = sub.add_parser("send", help="Send a conversation message", allow_abbrev=False)
     _add_connection_args(send, suppress=True)
     send.add_argument("--conversation", type=int, required=True)
     send.add_argument("--sender", required=True)

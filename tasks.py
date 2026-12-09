@@ -81,6 +81,11 @@ PRODUCTS: dict[str, dict] = {
         "tests": [("small-projects/r-agi", ["-m", "pytest", "tests", "-q"])],
         "evidence": None,
     },
+    "agent-bridge": {
+        "directory": "small-projects/agent-bridge",
+        "tests": [("small-projects/agent-bridge", ["-m", "unittest", "discover", "-s", "tests"])],
+        "evidence": None,
+    },
     # small-model-fleet's tests are script-style harnesses (sys.exit at import),
     # so pytest collection cannot run them; tools/run_local_tests.py is the
     # product's documented runner and subprocess-runs each test file.
@@ -98,6 +103,7 @@ ALIASES = {
     "privacy_audit_tool": "privacy-audit",
     "slop": "tiktok-slop-factory",
     "small-projects/mini-llm": "mini-llm",
+    "small-projects/agent-bridge": "agent-bridge",
     "histyt": "history-yt",
     "niche": "youtube-niche-scan",
     "ragi": "r-agi",

@@ -28,6 +28,12 @@ _REMOTE_ENABLED_KEY = "remote_enabled"
 _REMOTE_TUNNEL_HOST_KEY = "remote_tunnel_host"
 _REMOTE_AUTO_APPROVE_KEY = "remote_auto_approve"
 _UNSET: Any = object()
+
+
+def _posix_path(value: Any) -> str:
+    return Path(str(value).replace("\\", "/")).as_posix()
+
+
 _MESSAGE_COLUMNS = (
     "id, conversation_id, sender, recipient, kind, body, reply_to, "
     "status, created_at, to_participant, approval_state"
@@ -396,7 +402,7 @@ class BridgeStore:
         if not isinstance(meta, dict):
             raise ValueError("agent metadata must be an object")
         participant = str(participant_id).strip() if participant_id else name
-        stored_cwd = Path(cwd).as_posix() if cwd else None
+        stored_cwd = _posix_path(cwd) if cwd else None
         now = _utc_now()
         with self._lock:
             existing = self.connection.execute(
@@ -622,7 +628,7 @@ class BridgeStore:
         name = str(name or "").strip()
         if not name:
             raise ValueError("project name is required")
-        stored_path = Path(root_path).as_posix() if root_path else None
+        stored_path = _posix_path(root_path) if root_path else None
         now = _utc_now()
         with self._lock:
             self.connection.execute(
