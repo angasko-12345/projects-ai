@@ -453,6 +453,24 @@ class Handler(BaseHTTPRequestHandler):
                 payload = self._read_json()
             return payload
 
+        # Browser tabs
+        if head == ["tabs", "register"]:
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            data = body()
+            participant_id = _str(data, "participant_id").strip()
+            if not participant_id:
+                raise ApiError(400, "participant_id is required.")
+            try:
+                agent = store.register_tab(
+                    participant_id,
+                    label=_str(data, "label") or _str(data, "display_label") or None,
+                    site=_str(data, "site") or None,
+                )
+            except ValueError as exc:
+                raise ApiError(400, str(exc)) from exc
+            return 201, agent
+
         # Agents
         if head == ["agents"] and method == "GET":
             return 200, {"agents": store.list_agents()}
@@ -500,11 +518,17 @@ class Handler(BaseHTTPRequestHandler):
             title = _str(data, "title").strip()
             if not title:
                 raise ApiError(400, "Conversation title is required.")
+            pair_participants = data.get("pair_participants")
+            if pair_participants is not None and not isinstance(
+                pair_participants, list
+            ):
+                raise ApiError(400, "pair_participants must be a list.")
             conv = store.create_conversation(
                 title,
                 project_id=_opt_int(data.get("project_id")),
                 channel=_str(data, "channel", "shared") or "shared",
                 created_by=_str(data, "created_by") or None,
+                pair_participants=pair_participants,
             )
             return 201, conv
         if len(head) == 2 and head[0] == "conversations" and method == "GET":

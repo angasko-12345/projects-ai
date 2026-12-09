@@ -562,6 +562,28 @@ a {
   margin-top: 8px;
 }
 
+.pair-block {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-3);
+}
+
+.pair-block h4 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.pair-presets {
+  gap: 6px;
+}
+
+.pair-presets .button {
+  flex: 1 1 auto;
+}
+
 .chat-stage {
   display: flex;
   flex-direction: column;

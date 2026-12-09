@@ -133,6 +133,24 @@ class BridgeClient:
             ),
         )
 
+    def register_tab(
+        self,
+        participant_id: str,
+        label: str | None = None,
+        site: str | None = None,
+    ) -> Any:
+        return self._request(
+            "POST",
+            "/api/tabs/register",
+            self._clean(
+                {
+                    "participant_id": participant_id,
+                    "label": label,
+                    "site": site,
+                }
+            ),
+        )
+
     def heartbeat(self, name: str) -> Any:
         quoted = urllib.parse.quote(str(name), safe="")
         return self._request("POST", f"/api/agents/{quoted}/heartbeat", {})
@@ -154,6 +172,7 @@ class BridgeClient:
         project_id: int | None = None,
         channel: str = "shared",
         created_by: str | None = None,
+        pair_participants: Any = None,
     ) -> Any:
         return self._request(
             "POST",
@@ -164,6 +183,7 @@ class BridgeClient:
                     "project_id": project_id,
                     "channel": channel,
                     "created_by": created_by,
+                    "pair_participants": pair_participants,
                 }
             ),
         )

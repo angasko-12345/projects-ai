@@ -17,7 +17,9 @@ const state = {
   conversationId: null,
   conversations: [],
   connected: null,
-  counterTimer: null
+  counterTimer: null,
+  tabKey: "",
+  label: ""
 };
 
 function byId(id) {
@@ -108,7 +110,7 @@ function storageGet(callback) {
     callback(new Error("Extension storage is not available in this context."));
     return;
   }
-  chrome.storage.local.get(["serverUrl", "token"], function (items) {
+  chrome.storage.local.get(["serverUrl", "token", "relayCooldownSec"], function (items) {
     const lastError = chrome.runtime && chrome.runtime.lastError;
     if (lastError) {
       callback(new Error(lastError.message || "Stored settings could not be read."));
@@ -156,6 +158,14 @@ function siteForHostname(hostname) {
   return null;
 }
 
+function updateTabChip() {
+  if (!elements.tabChip) return;
+  elements.tabChip.textContent = state.tabKey ? "This tab: " + state.tabKey : "This tab: not assigned yet.";
+  if (elements.tabLabelInput && document.activeElement !== elements.tabLabelInput) {
+    elements.tabLabelInput.value = state.label || "";
+  }
+}
+
 function updateStatus() {
   const connectionText = state.connected === null
     ? "Checking the server."
@@ -164,6 +174,27 @@ function updateStatus() {
       : "Server not reachable at " + displayBase() + ".";
   const siteText = state.site ? "Detected chat: " + state.site.label + "." : UNSUPPORTED_TEXT;
   elements.statusLine.textContent = connectionText + " " + siteText;
+  updateTabChip();
+}
+
+function clampCooldown(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return 8;
+  return Math.min(60, Math.max(5, Math.round(number)));
+}
+
+function conversationIncludesTab(conversation) {
+  if (!state.tabKey || !conversation || !Array.isArray(conversation.participants)) return false;
+  for (const participant of conversation.participants) {
+    if (typeof participant === "string" && participant === state.tabKey) return true;
+    if (participant && typeof participant === "object") {
+      const values = [participant.participant_id, participant.id, participant.agent, participant.name];
+      for (const value of values) {
+        if (String(value || "") === state.tabKey) return true;
+      }
+    }
+  }
+  return false;
 }
 
 async function checkHealth() {
@@ -208,6 +239,9 @@ async function syncBackgroundState() {
   });
   if (!response) return;
   state.autoOn = Boolean(response.autoOn);
+  if (response.tabKey !== undefined) state.tabKey = String(response.tabKey || "");
+  if (response.label !== undefined) state.label = String(response.label || "");
+  updateTabChip();
   if (response.conversationId !== undefined) {
     state.conversationId = response.conversationId === null ? null : String(response.conversationId);
   }
@@ -227,7 +261,7 @@ async function loadConversations() {
     const data = await api("/api/conversations?status=open");
     const all = Array.isArray(data.conversations) ? data.conversations : [];
     state.conversations = all.filter(function (item) {
-      return item.channel === state.site.channel;
+      return item.channel === state.site.channel || conversationIncludesTab(item);
     });
   } catch (error) {
     elements.conversationSelect.disabled = true;
@@ -311,6 +345,8 @@ async function refresh() {
   if (!state.site) {
     state.autoOn = false;
     state.conversationId = null;
+    state.tabKey = "";
+    state.label = "";
     stopCounter();
   }
   await syncBackgroundState();
@@ -441,6 +477,60 @@ function bindEvents() {
     updateRelayControls();
   });
 
+  if (elements.saveLabelButton) {
+    elements.saveLabelButton.addEventListener("click", async function () {
+      const label = elements.tabLabelInput.value.trim();
+      if (!label) {
+        setMessage("Type a name for this tab first.", true);
+        return;
+      }
+      elements.saveLabelButton.disabled = true;
+      const response = await sendToBackground({
+        type: "panel-set-label",
+        tabId: state.tabId,
+        label: label
+      });
+      elements.saveLabelButton.disabled = false;
+      if (!response) {
+        setMessage("Name could not be saved. Reload this chat tab, then try again.", true);
+        return;
+      }
+      if (response.tabKey !== undefined) state.tabKey = String(response.tabKey || "");
+      if (response.label !== undefined) state.label = String(response.label || label);
+      updateTabChip();
+      setMessage("Name saved for this tab.", false);
+    });
+  }
+
+  if (elements.cooldownInput) {
+    elements.cooldownInput.addEventListener("change", function () {
+      const value = clampCooldown(elements.cooldownInput.value);
+      elements.cooldownInput.value = String(value);
+      storageSet({ relayCooldownSec: value }, function (error) {
+        if (error) {
+          setMessage("Seconds between sends could not be saved. " + error.message, true);
+        } else {
+          setMessage("Seconds between sends saved.", false);
+        }
+      });
+    });
+  }
+
+  if (elements.killAllButton) {
+    elements.killAllButton.addEventListener("click", async function () {
+      elements.killAllButton.disabled = true;
+      const response = await sendToBackground({ type: "panel-kill-all" });
+      const stoppedTabs = response && Number.isFinite(Number(response.stoppedTabs)) ? Number(response.stoppedTabs) : 0;
+      await refresh();
+      state.autoOn = false;
+      elements.autoToggle.checked = false;
+      stopCounter();
+      updateRelayControls();
+      elements.killAllButton.disabled = false;
+      setMessage("Auto-relay stopped for " + stoppedTabs + " tab(s).", false);
+    });
+  }
+
   if (chrome.runtime && chrome.runtime.onMessage) {
     chrome.runtime.onMessage.addListener(function (message) {
       if (!message || message.tabId !== state.tabId) return;
@@ -452,6 +542,9 @@ function bindEvents() {
         updateRelayControls();
       } else if (message.type === "relay-state-changed") {
         state.autoOn = Boolean(message.state && message.state.autoOn);
+        if (message.state && message.state.tabKey !== undefined) state.tabKey = String(message.state.tabKey || "");
+        if (message.state && message.state.label !== undefined) state.label = String(message.state.label || "");
+        updateTabChip();
         elements.autoToggle.checked = state.autoOn;
         if (state.autoOn) startCounter();
         else stopCounter();
@@ -474,7 +567,7 @@ function init() {
   const ids = [
     "statusLine", "conversationSelect", "autoToggle", "turnCounter", "relayMessage", "stopButton",
     "settingsForm", "serverUrlInput", "tokenInput", "settingsFeedback", "checkConnectionButton",
-    "connectionStatus"
+    "connectionStatus", "tabChip", "tabLabelInput", "saveLabelButton", "cooldownInput", "killAllButton"
   ];
   for (const id of ids) elements[id] = byId(id);
   setMessage("", false);
@@ -492,6 +585,9 @@ function init() {
         elements.serverUrlInput.value = String(items.serverUrl);
       }
       if (items.token) elements.tokenInput.value = String(items.token);
+      if (elements.cooldownInput) {
+        elements.cooldownInput.value = String(clampCooldown(items.relayCooldownSec === undefined ? 8 : items.relayCooldownSec));
+      }
     }
     refresh();
   });

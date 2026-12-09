@@ -42,5 +42,7 @@ Footer line in the GUI: "Interface draft without direction supplied; production 
 - Status dots: green Auto ON, amber Paused, grey Idle, because the eye reads color before words and the limit state is the one that needs attention.
 - Pause banner inside the chat stage with Continue and Stop: the turn limit happens in this conversation, so the recovery action sits where the conversation stopped instead of in another tab.
 - Plain-English renaming (Gemini connection, Waiting for your OK, Auto-Talk): the person using the page never needs protocol words, so technical names stay out of every visible label.
-- Header status pills (Server, Tunnel, Connected agents): connection health is needed on every tab, so it lives in the header instead of behind the Connections tab.
+- Header status pills (Server, Tunnel, Connected tabs/agents): connection health is needed on every tab, so it lives in the header instead of behind the Connections tab.
 - Mobile collapse: sidebar becomes a horizontal strip above the stage under 900px, because chat reading order matters more than the list when width runs out.
+- Pair picker in New conversation: the pair is chosen when a chat is created, so the two tab pickers sit inside that form instead of in a separate setup step.
+- Tab labels instead of raw tab codes: people read names like Claude 1 at a glance, so a friendly name is shown wherever a raw tab code would otherwise appear.

@@ -2,6 +2,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 
 from agent_bridge.routing import (
+    auto_target,
     auto_turn_decision,
     choose_task_assignee,
     presence_is_online,
@@ -119,6 +120,26 @@ class AutoTurnDecisionTests(unittest.TestCase):
                     ),
                     expected,
                 )
+
+
+class AutoTargetTests(unittest.TestCase):
+    def test_two_members_other(self):
+        members = ["tab:claude-1", "tab:claude-2"]
+        self.assertEqual(auto_target(members, "tab:claude-1"), "tab:claude-2")
+        self.assertEqual(auto_target(members, "tab:claude-2"), "tab:claude-1")
+
+    def test_round_robin_three_or_more(self):
+        members = ["a", "b", "c"]
+        self.assertEqual(auto_target(members, "a"), "b")
+        self.assertEqual(auto_target(members, "b"), "c")
+        self.assertEqual(auto_target(members, "c"), "a")
+
+    def test_none_cases(self):
+        self.assertIsNone(auto_target([], "a"))
+        self.assertIsNone(auto_target(["a"], "a"))
+        self.assertIsNone(auto_target(["a", "b"], "c"))
+        self.assertIsNone(auto_target(["a", "b"], ""))
+        self.assertIsNone(auto_target(None, "a"))
 
 
 class TaskTransitionTests(unittest.TestCase):

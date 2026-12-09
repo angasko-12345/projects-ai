@@ -33,7 +33,7 @@
       </span>
       <span class="pill" id="agentsPill">
         <span class="dot dot-gray" id="agentsPillDot" aria-hidden="true"></span>
-        <span class="pill-label">Connected agents</span>
+        <span class="pill-label">Connected tabs/agents</span>
         <span class="pill-value" id="agentsCount">0</span>
       </span>
     </div>
@@ -104,6 +104,28 @@
                 <option value="api:anthropic">Anthropic (server key)</option>
                 <option value="api:gemini">Gemini (server key)</option>
               </select>
+            </div>
+            <div class="pair-block">
+              <h4>Pair two chats</h4>
+              <p class="field-note">Pick two open chat tabs to pair them. Leave both blank to create a chat the usual way.</p>
+              <div class="field">
+                <label for="pairLeft">First chat</label>
+                <select id="pairLeft">
+                  <option value="" selected>Choose a tab</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="pairRight">Second chat</label>
+                <select id="pairRight">
+                  <option value="" selected>Choose a tab</option>
+                </select>
+              </div>
+              <div class="button-row pair-presets">
+                <button type="button" id="pairPresetChatGptClaude" class="button secondary small">ChatGPT &lt;-&gt; Claude</button>
+                <button type="button" id="pairPresetGeminiClaude" class="button secondary small">Gemini &lt;-&gt; Claude</button>
+                <button type="button" id="pairPresetChatGptGemini" class="button secondary small">ChatGPT &lt;-&gt; Gemini</button>
+              </div>
+              <p id="pairFeedback" class="feedback" role="status" aria-live="polite" hidden></p>
             </div>
             <p id="newConversationFeedback" class="feedback" role="status" aria-live="polite"></p>
             <button type="submit" class="button primary">Create conversation</button>

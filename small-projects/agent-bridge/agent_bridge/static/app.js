@@ -65,10 +65,24 @@ function friendlyChannel(channel) {
   return CHANNEL_LABELS[key] || key;
 }
 
-function friendlySender(name) {
+function buildAgentLabelMap() {
+  const labels = new Map();
+  const agents = Array.isArray(state.agents) ? state.agents : [];
+  for (const agent of agents) {
+    const label = agent.display_label ? String(agent.display_label) : (agent.name ? String(agent.name) : "");
+    const tabId = agent.participant_id ? String(agent.participant_id) : "";
+    if (tabId && label && !labels.has(tabId)) labels.set(tabId, label);
+    if (agent.name && label && !labels.has(String(agent.name))) labels.set(String(agent.name), label);
+  }
+  return labels;
+}
+
+function friendlySender(name, labelMap) {
   const raw = String(name || "").trim();
   if (!raw) return "Unknown sender";
   if (raw === "user" || raw === identity()) return "You";
+  const labelsByTab = labelMap instanceof Map ? labelMap : buildAgentLabelMap();
+  if (labelsByTab.has(raw)) return labelsByTab.get(raw);
   const labeled = {
     "consumer:chatgpt": "ChatGPT",
     "consumer:claude": "Claude",
@@ -79,6 +93,54 @@ function friendlySender(name) {
     "api:gemini": "Gemini"
   };
   return labeled[raw] || raw;
+}
+
+function participantLabel(participant, labelMap) {
+  if (!participant) return "";
+  if (typeof participant === "string") {
+    const fromMap = labelMap instanceof Map && labelMap.has(participant) ? labelMap.get(participant) : "";
+    return fromMap || participant;
+  }
+  if (participant.display_label) return String(participant.display_label);
+  const tabId = participant.participant_id ? String(participant.participant_id) : "";
+  if (tabId && labelMap instanceof Map && labelMap.has(tabId)) return labelMap.get(tabId);
+  if (tabId) return tabId;
+  if (participant.name) return String(participant.name);
+  return "";
+}
+
+function conversationPairText(conversation, labelMap) {
+  if (!conversation || !Array.isArray(conversation.participants) || conversation.participants.length !== 2) return "";
+  const first = participantLabel(conversation.participants[0], labelMap);
+  const second = participantLabel(conversation.participants[1], labelMap);
+  if (!first || !second) return "";
+  return first + " <-> " + second;
+}
+
+function renderParticipantPills(conversation, fallbackLabels, labelMap) {
+  if (!elements.participantList) return;
+  const labelsByTab = labelMap instanceof Map ? labelMap : buildAgentLabelMap();
+  let labels = [];
+  if (conversation && Array.isArray(conversation.participants) && conversation.participants.length) {
+    labels = conversation.participants.map(function (entry) {
+      return participantLabel(entry, labelsByTab);
+    });
+  } else if (Array.isArray(fallbackLabels) && fallbackLabels.length) {
+    labels = fallbackLabels.slice();
+  }
+  const seen = new Set();
+  const unique = [];
+  for (const label of labels) {
+    const text = String(label || "");
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    unique.push(text);
+  }
+  clearNode(elements.participantList);
+  for (const text of unique) {
+    elements.participantList.appendChild(make("span", "participant", text));
+  }
+  elements.participantList.hidden = unique.length === 0;
 }
 
 function setDot(node, kind) {
@@ -438,9 +500,19 @@ function renderAgents() {
     : state.agents.length;
   if (elements.agentsCount) elements.agentsCount.textContent = String(onlineCount);
   setDot(elements.agentsPillDot, onlineCount > 0 ? "green" : "gray");
+  const agentsPill = elements.agentsPill || byId("agentsPill");
+  if (agentsPill) {
+    const names = [];
+    for (const agent of state.agents) {
+      const label = participantLabel(agent, buildAgentLabelMap());
+      if (label && !names.includes(label)) names.push(label);
+    }
+    if (names.length) agentsPill.title = "Connected tabs and agents: " + names.join(", ");
+    else agentsPill.removeAttribute("title");
+  }
   for (const agent of state.agents) {
     const item = make("li");
-    const title = make("p", "entry-title", agent.name || "Unnamed agent");
+    const title = make("p", "entry-title", agent.display_label || agent.name || "Unnamed agent");
     const metaParts = [];
     if (agent.kind) metaParts.push("Kind: " + agent.kind);
     if (Array.isArray(agent.capabilities) && agent.capabilities.length) {
@@ -462,6 +534,68 @@ function renderAgents() {
     if (meta.textContent) item.appendChild(meta);
     elements.agentList.appendChild(item);
   }
+}
+
+function populatePairSelects() {
+  if (!elements.pairLeft || !elements.pairRight) return;
+  const tabs = (Array.isArray(state.agents) ? state.agents : []).filter(function (agent) {
+    return agent.kind === "browser" && agent.participant_id;
+  });
+  const options = [{ value: "", label: "Choose a tab" }].concat(tabs.map(function (agent) {
+    return {
+      value: String(agent.participant_id),
+      label: agent.display_label ? String(agent.display_label) : String(agent.participant_id)
+    };
+  }));
+  rebuildSelect(elements.pairLeft, options, true);
+  rebuildSelect(elements.pairRight, options, true);
+}
+
+function pairSelectionValues() {
+  return {
+    left: elements.pairLeft ? String(elements.pairLeft.value || "") : "",
+    right: elements.pairRight ? String(elements.pairRight.value || "") : ""
+  };
+}
+
+function pairLabelForValue(value) {
+  const tabId = String(value || "");
+  if (!tabId) return "";
+  const agents = Array.isArray(state.agents) ? state.agents : [];
+  for (const agent of agents) {
+    if (agent.participant_id && String(agent.participant_id) === tabId) {
+      return agent.display_label ? String(agent.display_label) : tabId;
+    }
+  }
+  const labels = buildAgentLabelMap();
+  return labels.has(tabId) ? labels.get(tabId) : tabId;
+}
+
+function pairDefaultTitle(left, right) {
+  const first = pairLabelForValue(left);
+  const second = pairLabelForValue(right);
+  if (!first || !second) return "";
+  return first + " <-> " + second;
+}
+
+function clearPairFeedback() {
+  if (!elements.pairFeedback) return;
+  setFeedback(elements.pairFeedback, "", "");
+  elements.pairFeedback.hidden = true;
+}
+
+function validatePairSelection() {
+  const selection = pairSelectionValues();
+  if (selection.left && selection.right && selection.left === selection.right) {
+    const text = "Pick two different tabs. You picked the same tab twice.";
+    if (elements.pairFeedback) {
+      elements.pairFeedback.hidden = false;
+      setFeedback(elements.pairFeedback, text, "is-error");
+    }
+    return false;
+  }
+  clearPairFeedback();
+  return true;
 }
 
 function populateAgentSelects() {
@@ -499,6 +633,8 @@ function populateAgentSelects() {
   if (!state.agents.length) {
     rebuildSelect(elements.pollAgent, [{ value: "", label: "No agents registered" }], false);
   }
+
+  populatePairSelects();
 
   clearNode(elements.agentNameList);
   for (const agent of state.agents) {
@@ -621,7 +757,9 @@ function renderConversations() {
     if (updated) top.appendChild(make("span", "conv-time", formatTime(updated)));
     button.appendChild(top);
     const metaParts = [];
-    if (conversation.channel) metaParts.push(friendlyChannel(conversation.channel));
+    const pairText = conversationPairText(conversation, buildAgentLabelMap());
+    if (pairText && String(conversation.channel || "") === "shared") metaParts.push(pairText);
+    else if (conversation.channel) metaParts.push(friendlyChannel(conversation.channel));
     if (typeof conversation.message_count === "number") metaParts.push(conversation.message_count + " messages");
     if (conversation.auto_state === "on") {
       metaParts.push("Turn " + Number(conversation.auto_turns_used || 0) + "/" + Number(conversation.max_turns || 5));
@@ -685,6 +823,9 @@ function updateThreadChrome(conversation) {
   elements.composeSubmit.disabled = false;
   elements.composeNote.textContent = "Sending as " + identity() + " in the selected conversation.";
   elements.apiSendContext.textContent = "Selected conversation: " + (conversation.title || conversation.id) + ". The API reply will be attached to this thread if the server returns one.";
+  if (Array.isArray(conversation.participants) && conversation.participants.length) {
+    renderParticipantPills(conversation, null, buildAgentLabelMap());
+  }
   renderAutoControls(conversation);
 }
 
@@ -817,6 +958,8 @@ async function loadThread(options) {
 
 function renderMessages(messages) {
   clearNode(elements.threadMessages);
+  const agentLabels = buildAgentLabelMap();
+  const conversation = selectedConversation();
   const me = identity();
   const senders = [];
   for (const message of messages) {
@@ -827,8 +970,8 @@ function renderMessages(messages) {
     item.className = "bubble-row" + (mine ? " is-mine" : "");
     const bubble = make("div", "bubble");
     const head = make("p", "bubble-head");
-    head.appendChild(make("span", "sender-pill", friendlySender(senderName)));
-    if (message.recipient) head.appendChild(make("span", "bubble-time", "to " + friendlySender(message.recipient)));
+    head.appendChild(make("span", "sender-pill", friendlySender(senderName, agentLabels)));
+    if (message.recipient) head.appendChild(make("span", "bubble-time", "to " + friendlySender(message.recipient, agentLabels)));
     if (message.created_at) head.appendChild(make("span", "bubble-time", formatTime(message.created_at)));
     bubble.appendChild(head);
     bubble.appendChild(make("p", "bubble-body", message.body || ""));
@@ -838,12 +981,12 @@ function renderMessages(messages) {
     item.appendChild(bubble);
     elements.threadMessages.appendChild(item);
   }
-  if (elements.participantList) {
-    clearNode(elements.participantList);
-    for (const senderName of senders) {
-      elements.participantList.appendChild(make("span", "participant", friendlySender(senderName)));
-    }
-    elements.participantList.hidden = senders.length === 0;
+  if (conversation && Array.isArray(conversation.participants) && conversation.participants.length) {
+    renderParticipantPills(conversation, null, agentLabels);
+  } else if (elements.participantList) {
+    renderParticipantPills(conversation, senders.map(function (senderName) {
+      return friendlySender(senderName, agentLabels);
+    }), agentLabels);
   }
 }
 
@@ -980,7 +1123,7 @@ function renderApprovals(approvals) {
     const metaParts = [];
     if (approval.id !== undefined) metaParts.push("Approval id: " + approval.id);
     if (approval.summary) metaParts.push(approval.summary);
-    if (approval.requested_by) metaParts.push("Requested by: " + approval.requested_by);
+    if (approval.requested_by) metaParts.push("Requested by: " + friendlySender(approval.requested_by, buildAgentLabelMap()));
     if (approval.created_at) metaParts.push(formatTime(approval.created_at));
     if (approval.status) metaParts.push("Status: " + approval.status);
     item.appendChild(make("p", "entry-meta", metaParts.join(". ")));
@@ -1271,11 +1414,13 @@ function renderRelayMessages(messages) {
   const drafts = harvestRelayDrafts();
   clearNode(elements.relayList);
   elements.relayEmpty.hidden = messages.length !== 0;
+  const agentLabels = buildAgentLabelMap();
   messages.forEach(function (message, index) {
     const item = make("li");
     item.dataset.relayId = String(message.id);
-    item.appendChild(make("p", "entry-title", friendlySender(message.sender)));
+    item.appendChild(make("p", "entry-title", friendlySender(message.sender, agentLabels)));
     const metaParts = [];
+    if (message.sender) metaParts.push("from " + friendlySender(message.sender, agentLabels));
     const relayConversation = state.conversations.find(function (entry) {
       return String(entry.id) === String(message.conversation_id);
     });
@@ -1284,7 +1429,7 @@ function renderRelayMessages(messages) {
     } else if (message.conversation_id !== undefined && message.conversation_id !== null) {
       metaParts.push("Conversation: " + message.conversation_id);
     }
-    if (message.recipient) metaParts.push("To: " + friendlySender(message.recipient));
+    if (message.recipient) metaParts.push("To: " + friendlySender(message.recipient, agentLabels));
     if (message.created_at) metaParts.push(formatTime(message.created_at));
     item.appendChild(make("p", "entry-meta", metaParts.join(". ")));
     if (relayConversation && String(relayConversation.auto_state || "").toLowerCase() === "paused") {
@@ -1663,6 +1808,32 @@ function bindEvents() {
     });
   }
 
+  for (const pairSelect of [elements.pairLeft, elements.pairRight]) {
+    if (!pairSelect) continue;
+    pairSelect.addEventListener("change", function () {
+      const valid = validatePairSelection();
+      if (!valid) return;
+      const selection = pairSelectionValues();
+      if (selection.left && selection.right && elements.newConvTitle && !elements.newConvTitle.value.trim()) {
+        elements.newConvTitle.value = pairDefaultTitle(selection.left, selection.right);
+      }
+    });
+  }
+
+  const pairPresets = [
+    ["pairPresetChatGptClaude", "ChatGPT <-> Claude"],
+    ["pairPresetGeminiClaude", "Gemini <-> Claude"],
+    ["pairPresetChatGptGemini", "ChatGPT <-> Gemini"]
+  ];
+  for (const preset of pairPresets) {
+    const button = elements[preset[0]];
+    if (!button) continue;
+    button.addEventListener("click", function () {
+      if (elements.newConvTitle) elements.newConvTitle.value = preset[1];
+      if (elements.newConvChannel) elements.newConvChannel.value = "shared";
+    });
+  }
+
   elements.remoteEnabled.addEventListener("change", async function () {
     const previous = state.remoteSettings.enabled;
     const next = elements.remoteEnabled.checked;
@@ -1809,7 +1980,21 @@ function bindEvents() {
 
   elements.newConversationForm.addEventListener("submit", async function (event) {
     event.preventDefault();
-    const title = elements.newConvTitle.value.trim();
+    if (!validatePairSelection()) {
+      setFeedback(elements.newConversationFeedback, "Pick two different tabs. You picked the same tab twice. Next action: choose a different second tab, or clear one tab, then select Create conversation again.", "is-error");
+      if (elements.pairRight) elements.pairRight.focus();
+      return;
+    }
+    const pair = pairSelectionValues();
+    let title = elements.newConvTitle.value.trim();
+    let pairParticipants = null;
+    if (pair.left && pair.right) {
+      pairParticipants = [pair.left, pair.right];
+      if (!title) {
+        title = pairDefaultTitle(pair.left, pair.right);
+        elements.newConvTitle.value = title;
+      }
+    }
     if (!title) {
       setFeedback(elements.newConversationFeedback, "Give the conversation a title first, then select Create conversation.", "is-error");
       elements.newConvTitle.focus();
@@ -1820,12 +2005,16 @@ function bindEvents() {
       channel: elements.newConvChannel.value,
       created_by: identity()
     };
+    if (pairParticipants) payload.pair_participants = pairParticipants;
     if (elements.newConvProject.value) payload.project_id = idValue(elements.newConvProject.value);
     try {
       const data = await api("/api/conversations", { method: "POST", body: payload });
       const created = data.conversation || data;
       setFeedback(elements.newConversationFeedback, "Conversation created. It is now selected below.", "is-success");
       elements.newConvTitle.value = "";
+      if (elements.pairLeft) elements.pairLeft.value = "";
+      if (elements.pairRight) elements.pairRight.value = "";
+      clearPairFeedback();
       await loadConversations({ quiet: true });
       const newId = created && created.id !== undefined ? created.id : (state.conversations.length ? state.conversations[0].id : null);
       if (newId !== null && newId !== undefined) {
@@ -2112,6 +2301,7 @@ async function init() {
     "composeForm", "composeBody", "composeRecipient", "composeKind", "composeNote", "composeFeedback", "composeSubmit",
     "apiSendForm", "apiProvider", "apiModel", "apiPrompt", "apiApprovalId", "apiFeedback", "apiSendContext",
     "newConversationForm", "newConvTitle", "newConvProject", "newConvChannel", "newConversationFeedback",
+    "pairLeft", "pairRight", "pairFeedback", "pairPresetChatGptClaude", "pairPresetGeminiClaude", "pairPresetChatGptGemini", "agentsPill",
     "agentsStatus", "agentList", "agentsEmpty", "registerAgentForm", "agentName", "agentKind", "agentCapabilities", "registerAgentFeedback",
     "pollForm", "pollAgent", "pollFeedback", "pollStatus", "pollResults", "resetPollButton",
     "taskStatusFilter", "tasksStatus", "taskList", "tasksEmpty", "createTaskForm", "taskTitle", "taskBody", "taskAssignee", "agentNameList",
