@@ -296,8 +296,9 @@ class RemoteHandler(BaseHTTPRequestHandler):
             current = str(self.server.token_provider() or "")
         except Exception:  # noqa: BLE001 - a broken provider gates closed
             return False
-        return bool(supplied) and bool(current) and hmac.compare_digest(
-            str(supplied), current
+        supplied_text = str(supplied or "").strip()
+        return bool(supplied_text) and bool(current) and hmac.compare_digest(
+            supplied_text, current
         )
 
     # -- dispatch -------------------------------------------------------------
@@ -458,13 +459,20 @@ class RemoteHandler(BaseHTTPRequestHandler):
                 chunks.append(f'<input type="hidden" name="{key}" value="{value}">')
         return "\n".join(chunks)
 
-    def _gate_page(self, params: dict[str, str]) -> None:
+    def _gate_page(self, params: dict[str, str], token_wrong: bool = False) -> None:
         hidden = self._hidden_fields(params)
+        wrong_note = (
+            '<p role="alert">That token did not match. Paste the full token with no '
+            "extra spaces, then select Continue again.</p>"
+            if token_wrong
+            else ""
+        )
         page = (
             "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
             "<title>Agent Bridge authorization</title></head><body>"
             "<h1>Local bridge token required</h1>"
             "<p>Enter the current local bridge token to continue.</p>"
+            f"{wrong_note}"
             '<form method="GET" action="/authorize">'
             f"{hidden}"
             '<label>Bridge token <input type="password" name="bridge_token" '
@@ -481,7 +489,7 @@ class RemoteHandler(BaseHTTPRequestHandler):
 
     def _authorize_get(self, params: dict[str, str]) -> None:
         if not self._token_ok(params.get("bridge_token", "")):
-            self._gate_page(params)
+            self._gate_page(params, token_wrong="bridge_token" in params)
             return
         client = self.server.remote_store.get_client(params.get("client_id", ""))
         redirect_uri = params.get("redirect_uri", "")
@@ -531,7 +539,7 @@ class RemoteHandler(BaseHTTPRequestHandler):
     def _authorize_post(self) -> None:
         form = self._read_form()
         if not self._token_ok(form.get("bridge_token", "")):
-            self._gate_page(form)
+            self._gate_page(form, token_wrong=True)
             return
         client = self.server.remote_store.get_client(form.get("client_id", ""))
         redirect_uri = form.get("redirect_uri", "")
