@@ -8,11 +8,19 @@
     ],
     "composer": [
       "#prompt-textarea",
+      "div[contenteditable=\"true\"][role=\"textbox\"]",
+      "#composer-background [contenteditable=\"true\"]",
+      "[data-testid=\"composer\"] [contenteditable=\"true\"]",
+      "div.ProseMirror[contenteditable=\"true\"]",
+      "form div[contenteditable=\"true\"]",
       "div[contenteditable=\"true\"][data-placeholder]",
+      "textarea[placeholder*=\"Ask\" i]",
       "textarea[data-id=\"root\"]"
     ],
     "sendButton": [
       "button[data-testid=\"send-button\"]",
+      "#composer-submit-button",
+      "button[aria-label=\"Send prompt\"]",
       "button[aria-label*=\"Send\" i]",
       "button[aria-label*=\"send prompt\" i]"
     ],

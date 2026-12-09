@@ -101,6 +101,27 @@
     return Boolean(firstVisible(name));
   }
 
+  function composerElement() {
+    const visible = firstVisible("composer");
+    if (visible) return visible;
+    for (const selector of candidateList("composer")) {
+      let nodes;
+      try {
+        nodes = document.querySelectorAll(selector);
+      } catch {
+        continue;
+      }
+      for (const node of nodes) {
+        if (!node.isConnected) continue;
+        const style = window.getComputedStyle(node);
+        if (style.display === "none" || style.visibility === "hidden") continue;
+        const rect = node.getBoundingClientRect();
+        if (rect.width > 0) return node;
+      }
+    }
+    return null;
+  }
+
   function readText(element) {
     if (!element) return "";
     const value = element.innerText || element.textContent || "";
@@ -146,7 +167,7 @@
       stopRelay(marker);
       return false;
     }
-    if (!firstVisible("composer")) {
+    if (!composerElement()) {
       stopRelay("The message box was not found on this page. Auto-relay stopped.");
       return false;
     }
@@ -227,7 +248,7 @@
       return { ok: true };
     }
     if (Number.isFinite(messageId) && seenMessageIds.has(messageId)) return { ok: true };
-    const composer = firstVisible('composer');
+    const composer = composerElement();
     if (!composer) {
       const reason = 'The message box was not found on this page. Auto-relay stopped.';
       stopRelay(reason);
