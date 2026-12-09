@@ -45,8 +45,75 @@ const state = {
   relayMode: "pending_approval",
   remoteSettings: { enabled: false, tunnel_host: null, auto_approve: false },
   tunnel: { state: "off", url: "", tunnel_host: null, error: null, verified: false },
-  tunnelBusy: false
+  tunnelBusy: false,
+  conversationSearchQuery: ""
 };
+
+const CHANNEL_LABELS = {
+  "shared": "Shared",
+  "consumer:chatgpt": "ChatGPT page",
+  "consumer:claude": "Claude page",
+  "consumer:gemini": "Gemini page",
+  "consumer:aistudio": "AI Studio page",
+  "api:openai": "OpenAI",
+  "api:anthropic": "Anthropic",
+  "api:gemini": "Gemini"
+};
+
+function friendlyChannel(channel) {
+  const key = String(channel || "");
+  return CHANNEL_LABELS[key] || key;
+}
+
+function friendlySender(name) {
+  const raw = String(name || "").trim();
+  if (!raw) return "Unknown sender";
+  if (raw === "user" || raw === identity()) return "You";
+  const labeled = {
+    "consumer:chatgpt": "ChatGPT",
+    "consumer:claude": "Claude",
+    "consumer:gemini": "Gemini",
+    "consumer:aistudio": "AI Studio",
+    "api:openai": "OpenAI",
+    "api:anthropic": "Anthropic",
+    "api:gemini": "Gemini"
+  };
+  return labeled[raw] || raw;
+}
+
+function setDot(node, kind) {
+  if (!node) return;
+  node.className = "dot dot-" + kind;
+}
+
+function updateTunnelPill() {
+  const tunnelState = state.tunnel.state || "off";
+  const host = state.tunnel.tunnel_host || state.remoteSettings.tunnel_host || "";
+  const url = state.tunnel.url || (host ? "https://" + host + "/mcp" : "");
+  let text = "Tunnel not set";
+  let dot = "amber";
+  if (tunnelState === "running" && url) {
+    text = "Gemini URL ready";
+    dot = "green";
+  } else if (tunnelState === "running") {
+    text = "Tunnel starting";
+    dot = "amber";
+  } else if (tunnelState === "starting") {
+    text = "Tunnel starting";
+    dot = "amber";
+  } else if (tunnelState === "failed") {
+    text = "Tunnel failed";
+    dot = "red";
+  } else if (host) {
+    text = "Gemini URL saved";
+    dot = "amber";
+  }
+  if (elements.tunnelPillText) elements.tunnelPillText.textContent = text;
+  setDot(elements.tunnelPillDot, dot);
+  if (elements.copyGeminiHeaderButton) {
+    elements.copyGeminiHeaderButton.hidden = !url;
+  }
+}
 
 const TAB_IDS = ["chats", "waiting", "connections", "tasks"];
 const TAB_STORAGE_KEY = "agentBridgeActiveTab";
@@ -324,19 +391,20 @@ function handleTabKeydown(event) {
 }
 
 async function checkHealth() {
-  elements.connectionState.textContent = "Checking connection";
-  elements.connectionState.className = "connection-state";
+  elements.connectionState.textContent = "Checking";
+  elements.connectionState.className = "pill-value";
+  setDot(elements.serverPillDot, "gray");
   elements.connectionService.textContent = "";
   try {
     const data = await api("/api/health");
-    elements.connectionState.textContent = "Connected";
-    elements.connectionState.classList.add("is-online");
+    elements.connectionState.textContent = "Running";
+    setDot(elements.serverPillDot, "green");
     elements.connectionService.textContent = data.service ? "Service: " + data.service : "";
     return true;
   } catch (error) {
     elements.connectionState.textContent = "Offline";
-    elements.connectionState.classList.add("is-offline");
-    elements.connectionService.textContent = "Cause: " + error.message + " Next action: start the server, then select Retry health check.";
+    setDot(elements.serverPillDot, "red");
+    elements.connectionService.textContent = "Cause: " + error.message + " Next action: start the server with python -m agent_bridge serve, then select Retry.";
     return false;
   }
 }
@@ -364,6 +432,12 @@ async function loadAgents(options) {
 function renderAgents() {
   clearNode(elements.agentList);
   elements.agentsEmpty.hidden = state.agents.length !== 0;
+  const reported = state.agents.filter(function (agent) { return typeof agent.online === "boolean"; });
+  const onlineCount = reported.length
+    ? reported.filter(function (agent) { return agent.online; }).length
+    : state.agents.length;
+  if (elements.agentsCount) elements.agentsCount.textContent = String(onlineCount);
+  setDot(elements.agentsPillDot, onlineCount > 0 ? "green" : "gray");
   for (const agent of state.agents) {
     const item = make("li");
     const title = make("p", "entry-title", agent.name || "Unnamed agent");
@@ -488,6 +562,7 @@ async function loadConversations(options) {
   try {
     const data = await api("/api/conversations?status=open");
     state.conversations = Array.isArray(data.conversations) ? data.conversations : [];
+    if (elements.conversationsErrorBanner) elements.conversationsErrorBanner.hidden = true;
     renderConversations();
     restoreFocusKey(elements.conversationList, focusKey);
     populateConversationSelects();
@@ -503,27 +578,60 @@ async function loadConversations(options) {
     }
   } catch (error) {
     setNote(elements.conversationListStatus, "Conversations could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then wait for the next automatic refresh or reload the page.", true);
+    if (elements.conversationsErrorBanner) {
+      elements.conversationsErrorText.textContent = "Conversations could not be loaded. Cause: " + error.message + " Next action: check the server, then select Retry.";
+      elements.conversationsErrorBanner.hidden = false;
+    }
   }
+}
+
+function autoStatusOf(conversation) {
+  if (!conversation) return { word: "Idle", dot: "gray" };
+  const stateName = String(conversation.auto_state || "off").toLowerCase();
+  if (stateName === "on") return { word: "Auto ON", dot: "green" };
+  if (stateName === "paused") return { word: "Paused", dot: "amber" };
+  return { word: "Idle", dot: "gray" };
 }
 
 function renderConversations() {
   clearNode(elements.conversationList);
-  elements.conversationListEmpty.hidden = state.conversations.length !== 0;
-  for (const conversation of state.conversations) {
+  const query = String(state.conversationSearchQuery || "").trim().toLowerCase();
+  const visible = query
+    ? state.conversations.filter(function (item) {
+        return String(item.title || ("Conversation " + item.id)).toLowerCase().includes(query);
+      })
+    : state.conversations;
+  elements.conversationListEmpty.hidden = visible.length !== 0;
+  if (elements.conversationListEmpty) {
+    elements.conversationListEmpty.textContent = query && state.conversations.length
+      ? "No conversations match your search."
+      : "No conversations yet. Create one below.";
+  }
+  for (const conversation of visible) {
     const item = make("li");
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "conversation-item-button";
+    button.className = "conv-row";
     button.dataset.conversationId = String(conversation.id);
     button.dataset.focusKey = "conv-" + conversation.id;
     const title = conversation.title || ("Conversation " + conversation.id);
-    const parts = [title];
-    if (conversation.channel) parts.push(conversation.channel);
+    const top = make("span", "conv-top");
+    top.appendChild(make("span", "conv-title", title));
     const updated = conversation.updated_at || conversation.created_at;
-    if (updated) parts.push(formatTime(updated));
-    if (typeof conversation.message_count === "number") parts.push(conversation.message_count + " messages");
-    if (typeof conversation.pending_count === "number") parts.push(conversation.pending_count + " pending");
-    button.textContent = parts.join(". ");
+    if (updated) top.appendChild(make("span", "conv-time", formatTime(updated)));
+    button.appendChild(top);
+    const metaParts = [];
+    if (conversation.channel) metaParts.push(friendlyChannel(conversation.channel));
+    if (typeof conversation.message_count === "number") metaParts.push(conversation.message_count + " messages");
+    if (conversation.auto_state === "on") {
+      metaParts.push("Turn " + Number(conversation.auto_turns_used || 0) + "/" + Number(conversation.max_turns || 5));
+    }
+    if (metaParts.length) button.appendChild(make("span", "conv-preview", metaParts.join(". ")));
+    const status = autoStatusOf(conversation);
+    const statusNode = make("span", "conv-state");
+    statusNode.appendChild(make("span", "dot dot-" + status.dot));
+    statusNode.appendChild(document.createTextNode(status.word));
+    button.appendChild(statusNode);
     if (String(conversation.id) === String(state.selectedConversationId)) {
       button.setAttribute("aria-current", "true");
     }
@@ -553,6 +661,11 @@ function renderThreadEmpty(message) {
   elements.threadTitle.textContent = "No conversation selected";
   elements.threadMeta.textContent = "Select a conversation from the list to read its messages.";
   clearNode(elements.threadMessages);
+  if (elements.participantList) {
+    clearNode(elements.participantList);
+    elements.participantList.hidden = true;
+  }
+  renderAutoControls(null);
   setNote(elements.threadStatus, message || "No thread loaded yet.", false);
   elements.composeSubmit.disabled = true;
   elements.composeNote.textContent = "Select a conversation before sending.";
@@ -562,18 +675,122 @@ function renderThreadEmpty(message) {
 function updateThreadChrome(conversation) {
   elements.threadTitle.textContent = conversation.title || ("Conversation " + conversation.id);
   const parts = [];
-  if (conversation.channel) parts.push("Channel: " + conversation.channel);
-  if (conversation.status) parts.push("Status: " + conversation.status);
+  if (conversation.channel) parts.push(friendlyChannel(conversation.channel));
   if (conversation.project_id !== undefined && conversation.project_id !== null && conversation.project_id !== "") {
     parts.push("Project: " + conversation.project_id);
   }
-  if (conversation.created_by) parts.push("Created by: " + conversation.created_by);
   const updated = conversation.updated_at || conversation.created_at;
   if (updated) parts.push("Updated: " + formatTime(updated));
   elements.threadMeta.textContent = parts.join(". ");
   elements.composeSubmit.disabled = false;
   elements.composeNote.textContent = "Sending as " + identity() + " in the selected conversation.";
   elements.apiSendContext.textContent = "Selected conversation: " + (conversation.title || conversation.id) + ". The API reply will be attached to this thread if the server returns one.";
+  renderAutoControls(conversation);
+}
+
+function renderAutoControls(conversation) {
+  const has = Boolean(conversation);
+  const autoState = conversation ? String(conversation.auto_state || "off").toLowerCase() : "off";
+  const maxTurns = conversation ? Number(conversation.max_turns || 5) : 5;
+  const used = conversation ? Number(conversation.auto_turns_used || 0) : 0;
+  if (elements.autoToggle) {
+    elements.autoToggle.checked = Boolean(conversation && conversation.auto_relay);
+    elements.autoToggle.disabled = !has;
+  }
+  if (elements.maxTurnsInput) {
+    elements.maxTurnsInput.disabled = !has;
+    if (document.activeElement !== elements.maxTurnsInput) {
+      elements.maxTurnsInput.value = String(maxTurns);
+    }
+  }
+  if (elements.turnCounter) {
+    elements.turnCounter.textContent = "Turn " + used + "/" + maxTurns;
+  }
+  if (elements.stopAutoButton) {
+    elements.stopAutoButton.hidden = !(has && (autoState === "on" || autoState === "paused"));
+    elements.stopAutoButton.disabled = !has;
+  }
+  if (elements.kickoffButton) elements.kickoffButton.disabled = !has;
+  if (elements.pauseBanner) {
+    elements.pauseBanner.hidden = !(has && autoState === "paused");
+  }
+  if (elements.pauseBannerText) {
+    elements.pauseBannerText.textContent = "Auto-Talk paused at the turn limit (" + used + "/" + maxTurns + "). Continue to restart the counter, or Stop to end it.";
+  }
+}
+
+function applyConversationUpdate(conversation) {
+  if (!conversation) return;
+  const index = state.conversations.findIndex(function (item) {
+    return String(item.id) === String(conversation.id);
+  });
+  if (index >= 0) state.conversations[index] = conversation;
+  renderConversations();
+  populateConversationSelects();
+  if (String(state.selectedConversationId) === String(conversation.id)) {
+    updateThreadChrome(conversation);
+  }
+}
+
+function showFeedback(node, text, kind) {
+  if (node) node.hidden = false;
+  setFeedback(node, text, kind);
+}
+
+async function postAutoForConversation(conversationId, patch, feedbackNode, successText) {
+  try {
+    const data = await api("/api/conversations/" + encodeURIComponent(conversationId) + "/auto", { method: "POST", body: patch });
+    applyConversationUpdate(data);
+    showFeedback(feedbackNode, successText, "is-success");
+    return true;
+  } catch (error) {
+    showFeedback(feedbackNode, "Auto-Talk was not updated. Cause: " + error.message + " Next action: check the server connection in the header, then try again.", "is-error");
+    renderAutoControls(selectedConversation());
+    return false;
+  }
+}
+
+async function postConversationAuto(patch, successText) {
+  const conversation = selectedConversation();
+  if (!conversation) {
+    showFeedback(elements.autoFeedback, "Select a conversation first, then change Auto-Talk.", "is-error");
+    return false;
+  }
+  return postAutoForConversation(conversation.id, patch, elements.autoFeedback, successText);
+}
+
+async function stopAutoForConversation(conversationId, feedbackNode) {
+  try {
+    const data = await api("/api/conversations/" + encodeURIComponent(conversationId) + "/stop", { method: "POST", body: {} });
+    applyConversationUpdate(data);
+    showFeedback(feedbackNode, "Auto-Talk stopped. Messages now wait for your OK as before.", "is-success");
+    return true;
+  } catch (error) {
+    showFeedback(feedbackNode, "Auto-Talk did not stop. Cause: " + error.message + " Next action: check the server connection in the header, then select STOP again.", "is-error");
+    return false;
+  }
+}
+
+async function stopConversationAuto() {
+  const conversation = selectedConversation();
+  if (!conversation) return;
+  await stopAutoForConversation(conversation.id, elements.autoFeedback);
+}
+
+async function copyKickoffPrompt() {
+  const conversation = selectedConversation();
+  if (!conversation) {
+    setFeedback(elements.kickoffFeedback, "Select a conversation first, then copy the kickoff prompt.", "is-error");
+    return;
+  }
+  try {
+    const data = await api("/api/conversations/" + encodeURIComponent(conversation.id) + "/kickoff");
+    const prompt = data && data.prompt ? String(data.prompt) : "";
+    if (!prompt) throw new Error("The server returned no prompt.");
+    await copyText(prompt, elements.kickoffFeedback, "Kickoff copied. Paste it to your coding agent to start the loop.", elements.composeBody);
+  } catch (error) {
+    setFeedback(elements.kickoffFeedback, "Kickoff prompt could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then try again.", "is-error");
+  }
 }
 
 async function loadThread(options) {
@@ -600,23 +817,33 @@ async function loadThread(options) {
 
 function renderMessages(messages) {
   clearNode(elements.threadMessages);
+  const me = identity();
+  const senders = [];
   for (const message of messages) {
+    const senderName = message.sender || "";
+    if (senderName && !senders.includes(senderName)) senders.push(senderName);
+    const mine = senderName === me || senderName === "user";
     const item = document.createElement("li");
-    const meta = make("p", "message-meta");
-    const sender = make("span", "message-sender", message.sender || "Unknown sender");
-    meta.appendChild(sender);
-    if (message.recipient) meta.appendChild(document.createTextNode(" to " + message.recipient));
-    const details = [];
-    if (message.kind) details.push(message.kind);
-    if (message.created_at) details.push(formatTime(message.created_at));
-    if (message.status) details.push(message.status);
-    if (details.length) meta.appendChild(document.createTextNode(". " + details.join(". ")));
-    if (message.reply_to !== undefined && message.reply_to !== null && message.reply_to !== "") {
-      meta.appendChild(document.createTextNode(". Reply to: " + message.reply_to));
+    item.className = "bubble-row" + (mine ? " is-mine" : "");
+    const bubble = make("div", "bubble");
+    const head = make("p", "bubble-head");
+    head.appendChild(make("span", "sender-pill", friendlySender(senderName)));
+    if (message.recipient) head.appendChild(make("span", "bubble-time", "to " + friendlySender(message.recipient)));
+    if (message.created_at) head.appendChild(make("span", "bubble-time", formatTime(message.created_at)));
+    bubble.appendChild(head);
+    bubble.appendChild(make("p", "bubble-body", message.body || ""));
+    if (message.approval_state === "pending_approval") {
+      bubble.appendChild(make("span", "ok-badge", "Waiting for your OK"));
     }
-    item.appendChild(meta);
-    item.appendChild(make("p", "message-body", message.body || ""));
+    item.appendChild(bubble);
     elements.threadMessages.appendChild(item);
+  }
+  if (elements.participantList) {
+    clearNode(elements.participantList);
+    for (const senderName of senders) {
+      elements.participantList.appendChild(make("span", "participant", friendlySender(senderName)));
+    }
+    elements.participantList.hidden = senders.length === 0;
   }
 }
 
@@ -824,13 +1051,14 @@ function renderRemoteSettings(settings) {
   }
   let statusText;
   if (!state.remoteSettings.enabled) {
-    statusText = "Remote MCP is off.";
+    statusText = "Gemini connection is off.";
   } else if (state.remoteSettings.tunnel_host) {
-    statusText = "Remote MCP is on. Tunnel host: " + state.remoteSettings.tunnel_host + ".";
+    statusText = "Gemini connection is on. Tunnel host: " + state.remoteSettings.tunnel_host + ".";
   } else {
-    statusText = "Remote MCP is on, tunnel host not set yet.";
+    statusText = "Gemini connection is on, tunnel host not set yet.";
   }
   if (elements.remoteStatus) setNote(elements.remoteStatus, statusText, false);
+  updateTunnelPill();
 }
 
 async function loadRemoteSettings() {
@@ -840,9 +1068,9 @@ async function loadRemoteSettings() {
     return data;
   } catch (error) {
     if (elements.remoteStatus) {
-      setNote(elements.remoteStatus, "Remote MCP status is unavailable until settings load. Check the server connection, then reopen this tab.", true);
+      setNote(elements.remoteStatus, "Gemini connection status is unavailable until settings load. Check the server connection, then reopen this tab.", true);
     }
-    setFeedback(elements.remoteFeedback, "Remote MCP settings could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then reopen the Connections tab or reload the page.", "is-error");
+    setFeedback(elements.remoteFeedback, "Gemini connection settings could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then reopen the Connections tab or reload the page.", "is-error");
     return null;
   }
 }
@@ -859,7 +1087,7 @@ async function saveRemoteSettings(patch, successText) {
     setFeedback(elements.remoteFeedback, successText, "is-success");
     return true;
   } catch (error) {
-    setFeedback(elements.remoteFeedback, "Remote MCP setting was not saved. Cause: " + error.message + " Next action: check the server connection in the header, then try again. The previous setting is still in effect.", "is-error");
+    setFeedback(elements.remoteFeedback, "Gemini connection setting was not saved. Cause: " + error.message + " Next action: check the server connection in the header, then try again. The previous setting is still in effect.", "is-error");
     return false;
   } finally {
     for (const control of controls) {
@@ -899,8 +1127,8 @@ function renderTunnelStatus(data) {
       text = "Starting tunnel. Waiting for cloudflared to publish a hostname.";
     } else if (tunnelState === "running" && url) {
       text = verified
-        ? "Tunnel running. MCP URL: " + url
-        : "Tunnel running, verification still pending. MCP URL: " + url + " Open the URL in a browser to check it responds.";
+        ? "Tunnel running. Gemini URL: " + url
+        : "Tunnel running, checking still pending. Gemini URL: " + url + " Open the URL in a browser to check it responds.";
     } else if (tunnelState === "running") {
       text = "The tunnel is running but no hostname was reported yet. Next action: select Start tunnel automatically again, or type the host cloudflared printed into the tunnel host field below.";
     } else if (tunnelState === "failed") {
@@ -929,9 +1157,10 @@ function renderTunnelStatus(data) {
   if (elements.mcpUrlField && document.activeElement !== elements.mcpUrlField) {
     elements.mcpUrlField.value = url;
   }
-  if (elements.copyMcFeedback && previousUrl !== url) {
-    setFeedback(elements.copyMcFeedback, "", "");
+  if (elements.copyMcpFeedback && previousUrl !== url) {
+    setFeedback(elements.copyMcpFeedback, "", "");
   }
+  updateTunnelPill();
 }
 
 async function loadTunnelStatus() {
@@ -1045,14 +1274,22 @@ function renderRelayMessages(messages) {
   messages.forEach(function (message, index) {
     const item = make("li");
     item.dataset.relayId = String(message.id);
-    item.appendChild(make("p", "entry-title", message.sender || "Unknown sender"));
+    item.appendChild(make("p", "entry-title", friendlySender(message.sender)));
     const metaParts = [];
-    if (message.recipient) metaParts.push("Recipient: " + message.recipient);
-    if (message.to_participant) metaParts.push("Participant: " + message.to_participant);
-    if (message.conversation_id !== undefined && message.conversation_id !== null) metaParts.push("Conversation: " + message.conversation_id);
-    if (message.kind) metaParts.push("Kind: " + message.kind);
+    const relayConversation = state.conversations.find(function (entry) {
+      return String(entry.id) === String(message.conversation_id);
+    });
+    if (relayConversation) {
+      metaParts.push("Conversation: " + (relayConversation.title || ("Conversation " + relayConversation.id)));
+    } else if (message.conversation_id !== undefined && message.conversation_id !== null) {
+      metaParts.push("Conversation: " + message.conversation_id);
+    }
+    if (message.recipient) metaParts.push("To: " + friendlySender(message.recipient));
     if (message.created_at) metaParts.push(formatTime(message.created_at));
     item.appendChild(make("p", "entry-meta", metaParts.join(". ")));
+    if (relayConversation && String(relayConversation.auto_state || "").toLowerCase() === "paused") {
+      item.appendChild(make("p", "entry-meta", "Auto-Talk paused at the turn limit in this conversation."));
+    }
     if (message.body) item.appendChild(make("p", "entry-body", message.body));
 
     const draft = drafts[String(message.id)];
@@ -1115,6 +1352,30 @@ function renderRelayMessages(messages) {
     row.appendChild(approveButton);
     row.appendChild(rejectButton);
     row.appendChild(editButton);
+    if (relayConversation && String(relayConversation.auto_state || "").toLowerCase() === "paused") {
+      const continueButton = document.createElement("button");
+      continueButton.type = "button";
+      continueButton.className = "button primary small";
+      continueButton.textContent = "Continue Auto-Talk";
+      continueButton.addEventListener("click", async function () {
+        continueButton.disabled = true;
+        const ok = await postAutoForConversation(relayConversation.id, { auto_relay: true, reset_turns: true }, feedback, "Auto-Talk continued. The turn counter restarted from zero.");
+        continueButton.disabled = false;
+        if (ok) await loadRelayPending({ quiet: true });
+      });
+      const stopButton = document.createElement("button");
+      stopButton.type = "button";
+      stopButton.className = "button danger small";
+      stopButton.textContent = "Stop";
+      stopButton.addEventListener("click", async function () {
+        stopButton.disabled = true;
+        const ok = await stopAutoForConversation(relayConversation.id, feedback);
+        stopButton.disabled = false;
+        if (ok) await loadRelayPending({ quiet: true });
+      });
+      row.appendChild(continueButton);
+      row.appendChild(stopButton);
+    }
     item.appendChild(row);
 
     const controls = {
@@ -1331,10 +1592,81 @@ function bindEvents() {
     checkHealth();
   });
 
+  if (elements.conversationRetryButton) {
+    elements.conversationRetryButton.addEventListener("click", function () {
+      loadConversations({ quiet: false });
+    });
+  }
+  if (elements.conversationSearch) {
+    elements.conversationSearch.addEventListener("input", function () {
+      state.conversationSearchQuery = elements.conversationSearch.value;
+      renderConversations();
+    });
+  }
+  if (elements.copyGeminiHeaderButton) {
+    elements.copyGeminiHeaderButton.addEventListener("click", function () {
+      const url = state.tunnel.url || (state.tunnel.tunnel_host || state.remoteSettings.tunnel_host
+        ? "https://" + (state.tunnel.tunnel_host || state.remoteSettings.tunnel_host) + "/mcp"
+        : "");
+      copyText(url, elements.headerCopyFeedback, "Gemini URL copied.", elements.mcpUrlField);
+    });
+  }
+  if (elements.autoToggle) {
+    elements.autoToggle.addEventListener("change", async function () {
+      const conversation = selectedConversation();
+      if (!conversation) return;
+      const next = elements.autoToggle.checked;
+      const patch = { auto_relay: next };
+      if (next && String(conversation.auto_state || "").toLowerCase() === "paused") patch.reset_turns = true;
+      elements.autoToggle.disabled = true;
+      const ok = await postConversationAuto(patch, next ? "Auto-Talk is on. Messages go straight through until the turn limit." : "Auto-Talk is off. Messages wait for your OK again.");
+      elements.autoToggle.disabled = false;
+      if (!ok) elements.autoToggle.checked = Boolean(conversation.auto_relay);
+    });
+  }
+  if (elements.maxTurnsInput) {
+    elements.maxTurnsInput.addEventListener("change", async function () {
+      const conversation = selectedConversation();
+      if (!conversation) return;
+      const value = Number.parseInt(elements.maxTurnsInput.value, 10);
+      if (!Number.isInteger(value) || value < 1 || value > 50) {
+        showFeedback(elements.autoFeedback, "Max turns must be a whole number from 1 to 50. Cause: the value above is not in that range. Next action: change it, then it saves on its own.", "is-error");
+        elements.maxTurnsInput.value = String(conversation.max_turns || 5);
+        return;
+      }
+      if (value === Number(conversation.max_turns || 5)) return;
+      elements.maxTurnsInput.disabled = true;
+      await postConversationAuto({ max_turns: value }, "Max turns saved: " + value + ".");
+      elements.maxTurnsInput.disabled = false;
+    });
+  }
+  if (elements.stopAutoButton) {
+    elements.stopAutoButton.addEventListener("click", function () {
+      stopConversationAuto();
+    });
+  }
+  if (elements.stopAutoBannerButton) {
+    elements.stopAutoBannerButton.addEventListener("click", function () {
+      stopConversationAuto();
+    });
+  }
+  if (elements.continueAutoButton) {
+    elements.continueAutoButton.addEventListener("click", async function () {
+      elements.continueAutoButton.disabled = true;
+      await postConversationAuto({ auto_relay: true, reset_turns: true }, "Auto-Talk continued. The turn counter restarted from zero.");
+      elements.continueAutoButton.disabled = false;
+    });
+  }
+  if (elements.kickoffButton) {
+    elements.kickoffButton.addEventListener("click", function () {
+      copyKickoffPrompt();
+    });
+  }
+
   elements.remoteEnabled.addEventListener("change", async function () {
     const previous = state.remoteSettings.enabled;
     const next = elements.remoteEnabled.checked;
-    const saved = await saveRemoteSettings({ enabled: next }, next ? "Remote MCP enabled on port 6768." : "Remote MCP disabled.");
+    const saved = await saveRemoteSettings({ enabled: next }, next ? "Gemini connection enabled on port 6768." : "Gemini connection disabled.");
     if (!saved) {
       elements.remoteEnabled.checked = previous;
     } else {
@@ -1345,7 +1677,7 @@ function bindEvents() {
   elements.remoteAutoApprove.addEventListener("change", async function () {
     const previous = state.remoteSettings.auto_approve;
     const next = elements.remoteAutoApprove.checked;
-    const saved = await saveRemoteSettings({ auto_approve: next }, next ? "Auto-approve Remote MCP proposals is on. Proposals are delivered immediately." : "Auto-approve Remote MCP proposals is off. Proposals will wait in Waiting on You.");
+    const saved = await saveRemoteSettings({ auto_approve: next }, next ? "Gemini drafts are sent immediately. They skip Waiting on You." : "Gemini drafts are off. Drafts will wait in Waiting on You for your OK.");
     if (!saved) {
       elements.remoteAutoApprove.checked = previous;
     } else {
@@ -1791,7 +2123,11 @@ async function init() {
     "createProjectForm", "projectName", "projectRootPath", "createProjectFeedback",
     "contextProject", "projectsStatus", "contextStatus", "contextList", "contextEmpty",
     "addContextForm", "contextAuthor", "contextKey", "contextBody", "addContextFeedback", "addContextSubmit",
-    "tokenStatus", "tokenField", "showTokenCheckbox", "tokenFeedback", "copyTokenButton", "loadTokenButton", "rotateTokenButton",
+    "tokenStatus", "tokenField", "showTokenCheckbox", "tokenFeedback", "copyTokenButton", "loadTokenButton", "rotateTokenButton", "rotateTokenStatus",
+    "serverPillDot", "tunnelPillDot", "tunnelPillText", "copyGeminiHeaderButton", "headerCopyFeedback", "agentsPillDot", "agentsCount",
+    "conversationSearch", "conversationsErrorBanner", "conversationsErrorText", "conversationRetryButton",
+    "participantList", "autoToggle", "maxTurnsInput", "turnCounter", "stopAutoButton", "kickoffButton", "kickoffFeedback",
+    "autoFeedback", "pauseBanner", "pauseBannerText", "continueAutoButton", "stopAutoBannerButton",
     "skipLink", "viewTabs", "approvalsBadge", "tab-chats", "tab-waiting", "tab-connections", "tab-tasks",
     "panel-chats", "panel-waiting", "panel-connections", "panel-tasks",
     "conversationsHeading"

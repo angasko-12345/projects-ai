@@ -196,7 +196,7 @@ class StoreTests(unittest.TestCase):
             rows = reopened.connection.execute(
                 "SELECT version FROM schema_migrations ORDER BY version"
             ).fetchall()
-            self.assertEqual([int(r[0]) for r in rows], [1, 2])
+            self.assertEqual([int(r[0]) for r in rows], [1, 2, 3])
             keeper = reopened.get_agent("keeper")
             self.assertEqual(keeper["participant_id"], "keeper")
         finally:

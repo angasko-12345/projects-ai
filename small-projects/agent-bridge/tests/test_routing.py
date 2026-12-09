@@ -2,6 +2,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 
 from agent_bridge.routing import (
+    auto_turn_decision,
     choose_task_assignee,
     presence_is_online,
     relay_gate,
@@ -92,6 +93,32 @@ class RelayGateTests(unittest.TestCase):
             validate_relay_mode("bogus")
         with self.assertRaises(ValueError):
             relay_gate("bogus", True, False)
+
+
+class AutoTurnDecisionTests(unittest.TestCase):
+    def test_truth_table(self):
+        cases = [
+            # (auto_on, used, max_turns, has_target, is_user, expected)
+            (True, 0, 5, True, False, "deliver"),
+            (True, 4, 5, True, False, "deliver"),
+            (True, 5, 5, True, False, "pend"),
+            (True, 6, 5, True, False, "pend"),
+            (False, 0, 5, True, False, "gate"),
+            (True, 0, 5, False, False, "gate"),
+            (True, 0, 5, True, True, "gate"),
+            (True, 9, 5, True, True, "gate"),
+            (False, 9, 5, False, True, "gate"),
+        ]
+        for auto_on, used, max_turns, has_target, is_user, expected in cases:
+            with self.subTest(
+                auto_on=auto_on, used=used, has_target=has_target, is_user=is_user
+            ):
+                self.assertEqual(
+                    auto_turn_decision(
+                        auto_on, used, max_turns, has_target, is_user
+                    ),
+                    expected,
+                )
 
 
 class TaskTransitionTests(unittest.TestCase):

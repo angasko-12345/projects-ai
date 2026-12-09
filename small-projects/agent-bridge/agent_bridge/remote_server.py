@@ -180,11 +180,23 @@ def _call_remote_tool(name: str, arguments: dict[str, Any], store: BridgeStore) 
             )
         }
     if name == "bridge_propose_message":
+        conversation_id = int(arguments["conversation_id"])
+        conversation = store.get_conversation(conversation_id)
         message = store.propose_remote_message(
-            int(arguments["conversation_id"]),
+            conversation_id,
             str(arguments.get("body") or ""),
             sender_label=arguments.get("sender_label"),
         )
+        if (
+            conversation is not None
+            and conversation.get("auto_relay")
+            and message.get("approval_state") == "approved"
+        ):
+            from . import auto_talk
+
+            provider = auto_talk.resolve_provider(conversation.get("channel"))
+            if provider:
+                auto_talk.schedule_autoreply(store, message, conversation, provider)
         return {"message_id": message["id"], "status": message["approval_state"]}
     raise KeyError(f"unknown tool {name!r}")
 

@@ -244,6 +244,28 @@ def _str(payload: dict, name: str, default: str = "") -> str:
     return "" if value is None else str(value)
 
 
+def _maybe_schedule_auto_talk(
+    store: BridgeStore,
+    conversation: dict | None,
+    message: dict,
+    sender: str,
+) -> None:
+    """Queue a provider reply for an auto-delivered, provider-targeted message."""
+    if conversation is None or not conversation.get("auto_relay"):
+        return
+    if sender == "user" or not message.get("to_participant"):
+        return
+    if message.get("approval_state") is not None:
+        return
+    from . import auto_talk
+
+    provider = auto_talk.resolve_provider(message.get("recipient")) or (
+        auto_talk.resolve_provider(conversation.get("channel"))
+    )
+    if provider:
+        auto_talk.schedule_autoreply(store, message, conversation, provider)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "AgentBridge/1.0"
     server: BridgeHTTPServer
@@ -491,6 +513,49 @@ class Handler(BaseHTTPRequestHandler):
             if conv is None:
                 raise ApiError(404, "Conversation not found.")
             return 200, conv
+        if len(head) == 3 and head[0] == "conversations" and head[2] == "auto":
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            cid = _opt_int(head[1])
+            if cid is None:
+                raise ApiError(400, "Expected a number for conversation id.")
+            data = body()
+            kwargs: dict[str, object] = {}
+            if "auto_relay" in data:
+                if not isinstance(data["auto_relay"], bool):
+                    raise ApiError(400, "auto_relay must be a boolean.")
+                kwargs["auto_relay"] = data["auto_relay"]
+            if "max_turns" in data:
+                max_turns = data["max_turns"]
+                if (
+                    isinstance(max_turns, bool)
+                    or not isinstance(max_turns, int)
+                    or not 1 <= max_turns <= 50
+                ):
+                    raise ApiError(400, "max_turns must be an integer between 1 and 50.")
+                kwargs["max_turns"] = max_turns
+            if "reset_turns" in data:
+                if not isinstance(data["reset_turns"], bool):
+                    raise ApiError(400, "reset_turns must be a boolean.")
+                kwargs["reset_turns"] = data["reset_turns"]
+            return 200, store.set_conversation_auto(cid, **kwargs)
+        if len(head) == 3 and head[0] == "conversations" and head[2] == "stop":
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            cid = _opt_int(head[1])
+            if cid is None:
+                raise ApiError(400, "Expected a number for conversation id.")
+            return 200, store.set_conversation_auto(cid, auto_relay=False)
+        if len(head) == 3 and head[0] == "conversations" and head[2] == "kickoff":
+            if method != "GET":
+                raise ApiError(405, "Method not allowed.")
+            cid = _opt_int(head[1])
+            conv = store.get_conversation(cid) if cid is not None else None
+            if conv is None:
+                raise ApiError(404, "Conversation not found.")
+            from . import auto_talk
+
+            return 200, {"prompt": auto_talk.build_kickoff_prompt(conv)}
         if len(head) == 3 and head[0] == "conversations" and head[2] == "messages":
             cid = _opt_int(head[1])
             if cid is None:
@@ -511,6 +576,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ApiError(400, "Message sender is required.")
                 if "body" not in data:
                     raise ApiError(400, "Message body is required.")
+                conversation = store.get_conversation(cid)
                 message = store.add_message(
                     cid,
                     sender,
@@ -520,6 +586,7 @@ class Handler(BaseHTTPRequestHandler):
                     reply_to=_opt_int(data.get("reply_to")),
                     to_participant=_str(data, "to_participant") or None,
                 )
+                _maybe_schedule_auto_talk(store, conversation, message, sender)
                 return 201, message
             raise ApiError(405, "Method not allowed.")
         if head == ["messages", "poll"] and method == "POST":
