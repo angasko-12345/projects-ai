@@ -4,7 +4,11 @@
     "assistantMessage": [
       "[data-message-author-role=\"assistant\"]",
       "[data-testid^=\"conversation-turn\"] [data-message-author-role=\"assistant\"]",
-      "div.agent-turn"
+      "div[data-message-author-role=\"assistant\"]",
+      "[data-message-author-role=\"assistant\"] > div",
+      "article [data-message-author-role=\"assistant\"]",
+      "div.agent-turn",
+      "main .markdown"
     ],
     "composer": [
       "#prompt-textarea",

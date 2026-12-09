@@ -137,8 +137,25 @@
     return (hash >>> 0).toString(16) + ":" + text.length;
   }
 
+  function anyVisibleSized(name, minWidth, minHeight) {
+    for (const selector of candidateList(name)) {
+      let nodes;
+      try {
+        nodes = document.querySelectorAll(selector);
+      } catch {
+        continue;
+      }
+      for (const node of nodes) {
+        if (!isVisible(node)) continue;
+        const rect = node.getBoundingClientRect();
+        if (rect.width >= minWidth && rect.height >= minHeight) return true;
+      }
+    }
+    return false;
+  }
+
   function markerReason() {
-    if (anyVisible("captchaMarker")) return "This site is showing a CAPTCHA check. Auto-relay stopped.";
+    if (anyVisibleSized("captchaMarker", 150, 40)) return "This site is showing a CAPTCHA check. Auto-relay stopped.";
     if (anyVisible("loginMarker")) return "This site is asking you to sign in. Auto-relay stopped.";
     return "";
   }
