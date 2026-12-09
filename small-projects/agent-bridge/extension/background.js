@@ -18,6 +18,11 @@ let selectorsPromise = null;
 let persistedTabKeys = {};
 let persistedTabLabels = {};
 let identityLoadPromise = null;
+let persistedRelayStates = {};
+let relayStatesLoaded = false;
+let relayRestorePromise = null;
+let relayRestoreCompleted = false;
+const relayStateTombstones = new Set();
 
 if (chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
   Promise.resolve(chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })).catch(function () {});
@@ -88,6 +93,141 @@ function persistIdentity() {
   } catch {
     // Session storage is best effort. The in-memory map still works this run.
   }
+}
+
+function persistRelayStates() {
+  try {
+    if (!chrome.storage || !chrome.storage.session || !chrome.storage.session.set) return;
+    const next = {};
+    if (relayStatesLoaded) {
+      for (const tabIdStr of Object.keys(persistedRelayStates)) {
+        if (relayStateTombstones.has(Number(tabIdStr))) continue;
+        if (!tabStates.has(Number(tabIdStr))) {
+          next[tabIdStr] = persistedRelayStates[tabIdStr];
+        }
+      }
+    }
+    for (const entry of tabStates.entries()) {
+      if (!entry[1].autoOn) continue;
+      relayStateTombstones.delete(entry[0]);
+      next[String(entry[0])] = {
+        autoOn: true,
+        conversationId: entry[1].conversationId === undefined ? null : entry[1].conversationId,
+        cursor: Number(entry[1].cursor) || 0,
+        autoStartedAt: Number(entry[1].autoStartedAt) || 0,
+        lastInjectAt: Number(entry[1].lastInjectAt) || 0,
+        tabKey: entry[1].tabKey || "",
+        label: entry[1].label || ""
+      };
+    }
+    for (const tombstone of relayStateTombstones) {
+      delete next[String(tombstone)];
+    }
+    persistedRelayStates = next;
+    chrome.storage.session.set({ relayStates: next }, function () {
+      void chrome.runtime.lastError;
+    });
+  } catch {
+    // Session storage is best effort. In-memory relay still works this run.
+  }
+}
+
+function deletePersistedRelayState(tabId) {
+  const key = Number(tabId);
+  relayStateTombstones.add(key);
+  delete persistedRelayStates[String(key)];
+  persistRelayStates();
+}
+
+function loadPersistedRelayStates() {
+  return new Promise(function (resolve) {
+    try {
+      if (!chrome.storage || !chrome.storage.session || !chrome.storage.session.get) {
+        resolve({});
+        return;
+      }
+      chrome.storage.session.get(["relayStates"], function (items) {
+        void chrome.runtime.lastError;
+        const stored = items && items.relayStates;
+        resolve(stored && typeof stored === "object" ? stored : {});
+      });
+    } catch {
+      resolve({});
+    }
+  });
+}
+
+function restoreRelayStates() {
+  if (relayRestorePromise) return relayRestorePromise;
+  relayRestorePromise = (async function () {
+    try {
+      await loadPersistedIdentity();
+      const stored = await loadPersistedRelayStates();
+      relayStatesLoaded = true;
+      persistedRelayStates = {};
+      for (const tabIdStr of Object.keys(stored)) {
+        if (relayStateTombstones.has(Number(tabIdStr))) continue;
+        const storedEntry = stored[tabIdStr];
+        if (storedEntry && typeof storedEntry === "object") persistedRelayStates[tabIdStr] = storedEntry;
+      }
+      for (const tabIdStr of Object.keys(persistedRelayStates)) {
+        const entry = persistedRelayStates[tabIdStr];
+        const tabId = Number(tabIdStr);
+        if (!Number.isFinite(tabId) || !entry || !entry.autoOn) {
+          delete persistedRelayStates[tabIdStr];
+          continue;
+        }
+        const existing = tabStates.get(tabId);
+        if (existing && existing.autoOn) continue;
+        let site = null;
+        try {
+          const tab = await chrome.tabs.get(tabId);
+          site = siteForHostname(hostnameOf(tab && tab.url));
+        } catch {
+          site = null;
+        }
+        if (!site) {
+          delete persistedRelayStates[tabIdStr];
+          continue;
+        }
+        const parsed = parseTabKey(entry.tabKey || "");
+        if (parsed && parsed.sitekey !== site.sitekey) {
+          delete persistedRelayStates[tabIdStr];
+          continue;
+        }
+        const state = stateFor(tabId);
+        state.autoOn = true;
+        state.conversationId = entry.conversationId === undefined || entry.conversationId === null || entry.conversationId === "" ? null : String(entry.conversationId);
+        state.cursor = Number(entry.cursor) || 0;
+        state.autoStartedAt = Number(entry.autoStartedAt) || 0;
+        state.lastInjectAt = Number(entry.lastInjectAt) || 0;
+        state.tabKey = entry.tabKey ? String(entry.tabKey) : "";
+        state.label = entry.label ? String(entry.label) : "";
+        state.sitekey = site.sitekey;
+        state.stoppedReason = "";
+        state.injectFailures = 0;
+        state.convCacheAt = 0;
+        state.convCacheData = null;
+        try {
+          await ensureTabIdentity(tabId, site);
+        } catch {
+          // Keep the restored fields; registration below is best effort.
+        }
+        setAutoDiscardable(tabId, false);
+        try {
+          await registerTab(tabId, site);
+        } catch {
+          // pushState still publishes the restored state to the panel.
+        }
+        pushState(tabId, site);
+      }
+      relayRestoreCompleted = true;
+      persistRelayStates();
+    } catch {
+      relayRestorePromise = null;
+    }
+  })();
+  return relayRestorePromise;
 }
 
 function stateFor(tabId) {
@@ -292,6 +432,7 @@ function markStopped(tabId, reason) {
   state.autoOn = false;
   state.stoppedReason = reason;
   setAutoDiscardable(key, true);
+  persistRelayStates();
   try {
     chrome.action.setBadgeBackgroundColor({ tabId: key, color: "#B91C1C" }, function () {
       void chrome.runtime.lastError;
@@ -400,6 +541,7 @@ function setAuto(tabId, autoOn, conversationId, site) {
     clearBadge(tabId);
     setAutoDiscardable(tabId, true);
   }
+  persistRelayStates();
   pushState(tabId, site);
   return publicState(tabId, site);
 }
@@ -484,12 +626,16 @@ async function pollTab(tabId) {
     const messages = rawMessages.slice().sort(function (a, b) {
       return Number(a && a.id) - Number(b && b.id);
     });
+    let cursorAdvancedPastIneligible = false;
     for (const message of messages) {
       if (!state.autoOn) break;
       const id = Number(message && message.id);
       if (!Number.isFinite(id)) continue;
       if (!isEligibleForTab(state, message)) {
-        if (id > state.cursor) state.cursor = id;
+        if (id > state.cursor) {
+          state.cursor = id;
+          cursorAdvancedPastIneligible = true;
+        }
         continue;
       }
       const cooldownSec = await getCooldownSec();
@@ -504,6 +650,7 @@ async function pollTab(tabId) {
         state.cursor = id;
         state.lastInjectAt = Date.now();
         state.injectFailures = 0;
+        persistRelayStates();
       } else {
         state.injectFailures += 1;
         if (state.injectFailures >= 3) {
@@ -513,6 +660,9 @@ async function pollTab(tabId) {
       }
       break;
     }
+    if (cursorAdvancedPastIneligible) {
+      persistRelayStates();
+    }
   } catch {
     // A failed poll retries on the next cycle.
   } finally {
@@ -520,12 +670,43 @@ async function pollTab(tabId) {
   }
 }
 
-function pollAllTabs() {
+function pollAllTabsNow() {
   const tabIds = Array.from(tabStates.keys());
   for (const tabId of tabIds) {
     pollTab(tabId).catch(function () {});
   }
 }
+
+function pollAllTabs() {
+  if (relayRestoreCompleted) {
+    pollAllTabsNow();
+    return;
+  }
+  restoreRelayStates().then(function () {
+    pollAllTabsNow();
+  }).catch(function () {
+    pollAllTabsNow();
+  });
+}
+
+function setupRelayAlarm() {
+  try {
+    if (!chrome.alarms || !chrome.alarms.create || !chrome.alarms.onAlarm || !chrome.alarms.onAlarm.addListener) return;
+    chrome.alarms.create("relay-poll", { periodInMinutes: 0.5 });
+    chrome.alarms.onAlarm.addListener(function (alarm) {
+      if (!alarm || alarm.name !== "relay-poll") return;
+      restoreRelayStates().then(function () {
+        pollAllTabs();
+      }).catch(function () {
+        pollAllTabs();
+      });
+    });
+  } catch {
+    // Alarms are a backstop only. The 4s interval remains primary while the worker is alive.
+  }
+}
+
+setupRelayAlarm();
 
 setInterval(function () {
   pollAllTabs();
@@ -689,6 +870,7 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
     state.convCacheData = null;
     siteForTab(tabId).then(async function (site) {
       if (site) await ensureTabIdentity(tabId, site);
+      persistRelayStates();
       sendToTab(tabId, {
         type: "relay-state",
         autoOn: Boolean(state.autoOn),
@@ -721,6 +903,7 @@ chrome.tabs.onRemoved.addListener(function (tabId) {
   const key = Number(tabId);
   setAutoDiscardable(key, true);
   tabStates.delete(key);
+  deletePersistedRelayState(key);
   loadPersistedIdentity().then(function () {
     delete persistedTabKeys[String(key)];
     delete persistedTabLabels[String(key)];
@@ -744,6 +927,7 @@ chrome.tabs.onUpdated.addListener(function (tabId, changeInfo) {
     state.convCacheData = null;
     setAutoDiscardable(tabId, true);
     clearBadge(tabId);
+    persistRelayStates();
   }
 });
 
@@ -752,4 +936,6 @@ chrome.runtime.onInstalled.addListener(function () {
   loadPersistedIdentity();
 });
 
-loadPersistedIdentity();
+loadPersistedIdentity().then(function () {
+  return restoreRelayStates();
+}).catch(function () {});
