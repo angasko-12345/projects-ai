@@ -348,6 +348,7 @@
       });
       if (response && response.ok) {
         state.lastReportedHash = hash;
+        state.baselineBodyText = document.body ? (document.body.innerText || "") : state.baselineBodyText;
       } else if (response && response.status === 404) {
         stopRelay("The selected conversation no longer exists in Agent Bridge.");
       }
@@ -356,11 +357,61 @@
     }
   }
 
+  function bodyTextMiddle(baseline, current) {
+    if (!baseline || !current || baseline === current) return "";
+    let prefix = 0;
+    const maxPrefix = Math.min(baseline.length, current.length);
+    while (prefix < maxPrefix && baseline[prefix] === current[prefix]) prefix += 1;
+    if (prefix < 100) return "";
+    let suffix = 0;
+    while (
+      suffix < baseline.length - prefix
+      && suffix < current.length - prefix
+      && baseline[baseline.length - 1 - suffix] === current[current.length - 1 - suffix]
+    ) suffix += 1;
+    const middle = current.slice(prefix, current.length - suffix).trim();
+    return middle;
+  }
+
+  function runBodyTextFallback() {
+    if (!state.lastSendAt || Date.now() - state.lastSendAt > 120000) return;
+    if (anyVisible("streamingIndicator")) {
+      state.idleBodyText = "";
+      state.idleBodySeenAt = 0;
+      scheduleCheck(STREAM_CHECK_MS);
+      return;
+    }
+    const current = document.body ? (document.body.innerText || "") : "";
+    if (!current) return;
+    if (!state.baselineBodyText) {
+      state.baselineBodyText = current;
+      return;
+    }
+    if (state.idleBodyText !== current) {
+      state.idleBodyText = current;
+      state.idleBodySeenAt = Date.now();
+      scheduleCheck(STREAM_CHECK_MS);
+      return;
+    }
+    if (Date.now() - (state.idleBodySeenAt || 0) < STREAM_CHECK_MS) {
+      scheduleCheck(STREAM_CHECK_MS);
+      return;
+    }
+    const middle = bodyTextMiddle(state.baselineBodyText, current);
+    if (middle.length < 30 || middle.length > 15000) return;
+    const hash = hashText(middle);
+    if (hash === state.lastReportedHash) return;
+    postReport(middle, hash).catch(function () {});
+  }
+
   function runResponseCheck() {
     if (!state.autoOn) return;
     if (!markerOnlyOk()) return;
     const element = lastMatching("assistantMessage");
-    if (!element) return;
+    if (!element) {
+      runBodyTextFallback();
+      return;
+    }
     const text = readText(element);
     if (!text) {
       state.idleHash = "";
@@ -405,6 +456,9 @@
     state.lastReportedHash = "";
     state.lastSendAt = 0;
     state.composerMisses = 0;
+    state.baselineBodyText = document.body ? (document.body.innerText || "") : "";
+    state.idleBodyText = "";
+    state.idleBodySeenAt = 0;
     seenMessageIds.clear();
     if (!verifyPage()) return;
     primeReportBaseline();
