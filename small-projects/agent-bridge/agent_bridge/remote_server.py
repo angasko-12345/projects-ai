@@ -473,24 +473,35 @@ class RemoteHandler(BaseHTTPRequestHandler):
             "<h1>Local bridge token required</h1>"
             "<p>Enter the current local bridge token to continue.</p>"
             f"{wrong_note}"
-            '<form method="GET" action="/authorize">'
+            '<form method="POST" action="/authorize" id="gateForm">'
             f"{hidden}"
             '<label>Bridge token <input type="password" name="bridge_token" '
-            "autocomplete=\"off\" required></label>"
-            '<button type="submit">Continue</button>'
-            "</form></body></html>"
+            'autocomplete="off" required id="gateToken"></label>'
+            "<p>Tip: in Agent Bridge, open Connections and select Copy token, "
+            "then paste here. The token is 43 characters.</p>"
+            '<button type="submit" id="gateButton">Continue</button>'
+            "</form>"
+            '<p id="gateError" role="alert" hidden></p>'
+            "<script>document.getElementById('gateForm').addEventListener('submit',function(e){"
+            "e.preventDefault();var btn=document.getElementById('gateButton');btn.disabled=true;btn.textContent='Checking...';"
+            "fetch('/authorize',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','X-Bridge-Fetch':'1'},body:new URLSearchParams(new FormData(e.target))})"
+            ".then(function(r){return r.text();})"
+            ".then(function(t){document.open();document.write(t);document.close();})"
+            ".catch(function(){btn.disabled=false;btn.textContent='Continue';var err=document.getElementById('gateError');err.hidden=false;err.textContent='Could not reach Agent Bridge. Check your connection, then select Continue again.';});"
+            "});</script>"
+            "</body></html>"
         )
         self._html(401, page)
 
-    def _redirect_with(self, redirect_uri: str, params: dict[str, Any]) -> None:
+    def _redirect_location(self, redirect_uri: str, params: dict[str, Any]) -> str:
         separator = "&" if "?" in redirect_uri else "?"
-        location = f"{redirect_uri}{separator}{urlencode(params)}"
+        return f"{redirect_uri}{separator}{urlencode(params)}"
+
+    def _redirect_with(self, redirect_uri: str, params: dict[str, Any]) -> None:
+        location = self._redirect_location(redirect_uri, params)
         self._send(302, b"", "text/plain; charset=utf-8", [("Location", location)])
 
-    def _authorize_get(self, params: dict[str, str]) -> None:
-        if not self._token_ok(params.get("bridge_token", "")):
-            self._gate_page(params, token_wrong="bridge_token" in params)
-            return
+    def _approval_page(self, params: dict[str, str]) -> None:
         client = self.server.remote_store.get_client(params.get("client_id", ""))
         redirect_uri = params.get("redirect_uri", "")
         if client is None or redirect_uri not in (client.get("redirect_uris") or []):
@@ -527,19 +538,41 @@ class RemoteHandler(BaseHTTPRequestHandler):
             f"<p>Client: {client_name} ({client_id})</p>"
             f"<p>Redirect host: {redirect_host}</p>"
             f"<p>Scope: {scope or '(none)'}</p>"
-            '<form method="POST" action="/authorize">'
+            '<form method="POST" action="/authorize" id="approveForm">'
             f"{hidden}"
             f'<input type="hidden" name="bridge_token" value="{token_value}">'
             '<button type="submit" name="decision" value="approve">Approve</button>'
             '<button type="submit" name="decision" value="deny">Deny</button>'
-            "</form></body></html>"
+            "</form>"
+            '<p id="approveError" role="alert" hidden></p>'
+            "<script>document.getElementById('approveForm').addEventListener('submit',function(e){"
+            "e.preventDefault();var form=e.target;var decision='approve';"
+            "if(e.submitter&&e.submitter.value){decision=e.submitter.value;}"
+            "var buttons=form.querySelectorAll('button');buttons.forEach(function(b){b.disabled=true;});"
+            "var body=new URLSearchParams(new FormData(form));if(!body.get('decision')){body.set('decision',decision);}"
+            "fetch('/authorize',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','X-Bridge-Fetch':'1'},body:body})"
+            ".then(function(r){return r.json();})"
+            ".then(function(d){if(d&&d.redirect){window.location.href=d.redirect;}else{throw new Error('no redirect');}})"
+            ".catch(function(){buttons.forEach(function(b){b.disabled=false;});var err=document.getElementById('approveError');err.hidden=false;err.textContent='Could not finish. Check your connection, then select Approve again.';});"
+            "});</script>"
+            "</body></html>"
         )
         self._html(200, page)
 
+    def _authorize_get(self, params: dict[str, str]) -> None:
+        if not self._token_ok(params.get("bridge_token", "")):
+            self._gate_page(params, token_wrong="bridge_token" in params)
+            return
+        self._approval_page(params)
+
     def _authorize_post(self) -> None:
         form = self._read_form()
+        fetch_mode = self.headers.get("X-Bridge-Fetch") == "1"
         if not self._token_ok(form.get("bridge_token", "")):
             self._gate_page(form, token_wrong=True)
+            return
+        if "decision" not in form:
+            self._approval_page(form)
             return
         client = self.server.remote_store.get_client(form.get("client_id", ""))
         redirect_uri = form.get("redirect_uri", "")
@@ -554,7 +587,10 @@ class RemoteHandler(BaseHTTPRequestHandler):
             params: dict[str, Any] = {"error": "access_denied"}
             if state:
                 params["state"] = state
-            self._redirect_with(redirect_uri, params)
+            if fetch_mode:
+                self._json(200, {"redirect": self._redirect_location(redirect_uri, params)})
+            else:
+                self._redirect_with(redirect_uri, params)
             return
         code = self.server.remote_store.create_code(
             str(form.get("client_id") or ""),
@@ -566,7 +602,10 @@ class RemoteHandler(BaseHTTPRequestHandler):
         params = {"code": code}
         if state:
             params["state"] = state
-        self._redirect_with(redirect_uri, params)
+        if fetch_mode:
+            self._json(200, {"redirect": self._redirect_location(redirect_uri, params)})
+        else:
+            self._redirect_with(redirect_uri, params)
 
     # -- token endpoint ---------------------------------------------------------
 

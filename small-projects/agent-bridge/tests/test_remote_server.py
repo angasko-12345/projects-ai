@@ -398,6 +398,118 @@ class RemoteServerTests(unittest.TestCase):
         self.assertIn("error=access_denied", location)
         self.assertIn("state=xyz", location)
 
+    def test_authorize_gate_post_without_decision_shows_approval(self):
+        self._enable()
+        client = self._register()
+        verifier, challenge = _pkce()
+        params = self._authorize_params(client, challenge)
+        query = urlencode(params)
+
+        status, body, _ = self._remote("GET", f"/authorize?{query}", host=TUNNEL_HOST)
+        self.assertEqual(status, 401)
+        gate_page = body.get("_text", "")
+        self.assertIn('method="POST"', gate_page)
+        self.assertIn('action="/authorize"', gate_page)
+        self.assertIn(
+            "Tip: in Agent Bridge, open Connections and select Copy token, "
+            "then paste here. The token is 43 characters.",
+            gate_page,
+        )
+
+        status, body, _ = self._remote(
+            "POST",
+            "/authorize",
+            form={**params, "bridge_token": self.gui_token},
+            host=TUNNEL_HOST,
+        )
+        self.assertEqual(status, 200)
+        page = body.get("_text", "")
+        self.assertIn("Approve agent-bridge access", page)
+        self.assertIn("Test Client", page)
+        self.assertIn('name="decision" value="approve"', page)
+        self.assertIn('name="decision" value="deny"', page)
+
+        status, body, _ = self._remote(
+            "POST",
+            "/authorize",
+            form={**params, "bridge_token": "wrong"},
+            host=TUNNEL_HOST,
+        )
+        self.assertEqual(status, 401)
+        page = body.get("_text", "")
+        self.assertIn("Local bridge token required", page)
+        self.assertIn("did not match", page)
+        self.assertIn('method="POST"', page)
+
+        status, body, _ = self._remote(
+            "POST",
+            "/authorize",
+            form=dict(params),
+            host=TUNNEL_HOST,
+        )
+        self.assertEqual(status, 401)
+        self.assertIn("Local bridge token required", body.get("_text", ""))
+        self.assertIn("did not match", body.get("_text", ""))
+
+    def test_authorize_fetch_mode_js_submit_and_json_redirect(self):
+        self._enable()
+        client = self._register()
+        verifier, challenge = _pkce()
+        params = self._authorize_params(client, challenge)
+        fetch_headers = {"X-Bridge-Fetch": "1"}
+
+        status, body, _ = self._remote("GET", f"/authorize?{urlencode(params)}", host=TUNNEL_HOST)
+        self.assertEqual(status, 401)
+        gate_page = body.get("_text", "")
+        self.assertIn('id="gateForm"', gate_page)
+        self.assertIn("fetch('/authorize'", gate_page)
+        self.assertIn('id="gateError"', gate_page)
+
+        status, body, _ = self._remote(
+            "POST",
+            "/authorize",
+            form={**params, "bridge_token": self.gui_token},
+            headers=fetch_headers,
+            host=TUNNEL_HOST,
+        )
+        self.assertEqual(status, 200)
+        page = body.get("_text", "")
+        self.assertIn('id="approveForm"', page)
+        self.assertIn("X-Bridge-Fetch", page)
+        self.assertIn("window.location.href", page)
+
+        status, body, _ = self._remote(
+            "POST",
+            "/authorize",
+            form={**params, "bridge_token": self.gui_token, "decision": "approve"},
+            headers=fetch_headers,
+            host=TUNNEL_HOST,
+        )
+        self.assertEqual(status, 200)
+        redirect = body.get("redirect", "")
+        self.assertIn("code=", redirect)
+        self.assertIn("state=xyz", redirect)
+
+        status, body, _ = self._remote(
+            "POST",
+            "/authorize",
+            form={**params, "bridge_token": self.gui_token, "decision": "deny"},
+            headers=fetch_headers,
+            host=TUNNEL_HOST,
+        )
+        self.assertEqual(status, 200)
+        self.assertIn("error=access_denied", body.get("redirect", ""))
+
+        status, body, _ = self._remote(
+            "POST",
+            "/authorize",
+            form={**params, "bridge_token": "wrong"},
+            headers=fetch_headers,
+            host=TUNNEL_HOST,
+        )
+        self.assertEqual(status, 401)
+        self.assertIn("did not match", body.get("_text", ""))
+
     def test_token_exchange_pkce_wrong_then_correct_then_reuse(self):
         self._enable()
         client = self._register()
