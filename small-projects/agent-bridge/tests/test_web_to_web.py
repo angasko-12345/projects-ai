@@ -146,18 +146,112 @@ class WebToWebStoreTests(unittest.TestCase):
         self.assertEqual(sent["to_participant"], "opencode-B")
         self.assertEqual(sent["recipient"], "agent-b")
 
-    def test_user_sender_never_auto_targets(self):
+    def test_user_plain_send_broadcasts_when_kickoff_first_off_by_default(self):
         conv = self.store.create_conversation(
             "User plain",
             pair_participants=["tab:claude-1", "tab:claude-2"],
         )
+        self.assertFalse(conv["kickoff_first"])
         cid = conv["id"]
-        self.store.set_conversation_auto(cid, auto_relay=True, max_turns=4)
+        stored = self.store.set_conversation_auto(
+            cid, auto_relay=True, max_turns=4
+        )
+        self.assertFalse(stored["kickoff_first"])
+        self.assertFalse(self.store.get_conversation(cid)["kickoff_first"])
         sent = self.store.add_message(cid, "user", "broadcast please")
         self.assertIsNone(sent["to_participant"])
         self.assertIsNone(sent["recipient"])
         self.assertEqual(self.store.get_conversation(cid)["auto_turns_used"], 0)
         self.assertEqual(len(self.store.list_conversation_participants(cid)), 2)
+
+    def test_user_kickoff_first_targets_first_member_without_consuming_turn(self):
+        conv = self.store.create_conversation(
+            "User kickoff",
+            pair_participants=["tab:claude-1", "tab:claude-2"],
+        )
+        cid = conv["id"]
+        stored = self.store.set_conversation_auto(
+            cid, auto_relay=True, max_turns=5, kickoff_first=True
+        )
+        self.assertTrue(stored["kickoff_first"])
+        sent = self.store.add_message(cid, "user", "hello first")
+        self.assertEqual(sent["to_participant"], "tab:claude-1")
+        self.assertEqual(sent["recipient"], "tab:claude-1")
+        self.assertIsNone(sent["approval_state"])
+        self.assertEqual(self.store.get_conversation(cid)["auto_turns_used"], 0)
+        self.assertIn(sent["id"], self._poll_ids("tab:claude-1"))
+        self.assertNotIn(sent["id"], self._poll_ids("tab:claude-2"))
+
+    def test_user_kickoff_first_second_send_targets_same_starter(self):
+        conv = self.store.create_conversation(
+            "User kickoff twice",
+            pair_participants=["tab:claude-1", "tab:claude-2"],
+        )
+        cid = conv["id"]
+        self.store.set_conversation_auto(
+            cid, auto_relay=True, max_turns=5, kickoff_first=True
+        )
+        first = self.store.add_message(cid, "user", "first prompt")
+        second = self.store.add_message(cid, "user", "second prompt")
+        self.assertEqual(first["to_participant"], "tab:claude-1")
+        self.assertEqual(second["to_participant"], "tab:claude-1")
+        self.assertEqual(second["recipient"], "tab:claude-1")
+        self.assertIsNone(second["approval_state"])
+        self.assertEqual(self.store.get_conversation(cid)["auto_turns_used"], 0)
+
+    def test_user_plain_send_broadcasts_when_auto_off_with_kickoff_first(self):
+        conv = self.store.create_conversation(
+            "User plain auto off",
+            pair_participants=["tab:claude-1", "tab:claude-2"],
+        )
+        cid = conv["id"]
+        stored = self.store.set_conversation_auto(
+            cid, auto_relay=False, max_turns=5, kickoff_first=True
+        )
+        self.assertTrue(stored["kickoff_first"])
+        self.assertFalse(stored["auto_relay"])
+        sent = self.store.add_message(cid, "user", "broadcast please")
+        self.assertIsNone(sent["to_participant"])
+        self.assertIsNone(sent["recipient"])
+        self.assertIsNone(sent["approval_state"])
+        self.assertEqual(self.store.get_conversation(cid)["auto_turns_used"], 0)
+
+    def test_user_explicit_recipient_unchanged_by_kickoff_first(self):
+        conv = self.store.create_conversation(
+            "User explicit",
+            pair_participants=["tab:claude-1", "tab:claude-2"],
+        )
+        cid = conv["id"]
+        self.store.set_conversation_auto(
+            cid, auto_relay=True, max_turns=5, kickoff_first=True
+        )
+        sent = self.store.add_message(
+            cid, "user", "for two", recipient="tab:claude-2"
+        )
+        self.assertIsNone(sent["to_participant"])
+        self.assertEqual(sent["recipient"], "tab:claude-2")
+        self.assertIsNone(sent["approval_state"])
+        self.assertEqual(self.store.get_conversation(cid)["auto_turns_used"], 0)
+
+    def test_kickoff_then_first_member_reply_auto_targets_second(self):
+        conv = self.store.create_conversation(
+            "Kickoff loop",
+            pair_participants=["tab:claude-1", "tab:claude-2"],
+        )
+        cid = conv["id"]
+        self.store.set_conversation_auto(
+            cid, auto_relay=True, max_turns=5, kickoff_first=True
+        )
+        kickoff = self.store.add_message(cid, "user", "hello first")
+        self.assertEqual(kickoff["to_participant"], "tab:claude-1")
+        self.assertEqual(self.store.get_conversation(cid)["auto_turns_used"], 0)
+        reply = self.store.add_message(cid, "tab:claude-1", "reply for two")
+        self.assertEqual(reply["to_participant"], "tab:claude-2")
+        self.assertEqual(reply["recipient"], "tab:claude-2")
+        self.assertIsNone(reply["approval_state"])
+        self.assertEqual(self.store.get_conversation(cid)["auto_turns_used"], 1)
+        self.assertIn(reply["id"], self._poll_ids("tab:claude-2"))
+        self.assertNotIn(reply["id"], self._poll_ids("tab:claude-1"))
 
     def test_non_member_sender_broadcasts_then_joins(self):
         self.store.register_tab("tab:claude-3", "Claude 3", "claude.ai")
@@ -282,6 +376,37 @@ class WebToWebServerTests(unittest.TestCase):
                 "Ghost pair", pair_participants=["tab:ghost"]
             )
         self.assertEqual(ctx.exception.status, 400)
+
+    def test_kickoff_first_auto_endpoint_http(self):
+        self.client.register_tab("tab:claude-1", "Claude 1", "claude.ai")
+        self.client.register_tab("tab:claude-2", "Claude 2", "claude.ai")
+        conv = self.client.create_conversation(
+            "HTTP kickoff first",
+            pair_participants=["tab:claude-1", "tab:claude-2"],
+        )
+        self.assertFalse(conv["kickoff_first"])
+        cid = conv["id"]
+        updated = self.client.set_conversation_auto(
+            cid, auto_relay=True, max_turns=5, kickoff_first=True
+        )
+        self.assertTrue(updated["kickoff_first"])
+        self.assertTrue(updated["auto_relay"])
+        self.assertEqual(updated["max_turns"], 5)
+        self.assertTrue(self.client.get_conversation(cid)["kickoff_first"])
+        listed = self.client.list_conversations()["conversations"]
+        self.assertTrue(listed[0]["kickoff_first"])
+
+        with self.assertRaises(BridgeError) as ctx:
+            self.client.set_conversation_auto(cid, kickoff_first="yes")
+        self.assertEqual(ctx.exception.status, 400)
+
+        sent = self.client.send_message(cid, "user", "hello first")
+        self.assertEqual(sent["to_participant"], "tab:claude-1")
+        self.assertEqual(sent["recipient"], "tab:claude-1")
+        self.assertIsNone(sent["approval_state"])
+        self.assertEqual(
+            self.client.get_conversation(cid)["auto_turns_used"], 0
+        )
 
     def test_http_exchange_poll_and_stop(self):
         self.client.register_tab("tab:claude-1", "Claude 1", "claude.ai")

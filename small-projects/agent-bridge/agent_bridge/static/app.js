@@ -821,7 +821,10 @@ function updateThreadChrome(conversation) {
   if (updated) parts.push("Updated: " + formatTime(updated));
   elements.threadMeta.textContent = parts.join(". ");
   elements.composeSubmit.disabled = false;
-  elements.composeNote.textContent = "Sending as " + identity() + " in the selected conversation.";
+  elements.composeNote.textContent = "Sending as " + identity() + " in the selected conversation."
+    + (conversation.kickoff_first && Array.isArray(conversation.participants) && conversation.participants.length
+      ? " Your messages go to " + (conversation.participants[0].display_label || conversation.participants[0].participant_id) + " first, then they take turns."
+      : "");
   elements.apiSendContext.textContent = "Selected conversation: " + (conversation.title || conversation.id) + ". The API reply will be attached to this thread if the server returns one.";
   if (Array.isArray(conversation.participants) && conversation.participants.length) {
     renderParticipantPills(conversation, null, buildAgentLabelMap());
@@ -837,6 +840,10 @@ function renderAutoControls(conversation) {
   if (elements.autoToggle) {
     elements.autoToggle.checked = Boolean(conversation && conversation.auto_relay);
     elements.autoToggle.disabled = !has;
+  }
+  if (elements.kickoffFirstToggle) {
+    elements.kickoffFirstToggle.checked = Boolean(conversation && conversation.kickoff_first);
+    elements.kickoffFirstToggle.disabled = !has;
   }
   if (elements.maxTurnsInput) {
     elements.maxTurnsInput.disabled = !has;
@@ -1769,6 +1776,20 @@ function bindEvents() {
       if (!ok) elements.autoToggle.checked = Boolean(conversation.auto_relay);
     });
   }
+  if (elements.kickoffFirstToggle) {
+    elements.kickoffFirstToggle.addEventListener("change", async function () {
+      const conversation = selectedConversation();
+      if (!conversation) return;
+      const next = elements.kickoffFirstToggle.checked;
+      elements.kickoffFirstToggle.disabled = true;
+      const ok = await postConversationAuto(
+        { kickoff_first: next },
+        next ? "Your messages now go to the first chat only, then the chats take turns." : "Your messages go to every chat in this conversation again."
+      );
+      elements.kickoffFirstToggle.disabled = false;
+      if (!ok) elements.kickoffFirstToggle.checked = Boolean(conversation.kickoff_first);
+    });
+  }
   if (elements.maxTurnsInput) {
     elements.maxTurnsInput.addEventListener("change", async function () {
       const conversation = selectedConversation();
@@ -2316,7 +2337,7 @@ async function init() {
     "tokenStatus", "tokenField", "showTokenCheckbox", "tokenFeedback", "copyTokenButton", "loadTokenButton", "rotateTokenButton", "rotateTokenStatus",
     "serverPillDot", "tunnelPillDot", "tunnelPillText", "copyGeminiHeaderButton", "headerCopyFeedback", "agentsPillDot", "agentsCount",
     "conversationSearch", "conversationsErrorBanner", "conversationsErrorText", "conversationRetryButton",
-    "participantList", "autoToggle", "maxTurnsInput", "turnCounter", "stopAutoButton", "kickoffButton", "kickoffFeedback",
+    "participantList", "autoToggle", "kickoffFirstToggle", "maxTurnsInput", "turnCounter", "stopAutoButton", "kickoffButton", "kickoffFeedback",
     "autoFeedback", "pauseBanner", "pauseBannerText", "continueAutoButton", "stopAutoBannerButton",
     "skipLink", "viewTabs", "approvalsBadge", "tab-chats", "tab-waiting", "tab-connections", "tab-tasks",
     "panel-chats", "panel-waiting", "panel-connections", "panel-tasks",

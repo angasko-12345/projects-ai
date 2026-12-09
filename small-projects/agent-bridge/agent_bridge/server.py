@@ -562,6 +562,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(data["reset_turns"], bool):
                     raise ApiError(400, "reset_turns must be a boolean.")
                 kwargs["reset_turns"] = data["reset_turns"]
+            if "kickoff_first" in data:
+                if not isinstance(data["kickoff_first"], bool):
+                    raise ApiError(400, "kickoff_first must be a boolean.")
+                kwargs["kickoff_first"] = data["kickoff_first"]
             return 200, store.set_conversation_auto(cid, **kwargs)
         if len(head) == 3 and head[0] == "conversations" and head[2] == "stop":
             if method != "POST":
