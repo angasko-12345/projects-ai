@@ -49,6 +49,72 @@ SECURITY_HEADERS: tuple[tuple[str, str], ...] = (
     ("Referrer-Policy", "no-referrer"),
 )
 
+# External script for the gate and approval pages. The tunnel edge CSP
+# (script-src 'self'; form-action 'none') blocks inline scripts and form
+# submissions, so both pages load this same-origin file instead.
+GATE_JS = """var gateForm = document.getElementById("gateForm");
+if (gateForm) {
+  gateForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var btn = document.getElementById("gateButton");
+    if (btn) { btn.disabled = true; btn.textContent = "Checking..."; }
+    fetch("/authorize", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "X-Bridge-Fetch": "1"
+      },
+      body: new URLSearchParams(new FormData(e.target))
+    })
+      .then(function (r) { return r.text(); })
+      .then(function (t) { document.open(); document.write(t); document.close(); })
+      .catch(function () {
+        if (btn) { btn.disabled = false; btn.textContent = "Continue"; }
+        var err = document.getElementById("gateError");
+        if (err) {
+          err.hidden = false;
+          err.textContent =
+            "Could not reach Agent Bridge. Check your connection, then select Continue again.";
+        }
+      });
+  });
+}
+var approveForm = document.getElementById("approveForm");
+if (approveForm) {
+  approveForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var decision = "approve";
+    if (e.submitter && e.submitter.value) { decision = e.submitter.value; }
+    var buttons = approveForm.querySelectorAll("button");
+    buttons.forEach(function (b) { b.disabled = true; });
+    var body = new URLSearchParams(new FormData(approveForm));
+    if (!body.get("decision")) { body.set("decision", decision); }
+    fetch("/authorize", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "X-Bridge-Fetch": "1"
+      },
+      body: body
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d && d.redirect) { window.location.href = d.redirect; }
+        else { throw new Error("no redirect"); }
+      })
+      .catch(function () {
+        buttons.forEach(function (b) { b.disabled = false; });
+        var err = document.getElementById("approveError");
+        if (err) {
+          err.hidden = false;
+          err.textContent =
+            "Could not finish. Check your connection, then select Approve again.";
+        }
+      });
+  });
+}
+"""
+
 REMOTE_TOOLS: list[dict[str, Any]] = [
     {
         "name": "bridge_list_conversations",
@@ -357,6 +423,12 @@ class RemoteHandler(BaseHTTPRequestHandler):
                 self._json(405, {"error": "method_not_allowed"})
             elif path == "/mcp" and method == "POST":
                 self._mcp()
+            elif path == "/gate.js" and method == "GET":
+                self._send(
+                    200,
+                    GATE_JS.encode("utf-8"),
+                    "application/javascript; charset=utf-8",
+                )
             elif path in (
                 "/.well-known/oauth-protected-resource",
                 "/.well-known/oauth-authorization-server",
@@ -364,6 +436,7 @@ class RemoteHandler(BaseHTTPRequestHandler):
                 "/authorize",
                 "/token",
                 "/mcp",
+                "/gate.js",
             ):
                 self._json(405, {"error": "method_not_allowed"})
             else:
@@ -482,13 +555,7 @@ class RemoteHandler(BaseHTTPRequestHandler):
             '<button type="submit" id="gateButton">Continue</button>'
             "</form>"
             '<p id="gateError" role="alert" hidden></p>'
-            "<script>document.getElementById('gateForm').addEventListener('submit',function(e){"
-            "e.preventDefault();var btn=document.getElementById('gateButton');btn.disabled=true;btn.textContent='Checking...';"
-            "fetch('/authorize',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','X-Bridge-Fetch':'1'},body:new URLSearchParams(new FormData(e.target))})"
-            ".then(function(r){return r.text();})"
-            ".then(function(t){document.open();document.write(t);document.close();})"
-            ".catch(function(){btn.disabled=false;btn.textContent='Continue';var err=document.getElementById('gateError');err.hidden=false;err.textContent='Could not reach Agent Bridge. Check your connection, then select Continue again.';});"
-            "});</script>"
+            '<script src="/gate.js"></script>'
             "</body></html>"
         )
         self._html(401, page)
@@ -545,16 +612,7 @@ class RemoteHandler(BaseHTTPRequestHandler):
             '<button type="submit" name="decision" value="deny">Deny</button>'
             "</form>"
             '<p id="approveError" role="alert" hidden></p>'
-            "<script>document.getElementById('approveForm').addEventListener('submit',function(e){"
-            "e.preventDefault();var form=e.target;var decision='approve';"
-            "if(e.submitter&&e.submitter.value){decision=e.submitter.value;}"
-            "var buttons=form.querySelectorAll('button');buttons.forEach(function(b){b.disabled=true;});"
-            "var body=new URLSearchParams(new FormData(form));if(!body.get('decision')){body.set('decision',decision);}"
-            "fetch('/authorize',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','X-Bridge-Fetch':'1'},body:body})"
-            ".then(function(r){return r.json();})"
-            ".then(function(d){if(d&&d.redirect){window.location.href=d.redirect;}else{throw new Error('no redirect');}})"
-            ".catch(function(){buttons.forEach(function(b){b.disabled=false;});var err=document.getElementById('approveError');err.hidden=false;err.textContent='Could not finish. Check your connection, then select Approve again.';});"
-            "});</script>"
+            '<script src="/gate.js"></script>'
             "</body></html>"
         )
         self._html(200, page)
