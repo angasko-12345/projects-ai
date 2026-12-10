@@ -624,7 +624,7 @@ function isEligibleForTab(state, message) {
   if (String(message.sender || "") === state.tabKey) return false;
   const createdAt = Date.parse(message.created_at || "");
   if (!Number.isFinite(createdAt)) return false;
-  if (createdAt < state.autoStartedAt - 2000) return false;
+  if (createdAt < state.autoStartedAt - 30000) return false;
   return true;
 }
 
