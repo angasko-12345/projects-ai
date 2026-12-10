@@ -71,6 +71,36 @@ function participantEntryLabel(entry, labelMap) {
   if (label.indexOf("tab:") === 0 && labels.has(label)) return labels.get(label);
   return label;
 }
+// Pure formatter for inserting a memory pack into the composer.
+// Accepts a pack detail object ({ pack_name, items }) or a pack name
+// plus an items array as the second argument. Overlong packs are
+// shortened so the result stays within 20000 characters, with a note.
+export function formatPackForComposer(pack, itemsArg) {
+  let name = "Pack";
+  let items = [];
+  if (typeof pack === "string") {
+    name = pack || "Pack";
+    items = Array.isArray(itemsArg) ? itemsArg : [];
+  } else if (pack && typeof pack === "object") {
+    name = String(pack.pack_name || pack.name || "Pack");
+    items = Array.isArray(pack.items) ? pack.items : (Array.isArray(itemsArg) ? itemsArg : []);
+  }
+  const lines = [];
+  for (const item of items) {
+    if (!item) continue;
+    const sender = String(item.sender || "").trim() || "Unknown sender";
+    lines.push("[" + sender + "]: " + String(item.body || ""));
+  }
+  const header = "Memory Pack (" + name + "):";
+  const full = lines.length ? header + "\n" + lines.join("\n") : header;
+  const limit = 20000;
+  if (full.length > limit) {
+    const note = "\n[Truncated: this memory pack was shortened to 20000 characters.]";
+    return full.slice(0, Math.max(0, limit - note.length)) + note;
+  }
+  return full;
+}
+
 function firstWords(text, count) {
   const words = String(text || "").trim().split(/\s+/).filter(Boolean).slice(0, count || 6);
   const joined = words.join(" ");
@@ -129,6 +159,13 @@ const inspectorCache = { conversationId: null, messages: [], fetched: false };
 let metricsCache = { conversationId: null, participants: [] };
 let inspectorForkArmed = false;
 let inspectorForkTimerId = null;
+let memoryPacksCache = [];
+let memoryPackDetails = {};
+let memoryPacksLoaded = false;
+let memoryPacksInFlight = null;
+let memoryExpandedPack = null;
+let memoryDeleteArmedPack = null;
+let memoryDeleteTimerId = null;
 
 function persistInspectorOpen(open) {
   try { localStorage.setItem(INSPECTOR_STORAGE_KEY, open ? "1" : "0"); } catch { void 0; }
@@ -277,6 +314,7 @@ export function openInspector() {
   if (toggle) toggle.setAttribute("aria-expanded", "true");
   persistInspectorOpen(true);
   renderInspector(false);
+  void refreshMemoryPacks(true);
   return true;
 }
 
@@ -429,6 +467,206 @@ async function handleInspectorForkClick() {
   button.classList.remove("is-armed");
   return forkFromLastInspectorMessage(button);
 }
+// ---------- Memory packs ----------
+function loadMemoryPacks() {
+  if (memoryPacksInFlight) return memoryPacksInFlight;
+  memoryPacksInFlight = (async function () {
+    try {
+      const data = await api("/api/memory/packs");
+      memoryPacksCache = data && Array.isArray(data.packs) ? data.packs : [];
+      memoryPacksLoaded = true;
+      return memoryPacksCache;
+    } catch (error) {
+      const feedback = el("inspectorFeedback");
+      if (feedback) showFeedback(feedback, "Memory packs could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then reopen Details.", "is-error");
+      return memoryPacksCache;
+    } finally {
+      memoryPacksInFlight = null;
+    }
+  })();
+  return memoryPacksInFlight;
+}
+
+async function loadMemoryPackDetail(name) {
+  const packName = String(name || "");
+  if (!packName) return { pack_name: packName, items: [] };
+  try {
+    const data = await api("/api/memory/packs/" + encodeURIComponent(packName));
+    const detail = {
+      pack_name: String(data && data.pack_name || packName),
+      items: data && Array.isArray(data.items) ? data.items : []
+    };
+    memoryPackDetails[packName] = detail;
+    return detail;
+  } catch (error) {
+    const feedback = el("inspectorFeedback");
+    if (feedback) showFeedback(feedback, "Memory Pack (" + packName + ") could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then select the pack again.", "is-error");
+    return memoryPackDetails[packName] || { pack_name: packName, items: [] };
+  }
+}
+
+function appendPackToComposer(pack) {
+  const composer = el("composeBody");
+  const feedback = el("inspectorFeedback");
+  const packName = pack && typeof pack === "object" ? String(pack.pack_name || pack.name || "Pack") : "Pack";
+  if (!composer) {
+    if (feedback) showFeedback(feedback, "The composer could not be found, so this pack was not inserted. Next action: reopen the Chats tab, then select Insert into composer again.", "is-error");
+    return false;
+  }
+  const text = formatPackForComposer(pack);
+  const existing = String(composer.value || "");
+  if (!existing) composer.value = text;
+  else if (existing.endsWith("\n\n")) composer.value = existing + text;
+  else if (existing.endsWith("\n")) composer.value = existing + "\n" + text;
+  else composer.value = existing + "\n\n" + text;
+  try {
+    if (typeof composer.dispatchEvent === "function" && typeof Event !== "undefined") {
+      composer.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  } catch { void 0; }
+  const save = ab("saveComposerDraft");
+  try { if (save) save(); } catch { void 0; }
+  try { if (typeof composer.focus === "function") composer.focus(); } catch { void 0; }
+  if (feedback) showFeedback(feedback, "Inserted Memory Pack (" + packName + ") into the composer.", "is-success");
+  return true;
+}
+
+function resetMemoryDeleteArm() {
+  memoryDeleteArmedPack = null;
+  if (memoryDeleteTimerId) {
+    clearTimeout(memoryDeleteTimerId);
+    memoryDeleteTimerId = null;
+  }
+}
+
+async function deleteMemoryPack(name, button) {
+  const packName = String(name || "");
+  const feedback = el("inspectorFeedback");
+  if (!packName) return false;
+  if (memoryDeleteArmedPack !== packName) {
+    memoryDeleteArmedPack = packName;
+    if (button) {
+      button.textContent = "Click again to delete";
+      button.classList.add("is-armed");
+      button.setAttribute("aria-pressed", "true");
+    }
+    if (feedback) showFeedback(feedback, "Pack not deleted yet. Select Delete pack again within 5 seconds to delete Memory Pack (" + packName + ").", "is-approval");
+    if (memoryDeleteTimerId) clearTimeout(memoryDeleteTimerId);
+    memoryDeleteTimerId = setTimeout(function () {
+      resetMemoryDeleteArm();
+      renderMemoryPacks();
+    }, 5000);
+    return false;
+  }
+  resetMemoryDeleteArm();
+  if (button) button.disabled = true;
+  try {
+    await api("/api/memory/packs/" + encodeURIComponent(packName), { method: "DELETE" });
+    delete memoryPackDetails[packName];
+    memoryPacksCache = memoryPacksCache.filter(function (pack) { return String(pack && pack.pack_name || "") !== packName; });
+    if (memoryExpandedPack === packName) memoryExpandedPack = null;
+    memoryPacksLoaded = false;
+    await loadMemoryPacks();
+    renderMemoryPacks();
+    if (feedback) showFeedback(feedback, "Deleted Memory Pack (" + packName + ").", "is-success");
+    const refreshPins = ab("refreshPinnedMessageIds");
+    if (refreshPins) {
+      try { void refreshPins(); } catch { void 0; }
+    }
+    return true;
+  } catch (error) {
+    if (feedback) showFeedback(feedback, "Memory Pack (" + packName + ") was not deleted. Cause: " + error.message + " Next action: check the server connection in the header, then select Delete pack again.", "is-error");
+    renderMemoryPacks();
+    return false;
+  }
+}
+
+function renderMemoryPacks() {
+  const container = el("inspectorMemoryPacks");
+  if (!container) return;
+  clearNode(container);
+  if (!memoryPacksCache.length) {
+    container.appendChild(make("p", "empty-note", "No memory packs yet. Pin a message with Pin to Memory to create one."));
+    return;
+  }
+  const list = make("ul", "simple-list memory-pack-list");
+  for (const pack of memoryPacksCache) {
+    const name = String(pack && pack.pack_name || "");
+    if (!name) continue;
+    const count = pack && pack.count !== undefined && pack.count !== null ? Number(pack.count) : 0;
+    const row = make("li", "memory-pack-item");
+    const top = make("div", "memory-pack-top");
+    const nameBtn = make("button", "button secondary small memory-pack-name", name);
+    nameBtn.type = "button";
+    nameBtn.dataset.packName = name;
+    nameBtn.setAttribute("aria-expanded", memoryExpandedPack === name ? "true" : "false");
+    nameBtn.title = name;
+    nameBtn.addEventListener("click", async function () {
+      if (memoryExpandedPack === name) {
+        memoryExpandedPack = null;
+        renderMemoryPacks();
+        return;
+      }
+      memoryExpandedPack = name;
+      renderMemoryPacks();
+      await loadMemoryPackDetail(name);
+      if (memoryExpandedPack === name) renderMemoryPacks();
+    });
+    top.appendChild(nameBtn);
+    top.appendChild(make("span", "memory-pack-count entry-meta", count === 1 ? "1 message" : String(count) + " messages"));
+    row.appendChild(top);
+    if (memoryExpandedPack === name) {
+      const detailBox = make("div", "memory-pack-detail");
+      const detail = memoryPackDetails[name];
+      if (!detail) {
+        detailBox.appendChild(make("p", "empty-note", "Loading this pack."));
+      } else if (!detail.items.length) {
+        detailBox.appendChild(make("p", "empty-note", "This pack has no messages yet."));
+      } else {
+        const itemsList = make("ul", "simple-list memory-pack-items");
+        for (const item of detail.items) {
+          if (!item) continue;
+          const itemRow = make("li", "memory-pack-row-item");
+          const sender = String(item.sender || "").trim() || "Unknown sender";
+          itemRow.appendChild(make("p", "entry-title", sender));
+          itemRow.appendChild(make("p", "entry-body memory-pack-body", String(item.body || "")));
+          itemsList.appendChild(itemRow);
+        }
+        detailBox.appendChild(itemsList);
+      }
+      const actions = make("div", "button-row memory-pack-actions");
+      const insertBtn = make("button", "button primary small", "Insert into composer");
+      insertBtn.type = "button";
+      insertBtn.dataset.packName = name;
+      insertBtn.addEventListener("click", async function () {
+        let packDetail = memoryPackDetails[name];
+        if (!packDetail) packDetail = await loadMemoryPackDetail(name);
+        if (memoryExpandedPack === name) renderMemoryPacks();
+        appendPackToComposer(packDetail);
+      });
+      actions.appendChild(insertBtn);
+      const deleteBtn = make("button", "button danger small" + (memoryDeleteArmedPack === name ? " is-armed" : ""), memoryDeleteArmedPack === name ? "Click again to delete" : "Delete pack");
+      deleteBtn.type = "button";
+      deleteBtn.dataset.packName = name;
+      deleteBtn.setAttribute("aria-pressed", memoryDeleteArmedPack === name ? "true" : "false");
+      deleteBtn.addEventListener("click", function () { deleteMemoryPack(name, deleteBtn); });
+      actions.appendChild(deleteBtn);
+      detailBox.appendChild(actions);
+      row.appendChild(detailBox);
+    }
+    list.appendChild(row);
+  }
+  container.appendChild(list);
+}
+
+async function refreshMemoryPacks(force) {
+  const container = el("inspectorMemoryPacks");
+  if (!container) return memoryPacksCache;
+  if (force || !memoryPacksLoaded) await loadMemoryPacks();
+  renderMemoryPacks();
+  return memoryPacksCache;
+}
+
 export function handleInspectorLiveEvent(payload) {
   if (!inspectorIsOpen) return false;
   if (!payload || typeof payload.type !== "string") return false;
@@ -603,6 +841,8 @@ export async function renderInspector(forceFetch) {
     routingBox.appendChild(make("p", "empty-note", "No routing information yet."));
     metricsCache = { conversationId: null, participants: [] };
     updateInspectorForkButton();
+    renderMemoryPacks();
+    void refreshMemoryPacks(false);
     lastRenderKey = "none";
     return;
   }
@@ -633,6 +873,8 @@ export async function renderInspector(forceFetch) {
     renderInspectorContext(messages, contextBox, labels);
     renderInspectorRouting(conversation, messages, routingBox, labels);
     updateInspectorForkButton();
+    renderMemoryPacks();
+    void refreshMemoryPacks(false);
   } finally {
     renderingInspector = false;
   }
@@ -691,6 +933,14 @@ export function initInspector(els, deps) {
     stopInspectorLaunchOutputPolling: stopInspectorLaunchOutputPolling,
     handleInspectorLaunchStop: handleInspectorLaunchStop,
     loadInspectorMetrics: loadInspectorMetrics,
+    formatPackForComposer: formatPackForComposer,
+    loadMemoryPacks: loadMemoryPacks,
+    loadMemoryPackDetail: loadMemoryPackDetail,
+    renderMemoryPacks: renderMemoryPacks,
+    refreshMemoryPacks: refreshMemoryPacks,
+    appendPackToComposer: appendPackToComposer,
+    insertPackIntoComposer: appendPackToComposer,
+    deleteMemoryPack: deleteMemoryPack,
     relativeTime: relativeTime,
     metricsLineText: metricsLineText,
     routingModeText: routingModeText
@@ -700,6 +950,6 @@ export function initInspector(els, deps) {
   return apiObj;
 }
 
-export { relativeTime, metricsLineText, routingModeText, loadInspectorMetrics, updateInspectorLaunchOutput, fetchInspectorLaunchOutput, stopInspectorLaunchOutputPolling, handleInspectorLaunchStop };
+export { relativeTime, metricsLineText, routingModeText, loadInspectorMetrics, updateInspectorLaunchOutput, fetchInspectorLaunchOutput, stopInspectorLaunchOutputPolling, handleInspectorLaunchStop, loadMemoryPacks, loadMemoryPackDetail, renderMemoryPacks, refreshMemoryPacks, appendPackToComposer, deleteMemoryPack };
 
 export default initInspector;

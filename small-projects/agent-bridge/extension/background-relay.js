@@ -807,16 +807,18 @@ async function ensureContentScript(tabId, timeoutMs) {
   return { ping: ping, injected: injected, ok: Boolean(ping && ping.ok) };
 }
 
-function pushState(tabId, site) {
+function pushState(tabId, site, options) {
   const state = stateFor(tabId);
-  sendToTab(tabId, {
+  const message = {
     type: "relay-state",
     autoOn: Boolean(state.autoOn),
     conversationId: state.conversationId,
     autoStartedAt: state.autoStartedAt,
     tabKey: state.tabKey || "",
     label: state.label || ""
-  });
+  };
+  if (options && options.fromTeachRefresh) message.fromTeachRefresh = true;
+  sendToTab(tabId, message);
   broadcast({ type: "relay-state-changed", tabId: Number(tabId), state: publicState(tabId, site) });
 }
 
@@ -1205,7 +1207,7 @@ async function handleTeachDone(message, sender) {
   }
   broadcast({ type: "teach-saved", tabId: tabId, host: hostKey });
   if (tabId !== null && tabId !== undefined) {
-    pushState(tabId, site);
+    pushState(tabId, site, { fromTeachRefresh: true });
   }
   return { ok: true, host: hostKey };
 }

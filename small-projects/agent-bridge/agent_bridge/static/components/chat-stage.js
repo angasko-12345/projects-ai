@@ -925,6 +925,151 @@ function wireForkButton(button, uptoMessageId, feedbackNode) {
     forkFromMessage(uptoMessageId, button, fb);
   });
 }
+// ---------- Memory pins ----------
+// Pinned state is refreshed once per thread load: the packs list gives
+// pack names, then each pack detail gives the pinned message ids for
+// those packs. Buttons already on screen are updated in place so the
+// thread does not lose its scroll position.
+let pinnedMessageIds = new Set();
+let memoryPackNamesCache = [];
+let memoryPacksListCache = [];
+
+function sanitizePinId(value) {
+  return String(value === undefined || value === null ? "" : value).replace(/[^A-Za-z0-9_-]/g, "-");
+}
+
+async function fetchMemoryPacks() {
+  try {
+    const data = await api("/api/memory/packs");
+    const packs = data && Array.isArray(data.packs) ? data.packs : [];
+    memoryPacksListCache = packs;
+    memoryPackNamesCache = packs.map(function (pack) { return String(pack && pack.pack_name || ""); }).filter(Boolean);
+    return packs;
+  } catch {
+    return memoryPacksListCache;
+  }
+}
+
+function updatePinButton(button, pinned) {
+  if (!button) return;
+  try {
+    if (button.classList && typeof button.classList.toggle === "function") button.classList.toggle("is-pinned", Boolean(pinned));
+    else if (button.classList && pinned) button.classList.add("is-pinned");
+  } catch { void 0; }
+  try { button.setAttribute("aria-pressed", pinned ? "true" : "false"); } catch { void 0; }
+  button.title = pinned ? "Pin to Memory (pinned)" : "Pin to Memory";
+}
+
+function updatePinButtonsInDom() {
+  if (typeof document === "undefined" || !document || typeof document.querySelectorAll !== "function") return;
+  try {
+    const buttons = document.querySelectorAll(".pin-button");
+    for (const button of Array.from(buttons || [])) {
+      const id = button && button.dataset ? String(button.dataset.messageId || "") : "";
+      if (id) updatePinButton(button, pinnedMessageIds.has(id));
+    }
+  } catch { void 0; }
+}
+
+async function refreshPinnedMessageIds() {
+  const packs = await fetchMemoryPacks();
+  const ids = new Set();
+  if (Array.isArray(packs) && packs.length) {
+    const results = await Promise.allSettled(packs.map(async function (pack) {
+      const name = String(pack && pack.pack_name || "");
+      if (!name) return null;
+      return api("/api/memory/packs/" + encodeURIComponent(name));
+    }));
+    for (const result of results) {
+      if (!result || result.status !== "fulfilled" || !result.value) continue;
+      const items = Array.isArray(result.value.items) ? result.value.items : [];
+      for (const item of items) {
+        if (item && item.message_id !== undefined && item.message_id !== null && String(item.message_id) !== "") {
+          ids.add(String(item.message_id));
+        }
+      }
+    }
+  }
+  pinnedMessageIds = ids;
+  updatePinButtonsInDom();
+  return ids;
+}
+
+function populatePinDatalist(datalist) {
+  if (!datalist) return;
+  clearNode(datalist);
+  for (const name of memoryPackNamesCache) {
+    const option = make("option", "", name);
+    option.value = name;
+    datalist.appendChild(option);
+  }
+}
+
+function createPinPicker(message, pinButton) {
+  const picker = make("div", "pin-picker", "");
+  picker.hidden = true;
+  const field = make("label", "pin-pack-field", "Memory pack");
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "pin-pack-input";
+  input.value = "Favorites";
+  input.setAttribute("aria-label", "Memory pack name");
+  input.setAttribute("autocomplete", "off");
+  const listId = "memory-pack-names-" + sanitizePinId(message && message.id);
+  input.setAttribute("list", listId);
+  field.appendChild(input);
+  picker.appendChild(field);
+  const datalist = document.createElement("datalist");
+  datalist.id = listId;
+  populatePinDatalist(datalist);
+  picker.appendChild(datalist);
+  const saveBtn = make("button", "button primary small pin-save-button", "Save");
+  saveBtn.type = "button";
+  const cancelBtn = make("button", "button secondary small pin-cancel-button", "Cancel");
+  cancelBtn.type = "button";
+  const feedbackEl = make("span", "pin-feedback", "");
+  feedbackEl.setAttribute("role", "status");
+  picker.appendChild(saveBtn);
+  picker.appendChild(cancelBtn);
+  picker.appendChild(feedbackEl);
+  cancelBtn.addEventListener("click", function () {
+    picker.hidden = true;
+  });
+  saveBtn.addEventListener("click", async function () {
+    const packName = String(input.value || "").trim() || "Favorites";
+    saveBtn.disabled = true;
+    feedbackEl.textContent = "";
+    try {
+      await api("/api/memory/pins", { method: "POST", body: { message_id: message.id, pack_name: packName } });
+      pinnedMessageIds.add(String(message.id));
+      updatePinButton(pinButton, true);
+      feedbackEl.textContent = "Pinned to " + packName + ".";
+      void fetchMemoryPacks().then(function () { populatePinDatalist(datalist); });
+      const refreshPacks = ab("refreshMemoryPacks");
+      if (refreshPacks) {
+        try { void refreshPacks(true); } catch { void 0; }
+      }
+    } catch (error) {
+      feedbackEl.textContent = "Pin was not saved. Cause: " + error.message + " Next action: check the server connection in the header, then enter the pack name and select Save again.";
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
+  if (pinButton) {
+    pinButton.addEventListener("click", function () {
+      picker.hidden = false;
+      input.value = "Favorites";
+      populatePinDatalist(datalist);
+      void fetchMemoryPacks().then(function () { populatePinDatalist(datalist); });
+      try {
+        if (typeof input.focus === "function") input.focus();
+        if (typeof input.select === "function") input.select();
+      } catch { void 0; }
+    });
+  }
+  return picker;
+}
+
 function renderMessages(messages) {
   const list = Array.isArray(messages) ? messages.slice() : [];
   patchState({ threadMessages: list });
@@ -941,6 +1086,11 @@ function renderMessages(messages) {
     const mine = senderName === me || senderName === "user";
     const item = document.createElement("li");
     item.className = "bubble-row" + (mine ? " is-mine" : "");
+    if (message.id !== undefined && message.id !== null && String(message.id) !== "") {
+      item.dataset.messageId = String(message.id);
+      item.id = "message-" + String(message.id);
+    }
+    let pinPicker = null;
     const bubble = make("div", "bubble");
     const head = make("p", "bubble-head");
     head.appendChild(make("span", "sender-pill", friendlySender(senderName, agentLabelsMap)));
@@ -956,8 +1106,19 @@ function renderMessages(messages) {
       forkBtn.setAttribute("aria-pressed", "false");
       wireForkButton(forkBtn, message.id, function () { return el("autoFeedback") || el("routingFeedback"); });
       head.appendChild(forkBtn);
+      const pinBtn = document.createElement("button");
+      pinBtn.type = "button";
+      pinBtn.className = "button secondary small pin-button";
+      pinBtn.textContent = "Pin";
+      pinBtn.title = "Pin to Memory";
+      pinBtn.setAttribute("aria-label", "Pin to Memory");
+      pinBtn.dataset.messageId = String(message.id);
+      updatePinButton(pinBtn, pinnedMessageIds.has(String(message.id)));
+      pinPicker = createPinPicker(message, pinBtn);
+      head.appendChild(pinBtn);
     }
     bubble.appendChild(head);
+    if (pinPicker) bubble.appendChild(pinPicker);
     const patch = message.kind === "patch" ? parsePatchBody(message.body || "") : null;
     if (patch) {
       bubble.appendChild(renderPatchCard(message, patch));
@@ -994,6 +1155,7 @@ async function loadThread(options) {
     if (!loaderIsCurrent("thread", seq)) return;
     const messages = Array.isArray(data.messages) ? data.messages : [];
     renderMessages(messages);
+    void refreshPinnedMessageIds();
     if (status && (!quiet || status.classList.contains("is-error"))) {
       setNote(status, messages.length ? messages.length + " messages loaded." : "No messages in this conversation yet. Send the first message with the form below.", false);
     }
@@ -1119,6 +1281,9 @@ export function initChatStage(els, deps) {
     copyExecutiveSummary: copyExecutiveSummary,
     forkFromMessage: forkFromMessage,
     wireForkButton: wireForkButton,
+    fetchMemoryPacks: fetchMemoryPacks,
+    refreshPinnedMessageIds: refreshPinnedMessageIds,
+    createPinPicker: createPinPicker,
     parsePatchBody: parsePatchBody,
     routePatch: routePatch,
     routePatchMessage: routePatch,
@@ -1138,6 +1303,7 @@ export {
   stopConversationAuto, stopAutoForConversation, extendTurnsByTwo, pauseConversationAuto,
   postRoutingMode, postParticipantRole, copyMarkdownSummary, buildMarkdownSummary,
   buildExecutiveSummary, copyExecutiveSummary, forkFromMessage, wireForkButton,
+  fetchMemoryPacks, refreshPinnedMessageIds, createPinPicker,
   updateTurnProgress, routingBadgeText, updateRoutingBadge, isLongReply,
   parsePatchBody, routePatch, renderPatchCard
 };

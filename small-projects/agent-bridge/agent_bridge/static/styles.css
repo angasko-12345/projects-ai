@@ -2078,3 +2078,124 @@ body.gui-collapsed .chat-sidebar {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* PR4 full-text palette results, message flash, and memory pins */
+.palette-section-label {
+  padding: var(--space-3) var(--space-3) var(--space-1);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.palette-message {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.palette-snippet {
+  color: var(--muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.palette-sender {
+  color: var(--accent-bright);
+  font-weight: 600;
+}
+
+.bubble-row.msg-flash .bubble {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+  box-shadow: var(--shadow-2);
+}
+
+.bubble-row.msg-flash {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-lg);
+}
+
+.pin-button.is-pinned {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+.pin-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--accent-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--panel-3);
+}
+
+.pin-pack-field {
+  display: grid;
+  flex: 1 1 10rem;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.pin-pack-input {
+  min-height: 38px;
+}
+
+.pin-feedback {
+  flex: 1 1 100%;
+  color: var(--accent-bright);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.pin-feedback:empty {
+  display: none;
+}
+
+.memory-pack-list {
+  margin-bottom: 0;
+}
+
+.memory-pack-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.memory-pack-name {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.memory-pack-count {
+  margin: 0;
+}
+
+.memory-pack-detail {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.memory-pack-items {
+  margin-bottom: 0;
+}
+
+.memory-pack-body {
+  max-height: 10rem;
+  overflow-y: auto;
+}
+
+.memory-pack-actions {
+  margin-top: var(--space-2);
+}
