@@ -772,12 +772,26 @@ class Handler(BaseHTTPRequestHandler):
                 pair_participants, list
             ):
                 raise ApiError(400, "pair_participants must be a list.")
+            member_roles = data.get("member_roles")
+            if member_roles is not None and not isinstance(member_roles, dict):
+                raise ApiError(400, "member_roles must be an object.")
+            routing_raw = data.get("routing_mode")
+            routing_value = (
+                None if routing_raw is None else str(routing_raw)
+            )
+            max_turns_raw = data.get("max_turns")
             conv = store.create_conversation(
                 title,
                 project_id=_opt_int(data.get("project_id")),
                 channel=_str(data, "channel", "shared") or "shared",
                 created_by=_str(data, "created_by") or None,
                 pair_participants=pair_participants,
+                routing_mode=routing_value
+                if routing_value is not None
+                else "round_robin",
+                judge_participant=_str(data, "judge_participant") or None,
+                member_roles=member_roles,
+                max_turns=max_turns_raw if isinstance(max_turns_raw, int) and not isinstance(max_turns_raw, bool) else 5,
             )
             return 201, conv
         if len(head) == 2 and head[0] == "conversations" and method == "GET":
@@ -816,6 +830,41 @@ class Handler(BaseHTTPRequestHandler):
                     raise ApiError(400, "kickoff_first must be a boolean.")
                 kwargs["kickoff_first"] = data["kickoff_first"]
             return 200, store.set_conversation_auto(cid, **kwargs)
+        if len(head) == 3 and head[0] == "conversations" and head[2] == "routing":
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            cid = _opt_int(head[1])
+            if cid is None:
+                raise ApiError(400, "Expected a number for conversation id.")
+            data = body()
+            routing_kwargs: dict[str, object] = {}
+            if "routing_mode" in data:
+                routing_raw = data.get("routing_mode")
+                routing_kwargs["routing_mode"] = (
+                    None if routing_raw is None else str(routing_raw)
+                )
+            if "judge_participant" in data:
+                judge_raw = data.get("judge_participant")
+                routing_kwargs["judge_participant"] = (
+                    None if judge_raw is None else str(judge_raw)
+                )
+            return 200, store.set_conversation_routing(cid, **routing_kwargs)
+        if (
+            len(head) == 5
+            and head[0] == "conversations"
+            and head[2] == "participants"
+            and head[4] == "role"
+        ):
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            cid = _opt_int(head[1])
+            if cid is None:
+                raise ApiError(400, "Expected a number for conversation id.")
+            participant_id = unquote(head[3])
+            data = body()
+            return 200, store.set_participant_role(
+                cid, participant_id, data.get("role")
+            )
         if len(head) == 3 and head[0] == "conversations" and head[2] == "stop":
             if method != "POST":
                 raise ApiError(405, "Method not allowed.")

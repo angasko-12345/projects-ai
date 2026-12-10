@@ -72,6 +72,51 @@
 
     <div class="chats-shell">
       <aside class="chat-sidebar" aria-label="Conversations">
+        <details class="quick-pair" id="quickPairPanel" open>
+          <summary>Quick Pair</summary>
+          <div class="hub-body">
+            <p class="field-note">Tick 2 to 5 open chats or helpers, then start. Each one you tick will take part.</p>
+            <p id="hubPickCount" class="meta-line" role="status">0 of 5 picked</p>
+            <div id="hubParticipantList" class="hub-list" role="group" aria-label="Pick chats and helpers"></div>
+            <p id="hubEmpty" class="empty-note" hidden>No chats or helpers are connected yet. Open a chat tab, then this list will fill in.</p>
+            <div class="field">
+              <label for="hubTitle">Title</label>
+              <input id="hubTitle" type="text" autocomplete="off" placeholder="Leave blank and we will name it for you">
+            </div>
+            <div class="field">
+              <label for="hubMaxTurns">Max turns</label>
+              <input id="hubMaxTurns" type="number" min="1" max="50" step="1" inputmode="numeric" value="5">
+            </div>
+            <div class="field">
+              <label for="hubRoutingMode">How replies work</label>
+              <select id="hubRoutingMode">
+                <option value="round_robin" selected>Take turns (round-robin)</option>
+                <option value="mention">Hub: replies go to the first chat</option>
+                <option value="judge">Everyone replies, judge combines</option>
+              </select>
+            </div>
+            <div class="field" id="hubJudgeField" hidden>
+              <label for="hubJudgeSelect">Who combines the replies</label>
+              <select id="hubJudgeSelect"></select>
+            </div>
+            <div class="field">
+              <label for="hubContextFile">Attach a file (optional)</label>
+              <input id="hubContextFile" type="file" accept=".txt,.md,.json,.js,.ts,.py,.html,.css,.java,.c,.h,.cpp,.cs,.rb,.go,.rs,.sh,.yml,.yaml,.toml,.log,text/plain,text/markdown,application/json">
+              <p class="field-note">Text files only. Long files are shortened to the first 20,000 characters.</p>
+            </div>
+            <div class="checkbox-row">
+              <input id="hubAttachDiff" type="checkbox">
+              <label for="hubAttachDiff">Include a git diff pasted below</label>
+            </div>
+            <div class="field" id="hubDiffField" hidden>
+              <label for="hubDiffText">Git diff</label>
+              <textarea id="hubDiffText" rows="4" spellcheck="false" placeholder="Paste the diff here"></textarea>
+            </div>
+            <p id="hubFeedback" class="feedback" role="status" aria-live="polite"></p>
+            <button type="button" id="hubStartButton" class="button primary">Start Auto-Talk chat</button>
+          </div>
+        </details>
+
         <div class="sidebar-head">
           <label class="sr-only" for="conversationSearch">Search conversations</label>
           <input id="conversationSearch" class="search-input" type="search" placeholder="Search conversations" autocomplete="off" spellcheck="false">
@@ -161,8 +206,30 @@
             <button type="button" id="deleteChatButton" class="button danger small" disabled>Delete chat</button>
             <button type="button" id="kickoffButton" class="button secondary small">Copy Agent Kickoff</button>
             <span id="kickoffFeedback" class="inline-feedback" role="status"></span>
+            <div class="turns-field routing-field">
+              <label for="routingModeSelect">How replies work</label>
+              <select id="routingModeSelect" disabled>
+                <option value="round_robin" selected>Take turns (round-robin)</option>
+                <option value="mention">Hub: replies go to the first chat</option>
+                <option value="judge">Everyone replies, judge combines</option>
+              </select>
+            </div>
+            <div class="turns-field routing-field" id="chatJudgeField" hidden>
+              <label for="chatJudgeSelect">Who combines</label>
+              <select id="chatJudgeSelect"></select>
+            </div>
+            <button type="button" id="copySummaryButton" class="button secondary small" disabled>Copy Markdown Summary</button>
+            <span id="routingFeedback" class="inline-feedback" role="status"></span>
+            <span id="copySummaryFeedback" class="inline-feedback" role="status"></span>
           </div>
         </div>
+
+        <details class="roles-panel" id="rolesPanel" hidden>
+          <summary>Roles</summary>
+          <p class="field-note">Give each chat a job, or leave it as None. Picking Judge as a role only sets the role. To let that chat combine replies, also pick "Everyone replies, judge combines" above and choose it as the one who combines.</p>
+          <div id="rolesList" class="roles-list"></div>
+          <p id="rolesFeedback" class="feedback" role="status" aria-live="polite"></p>
+        </details>
 
         <p id="autoFeedback" class="feedback stage-feedback" role="status" aria-live="polite" hidden></p>
 
@@ -197,6 +264,7 @@
             </div>
             <button type="submit" id="composeSubmit" class="button primary" disabled>Send</button>
           </div>
+          <p id="composeHint" class="field-note compose-hint" hidden>Tip: type @Claude in your message to send it to that chat.</p>
           <p id="composeNote" class="field-note">Select a conversation before sending.</p>
           <p id="composeFeedback" class="feedback" role="status" aria-live="polite"></p>
         </form>

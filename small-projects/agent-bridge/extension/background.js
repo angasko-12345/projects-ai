@@ -837,6 +837,22 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
     return true;
   }
 
+  if (type === "panel-ensure-tabkey") {
+    const tabId = Number(message.tabId);
+    siteForTab(tabId).then(async function (site) {
+      if (!site) {
+        sendResponse(publicState(tabId, null));
+        return;
+      }
+      await ensureTabIdentity(tabId, site);
+      await registerTab(tabId, site).catch(function () { return null; });
+      sendResponse(publicState(tabId, site));
+    }).catch(function () {
+      sendResponse(publicState(tabId, null));
+    });
+    return true;
+  }
+
   if (type === "panel-set-auto") {
     const tabId = Number(message.tabId);
     siteForTab(tabId).then(async function (site) {

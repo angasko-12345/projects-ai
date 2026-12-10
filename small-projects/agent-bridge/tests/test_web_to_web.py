@@ -26,8 +26,8 @@ class WebToWebStoreTests(unittest.TestCase):
         self.assertEqual(
             conv["participants"],
             [
-                {"participant_id": "tab:claude-1", "display_label": "Claude 1"},
-                {"participant_id": "tab:claude-2", "display_label": "Claude 2"},
+                {"participant_id": "tab:claude-1", "display_label": "Claude 1", "role": None},
+                {"participant_id": "tab:claude-2", "display_label": "Claude 2", "role": None},
             ],
         )
         cid = conv["id"]
@@ -118,14 +118,14 @@ class WebToWebStoreTests(unittest.TestCase):
             cid, "tab:claude-1", "hi two", to_participant="tab:claude-2"
         )
         expected = [
-            {"participant_id": "tab:claude-1", "display_label": "Claude 1"},
-            {"participant_id": "tab:claude-2", "display_label": "Claude 2"},
+            {"participant_id": "tab:claude-1", "display_label": "Claude 1", "role": None},
+            {"participant_id": "tab:claude-2", "display_label": "Claude 2", "role": None},
         ]
         self.assertEqual(self.store.list_conversation_participants(cid), expected)
         self.assertEqual(self.store.get_conversation(cid)["participants"], expected)
         again = self.store.add_conversation_member(cid, "tab:claude-2")
         self.assertEqual(
-            again, {"participant_id": "tab:claude-2", "display_label": "Claude 2"}
+            again, {"participant_id": "tab:claude-2", "display_label": "Claude 2", "role": None}
         )
         self.store.add_conversation_member(cid, "tab:claude-1")
         self.assertEqual(self.store.list_conversation_participants(cid), expected)
@@ -361,8 +361,8 @@ class WebToWebServerTests(unittest.TestCase):
             pair_participants=["tab:claude-1", "tab:claude-2"],
         )
         expected = [
-            {"participant_id": "tab:claude-1", "display_label": "Claude 1"},
-            {"participant_id": "tab:claude-2", "display_label": "Claude 2"},
+            {"participant_id": "tab:claude-1", "display_label": "Claude 1", "role": None},
+            {"participant_id": "tab:claude-2", "display_label": "Claude 2", "role": None},
         ]
         self.assertEqual(conv["participants"], expected)
         self.assertEqual(
@@ -450,8 +450,8 @@ class WebToWebServerTests(unittest.TestCase):
         self.assertEqual(
             stopped["participants"],
             [
-                {"participant_id": "tab:claude-1", "display_label": "Claude 1"},
-                {"participant_id": "tab:claude-2", "display_label": "Claude 2"},
+                {"participant_id": "tab:claude-1", "display_label": "Claude 1", "role": None},
+                {"participant_id": "tab:claude-2", "display_label": "Claude 2", "role": None},
             ],
         )
 

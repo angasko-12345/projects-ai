@@ -148,6 +148,31 @@ def build_kickoff_prompt(conversation: dict[str, Any]) -> str:
         f"Title: {title}",
         f"Max turns: {max_turns}",
     ]
+    participants = conversation.get("participants") or []
+    if participants:
+        routing_mode = str(conversation.get("routing_mode") or "round_robin")
+        lines.append(f"Routing mode: {routing_mode}")
+        judge_participant = conversation.get("judge_participant")
+        if judge_participant:
+            lines.append(f"Judge participant: {judge_participant}")
+        member_parts: list[str] = []
+        for entry in participants:
+            if not isinstance(entry, dict):
+                continue
+            label = str(
+                entry.get("display_label")
+                or entry.get("participant_id")
+                or ""
+            ).strip()
+            if not label:
+                continue
+            role_value = entry.get("role")
+            if role_value:
+                member_parts.append(f"{label} ({role_value})")
+            else:
+                member_parts.append(label)
+        if member_parts:
+            lines.append(f"Members: {', '.join(member_parts)}")
     return "\n".join(lines)
 
 

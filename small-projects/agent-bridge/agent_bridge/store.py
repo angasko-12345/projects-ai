@@ -17,7 +17,7 @@ from typing import Any
 
 from . import routing
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 TAB_PARTICIPANT_RE = re.compile(r"^tab:[a-z0-9][a-z0-9-]*$")
 
@@ -40,7 +40,8 @@ _MESSAGE_COLUMNS = (
 )
 _CONVERSATION_COLUMNS = (
     "id, project_id, title, channel, status, created_by, created_at, "
-    "updated_at, auto_relay, max_turns, auto_turns_used, kickoff_first"
+    "updated_at, auto_relay, max_turns, auto_turns_used, kickoff_first, "
+    "routing_mode, judge_participant"
 )
 
 _V1_STATEMENTS: tuple[str, ...] = (
@@ -167,6 +168,13 @@ _V5_STATEMENTS: tuple[str, ...] = (
     "ALTER TABLE conversations ADD COLUMN kickoff_first INTEGER NOT NULL DEFAULT 0",
 )
 
+_V6_STATEMENTS: tuple[str, ...] = (
+    "ALTER TABLE conversations ADD COLUMN routing_mode TEXT NOT NULL "
+    "DEFAULT 'round_robin'",
+    "ALTER TABLE conversations ADD COLUMN judge_participant TEXT",
+    "ALTER TABLE conversation_participants ADD COLUMN role TEXT",
+)
+
 _MIGRATIONS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
     (
         1,
@@ -193,6 +201,12 @@ _MIGRATIONS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
         5,
         "kickoff first: conversation kickoff_first",
         _V5_STATEMENTS,
+    ),
+    (
+        6,
+        "n-way routing: conversation routing_mode and judge_participant, "
+        "participant role",
+        _V6_STATEMENTS,
     ),
 )
 
@@ -373,6 +387,12 @@ class BridgeStore:
         conversation["max_turns"] = int(conversation.get("max_turns") or 5)
         conversation["auto_turns_used"] = int(conversation.get("auto_turns_used") or 0)
         conversation["kickoff_first"] = bool(conversation.get("kickoff_first"))
+        conversation["routing_mode"] = str(
+            conversation.get("routing_mode") or routing.DEFAULT_ROUTING_MODE
+        )
+        judge_value = conversation.get("judge_participant")
+        judge_text = str(judge_value).strip() if judge_value else ""
+        conversation["judge_participant"] = judge_text or None
         conversation["auto_state"] = cls._auto_state(
             conversation["auto_relay"],
             conversation["auto_turns_used"],
@@ -665,7 +685,7 @@ class BridgeStore:
     def _list_participants_locked(self, conversation_id: int) -> list[dict[str, Any]]:
         rows = self.connection.execute(
             "SELECT cp.participant_id AS participant_id, "
-            "a.display_label AS display_label "
+            "a.display_label AS display_label, cp.role AS role "
             "FROM conversation_participants cp "
             "LEFT JOIN agents a ON a.participant_id = cp.participant_id "
             "WHERE cp.conversation_id = ? "
@@ -676,10 +696,12 @@ class BridgeStore:
         for row in rows:
             participant_id = str(row["participant_id"])
             label = row["display_label"]
+            role_value = row["role"]
             participants.append(
                 {
                     "participant_id": participant_id,
                     "display_label": str(label) if label else participant_id,
+                    "role": str(role_value) if role_value else None,
                 }
             )
         return participants
@@ -689,13 +711,17 @@ class BridgeStore:
     ) -> list[dict[str, Any]]:
         """Return conversation members in join order.
 
-        Each entry is ``{"participant_id": ..., "display_label": ...}``.
+        Each entry is ``{"participant_id": ..., "display_label": ...,
+        "role": ...}`` where role is a per-conversation role or None.
         """
         with self._lock:
             return self._list_participants_locked(int(conversation_id))
 
     def _add_conversation_member_locked(
-        self, conversation_id: int, participant_id: str
+        self,
+        conversation_id: int,
+        participant_id: str,
+        role: str | None = None,
     ) -> None:
         existing = self.connection.execute(
             "SELECT participant_id FROM conversation_participants "
@@ -703,6 +729,12 @@ class BridgeStore:
             (int(conversation_id), participant_id),
         ).fetchone()
         if existing is not None:
+            if role is not None:
+                self.connection.execute(
+                    "UPDATE conversation_participants SET role = ? "
+                    "WHERE conversation_id = ? AND participant_id = ?",
+                    (role, int(conversation_id), participant_id),
+                )
             return
         row = self.connection.execute(
             "SELECT COALESCE(MAX(position), -1) AS max_position "
@@ -712,29 +744,141 @@ class BridgeStore:
         position = int(row["max_position"]) + 1
         self.connection.execute(
             "INSERT INTO conversation_participants(conversation_id, "
-            "participant_id, position, joined_at) VALUES (?, ?, ?, ?)",
-            (int(conversation_id), participant_id, position, _utc_now()),
+            "participant_id, position, joined_at, role) VALUES (?, ?, ?, ?, ?)",
+            (int(conversation_id), participant_id, position, _utc_now(), role),
         )
 
     def add_conversation_member(
-        self, conversation_id: int, participant_id: str
+        self,
+        conversation_id: int,
+        participant_id: str,
+        role: str | None = None,
     ) -> dict[str, Any]:
         """Join a participant to a conversation, preserving first position."""
         participant = str(participant_id or "").strip()
         if not participant:
             raise ValueError("participant_id is required")
+        validated_role = routing.validate_role(role) if role is not None else None
         with self._lock:
             conv = self.connection.execute(
                 "SELECT id FROM conversations WHERE id = ?", (int(conversation_id),)
             ).fetchone()
             if conv is None:
                 raise KeyError(f"unknown conversation {conversation_id}")
-            self._add_conversation_member_locked(int(conversation_id), participant)
+            self._add_conversation_member_locked(
+                int(conversation_id), participant, validated_role
+            )
             participants = self._list_participants_locked(int(conversation_id))
         for entry in participants:
             if entry["participant_id"] == participant:
                 return entry
-        return {"participant_id": participant, "display_label": participant}
+        return {
+            "participant_id": participant,
+            "display_label": participant,
+            "role": validated_role,
+        }
+
+    def set_participant_role(
+        self, conversation_id: int, participant_id: str, role: Any = None
+    ) -> list[dict[str, Any]]:
+        """Set or clear a member's per-conversation role.
+
+        Returns the updated participants list in join order. Passing
+        ``role=None`` clears the role. Raises KeyError for an unknown
+        conversation and ValueError for a non-member or invalid role.
+        """
+        participant = str(participant_id or "").strip()
+        if not participant:
+            raise ValueError("participant_id is required")
+        validated_role = routing.validate_role(role)
+        with self._lock:
+            conv = self.connection.execute(
+                "SELECT id FROM conversations WHERE id = ?", (int(conversation_id),)
+            ).fetchone()
+            if conv is None:
+                raise KeyError(f"unknown conversation {conversation_id}")
+            member = self.connection.execute(
+                "SELECT participant_id FROM conversation_participants "
+                "WHERE conversation_id = ? AND participant_id = ?",
+                (int(conversation_id), participant),
+            ).fetchone()
+            if member is None:
+                raise ValueError(
+                    f"participant {participant!r} is not a member of "
+                    f"conversation {conversation_id}"
+                )
+            self.connection.execute(
+                "UPDATE conversation_participants SET role = ? "
+                "WHERE conversation_id = ? AND participant_id = ?",
+                (validated_role, int(conversation_id), participant),
+            )
+            return self._list_participants_locked(int(conversation_id))
+
+    def set_conversation_routing(
+        self,
+        conversation_id: int,
+        routing_mode: Any = None,
+        judge_participant: Any = _UNSET,
+    ) -> dict[str, Any]:
+        """Update a conversation's routing mode and judge participant.
+
+        Omitting ``routing_mode`` (or passing None) keeps the current
+        mode. Omitting ``judge_participant`` keeps the stored judge;
+        passing None explicitly clears it. Judge mode requires a
+        non-null judge who is a registered participant and a member
+        of the conversation.
+        """
+        with self._lock:
+            row = self.connection.execute(
+                "SELECT routing_mode, judge_participant FROM conversations "
+                "WHERE id = ?",
+                (int(conversation_id),),
+            ).fetchone()
+            if row is None:
+                raise KeyError(f"unknown conversation {conversation_id}")
+            if routing_mode is None:
+                next_mode = routing.validate_routing_mode(
+                    row["routing_mode"] or routing.DEFAULT_ROUTING_MODE
+                )
+            else:
+                next_mode = routing.validate_routing_mode(routing_mode)
+            if judge_participant is _UNSET:
+                stored_judge = row["judge_participant"]
+                next_judge = str(stored_judge).strip() if stored_judge else None
+            elif judge_participant is None:
+                next_judge = None
+            else:
+                judge_text = str(judge_participant).strip()
+                next_judge = judge_text or None
+            if next_judge is not None:
+                agent_row = self.connection.execute(
+                    "SELECT name FROM agents WHERE participant_id = ?",
+                    (next_judge,),
+                ).fetchone()
+                if agent_row is None:
+                    raise ValueError(f"unknown participant {next_judge!r}")
+                member = self.connection.execute(
+                    "SELECT participant_id FROM conversation_participants "
+                    "WHERE conversation_id = ? AND participant_id = ?",
+                    (int(conversation_id), next_judge),
+                ).fetchone()
+                if member is None:
+                    raise ValueError(
+                        f"judge participant {next_judge!r} is not a member "
+                        f"of conversation {conversation_id}"
+                    )
+            if next_mode == "judge" and next_judge is None:
+                raise ValueError(
+                    "judge_participant is required for judge routing mode"
+                )
+            self.connection.execute(
+                "UPDATE conversations SET routing_mode = ?, "
+                "judge_participant = ?, updated_at = ? WHERE id = ?",
+                (next_mode, next_judge, _utc_now(), int(conversation_id)),
+            )
+        conversation = self.get_conversation(int(conversation_id))
+        assert conversation is not None
+        return conversation
 
     def _resolve_sender_participant_locked(self, sender_text: str) -> str | None:
         """Resolve a sender string to a registered participant_id, if any."""
@@ -759,16 +903,45 @@ class BridgeStore:
         created_by: str | None = None,
         status: str = "open",
         pair_participants: Any = None,
+        routing_mode: Any = "round_robin",
+        judge_participant: Any = None,
+        member_roles: Any = None,
+        max_turns: Any = 5,
     ) -> dict[str, Any]:
         title = str(title or "").strip()
         if not title:
             raise ValueError("conversation title is required")
+        if isinstance(max_turns, bool) or not isinstance(max_turns, int) or not 1 <= max_turns <= 50:
+            raise ValueError("max_turns must be an integer between 1 and 50")
+        if routing_mode is None:
+            routing_mode = routing.DEFAULT_ROUTING_MODE
+        normalized_routing = routing.validate_routing_mode(routing_mode)
+        judge_text = (
+            str(judge_participant).strip() if judge_participant else None
+        )
+        if judge_text == "":
+            judge_text = None
+        normalized_member_roles: dict[str, str | None] = {}
+        if member_roles is not None:
+            if not isinstance(member_roles, dict):
+                raise ValueError("member_roles must be an object")
+            for raw_pid, raw_role in member_roles.items():
+                pid_text = str(raw_pid or "").strip()
+                if not pid_text:
+                    raise ValueError(
+                        "member_roles keys must be non-empty participant ids"
+                    )
+                normalized_member_roles[pid_text] = routing.validate_role(raw_role)
         now = _utc_now()
         with self._lock:
             pair_list: list[str] = []
             if pair_participants is not None:
                 if not isinstance(pair_participants, (list, tuple)):
                     raise ValueError("pair_participants must be a list")
+                if len(pair_participants) > 5:
+                    raise ValueError(
+                        "pair_participants must contain at most 5 participants"
+                    )
                 for raw in pair_participants:
                     participant = str(raw or "").strip()
                     if not participant:
@@ -782,15 +955,39 @@ class BridgeStore:
                     if agent_row is None:
                         raise ValueError(f"unknown participant {participant!r}")
                     pair_list.append(participant)
+            for pid_text in normalized_member_roles:
+                if pid_text not in pair_list:
+                    raise ValueError(
+                        f"unknown participant {pid_text!r} in member_roles"
+                    )
+            if normalized_routing == "judge" and judge_text is None:
+                raise ValueError(
+                    "judge_participant is required for judge routing mode"
+                )
+            if judge_text is not None:
+                agent_row = self.connection.execute(
+                    "SELECT name FROM agents WHERE participant_id = ?",
+                    (judge_text,),
+                ).fetchone()
+                if agent_row is None:
+                    raise ValueError(f"unknown participant {judge_text!r}")
+                if judge_text not in pair_list:
+                    raise ValueError(
+                        f"judge participant {judge_text!r} is not a member "
+                        "of the conversation"
+                    )
             cursor = self.connection.execute(
                 "INSERT INTO conversations(project_id, title, channel, status, "
-                "created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "created_by, created_at, updated_at, routing_mode, "
+                "judge_participant, max_turns) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (project_id, title, str(channel or "shared"), str(status or "open"),
-                 created_by, now, now),
+                 created_by, now, now, normalized_routing, judge_text, int(max_turns)),
             )
             cid = int(cursor.lastrowid)
             for participant in pair_list:
-                self._add_conversation_member_locked(cid, participant)
+                self._add_conversation_member_locked(
+                    cid, participant, normalized_member_roles.get(participant)
+                )
         conv = self.get_conversation(cid)
         assert conv is not None
         return conv
@@ -948,27 +1145,71 @@ class BridgeStore:
         participant_text = str(to_participant).strip() if to_participant else ""
         with self._lock:
             conv = self.connection.execute(
-                "SELECT id, auto_relay, max_turns, auto_turns_used, kickoff_first "
+                "SELECT id, auto_relay, max_turns, auto_turns_used, kickoff_first, "
+                "routing_mode, judge_participant "
                 "FROM conversations WHERE id = ?",
                 (int(conversation_id),),
             ).fetchone()
             if conv is None:
                 raise KeyError(f"unknown conversation {conversation_id}")
+            try:
+                routing_mode_value = routing.validate_routing_mode(
+                    conv["routing_mode"] or routing.DEFAULT_ROUTING_MODE
+                )
+            except ValueError:
+                routing_mode_value = routing.DEFAULT_ROUTING_MODE
+            judge_value = conv["judge_participant"]
+            judge_participant_value = (
+                str(judge_value).strip() if judge_value else None
+            ) or None
             effective_recipient = recipient
             stored_to_participant: str | None = None
             approval_state: str | None = None
             is_user = sender_text == "user"
+            participants_before = self._list_participants_locked(
+                int(conversation_id)
+            )
             members_before = [
-                entry["participant_id"]
-                for entry in self._list_participants_locked(int(conversation_id))
+                entry["participant_id"] for entry in participants_before
             ]
             sender_resolvable: str | None = None
             if not is_user:
                 sender_resolvable = self._resolve_sender_participant_locked(
                     sender_text
                 )
+            sender_member: str | None = None
+            if not is_user:
+                if sender_resolvable is not None and (
+                    sender_resolvable in members_before
+                ):
+                    sender_member = sender_resolvable
+                elif sender_text in members_before:
+                    sender_member = sender_text
+            is_judge_sender = bool(
+                routing_mode_value == "judge"
+                and judge_participant_value
+                and sender_member == judge_participant_value
+            )
+            is_judge_member_broadcast = bool(
+                routing_mode_value == "judge"
+                and not is_user
+                and not participant_text
+                and sender_member is not None
+                and not is_judge_sender
+            )
+            is_judge_plain = bool(
+                routing_mode_value == "judge"
+                and not is_user
+                and not participant_text
+                and is_judge_sender
+            )
             effective_target = participant_text
-            if not effective_target and not is_user:
+            if (
+                not effective_target
+                and not is_user
+                and not is_judge_member_broadcast
+                and not is_judge_plain
+            ):
                 # Auto-target plain messages while Auto-Talk is on, and also
                 # while paused at the turn budget: _consume_auto_turn_locked
                 # flips auto_relay off when the budget is spent, and an
@@ -980,17 +1221,33 @@ class BridgeStore:
                     max_turns >= 1 and used_turns >= max_turns
                 )
                 if auto_active and members_before:
-                    sender_member: str | None = None
-                    if sender_resolvable is not None and (
-                        sender_resolvable in members_before
-                    ):
-                        sender_member = sender_resolvable
-                    elif sender_text in members_before:
-                        sender_member = sender_text
                     if sender_member is not None:
-                        auto = routing.auto_target(members_before, sender_member)
-                        if auto is not None:
-                            effective_target = auto
+                        mentioned: str | None = None
+                        if routing_mode_value in ("mention", "round_robin"):
+                            mentioned = routing.mention_target(
+                                str(body),
+                                [
+                                    (
+                                        entry["participant_id"],
+                                        entry["display_label"],
+                                    )
+                                    for entry in participants_before
+                                ],
+                            )
+                        if mentioned is not None and mentioned != sender_member:
+                            effective_target = mentioned
+                        elif routing_mode_value == "mention":
+                            hub_target = routing.next_hub_target(
+                                members_before, sender_member
+                            )
+                            if hub_target is not None:
+                                effective_target = hub_target
+                        elif routing_mode_value == "round_robin":
+                            auto = routing.auto_target(
+                                members_before, sender_member
+                            )
+                            if auto is not None:
+                                effective_target = auto
             is_kickoff = False
             if (
                 is_user
@@ -1006,6 +1263,39 @@ class BridgeStore:
             ):
                 effective_target = members_before[0]
                 is_kickoff = True
+            if is_judge_member_broadcast:
+                stored_to_participant = None
+                approval_state = None
+                recipient_empty = effective_recipient is None or (
+                    isinstance(effective_recipient, str)
+                    and not effective_recipient.strip()
+                )
+                if recipient_empty:
+                    effective_recipient = "*"
+            elif is_judge_plain:
+                decision = self._consume_auto_turn_locked(
+                    int(conversation_id), is_user
+                )
+                if decision == "deliver":
+                    approval_state = None
+                elif decision == "pend":
+                    approval_state = "pending_approval"
+                else:
+                    needs_approval = routing.relay_gate(
+                        self.get_relay_mode(),
+                        True,
+                        is_user,
+                    )
+                    approval_state = (
+                        "pending_approval" if needs_approval else None
+                    )
+                stored_to_participant = None
+                recipient_empty = effective_recipient is None or (
+                    isinstance(effective_recipient, str)
+                    and not effective_recipient.strip()
+                )
+                if recipient_empty:
+                    effective_recipient = "*"
             if effective_target:
                 agent_row = self.connection.execute(
                     "SELECT name FROM agents WHERE participant_id = ?",
@@ -1041,13 +1331,59 @@ class BridgeStore:
                         approval_state = (
                             "pending_approval" if needs_approval else None
                         )
+            body_text = str(body)
+            stored_body = body_text
+            if approval_state is None and (
+                stored_to_participant is not None or effective_recipient == "*"
+            ):
+                member_count = len(members_before)
+                if routing_mode_value == "round_robin":
+                    prefix_applies = member_count >= 3
+                else:
+                    prefix_applies = member_count >= 2
+                if prefix_applies:
+                    sender_display = sender_text
+                    member_entry = next(
+                        (
+                            entry
+                            for entry in participants_before
+                            if entry["participant_id"] == sender_member
+                        ),
+                        None,
+                    )
+                    if member_entry is not None:
+                        sender_display = str(member_entry["display_label"])
+                    elif not is_user:
+                        display_candidate = sender_resolvable or sender_text
+                        agent_row = self.connection.execute(
+                            "SELECT display_label, participant_id FROM agents "
+                            "WHERE participant_id = ?",
+                            (display_candidate,),
+                        ).fetchone()
+                        if agent_row is None:
+                            agent_row = self.connection.execute(
+                                "SELECT display_label, participant_id FROM agents "
+                                "WHERE name = ?",
+                                (sender_text,),
+                            ).fetchone()
+                        if agent_row is not None:
+                            label_value = agent_row["display_label"]
+                            if label_value and str(label_value).strip():
+                                sender_display = str(label_value)
+                            elif agent_row["participant_id"]:
+                                sender_display = str(agent_row["participant_id"])
+                        elif sender_resolvable:
+                            sender_display = sender_resolvable
+                    prefix = f"[{sender_display}]: "
+                    if not body_text.startswith(prefix):
+                        stored_body = prefix + body_text
             cursor = self.connection.execute(
                 "INSERT INTO messages(conversation_id, sender, recipient, kind, body, "
                 "reply_to, status, created_at, to_participant, approval_state) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     int(conversation_id), sender_text, effective_recipient,
-                    normalized_kind, str(body), reply_to, "sent", now,
+                    normalized_kind, stored_body, reply_to, "sent", now,
                     stored_to_participant, approval_state,
                 ),
             )
