@@ -59,6 +59,84 @@ Gate: per site, manual browser checklist (toggle on, one full turn each way, cap
 
 Extra site catalog expansion (DeepSeek, Grok, Mistral, Perplexity, Copilot, Venice, HuggingChat candidates) only after Steps 1 to 4 pass. Catalog design from the earlier plan still applies when this step starts.
 
+## Agent Bridge v2 (PR sequence)
+
+Refined with safety deltas at kickoff: extension pairing must never hand the
+bridge token to web-page JavaScript (channel is the extension runtime
+itself); the GUI "Allow Extension" click proves the caller already holds
+the session cookie before anything is revealed; auto-inject uses the
+`scripting` permission behind the existing per-tab toggle only; the event
+stream rides the existing GUI cookie and emits event kinds only, never
+message bodies or tokens.
+
+### PR 1: Frictionless launch, zero-paste pairing, live UI
+
+1. Single-instance `python -m agent_bridge launch` plus `start-bridge.cmd`:
+   probes 6767, starts server+tunnel when offline or opens the GUI when
+   already running.
+2. Zero-paste pairing: GUI Connections "Allow Extension" (cookie-auth)
+   arms a short-lived pairing code; the extension polls with it and stores
+   the bridge token itself. No token in page URLs, no externally-connectable
+   page access needed on loopback.
+3. Auto-inject: toggling Auto-relay ON on an existing tab calls
+   `chrome.scripting.executeScript` for the content script, so stale tabs
+   recover from extension updates without manual refresh.
+4. SSE `/api/events` (GUI-cookie auth, text/event-stream): message,
+   conversation, relay, approval, agent, tunnel, remote-setting events;
+   GUI subscribes and refreshes the matching tab data immediately. The
+   existing 5s refresh stays as a safety net.
+Gate: launch idempotent (second run focuses, never double-binds); pairing
+needs cookie + one-time code; auto-injected tab relays without reload;
+new message appears in GUI without waiting for the poll tick; suite green.
+
+### PR 2: True N-way group chats, roles, quick-pair hub
+
+1. Open-Tabs Quick Picker (GUI + side panel): all open AI tabs plus
+   registered coding agents and llama.cpp endpoints; pick 2-5, one click
+   creates the chat with Auto-Talk on.
+2. N-way routing modes: Round-Robin (existing auto-target), @Mention/Hub
+   (explicit target or first member), Broadcast+Judge (all reply in
+   parallel, a chosen synthesizer posts the combined final message).
+3. Relayed messages in N-way chats carry a `[Participant Name]:` prefix.
+4. Role presets (Architect, Critic, Coder, Fact-Checker) stored per member
+   and injected into kickoff/autoreply prompts; optional local file or
+   git-diff context attachment at chat creation; Copy Markdown Summary
+   button renders the thread as markdown.
+Gate: 3-tab simulation exchanges turns under each mode; judge mode
+produces parallel replies plus exactly one synthesizer message; summary
+contains speakers and order; suite green.
+
+### PR 3: Universal coding-agent batch setup and auto-launcher
+
+1. Data-driven `compat` spec table extended to Cursor, Windsurf, Cline,
+   Roo Code, Kilo Code, Goose, Gemini CLI, Copilot CLI/VS Code,
+   Antigravity CLI/IDE, Codex, OpenCode, plus named llama.cpp endpoints.
+   Unknown formats stay unknown (never guessed writes).
+2. "Connect Selected Agents" batch action in Connections: backup-first,
+   approval-gated, handshake-verified per agent, per-agent result list.
+3. "Launch Agent Session" (approval-gated, per chat): spawns headless
+   `codex`/`opencode` in a chosen project folder, pre-wired with the
+   kickoff prompt; Stop button kills the child process tree.
+Gate: doctor on this machine reports the newly covered agents correctly;
+batch apply writes only known-format entries with backups; launched
+session exchanges one real turn and stops cleanly; suite green.
+
+### PR 4: More web chats and Click-to-Teach selector picker
+
+1. Selector profiles + catalog entries for Grok, Perplexity, DeepSeek,
+   Mistral Le Chat, Copilot, Qwen, HuggingChat, AI Studio; existing safety
+   breakers carry over (off by default, 8s+ cooldown, turn cap, kill
+   switch, secondary-account warning).
+2. "Test Tab" selector check in the panel (reports which of the six
+   selector groups resolve, without sending anything).
+3. Click-to-Teach picker: click Input Box, then Send Button, then Reply
+   Area on any page; extension generates selectors (id/test-id/aria/role+
+   text anchors), saves them to the site profile in storage, and uses them
+   immediately. No code edits.
+Gate: each new site either passes a live selector check in a real tab or
+stays documented as unverified; picker saves a profile that then relays
+one full turn; suite green.
+
 ## Global bounds (all steps)
 
 1. Work only in `small-projects/agent-bridge/`; the one outside write allowed later is the user's own coding-agent config file in Step 2, approval-gated with backup.
