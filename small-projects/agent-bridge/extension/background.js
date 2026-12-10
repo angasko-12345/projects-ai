@@ -9,6 +9,9 @@ const INJECT_ACK_TIMEOUT_MS = 15000;
 const CONVERSATION_CACHE_MS = 15000;
 const DEFAULT_COOLDOWN_SEC = 8;
 const API_TIMEOUT_MS = 15000;
+const RESUME_RELAY_KEY = "resumeRelay";
+const RESUME_MAX_AGE_SEC = 24 * 60 * 60;
+const RESUME_MAX_TABS = 20;
 
 const tabStates = new Map();
 let selectorsCache = null;
@@ -23,6 +26,8 @@ let relayPersistQueued = false;
 let relayRestorePromise = null;
 let relayRestoreCompleted = false;
 const relayStateTombstones = new Set();
+let resumeWriteQueue = Promise.resolve();
+let resumeMarkerCache = null;
 
 if (chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
   Promise.resolve(chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })).catch(function () {});
@@ -99,7 +104,9 @@ const PANEL_MESSAGE_TYPES = new Set([
   "panel-set-conversation",
   "panel-stop",
   "panel-teach-cancel",
-  "panel-radar-tabs"
+  "panel-radar-tabs",
+  "panel-resume-check",
+  "panel-resume-dismiss"
 ]);
 
 
@@ -488,6 +495,7 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
     siteForTab(tabId).then(async function (site) {
       if (site) await ensureTabIdentity(tabId, site);
       persistRelayStates();
+      if (state.autoOn) syncResumeMarkerForTab(tabId, site);
       sendToTab(tabId, {
         type: "relay-state",
         autoOn: Boolean(state.autoOn),
@@ -518,6 +526,20 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
     return false;
   }
 
+  if (type === "panel-resume-check") {
+    handlePanelResumeCheck(message).then(sendResponse).catch(function () {
+      sendResponse({ ok: true, marker: null });
+    });
+    return true;
+  }
+
+  if (type === "panel-resume-dismiss") {
+    handlePanelResumeDismiss(message).then(sendResponse).catch(function () {
+      sendResponse({ ok: true, marker: null });
+    });
+    return true;
+  }
+
   if (type === "panel-radar-tabs") {
     handlePanelRadarTabs().then(sendResponse).catch(function (error) {
       sendResponse({ ok: false, tabs: [], error: error && error.message ? error.message : "Open chat tabs could not be listed." });
@@ -534,8 +556,11 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
 
 chrome.tabs.onRemoved.addListener(function (tabId) {
   const key = Number(tabId);
+  const closingState = tabStates.get(key);
+  const closingTabKey = closingState ? closingState.tabKey || "" : "";
   setAutoDiscardable(key, true);
   tabStates.delete(key);
+  if (closingTabKey) removeResumeEntry(closingTabKey, hostForTabKey(closingTabKey)).catch(function () {});
   deletePersistedRelayState(key);
   loadPersistedIdentity().then(function () {
     delete persistedTabKeys[String(key)];
@@ -549,6 +574,8 @@ chrome.tabs.onUpdated.addListener(function (tabId, changeInfo) {
   if (changeInfo && changeInfo.url) {
     const key = Number(tabId);
     const state = stateFor(tabId);
+    const previousTabKey = state.tabKey || "";
+    if (previousTabKey) removeResumeEntry(previousTabKey, hostForTabKey(previousTabKey)).catch(function () {});
     state.autoOn = false;
     state.autoStartedAt = 0;
     state.stoppedReason = "";
@@ -588,4 +615,6 @@ chrome.runtime.onInstalled.addListener(function () {
 
 loadPersistedIdentity().then(function () {
   return restoreRelayStates();
+}).then(function () {
+  return checkResumeMarkerOnStartup();
 }).catch(function () {});

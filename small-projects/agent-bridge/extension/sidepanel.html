@@ -18,6 +18,13 @@
 <main class="stack">
   <section class="panel" aria-labelledby="relayHeading">
     <h2 id="relayHeading">Relay</h2>
+    <div id="resumeBanner" class="resume-banner" role="status" hidden>
+      <p>Auto-relay was on for this tab before the restart.</p>
+      <div class="resume-actions">
+        <button type="button" id="resumeYesButton" class="button primary">Resume Auto-relay</button>
+        <button type="button" id="resumeDismissButton" class="button secondary">Not now</button>
+      </div>
+    </div>
     <div class="field">
       <label for="conversationSelect">Conversation</label>
       <select id="conversationSelect">

@@ -188,7 +188,8 @@ function loadSidepanel(optionsOrFetch) {
       "normalizeServerUrl", "serverBase", "api", "fetchWithTimeout", "clampCooldown",
       "siteForHostname", "migrateLegacyServerUrl", "elements", "state",
       "redeemPairingCode", "refresh", "pairWithOpenTab", "bindEvents",
-      "loadRadarTabs", "testRadarTab", "teachRadarTab"
+      "loadRadarTabs", "testRadarTab", "teachRadarTab",
+      "checkResumePrompt", "resumeAutoRelay", "dismissResumePrompt", "hideResumeBanner"
     ],
     "sidepanel.js"
   );
@@ -208,6 +209,7 @@ function loadBackground(options) {
   const timers = fakeTimers();
   const sessionSets = [];
   const localSets = [];
+  const localRemoves = [];
   const tabSentMessages = [];
   const injections = [];
   let heldRelayGetCb = null;
@@ -229,6 +231,12 @@ function loadBackground(options) {
         set: function (values, cb) {
           localSets.push(Object.assign({}, values));
           Object.assign(storageData, values);
+          if (cb) cb();
+        },
+        remove: function (keys, cb) {
+          const list = Array.isArray(keys) ? keys : [keys];
+          localRemoves.push(list.slice());
+          for (const key of list) delete storageData[key];
           if (cb) cb();
         }
       },
@@ -326,7 +334,15 @@ function loadBackground(options) {
       "pollTab",
       "handlePanelTestTab",
       "handlePanelTeachStart",
-      "handlePanelRadarTabs"
+      "handlePanelRadarTabs",
+      "setAuto",
+      "handlePanelResumeCheck",
+      "handlePanelResumeDismiss",
+      "loadResumeMarker",
+      "saveResumeEntry",
+      "removeResumeEntry",
+      "checkResumeMarkerOnStartup",
+      "findResumeEntry"
     ],
     "background.js"
   );
@@ -338,6 +354,7 @@ function loadBackground(options) {
     sessionData: sessionData,
     sessionSets: sessionSets,
     localSets: localSets,
+    localRemoves: localRemoves,
     tabSentMessages: tabSentMessages,
     injections: injections,
     timers: timers,
@@ -2019,4 +2036,251 @@ test("PR2 new GUI files have ids wired and no html injection sinks", async funct
   const joined = pr2Files.join("\n");
   assert.equal(joined.includes("innerHTML"), false);
   assert.equal(joined.includes("\u2014"), false);
+});
+
+// ---- v3 PR1 auto-resume prompt after restart ----
+
+test("v3 PR1 resume marker is written on enable", async function () {
+  const loaded = loadBackground();
+  const panelSender = { id: "test-extension-id", url: "chrome-extension://test-extension-id/sidepanel.html" };
+  const responses = [];
+  loaded.listeners.message(
+    { type: "panel-set-auto", tabId: 4, autoOn: true, conversationId: "9" },
+    panelSender,
+    function (value) { responses.push(value); }
+  );
+  await flushMicrotasks(50);
+  assert.equal(responses.length, 1);
+  assert.equal(responses[0].autoOn, true);
+  const marker = loaded.storageData.resumeRelay;
+  assert.ok(marker, "resumeRelay stored in local storage");
+  assert.ok(Math.abs(marker.savedAt - Math.floor(Date.now() / 1000)) < 10, "savedAt is recent epoch seconds");
+  assert.equal(marker.tabs.length, 1);
+  assert.equal(marker.tabs[0].tabKey, "tab:chatgpt-1");
+  assert.equal(marker.tabs[0].host, "chatgpt.com");
+  assert.equal(marker.tabs[0].conversationId, "9");
+});
+
+test("v3 PR1 resume marker clears on disable, stop, and kill-all", async function () {
+  const loaded = loadBackground();
+  const panelSender = { id: "test-extension-id", url: "chrome-extension://test-extension-id/sidepanel.html" };
+  const call = async function (message) {
+    const responses = [];
+    loaded.listeners.message(message, panelSender, function (value) { responses.push(value); });
+    await flushMicrotasks(50);
+    return responses[0];
+  };
+  await call({ type: "panel-set-auto", tabId: 4, autoOn: true, conversationId: "9" });
+  await call({ type: "panel-set-auto", tabId: 5, autoOn: true, conversationId: "10" });
+  assert.equal(loaded.storageData.resumeRelay.tabs.length, 2);
+
+  await call({ type: "panel-set-auto", tabId: 4, autoOn: false });
+  assert.equal(loaded.storageData.resumeRelay.tabs.length, 1);
+  assert.equal(loaded.storageData.resumeRelay.tabs[0].tabKey, "tab:chatgpt-2");
+
+  await call({ type: "panel-stop", tabId: 5 });
+  assert.equal("resumeRelay" in loaded.storageData, false);
+
+  await call({ type: "panel-set-auto", tabId: 4, autoOn: true, conversationId: "9" });
+  assert.equal(loaded.storageData.resumeRelay.tabs.length, 1);
+  const killed = await call({ type: "panel-kill-all" });
+  assert.equal(killed.ok, true);
+  assert.equal(killed.stoppedTabs, 1);
+  assert.equal("resumeRelay" in loaded.storageData, false);
+});
+
+test("v3 PR1 panel-resume-check returns the entry only for a matching tabKey", async function () {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const loaded = loadBackground({
+    storageData: {
+      serverUrl: "http://127.0.0.1:6767",
+      token: "t",
+      resumeRelay: {
+        savedAt: nowSec,
+        tabs: [{ tabKey: "tab:chatgpt-1", host: "chatgpt.com", conversationId: "9" }]
+      }
+    }
+  });
+  await flushMicrotasks(20);
+  const match = await loaded.api.handlePanelResumeCheck({ tabId: 4, tabKey: "tab:chatgpt-1", host: "chatgpt.com" });
+  assert.equal(match.ok, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(match.marker)), { tabKey: "tab:chatgpt-1", host: "chatgpt.com", conversationId: "9" });
+  assert.equal(loaded.api.stateFor(4).autoOn, false, "check must not auto-enable");
+
+  const miss = await loaded.api.handlePanelResumeCheck({ tabId: 6, tabKey: "tab:chatgpt-2", host: "chatgpt.com" });
+  assert.equal(miss.marker, null);
+
+  const panelSender = { id: "test-extension-id", url: "chrome-extension://test-extension-id/sidepanel.html" };
+  const responses = [];
+  const panelReturn = loaded.listeners.message(
+    { type: "panel-resume-check", tabId: 4, tabKey: "tab:chatgpt-1", host: "chatgpt.com" },
+    panelSender,
+    function (value) { responses.push(value); }
+  );
+  assert.equal(panelReturn, true);
+  await flushMicrotasks(20);
+  assert.equal(responses[0].marker.conversationId, "9");
+
+  responses.length = 0;
+  const contentSender = { id: "test-extension-id", tab: { id: 4, url: "https://chatgpt.com/" } };
+  const contentReturn = loaded.listeners.message(
+    { type: "panel-resume-check", tabId: 4, tabKey: "tab:chatgpt-1" },
+    contentSender,
+    function (value) { responses.push(value); }
+  );
+  assert.equal(contentReturn, false);
+  assert.equal(responses[0].ok, false);
+});
+
+test("v3 PR1 panel-resume-check drops a marker older than 24h", async function () {
+  const oldSec = Math.floor(Date.now() / 1000) - 25 * 60 * 60;
+  const loaded = loadBackground({
+    storageData: {
+      serverUrl: "http://127.0.0.1:6767",
+      token: "t",
+      resumeRelay: {
+        savedAt: oldSec,
+        tabs: [{ tabKey: "tab:chatgpt-1", host: "chatgpt.com", conversationId: "9" }]
+      }
+    }
+  });
+  await flushMicrotasks(30);
+  const result = await loaded.api.handlePanelResumeCheck({ tabId: 4, tabKey: "tab:chatgpt-1", host: "chatgpt.com" });
+  assert.equal(result.marker, null);
+  await flushMicrotasks(20);
+  assert.equal("resumeRelay" in loaded.storageData, false);
+});
+
+test("v3 PR1 dismiss removes only that tab entry", async function () {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const loaded = loadBackground({
+    storageData: {
+      serverUrl: "http://127.0.0.1:6767",
+      token: "t",
+      resumeRelay: {
+        savedAt: nowSec,
+        tabs: [
+          { tabKey: "tab:chatgpt-1", host: "chatgpt.com", conversationId: "9" },
+          { tabKey: "tab:chatgpt-2", host: "chatgpt.com", conversationId: "10" }
+        ]
+      }
+    }
+  });
+  await flushMicrotasks(20);
+  const panelSender = { id: "test-extension-id", url: "chrome-extension://test-extension-id/sidepanel.html" };
+  const responses = [];
+  loaded.listeners.message(
+    { type: "panel-resume-dismiss", tabId: 4, tabKey: "tab:chatgpt-1", host: "chatgpt.com" },
+    panelSender,
+    function (value) { responses.push(value); }
+  );
+  await flushMicrotasks(30);
+  assert.equal(responses[0].ok, true);
+  assert.equal(loaded.storageData.resumeRelay.tabs.length, 1);
+  assert.equal(loaded.storageData.resumeRelay.tabs[0].tabKey, "tab:chatgpt-2");
+
+  await loaded.api.handlePanelResumeDismiss({ tabId: 5, tabKey: "tab:chatgpt-2", host: "chatgpt.com" });
+  await flushMicrotasks(20);
+  assert.equal("resumeRelay" in loaded.storageData, false);
+});
+
+test("v3 PR1 resume marker list is capped at 20 tabs", async function () {
+  const loaded = loadBackground();
+  await flushMicrotasks(10);
+  for (let i = 1; i <= 25; i += 1) {
+    await loaded.api.saveResumeEntry({ tabKey: "tab:chatgpt-" + i, host: "chatgpt.com", conversationId: String(i) });
+  }
+  const marker = loaded.storageData.resumeRelay;
+  assert.equal(marker.tabs.length, 20);
+  assert.equal(marker.tabs[0].tabKey, "tab:chatgpt-25");
+  assert.equal(marker.tabs[19].tabKey, "tab:chatgpt-6");
+});
+
+test("v3 PR1 sidepanel banner shows for a matching marker and resumes with the stored conversation", async function () {
+  const sent = [];
+  const api = loadSidepanel({
+    fetchImpl: async function (url) {
+      const text = String(url);
+      if (text.includes("/auto")) return jsonResponse({});
+      if (text.includes("/api/conversations/9")) return jsonResponse({ auto_turns_used: 1, max_turns: 5 });
+      return jsonResponse({});
+    },
+    onSendMessage: function (message, cb) {
+      sent.push(message);
+      if (message && message.type === "panel-resume-check") {
+        cb({ ok: true, marker: { tabKey: "tab:chatgpt-1", host: "chatgpt.com", conversationId: "9" } });
+      } else if (message && message.type === "panel-set-auto") {
+        cb({ ok: true, autoOn: true, tabKey: "tab:chatgpt-1", conversationId: "9" });
+      } else if (cb) {
+        cb(null);
+      }
+    }
+  });
+  api.elements.serverUrlInput = { value: "http://127.0.0.1:6767" };
+  api.elements.tokenInput = { value: "" };
+  api.elements.resumeBanner = stubElement("div");
+  api.elements.resumeBanner.hidden = true;
+  api.elements.resumeYesButton = stubElement("button");
+  api.elements.resumeDismissButton = stubElement("button");
+  api.elements.autoToggle = stubElement("input");
+  api.elements.stopButton = stubElement("button");
+  api.elements.testTabButton = stubElement("button");
+  api.elements.teachButton = stubElement("button");
+  api.elements.conversationSelect = stubElement("select");
+  api.elements.relayMessage = stubElement("p");
+  api.elements.turnCounter = stubElement("p");
+  api.state.site = { key: "chatgpt.com", channel: "consumer:chatgpt", label: "ChatGPT" };
+  api.state.tabId = 4;
+  api.state.tabKey = "tab:chatgpt-1";
+  api.state.autoOn = false;
+  const marker = await api.checkResumePrompt();
+  assert.equal(marker.conversationId, "9");
+  assert.equal(api.elements.resumeBanner.hidden, false);
+
+  await api.resumeAutoRelay();
+  const setAuto = sent.find(function (message) { return message.type === "panel-set-auto"; });
+  assert.ok(setAuto, "resume sends panel-set-auto");
+  assert.equal(setAuto.autoOn, true);
+  assert.equal(setAuto.conversationId, "9");
+  assert.equal(api.state.autoOn, true);
+  assert.equal(api.elements.resumeBanner.hidden, true);
+});
+
+test("v3 PR1 sidepanel dismiss hides the banner and tells the background", async function () {
+  const sent = [];
+  const api = loadSidepanel({
+    onSendMessage: function (message, cb) {
+      sent.push(message);
+      if (message && message.type === "panel-resume-check") {
+        cb({ ok: true, marker: { tabKey: "tab:chatgpt-1", host: "chatgpt.com", conversationId: "9" } });
+      } else if (cb) {
+        cb({ ok: true, marker: null });
+      }
+    }
+  });
+  api.elements.resumeBanner = stubElement("div");
+  api.elements.resumeBanner.hidden = true;
+  api.state.site = { key: "chatgpt.com", channel: "consumer:chatgpt", label: "ChatGPT" };
+  api.state.tabId = 4;
+  api.state.tabKey = "tab:chatgpt-1";
+  api.state.autoOn = false;
+  await api.checkResumePrompt();
+  assert.equal(api.elements.resumeBanner.hidden, false);
+  await api.dismissResumePrompt();
+  const dismiss = sent.find(function (message) { return message.type === "panel-resume-dismiss"; });
+  assert.ok(dismiss, "dismiss sends panel-resume-dismiss");
+  assert.equal(dismiss.tabKey, "tab:chatgpt-1");
+  assert.equal(api.elements.resumeBanner.hidden, true);
+  assert.equal(api.state.resumeMarker, null);
+});
+
+test("v3 PR1 sidepanel html has the resume banner wired", function () {
+  const html = readFileSync(path.join(extensionDir, "sidepanel.html"), "utf8");
+  assert.ok(html.includes('id="resumeBanner"'));
+  assert.ok(html.includes('id="resumeYesButton"'));
+  assert.ok(html.includes('id="resumeDismissButton"'));
+  assert.ok(html.includes("hidden"));
+  assert.ok(html.includes("Auto-relay was on for this tab before the restart."));
+  assert.ok(html.includes(">Resume Auto-relay<"));
+  assert.ok(html.includes(">Not now<"));
 });

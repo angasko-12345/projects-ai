@@ -160,6 +160,24 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     _add_connection_args(launch, suppress=True)
     _add_serve_args(launch)
+    launch.add_argument(
+        "--shortcut",
+        action="store_true",
+        help=(
+            "Create a desktop shortcut (Windows), then continue with normal "
+            "launch behavior, including starting the server if the bridge is "
+            "offline. Use with --no-browser to start the server in the "
+            "foreground without opening a browser"
+        ),
+    )
+    launch.add_argument(
+        "--tray",
+        action="store_true",
+        help=(
+            "Show a Windows system tray icon while the bridge runs; "
+            "quitting from the tray stops the tunnel and exits"
+        ),
+    )
 
     register = _subparser(sub, "register", help="Register an agent")
     _add_connection_args(register, suppress=True)
@@ -321,7 +339,44 @@ def _start_tunnel(manager: TunnelManager) -> None:
         print(f"remote MCP (tunnel) failed: {error}", flush=True)
 
 
-def _run_server(args: argparse.Namespace) -> int:
+def _start_tray_thread(tunnel_manager: Any, gui_url: str) -> threading.Thread | None:
+    """Start the tray loop on a daemon thread, or warn and return None."""
+    from .desktop import tray_available, tray_main
+
+    if not tray_available():
+        print(
+            "warning: --tray is only supported on Windows; continuing without tray",
+            file=sys.stderr,
+            flush=True,
+        )
+        return None
+
+    def _on_quit() -> None:
+        # The tray loop owns its own thread: SystemExit there would only end
+        # that thread, and serve_forever has no prompt shutdown path from
+        # here. The tunnel manager stop tree-kills its cloudflared children,
+        # so after stopping it, ending this CLI-owned process with os._exit
+        # is the clean exit path.
+        try:
+            tunnel_manager.stop()
+        except Exception:  # noqa: BLE001 - exiting anyway; stop is best effort
+            pass
+        os._exit(0)
+
+    thread = threading.Thread(
+        target=tray_main,
+        kwargs={"on_quit": _on_quit, "gui_url": gui_url},
+        daemon=True,
+        name="agent-bridge-tray",
+    )
+    thread.start()
+    return thread
+
+
+def _run_server(
+    args: argparse.Namespace,
+    on_started: Any = None,
+) -> int:
     host = str(args.host or "127.0.0.1").strip().lower()
     if host not in LOOPBACK_HOSTNAMES:
         print(f"error: --host must be a loopback host, got {args.host!r}", file=sys.stderr)
@@ -365,6 +420,11 @@ def _run_server(args: argparse.Namespace) -> int:
         "(disabled until enabled in remote settings)",
         flush=True,
     )
+    if on_started is not None:
+        try:
+            on_started(tunnel_manager)
+        except Exception as exc:  # noqa: BLE001 - a tray failure must not stop the server
+            print(f"warning: startup callback failed: {exc}", file=sys.stderr, flush=True)
     auto_tunnel = not getattr(args, "no_tunnel", False)
     if os.environ.get("AGENT_BRIDGE_TUNNEL", "").strip() == "0":
         auto_tunnel = False
@@ -405,6 +465,29 @@ def _launch(args: argparse.Namespace) -> int:
         port = DEFAULT_SERVER_PORT
     url = f"http://127.0.0.1:{port}/"
     health_url = f"http://127.0.0.1:{port}/api/health"
+    if getattr(args, "shortcut", False):
+        from .desktop import create_desktop_shortcut
+
+        try:
+            shortcut_path = create_desktop_shortcut()
+        except RuntimeError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        print(f"desktop shortcut: {shortcut_path.as_posix()}")
+    tray_on_started = None
+    if getattr(args, "tray", False):
+
+        def _tray_on_started(started_manager: Any, _url: str = url) -> None:
+            _start_tray_thread(started_manager, _url)
+
+        tray_on_started = _tray_on_started
+
+    def _delegate_to_run_server() -> int:
+        # Preserve the plain _run_server(args) call when tray is off.
+        if tray_on_started is None:
+            return _run_server(args)
+        return _run_server(args, on_started=tray_on_started)
+
     try:
         request = urllib.request.Request(health_url, method="GET")
         with urllib.request.urlopen(request, timeout=2) as response:
@@ -436,9 +519,9 @@ def _launch(args: argparse.Namespace) -> int:
             pass
         return 1
     except (OSError, urllib.error.URLError, TimeoutError):
-        return _run_server(args)
+        return _delegate_to_run_server()
     except Exception:  # noqa: BLE001 - any probe failure starts the server
-        return _run_server(args)
+        return _delegate_to_run_server()
     if status == 200:
         print(url)
         if not getattr(args, "no_browser", False):

@@ -149,6 +149,307 @@ function deletePersistedRelayState(tabId) {
   persistRelayStates();
 }
 
+function resumeSavedAtSec(savedAt) {
+  const value = Number(savedAt);
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  // Accept millisecond epochs too, by treating clearly large values as ms.
+  if (value > 100000000000) return Math.floor(value / 1000);
+  return Math.floor(value);
+}
+
+function isResumeMarkerFresh(marker, nowSec) {
+  const savedAt = resumeSavedAtSec(marker && marker.savedAt);
+  if (!savedAt) return false;
+  const now = Number.isFinite(Number(nowSec)) && Number(nowSec) > 0 ? Number(nowSec) : Math.floor(Date.now() / 1000);
+  return now - savedAt < RESUME_MAX_AGE_SEC;
+}
+
+function normalizeResumeEntry(entry) {
+  if (!entry || typeof entry !== "object") return null;
+  const tabKey = String(entry.tabKey || "").trim();
+  const host = String(entry.host || "").trim().toLowerCase();
+  if (!tabKey && !host) return null;
+  return {
+    tabKey: tabKey,
+    host: host,
+    conversationId: entry.conversationId === undefined || entry.conversationId === null || entry.conversationId === ""
+      ? null
+      : String(entry.conversationId)
+  };
+}
+
+function normalizeResumeMarker(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const savedAt = resumeSavedAtSec(raw.savedAt);
+  if (!savedAt) return null;
+  const list = Array.isArray(raw.tabs) ? raw.tabs : [];
+  const tabs = [];
+  const seen = new Set();
+  for (const item of list) {
+    const entry = normalizeResumeEntry(item);
+    if (!entry) continue;
+    const key = entry.tabKey || ("host:" + entry.host);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    tabs.push(entry);
+    if (tabs.length >= RESUME_MAX_TABS) break;
+  }
+  if (!tabs.length) return null;
+  return { savedAt: savedAt, tabs: tabs };
+}
+
+function hostForSitekey(sitekey) {
+  const wanted = String(sitekey || "").trim().toLowerCase();
+  if (!wanted) return "";
+  for (const domain of Object.keys(SITE_CHANNELS)) {
+    if (String(SITE_CHANNELS[domain].sitekey || "").toLowerCase() === wanted) return domain;
+  }
+  return "";
+}
+
+function hostForTabKey(tabKey) {
+  const parsed = parseTabKey(tabKey);
+  return parsed ? hostForSitekey(parsed.sitekey) : "";
+}
+
+function resumeLocalGet() {
+  return new Promise(function (resolve) {
+    try {
+      if (!chrome.storage || !chrome.storage.local || !chrome.storage.local.get) {
+        resolve(null);
+        return;
+      }
+      chrome.storage.local.get([RESUME_RELAY_KEY], function (items) {
+        void chrome.runtime.lastError;
+        resolve(items && items[RESUME_RELAY_KEY] ? items[RESUME_RELAY_KEY] : null);
+      });
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function resumeLocalSet(value) {
+  return new Promise(function (resolve) {
+    try {
+      if (!chrome.storage || !chrome.storage.local || !chrome.storage.local.set) {
+        resolve(false);
+        return;
+      }
+      chrome.storage.local.set({ [RESUME_RELAY_KEY]: value }, function () {
+        void chrome.runtime.lastError;
+        resolve(true);
+      });
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+function resumeLocalRemove() {
+  return new Promise(function (resolve) {
+    try {
+      if (!chrome.storage || !chrome.storage.local) {
+        resolve(false);
+        return;
+      }
+      if (chrome.storage.local.remove) {
+        chrome.storage.local.remove(RESUME_RELAY_KEY, function () {
+          void chrome.runtime.lastError;
+          resolve(true);
+        });
+        return;
+      }
+      if (chrome.storage.local.set) {
+        chrome.storage.local.set({ [RESUME_RELAY_KEY]: undefined }, function () {
+          void chrome.runtime.lastError;
+          resolve(true);
+        });
+        return;
+      }
+      resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+async function readResumeMarkerRaw() {
+  const marker = normalizeResumeMarker(await resumeLocalGet());
+  resumeMarkerCache = marker;
+  return marker;
+}
+
+async function writeResumeMarker(marker) {
+  if (!marker || !Array.isArray(marker.tabs) || !marker.tabs.length) {
+    resumeMarkerCache = null;
+    await resumeLocalRemove();
+    return null;
+  }
+  const capped = {
+    savedAt: resumeSavedAtSec(marker.savedAt) || Math.floor(Date.now() / 1000),
+    tabs: marker.tabs.slice(0, RESUME_MAX_TABS)
+  };
+  resumeMarkerCache = capped;
+  await resumeLocalSet(capped);
+  return capped;
+}
+
+function enqueueResumeWrite(task) {
+  const run = function () { return task(); };
+  const pending = resumeWriteQueue.then(run, run);
+  resumeWriteQueue = pending.catch(function () {});
+  return pending;
+}
+
+async function loadResumeMarker() {
+  try {
+    await resumeWriteQueue;
+  } catch {
+    // A failed earlier write must not block a fresh read.
+  }
+  const marker = await readResumeMarkerRaw();
+  if (!marker) return null;
+  if (!isResumeMarkerFresh(marker)) {
+    await enqueueResumeWrite(function () { return writeResumeMarker(null); });
+    return null;
+  }
+  return marker;
+}
+
+async function checkResumeMarkerOnStartup() {
+  // Startup only validates the marker. Nothing is auto-enabled here; the
+  // panel decides after a panel-resume-check for its own tab.
+  return loadResumeMarker();
+}
+
+function saveResumeEntry(entry) {
+  const normalized = normalizeResumeEntry(entry);
+  if (!normalized) return Promise.resolve(null);
+  return enqueueResumeWrite(async function () {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const existing = await readResumeMarkerRaw();
+    let tabs = existing && isResumeMarkerFresh(existing, nowSec) ? existing.tabs.slice() : [];
+    tabs = tabs.filter(function (item) {
+      if (normalized.tabKey) {
+        if (item.tabKey === normalized.tabKey) return false;
+        return item.tabKey || !normalized.host || item.host !== normalized.host;
+      }
+      return item.host !== normalized.host;
+    });
+    tabs.unshift(normalized);
+    tabs = tabs.slice(0, RESUME_MAX_TABS);
+    return writeResumeMarker({ savedAt: nowSec, tabs: tabs });
+  });
+}
+
+function removeResumeEntry(tabKey, host) {
+  const key = String(tabKey || "").trim();
+  const hostNorm = String(host || "").trim().toLowerCase();
+  if (!key && !hostNorm) return Promise.resolve(null);
+  return enqueueResumeWrite(async function () {
+    const existing = await readResumeMarkerRaw();
+    if (!existing) return null;
+    if (!isResumeMarkerFresh(existing)) return writeResumeMarker(null);
+    const tabs = existing.tabs.filter(function (item) {
+      if (key) {
+        if (item.tabKey === key) return false;
+        return item.tabKey || !hostNorm || item.host !== hostNorm;
+      }
+      return item.host !== hostNorm;
+    });
+    if (tabs.length === existing.tabs.length) return existing;
+    if (!tabs.length) return writeResumeMarker(null);
+    return writeResumeMarker({ savedAt: existing.savedAt, tabs: tabs });
+  });
+}
+
+function syncResumeMarkerForTab(tabId, site) {
+  const promise = (async function () {
+    const state = stateFor(Number(tabId));
+    let host = site && site.key ? String(site.key).toLowerCase() : "";
+    if (!host && state.tabKey) host = hostForTabKey(state.tabKey);
+    if (!host && state.sitekey) host = hostForSitekey(state.sitekey);
+    if (state.autoOn) {
+      return saveResumeEntry({
+        tabKey: state.tabKey || "",
+        host: host,
+        conversationId: state.conversationId
+      });
+    }
+    return removeResumeEntry(state.tabKey || "", host);
+  })();
+  promise.catch(function () {});
+  return promise;
+}
+
+function findResumeEntry(marker, tabKey, host) {
+  if (!marker || !Array.isArray(marker.tabs)) return null;
+  const key = String(tabKey || "").trim();
+  const hostNorm = String(host || "").trim().toLowerCase();
+  if (key) {
+    for (const entry of marker.tabs) {
+      if (entry && entry.tabKey === key) return entry;
+    }
+    if (hostNorm) {
+      for (const entry of marker.tabs) {
+        if (entry && !entry.tabKey && entry.host === hostNorm) return entry;
+      }
+    }
+    return null;
+  }
+  if (hostNorm) {
+    for (const entry of marker.tabs) {
+      if (entry && entry.host === hostNorm) return entry;
+    }
+  }
+  return null;
+}
+
+async function resolveResumeTabContext(message) {
+  let tabKey = String((message && message.tabKey) || "").trim();
+  let host = String((message && message.host) || "").trim().toLowerCase();
+  let tabId = null;
+  if (message && message.tabId !== undefined && message.tabId !== null && message.tabId !== "") {
+    const parsedTabId = Number(message.tabId);
+    if (Number.isFinite(parsedTabId)) tabId = parsedTabId;
+  }
+  if (tabId !== null) {
+    const known = tabStates.get(tabId);
+    if (!tabKey && known && known.tabKey) tabKey = String(known.tabKey);
+    if (!host) {
+      try {
+        const site = await siteForTab(tabId);
+        if (site) {
+          host = String(site.key || "").toLowerCase();
+          if (!tabKey) {
+            const ensured = await ensureTabIdentity(tabId, site);
+            if (ensured && ensured.tabKey) tabKey = String(ensured.tabKey);
+          }
+        }
+      } catch {
+        // Fall back to whatever identity the panel already sent.
+      }
+    }
+  }
+  if (!host && tabKey) host = hostForTabKey(tabKey);
+  return { tabId: tabId, tabKey: tabKey, host: host };
+}
+
+async function handlePanelResumeCheck(message) {
+  const context = await resolveResumeTabContext(message || {});
+  const marker = await loadResumeMarker();
+  if (!marker) return { ok: true, marker: null };
+  const entry = findResumeEntry(marker, context.tabKey, context.host);
+  return { ok: true, marker: entry ? Object.assign({}, entry) : null };
+}
+
+async function handlePanelResumeDismiss(message) {
+  const context = await resolveResumeTabContext(message || {});
+  await removeResumeEntry(context.tabKey, context.host);
+  return { ok: true, marker: null };
+}
+
 function loadPersistedRelayStates() {
   return new Promise(function (resolve) {
     try {
@@ -281,6 +582,7 @@ function restoreRelayStates() {
           continue;
         }
         pushState(tabId, site);
+        syncResumeMarkerForTab(tabId, site);
       }
       relayRestoreCompleted = true;
       persistRelayStates();
@@ -398,6 +700,7 @@ function markStopped(tabId, reason) {
   state.stoppedReason = reason;
   setAutoDiscardable(key, true);
   persistRelayStates();
+  syncResumeMarkerForTab(key, null);
   try {
     chrome.action.setBadgeBackgroundColor({ tabId: key, color: "#B91C1C" }, function () {
       void chrome.runtime.lastError;
@@ -541,6 +844,7 @@ function setAuto(tabId, autoOn, conversationId, site) {
     setAutoDiscardable(tabId, true);
   }
   persistRelayStates();
+  syncResumeMarkerForTab(tabId, site);
   pushState(tabId, site);
   return publicState(tabId, site);
 }
