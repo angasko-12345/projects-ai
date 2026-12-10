@@ -1456,9 +1456,6 @@ code {
     gap: 8px 12px;
   }
 
-  .kickoff-feedback {
-    width: 100%;
-  }
 }
 
 @media (max-width: 420px) {

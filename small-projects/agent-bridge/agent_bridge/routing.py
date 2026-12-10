@@ -32,8 +32,6 @@ TASK_TRANSITIONS: dict[str, frozenset[str]] = {
     "cancelled": frozenset(),
 }
 
-DEFAULT_PRESENCE_TTL_SECONDS = 90
-
 RELAY_MODES = frozenset({"direct", "pending_approval"})
 DEFAULT_RELAY_MODE = "pending_approval"
 

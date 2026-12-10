@@ -25,6 +25,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import channels, launcher, site_catalog
 from .compat import apply_batch
+from .constants import DEFAULT_MAX_TURNS, DEFAULT_SERVER_PORT, MAX_TURNS, MIN_TURNS
 from .events import get_event_bus
 from .launcher import launch_agent_session, stop_session
 from .store import BridgeStore
@@ -766,10 +767,6 @@ class Handler(BaseHTTPRequestHandler):
         header_ok = bool(header_value) and hmac.compare_digest(header_value, current)
         return cookie_ok, header_ok
 
-    def _cookie_authorized(self) -> bool:
-        cookie_ok, _header_ok = self._auth_flags()
-        return cookie_ok
-
     def _approved_host(self) -> bool:
         parsed = _split_host(self.headers.get("Host", ""))
         if parsed is None:
@@ -920,7 +917,7 @@ class Handler(BaseHTTPRequestHandler):
                 else "round_robin",
                 judge_participant=_str(data, "judge_participant") or None,
                 member_roles=member_roles,
-                max_turns=max_turns_raw if isinstance(max_turns_raw, int) and not isinstance(max_turns_raw, bool) else 5,
+                max_turns=max_turns_raw if isinstance(max_turns_raw, int) and not isinstance(max_turns_raw, bool) else DEFAULT_MAX_TURNS,
             )
             return 201, conv
         if len(head) == 2 and head[0] == "conversations" and method == "GET":
@@ -946,7 +943,7 @@ class Handler(BaseHTTPRequestHandler):
                 if (
                     isinstance(max_turns, bool)
                     or not isinstance(max_turns, int)
-                    or not 1 <= max_turns <= 50
+                    or not MIN_TURNS <= max_turns <= MAX_TURNS
                 ):
                     raise ApiError(400, "max_turns must be an integer between 1 and 50.")
                 kwargs["max_turns"] = max_turns
@@ -1605,7 +1602,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def make_server(
     host: str = "127.0.0.1",
-    port: int = 6767,
+    port: int = DEFAULT_SERVER_PORT,
     db_path: str | Path | None = None,
     token_file: str | Path | None = None,
     store: BridgeStore | None = None,
@@ -1633,7 +1630,7 @@ def make_server(
 
 def serve(
     host: str = "127.0.0.1",
-    port: int = 6767,
+    port: int = DEFAULT_SERVER_PORT,
     db_path: str | Path | None = None,
     token_file: str | Path | None = None,
     token: str | None = None,

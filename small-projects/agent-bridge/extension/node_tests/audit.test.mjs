@@ -126,7 +126,8 @@ function loadSidepanel(optionsOrFetch) {
   const storageData = {};
   const windowListeners = {};
   const sentMessages = [];
-  const source = readFileSync(path.join(extensionDir, "sidepanel.js"), "utf8");
+  const source = readFileSync(path.join(extensionDir, "channels.js"), "utf8")
+    + "\n" + readFileSync(path.join(extensionDir, "sidepanel.js"), "utf8");
   const chromeStub = opts.chrome || {
     storage: {
       local: {
@@ -273,11 +274,14 @@ function loadBackground(options) {
       }
     }
   };
-  const source = readFileSync(path.join(extensionDir, "background.js"), "utf8");
+  const source = readFileSync(path.join(extensionDir, "channels.js"), "utf8")
+    + "\n" + readFileSync(path.join(extensionDir, "background-relay.js"), "utf8")
+    + "\n" + readFileSync(path.join(extensionDir, "background.js"), "utf8");
   const sandbox = Object.assign(timers, {
     console: console,
     URL: URL,
     AbortController: AbortController,
+    importScripts: function () {},
     chrome: chrome,
     document: { addEventListener: function () {} },
     fetch: async function (url, fetchOptions) {
@@ -363,7 +367,9 @@ function loadApp(options) {
   FakeEventSource.instances = [];
   const timers = fakeTimers();
   const fetchCalls = [];
-  const source = readFileSync(appJsPath, "utf8");
+  const source = readFileSync(appJsPath, "utf8")
+    + "\n" + readFileSync(path.join(path.dirname(appJsPath), "app-chats.js"), "utf8")
+    + "\n" + readFileSync(path.join(path.dirname(appJsPath), "app-connections.js"), "utf8");
   const sandbox = Object.assign(timers, {
     console: console,
     URL: URL,

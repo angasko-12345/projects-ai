@@ -10,7 +10,9 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-DEFAULT_BASE_URL = "http://127.0.0.1:6767"
+from .constants import DEFAULT_SERVER_PORT
+
+DEFAULT_BASE_URL = f"http://127.0.0.1:{DEFAULT_SERVER_PORT}"
 
 _UNSET: Any = object()
 

@@ -16,11 +16,26 @@ import uuid
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, NotRequired, TypedDict
 
 from .compat import AGENT_SPECS
 
 logger = logging.getLogger(__name__)
+
+
+class AgentSession(TypedDict):
+    """Session dict returned by the launcher public functions."""
+
+    session_id: str
+    agent: str
+    pid: Any
+    command: list[str]
+    started_at: str
+    status: str
+    project_dir: str
+    log_path: str
+    error: NotRequired[str]
+
 
 LAUNCHABLE: dict[str, dict[str, Any]] = {
     str(spec["name"]): {
@@ -39,7 +54,7 @@ def _posix(value: Any) -> str:
     return Path(str(value).replace("\\", "/")).as_posix()
 
 
-def _public(record: dict[str, Any]) -> dict[str, Any]:
+def _public(record: dict[str, Any]) -> AgentSession:
     return dict(record["session"])
 
 
@@ -113,7 +128,7 @@ def launch_agent_session(
     prompt: str,
     db_path: str | Path | None = None,
     popen_fn: Callable[..., Any] | None = None,
-) -> dict[str, Any]:
+) -> AgentSession:
     """Spawn one launchable agent CLI and return its session dict."""
     agent_name = str(agent or "").strip()
     launch = LAUNCHABLE.get(agent_name)
@@ -158,7 +173,7 @@ def launch_agent_session(
         .isoformat(timespec="seconds")
         .replace("+00:00", "Z")
     )
-    session: dict[str, Any] = {
+    session: AgentSession = {
         "session_id": session_id,
         "agent": agent_name,
         "pid": getattr(process, "pid", None),
@@ -192,7 +207,7 @@ def launch_agent_session(
     return dict(session)
 
 
-def get_session(session_id: str) -> dict[str, Any]:
+def get_session(session_id: str) -> AgentSession:
     """Return a copy of one session dict, raising KeyError when unknown."""
     key = str(session_id)
     with _SESSIONS_LOCK:
@@ -202,13 +217,13 @@ def get_session(session_id: str) -> dict[str, Any]:
         return _public(record)
 
 
-def list_sessions() -> list[dict[str, Any]]:
+def list_sessions() -> list[AgentSession]:
     """Return copies of all known session dicts."""
     with _SESSIONS_LOCK:
         return [_public(record) for record in _SESSIONS.values()]
 
 
-def stop_session(session_id: str) -> dict[str, Any]:
+def stop_session(session_id: str) -> AgentSession:
     """Terminate a launched session, waiting briefly before killing it."""
     key = str(session_id)
     with _SESSIONS_LOCK:
@@ -247,6 +262,7 @@ spawn = launch_agent_session
 launch_session = launch_agent_session
 
 __all__ = [
+    "AgentSession",
     "LAUNCHABLE",
     "get_session",
     "launch_agent_session",

@@ -18,13 +18,13 @@
     </div>
 
     <div class="pills" aria-label="Live status">
-      <span class="pill" id="serverPill">
+      <span class="pill">
         <span class="dot dot-gray" id="serverPillDot" aria-hidden="true"></span>
         <span class="pill-label">Server</span>
         <span class="pill-value" id="connectionState">Checking</span>
         <button type="button" id="retryHealthButton" class="link-button">Retry</button>
       </span>
-      <span class="pill" id="tunnelPill">
+      <span class="pill">
         <span class="dot dot-amber" id="tunnelPillDot" aria-hidden="true"></span>
         <span class="pill-label">Tunnel</span>
         <span class="pill-value" id="tunnelPillText">Tunnel not set</span>
@@ -126,7 +126,7 @@
         <ul id="conversationList" class="conversation-list"></ul>
         <p id="conversationListEmpty" class="empty-note" hidden>No conversations yet. Create one below.</p>
 
-        <details class="new-conv" id="newConversationPanel">
+        <details class="new-conv">
           <summary>New conversation</summary>
           <form id="newConversationForm" class="stack-form" novalidate>
             <div class="field">
@@ -178,7 +178,7 @@
         </details>
       </aside>
 
-      <div class="chat-stage" id="chatStage">
+      <div class="chat-stage">
         <div class="chat-bar">
           <div class="chat-bar-top">
             <div class="chat-bar-title">
@@ -297,7 +297,7 @@
   </section>
 
   <section id="panel-waiting" role="tabpanel" aria-labelledby="tab-waiting" tabindex="-1" class="panel" hidden>
-    <div id="relay-messages">
+    <div>
       <h2 id="relayHeading" tabindex="-1">Messages waiting for your OK</h2>
       <p class="section-intro">Messages aimed at a live chat wait here until you approve, edit, or reject them. Nothing is sent until you decide.</p>
       <div class="field filter-field">
@@ -314,7 +314,7 @@
     </div>
 
     <div id="approvals" class="ruled-top tab-section">
-      <h2 id="approvalsHeading" tabindex="-1">Approvals</h2>
+      <h2 tabindex="-1">Approvals</h2>
       <p class="section-intro">Sends that need a decision wait here first. Approve or reject each one by its summary.</p>
       <p id="approvalsStatus" class="state-note" role="status">Loading pending approvals.</p>
       <ul id="approvalList" class="simple-list"></ul>
@@ -348,7 +348,7 @@
     </div>
 
     <div id="agents" class="ruled-top tab-section">
-      <h2 id="agentsHeading" tabindex="-1">Agents</h2>
+      <h2 tabindex="-1">Agents</h2>
       <p class="section-intro">Agents registered on this server. Online or offline comes from the server response, not from this page guessing.</p>
       <p id="agentsStatus" class="state-note" role="status">Loading agents.</p>
       <ul id="agentList" class="simple-list"></ul>
@@ -386,8 +386,8 @@
       <p id="sitesEmpty" class="state-note" hidden>No web chats listed yet.</p>
     </div>
 
-    <div id="extension-setup" class="ruled-top tab-section">
-      <h2 id="extensionSetupHeading" tabindex="-1">Bridge token and companion setup</h2>
+    <div class="ruled-top tab-section">
+      <h2 tabindex="-1">Bridge token and companion setup</h2>
       <p class="section-intro">The companion panel lives inside your chat tabs. It only reads a reply or presses Send when you turn Auto-relay on for that tab. With Auto-relay off it does nothing inside the page. Auto-relay stops itself at the turn limit, when a sign-in or CAPTCHA check appears, or when you select STOP.</p>
       <ol class="steps-list">
         <li>Open the extensions page (chrome://extensions or brave://extensions), turn on Developer mode, choose Load unpacked, and select the agent-bridge extension folder.</li>
@@ -420,7 +420,7 @@
       </div>
     </div>
 
-    <div id="gemini-developer-mode" class="ruled-top tab-section">
+    <div class="ruled-top tab-section">
       <h2>Gemini connection</h2>
       <p class="section-intro">Use a Gemini chat from another device through a tunnel. This section controls that connection and the tunnel in front of it.</p>
       <p class="notice notice-warn">Use a Google account you can spare. Automated use can break Google's terms, so do not connect your main account.</p>
@@ -500,7 +500,7 @@
 
   <section id="panel-tasks" role="tabpanel" aria-labelledby="tab-tasks" tabindex="-1" class="panel" hidden>
     <div id="tasks">
-      <h2 id="tasksHeading" tabindex="-1">Tasks</h2>
+      <h2 tabindex="-1">Tasks</h2>
       <p class="section-intro">Tasks grouped by status. Only the next allowed status changes appear as buttons.</p>
       <div class="field filter-field">
         <label for="taskStatusFilter">Show tasks with status</label>
@@ -557,8 +557,8 @@
       </form>
     </div>
 
-    <div id="project-context" class="ruled-top tab-section">
-      <h2 id="projectContextHeading" tabindex="-1">Project context</h2>
+    <div class="ruled-top tab-section">
+      <h2 tabindex="-1">Project context</h2>
       <p class="section-intro">Projects give conversations, tasks, and context entries a shared home on this server.</p>
 
       <form id="createProjectForm" class="stack-form" novalidate>
@@ -603,8 +603,8 @@
       </form>
     </div>
 
-    <div id="pending-responses" class="ruled-top tab-section">
-      <h2 id="pendingHeading" tabindex="-1">Messages for one agent</h2>
+    <div class="ruled-top tab-section">
+      <h2 tabindex="-1">Messages for one agent</h2>
       <p class="section-intro">Check whether any messages are addressed to a registered agent. Each check asks for messages after the last one seen for that agent.</p>
       <form id="pollForm" class="stack-form" novalidate>
         <div class="field">
@@ -624,5 +624,7 @@
 </main>
 
 <script src="/static/app.js"></script>
+<script src="/static/app-chats.js"></script>
+<script src="/static/app-connections.js"></script>
 </body>
 </html>

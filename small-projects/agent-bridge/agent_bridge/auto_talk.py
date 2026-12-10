@@ -13,6 +13,7 @@ import threading
 from typing import Any
 
 from . import channels
+from .transcript import build_kickoff_prompt, build_transcript_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -21,11 +22,6 @@ _LOCAL_ALIASES = frozenset({"llama.cpp", "llamacpp", "ollama", "local"})
 
 _scheduled_ids: set[int] = set()
 _scheduled_lock = threading.Lock()
-
-_INSTRUCTION = (
-    "Reply as {label} in a multi-agent chat. "
-    "Answer the last message directly and briefly."
-)
 
 
 def resolve_provider(recipient_or_channel: Any) -> str | None:
@@ -61,9 +57,7 @@ def _provider_label(
 def _build_prompt(store: Any, conversation_id: int, label: str) -> str:
     messages = store.list_messages(int(conversation_id), limit=1000)
     recent = messages[-20:]
-    transcript = "\n".join(f"{item['sender']}: {item['body']}" for item in recent)
-    instruction = _INSTRUCTION.format(label=label)
-    return f"{instruction}\n\n{transcript}"
+    return build_transcript_prompt(recent, label)
 
 
 def _safe_error(error: BaseException) -> str:
@@ -148,52 +142,6 @@ def schedule_autoreply(
     )
     thread.start()
     return thread
-
-
-def build_kickoff_prompt(conversation: dict[str, Any]) -> str:
-    """Return a copy-pasteable plain-text kickoff for an agent."""
-    conversation_id = int(conversation["id"])
-    channel = str(conversation.get("channel") or "shared")
-    title = str(conversation.get("title") or "")
-    max_turns = int(conversation.get("max_turns") or 5)
-    lines = [
-        f"Conversation {conversation_id} kickoff.",
-        f"Read the thread first with bridge_read_messages for conversation "
-        f"{conversation_id}.",
-        f"Then loop: use bridge_send_message with conversation {conversation_id} "
-        f"and bridge_wait_for_message with participant {channel}.",
-        f"Stop when auto_relay turns off or after {max_turns} turns.",
-        f"Echo the conversation id {conversation_id} in your messages.",
-        f"Channel: {channel}",
-        f"Title: {title}",
-        f"Max turns: {max_turns}",
-    ]
-    participants = conversation.get("participants") or []
-    if participants:
-        routing_mode = str(conversation.get("routing_mode") or "round_robin")
-        lines.append(f"Routing mode: {routing_mode}")
-        judge_participant = conversation.get("judge_participant")
-        if judge_participant:
-            lines.append(f"Judge participant: {judge_participant}")
-        member_parts: list[str] = []
-        for entry in participants:
-            if not isinstance(entry, dict):
-                continue
-            label = str(
-                entry.get("display_label")
-                or entry.get("participant_id")
-                or ""
-            ).strip()
-            if not label:
-                continue
-            role_value = entry.get("role")
-            if role_value:
-                member_parts.append(f"{label} ({role_value})")
-            else:
-                member_parts.append(label)
-        if member_parts:
-            lines.append(f"Members: {', '.join(member_parts)}")
-    return "\n".join(lines)
 
 
 __all__ = [
