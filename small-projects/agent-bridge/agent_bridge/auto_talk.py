@@ -25,10 +25,19 @@ _scheduled_lock = threading.Lock()
 
 
 def resolve_provider(recipient_or_channel: Any) -> str | None:
-    """Resolve a recipient, channel, or alias to a provider name, or None."""
+    """Resolve a recipient, channel, or alias to a provider name, or None.
+
+    A llama slot recipient/channel such as ``"llama:coder"`` resolves to
+    ``"llama:coder"``; the slot env vars are read by
+    ``channels.send_via_provider(..., slot="coder")`` at send time, so a
+    missing slot configuration surfaces as a clear ChannelNotConfigured.
+    """
     text = str(recipient_or_channel or "").strip().lower()
     if not text:
         return None
+    if text.startswith("llama:"):
+        slot = channels.normalize_slot(text[len("llama:") :])
+        return f"llama:{slot}" if slot else None
     if text.startswith("api:"):
         provider = text[len("api:") :].strip()
         return provider if provider in _API_PROVIDERS else None
@@ -47,6 +56,10 @@ def should_autoreply(conversation: dict[str, Any] | None) -> bool:
 def _provider_label(
     provider: str, message: dict[str, Any], conversation: dict[str, Any]
 ) -> str:
+    if provider.startswith("llama:"):
+        slot = channels.normalize_slot(provider[len("llama:") :])
+        if slot:
+            return f"llama:{slot}"
     if provider == "openai":
         for value in (message.get("recipient"), conversation.get("channel")):
             if str(value or "").strip().lower() in _LOCAL_ALIASES:
@@ -79,7 +92,11 @@ def _run_autoreply(
     label = _provider_label(provider, message, conversation)
     try:
         prompt = _build_prompt(store, conversation_id, label)
-        result = channels.send_via_provider(provider, prompt)
+        if provider.startswith("llama:"):
+            slot = channels.normalize_slot(provider[len("llama:") :])
+            result = channels.send_via_provider(provider, prompt, slot=slot)
+        else:
+            result = channels.send_via_provider(provider, prompt)
         reply_text = str(getattr(result, "text", "") or "")
         if not reply_text.strip():
             _post_failure(store, conversation_id, "provider returned an empty response")

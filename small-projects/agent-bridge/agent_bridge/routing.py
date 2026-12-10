@@ -19,6 +19,7 @@ MESSAGE_KINDS = frozenset(
         "task",
         "approval",
         "system",
+        "patch",
     }
 )
 

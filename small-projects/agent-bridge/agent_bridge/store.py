@@ -1086,6 +1086,59 @@ class BridgeStore:
             ).fetchone()
         return self._row_dict(row)
 
+    def propose_patch(
+        self,
+        conversation_id: int,
+        sender: str,
+        title: str,
+        diff: str,
+    ) -> dict[str, Any]:
+        """Insert a patch proposal mirroring ``propose_remote_message``.
+
+        The body is the JSON string ``{"title": ..., "diff": ...}`` with
+        kind ``"patch"`` so readers can distinguish it from a plain
+        message. Approval follows the same auto-turn / remote auto-approve
+        logic as a remote proposal.
+        """
+        diff_text = str(diff or "")
+        if len(diff_text) > 60000:
+            raise ValueError("diff exceeds 60000 character limit")
+        body = json.dumps({"title": str(title or ""), "diff": diff_text})
+        with self._lock:
+            decision = self._consume_auto_turn_locked(int(conversation_id), False)
+            message = self.add_message(
+                int(conversation_id),
+                str(sender or ""),
+                body,
+                kind="patch",
+            )
+            if decision == "deliver":
+                state = "approved"
+            elif decision == "pend":
+                state = "pending_approval"
+            else:
+                state = "approved" if self.get_remote_settings()["auto_approve"] else (
+                    "pending_approval"
+                )
+            self.connection.execute(
+                "UPDATE messages SET approval_state = ? WHERE id = ?",
+                (state, int(message["id"])),
+            )
+            row = self.connection.execute(
+                f"SELECT {_MESSAGE_COLUMNS} FROM messages WHERE id = ?",
+                (int(message["id"]),),
+            ).fetchone()
+        return self._row_dict(row)
+
+    def get_message(self, message_id: int) -> dict[str, Any] | None:
+        """Return one message by id, or None when unknown."""
+        with self._lock:
+            row = self.connection.execute(
+                f"SELECT {_MESSAGE_COLUMNS} FROM messages WHERE id = ?",
+                (int(message_id),),
+            ).fetchone()
+        return self._row_dict(row) if row else None
+
     # -- projects -----------------------------------------------------------
 
     def upsert_project(

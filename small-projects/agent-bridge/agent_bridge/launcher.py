@@ -217,6 +217,36 @@ def get_session(session_id: str) -> AgentSession:
         return _public(record)
 
 
+def read_session_output(session_id: str, max_chars: int = 8000) -> dict[str, Any]:
+    """Return ``{text, status}`` with the tail of a session log file.
+
+    Reads at most the last 32 KB of the log (seek from end) and then the
+    last ``max_chars`` characters of that tail. Unknown session raises
+    KeyError, consistent with ``get_session``.
+    """
+    key = str(session_id)
+    with _SESSIONS_LOCK:
+        record = _SESSIONS.get(key)
+        if record is None:
+            raise KeyError(key)
+        status = str(record["session"].get("status") or "")
+        log_path = record.get("log_path") or record["session"].get("log_path")
+    limit = max(0, int(max_chars)) if max_chars is not None else 8000
+    text = ""
+    if log_path is not None and limit > 0:
+        try:
+            with open(log_path, "rb") as handle:
+                handle.seek(0, 2)
+                size = handle.tell()
+                handle.seek(max(0, size - 32768))
+                raw = handle.read()
+            text = raw.decode("utf-8", errors="replace")[-limit:]
+        except OSError:
+            logger.warning("could not read launch log for session %s", key, exc_info=True)
+            text = ""
+    return {"text": text, "status": status}
+
+
 def list_sessions() -> list[AgentSession]:
     """Return copies of all known session dicts."""
     with _SESSIONS_LOCK:
@@ -268,6 +298,7 @@ __all__ = [
     "launch_agent_session",
     "launch_session",
     "list_sessions",
+    "read_session_output",
     "spawn",
     "stop_session",
 ]

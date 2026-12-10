@@ -249,7 +249,48 @@ AGENT_SPECS: tuple[dict[str, Any], ...] = (
             ("home", ".gemini/antigravity-ide/mcp_config.json", "user"),
         ),
     },
+    {
+        "name": "aider",
+        "display_name": "Aider",
+        "binary": "aider",
+        "version_args": ["--version"],
+        "snippet_kind": "none",
+        "verify": {"mode": "file_contains"},
+        "notes": [
+            "Manual setup: Aider reads .aider.conf.yml YAML; add an mcp "
+            "section by hand - bridge never guess-writes YAML."
+        ],
+        "config_candidates": (
+            ("home", ".aider.conf.yml", "user"),
+            ("project", ".aider.conf.yml", "project"),
+        ),
+    },
 )
+
+_LLAMA_SLOT_BASE_URL_RE = re.compile(r"^AGENT_BRIDGE_LLAMA_([A-Z0-9_]+)_BASE_URL$")
+
+
+def _llama_slots() -> list[dict[str, Any]]:
+    """Slots discovered from AGENT_BRIDGE_LLAMA_<SLOT>_BASE_URL env keys.
+
+    ``<SLOT>`` is upper snake in the environment and lower in the output.
+    Only booleans are reported; env values (possible secrets) never leak.
+    """
+    slots: dict[str, dict[str, Any]] = {}
+    for key in os.environ:
+        match = _LLAMA_SLOT_BASE_URL_RE.match(key)
+        if match is None:
+            continue
+        slot_upper = match.group(1)
+        slot = slot_upper.lower()
+        slots[slot] = {
+            "slot": slot,
+            "base_url_env_set": bool(os.environ.get(key, "").strip()),
+            "model_env_set": bool(
+                os.environ.get(f"AGENT_BRIDGE_LLAMA_{slot_upper}_MODEL", "").strip()
+            ),
+        }
+    return [slots[name] for name in sorted(slots)]
 
 
 def resolve_binary(name: str, which_fn: WhichFn = shutil.which) -> dict[str, Any]:
@@ -402,7 +443,11 @@ def doctor(
     generated_at = (
         datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     )
-    return {"agents": agents, "generated_at": generated_at}
+    return {
+        "agents": agents,
+        "generated_at": generated_at,
+        "llama_slots": _llama_slots(),
+    }
 
 
 class CompatApplyError(CompatError):

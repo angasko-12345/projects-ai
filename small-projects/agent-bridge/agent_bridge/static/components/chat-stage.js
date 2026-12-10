@@ -681,6 +681,120 @@ async function pauseConversationAuto() {
   // Pause keeps the turn counter. STOP is the separate control that ends Auto-Talk.
   return postConversationAuto({ auto_relay: false }, "Auto-Talk paused. The turn counter is kept.");
 }
+function parsePatchBody(text) {
+  if (typeof text !== "string") return null;
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  if (typeof parsed.title !== "string") return null;
+  if (typeof parsed.diff !== "string") return null;
+  if (!parsed.diff) return null;
+  return { title: parsed.title, diff: parsed.diff };
+}
+
+async function routePatch(messageId, select, button) {
+  const fb = el("composeFeedback");
+  const target = select && select.value ? String(select.value) : "";
+  if (!target) {
+    if (fb) setFeedback(fb, "Choose an agent first. Cause: no agent is selected on this patch. Next action: pick an agent in Route to Agent, then select Route again.", "is-error");
+    return false;
+  }
+  if (messageId === undefined || messageId === null || String(messageId) === "") {
+    if (fb) setFeedback(fb, "This patch cannot be routed. Cause: the patch message has no id. Next action: reload the conversation, then select Route again.", "is-error");
+    return false;
+  }
+  let label = target;
+  try {
+    const option = select && select.options && select.selectedIndex !== undefined
+      ? select.options[select.selectedIndex]
+      : null;
+    if (option && option.textContent) label = String(option.textContent);
+  } catch { void 0; }
+  if (button) button.disabled = true;
+  if (select) select.disabled = true;
+  try {
+    await api("/api/patches/route", {
+      method: "POST",
+      body: { message_id: messageId, to_participant: target }
+    });
+    if (fb) setFeedback(fb, "Patch routed to " + label + ".", "is-success");
+    const loadThreadFn = ab("loadThread") || loadThread;
+    if (loadThreadFn) await loadThreadFn({ quiet: true });
+    const loadConvs = ab("loadConversations");
+    if (loadConvs) await loadConvs({ quiet: true });
+    return true;
+  } catch (error) {
+    if (fb) setFeedback(fb, "Patch was not routed. Cause: " + error.message + " Next action: check the server connection in the header, then select Route again.", "is-error");
+    return false;
+  } finally {
+    if (button) button.disabled = false;
+    if (select) select.disabled = false;
+  }
+}
+
+function renderPatchCard(message, parsed) {
+  const card = make("div", "patch-card card");
+  const titleText = parsed.title && parsed.title.trim() ? parsed.title : "Patch";
+  card.appendChild(make("p", "patch-title", titleText));
+  const pre = document.createElement("pre");
+  pre.className = "patch-diff";
+  pre.textContent = parsed.diff;
+  card.appendChild(pre);
+  const actions = make("div", "patch-actions button-row");
+  const copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.className = "button secondary small patch-copy-button";
+  copyBtn.textContent = "Copy Diff";
+  copyBtn.setAttribute("aria-label", "Copy Diff");
+  copyBtn.addEventListener("click", async function () {
+    const fb = el("composeFeedback");
+    if (fb) {
+      await copyText(parsed.diff, fb, "Diff copied.", el("composeBody"));
+    } else {
+      try { await navigator.clipboard.writeText(parsed.diff); } catch { void 0; }
+    }
+  });
+  actions.appendChild(copyBtn);
+  const routeLabel = make("label", "patch-route-label", "Route to Agent");
+  const routeSelect = document.createElement("select");
+  routeSelect.className = "patch-route-select";
+  routeSelect.setAttribute("aria-label", "Route to Agent");
+  const conversation = selectedConversation();
+  const entries = conversationParticipantEntries(conversation);
+  const labels = agentLabels();
+  const options = entries.map(function (entry) {
+    return { value: participantEntryId(entry), label: participantEntryLabel(entry, labels) };
+  }).filter(function (item) { return item.value; });
+  if (options.length) {
+    rebuildSelect(routeSelect, options, false);
+    routeSelect.value = options[0].value;
+  } else {
+    const emptyOption = make("option", "", "No agents available");
+    emptyOption.value = "";
+    routeSelect.appendChild(emptyOption);
+  }
+  routeLabel.appendChild(routeSelect);
+  actions.appendChild(routeLabel);
+  const routeBtn = document.createElement("button");
+  routeBtn.type = "button";
+  routeBtn.className = "button primary small patch-route-button";
+  routeBtn.textContent = "Route";
+  routeBtn.setAttribute("aria-label", "Route");
+  routeBtn.disabled = options.length === 0;
+  routeBtn.addEventListener("click", function () {
+    routePatch(message.id, routeSelect, routeBtn);
+  });
+  actions.appendChild(routeBtn);
+  card.appendChild(actions);
+  return card;
+}
+
 function isLongReply(bodyText) {
   const text = String(bodyText || "");
   const totalLines = text ? text.split("\n").length : 0;
@@ -844,7 +958,12 @@ function renderMessages(messages) {
       head.appendChild(forkBtn);
     }
     bubble.appendChild(head);
-    bubble.appendChild(renderMessageBody(message));
+    const patch = message.kind === "patch" ? parsePatchBody(message.body || "") : null;
+    if (patch) {
+      bubble.appendChild(renderPatchCard(message, patch));
+    } else {
+      bubble.appendChild(renderMessageBody(message));
+    }
     if (message.approval_state === "pending_approval") {
       bubble.appendChild(make("span", "ok-badge", "Waiting for your OK"));
     }
@@ -1000,6 +1119,10 @@ export function initChatStage(els, deps) {
     copyExecutiveSummary: copyExecutiveSummary,
     forkFromMessage: forkFromMessage,
     wireForkButton: wireForkButton,
+    parsePatchBody: parsePatchBody,
+    routePatch: routePatch,
+    routePatchMessage: routePatch,
+    renderPatchCard: renderPatchCard,
     updateTurnProgress: updateTurnProgress,
     routingBadgeText: routingBadgeText,
     updateRoutingBadge: updateRoutingBadge
@@ -1015,5 +1138,6 @@ export {
   stopConversationAuto, stopAutoForConversation, extendTurnsByTwo, pauseConversationAuto,
   postRoutingMode, postParticipantRole, copyMarkdownSummary, buildMarkdownSummary,
   buildExecutiveSummary, copyExecutiveSummary, forkFromMessage, wireForkButton,
-  updateTurnProgress, routingBadgeText, updateRoutingBadge, isLongReply
+  updateTurnProgress, routingBadgeText, updateRoutingBadge, isLongReply,
+  parsePatchBody, routePatch, renderPatchCard
 };

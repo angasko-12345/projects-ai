@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -104,6 +105,37 @@ def _chat_completions_text(data: Any) -> str:
     return text if isinstance(text, str) else ""
 
 
+_SLOT_RE = re.compile(r"^[a-z0-9_]+$")
+
+
+def normalize_slot(slot: Any) -> str | None:
+    """Normalize a llama slot name to lower snake, or None when invalid."""
+    text = str(slot or "").strip().lower()
+    return text if text and _SLOT_RE.match(text) else None
+
+
+def resolve_slot_base_url(slot: str) -> tuple[str | None, str | None, str | None]:
+    """Resolve ``(base_url, model, wire_api)`` for a llama slot from env.
+
+    Reads ``AGENT_BRIDGE_LLAMA_<SLOT>_BASE_URL`` / ``_MODEL`` / ``_WIRE_API``
+    (and an optional ``_API_KEY`` is handled by the sender, not here) at
+    call time. Missing values come back as None so callers can report the
+    exact missing env var.
+    """
+    normalized = normalize_slot(slot)
+    if normalized is None:
+        raise ChannelNotConfigured(
+            f"llama slot {str(slot or '').strip()!r} is not configured: "
+            "slot must be lower snake case (for example 'coder')"
+        )
+    upper = normalized.upper()
+    prefix = f"AGENT_BRIDGE_LLAMA_{upper}"
+    base = os.environ.get(f"{prefix}_BASE_URL", "").strip().rstrip("/") or None
+    model = os.environ.get(f"{prefix}_MODEL", "").strip() or None
+    wire = os.environ.get(f"{prefix}_WIRE_API", "").strip().lower() or None
+    return base, model, wire
+
+
 def _extract_text(
     provider: str, data: Any, raw_text: str, wire_api: str | None = None
 ) -> str:
@@ -135,6 +167,7 @@ def send_via_provider(
     timeout: float = 30,
     base_url: str | None = None,
     wire_api: str | None = None,
+    slot: str | None = None,
 ) -> ChannelResult:
     """Send ``prompt`` through an official provider API. Env keys stay server-side.
 
@@ -142,13 +175,73 @@ def send_via_provider(
     OpenAI-compatible servers (llama.cpp llama-server, Ollama): resolution
     is argument, then AGENT_BRIDGE_OPENAI_BASE_URL /
     AGENT_BRIDGE_OPENAI_WIRE_API, then the cloud default.
+
+    A llama slot (``slot="coder"`` or provider ``"llama:coder"``) reads
+    AGENT_BRIDGE_LLAMA_<SLOT>_BASE_URL / _MODEL / _WIRE_API at call time
+    and talks the OpenAI-compatible wire format to that base URL.
     """
     name = str(provider or "").strip().lower()
     prompt_text = str(prompt or "")
     if not prompt_text.strip():
         raise ChannelError("prompt is required")
+    parsed_slot: str | None = None
+    if slot is not None:
+        parsed_slot = normalize_slot(slot)
+        if parsed_slot is None:
+            raise ChannelNotConfigured(
+                f"llama slot {str(slot).strip()!r} is not configured: "
+                "slot must be lower snake case (for example 'coder')"
+            )
+    elif name.startswith("llama:"):
+        parsed_slot = normalize_slot(name[len("llama:") :])
+    slot_active = parsed_slot is not None and (
+        slot is not None or name.startswith("llama:") or name == "llama"
+    )
+    provider_label = name
+    extract_provider = name
     openai_wire: str | None = None
-    if name == "openai":
+    if slot_active:
+        slot_name = str(parsed_slot)
+        slot_upper = slot_name.upper()
+        slot_prefix = f"AGENT_BRIDGE_LLAMA_{slot_upper}"
+        slot_base, slot_model, slot_wire = resolve_slot_base_url(slot_name)
+        wire = str(wire_api or slot_wire or "chat_completions").strip().lower()
+        if wire not in ("responses", "chat_completions"):
+            raise ChannelError(
+                f"llama slot {slot_name!r} is not configured: unsupported "
+                f"wire_api {wire!r} (expected 'responses' or 'chat_completions')"
+            )
+        openai_wire = wire
+        base = str(base_url or "").strip().rstrip("/") or slot_base
+        if not base:
+            raise ChannelNotConfigured(
+                f"llama slot {slot_name!r} is not configured: "
+                f"{slot_prefix}_BASE_URL is missing"
+            )
+        resolved_model = model or slot_model or ""
+        if not resolved_model:
+            raise ChannelNotConfigured(
+                f"llama slot {slot_name!r} is not configured: "
+                f"{slot_prefix}_MODEL is missing (or model argument)"
+            )
+        key = os.environ.get(f"{slot_prefix}_API_KEY", "").strip()
+        headers = {"Content-Type": "application/json"}
+        if key:
+            headers["Authorization"] = f"Bearer {key}"
+        if wire == "chat_completions":
+            url = f"{base}/chat/completions"
+            body_obj: dict[str, Any] = {
+                "model": resolved_model,
+                "messages": [{"role": "user", "content": prompt_text}],
+            }
+        else:
+            url = f"{base}/responses"
+            body_obj = {"model": resolved_model, "input": prompt_text}
+        provider_label = (
+            f"llama:{slot_name}" if name.startswith("llama") else name
+        )
+        extract_provider = "openai"
+    elif name == "openai":
         wire = str(
             wire_api or os.environ.get("AGENT_BRIDGE_OPENAI_WIRE_API") or "responses"
         ).strip().lower()
@@ -232,23 +325,27 @@ def send_via_provider(
     except ChannelError:
         raise
     except Exception as error:  # noqa: BLE001 - transport failures become ChannelError
-        raise ChannelError(f"{name} request failed: {error}") from error
+        raise ChannelError(f"{provider_label} request failed: {error}") from error
 
     if response_bytes and len(response_bytes) > _MAX_RESPONSE_BYTES:
-        raise ChannelError(f"{name} response exceeded the size limit")
+        raise ChannelError(f"{provider_label} response exceeded the size limit")
     raw_text = response_bytes.decode("utf-8", errors="replace") if response_bytes else ""
     if not 200 <= int(status) < 300:
         # Never include headers or keys here; the provider body is truncated.
         raise ChannelError(
-            f"{name} request failed with status {int(status)}: {_truncate(raw_text)}"
+            f"{provider_label} request failed with status {int(status)}: "
+            f"{_truncate(raw_text)}"
         )
     try:
         parsed: Any = json.loads(raw_text) if raw_text else {}
     except ValueError:
         parsed = {}
-    text = _extract_text(name, parsed, raw_text, wire_api=openai_wire)
+    text = _extract_text(extract_provider, parsed, raw_text, wire_api=openai_wire)
     return ChannelResult(
-        text=text, provider=name, model=str(resolved_model), raw_status=int(status)
+        text=text,
+        provider=provider_label,
+        model=str(resolved_model),
+        raw_status=int(status),
     )
 
 
@@ -256,5 +353,7 @@ __all__ = [
     "ChannelError",
     "ChannelNotConfigured",
     "ChannelResult",
+    "normalize_slot",
+    "resolve_slot_base_url",
     "send_via_provider",
 ]

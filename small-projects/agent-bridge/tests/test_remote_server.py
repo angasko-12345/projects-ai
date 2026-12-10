@@ -563,6 +563,7 @@ class RemoteServerTests(unittest.TestCase):
                 "bridge_list_conversations",
                 "bridge_poll_messages",
                 "bridge_propose_message",
+                "bridge_propose_patch",
                 "bridge_read_messages",
             ],
         )

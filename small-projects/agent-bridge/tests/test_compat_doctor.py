@@ -82,6 +82,7 @@ class CompatDoctorTests(unittest.TestCase):
                 "copilot-cli",
                 "copilot-vscode",
                 "antigravity-ide",
+                "aider",
             ],
         )
         for agent in result["agents"]:

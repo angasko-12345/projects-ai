@@ -3,7 +3,7 @@
 // delete chat, and the launch agent session block.
 // ES module. Talks only to the locked lib contract plus window registries.
 import { api, copyText } from "../lib/api.mjs";
-import { setNote, setFeedback, showFeedback, buildAgentLabelMap, participantLabel } from "../lib/dom.mjs";
+import { setNote, setFeedback, showFeedback, rebuildSelect, buildAgentLabelMap, participantLabel } from "../lib/dom.mjs";
 
 let ctx = { els: {}, deps: {}, store: null, state: null };
 
@@ -563,13 +563,183 @@ async function deleteSelectedChat() {
     if (renderAuto) renderAuto(selectedConversation());
   }
 }
-// ---------- Launch agent session ----------
+// ---------- Launch agent session: recent folders and Git attach ----------
+function recentFolderPaths(projects) {
+  const seen = new Set();
+  const out = [];
+  for (const project of (Array.isArray(projects) ? projects : [])) {
+    const value = project && project.root_path !== undefined && project.root_path !== null
+      ? String(project.root_path).trim()
+      : "";
+    if (!value || seen.has(value)) continue;
+    seen.add(value);
+    out.push(value);
+  }
+  return out;
+}
+
+function populateRecentFolders() {
+  const select = el("launchRecentFolders");
+  if (!select) return;
+  const state = resolveState();
+  const paths = recentFolderPaths(state.projects);
+  const options = [{ value: "", label: "Choose a recent folder" }].concat(
+    paths.map(function (path) { return { value: path, label: path }; })
+  );
+  try {
+    rebuildSelect(select, options, true);
+  } catch { void 0; }
+  const input = el("launchProjectInput");
+  const current = input ? String(input.value || "").trim() : "";
+  if (current && paths.includes(current)) {
+    try { select.value = current; } catch { void 0; }
+  }
+}
+
+function launchFolderValue() {
+  const input = el("launchProjectInput");
+  return input ? String(input.value || "").trim() : "";
+}
+
+function gitCount(value) {
+  if (Array.isArray(value)) return value.length;
+  const count = Number(value);
+  return Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+}
+
+function summarizeGitStatus(data) {
+  const branch = data && data.branch ? String(data.branch) : "";
+  const changed = gitCount(data && data.changed);
+  const staged = gitCount(data && data.staged);
+  const untracked = gitCount(data && data.untracked);
+  const parts = [];
+  if (branch) parts.push("Branch " + branch);
+  if ((data && data.clean) || (!changed && !staged && !untracked)) {
+    parts.push("clean");
+    return parts.join(" \u00b7 ");
+  }
+  parts.push(changed + " changed");
+  parts.push(staged + " staged");
+  if (untracked) parts.push(untracked + " untracked");
+  return parts.join(" \u00b7 ");
+}
+
 function updateLaunchControls() {
-  const button = el("launchAgentButton");
-  if (!button) return;
   const state = resolveState();
   const hasConversation = Boolean(selectedConversation());
-  button.disabled = !hasConversation || Boolean(state.launchBusy);
+  const button = el("launchAgentButton");
+  if (button) button.disabled = !hasConversation || Boolean(state.launchBusy);
+  populateRecentFolders();
+  const folder = launchFolderValue();
+  const gitDisabled = !hasConversation || !folder || Boolean(state.gitBusy);
+  const statusButton = el("gitStatusButton");
+  if (statusButton) statusButton.disabled = gitDisabled;
+  const diffButton = el("gitDiffButton");
+  if (diffButton) diffButton.disabled = gitDisabled;
+}
+
+function gitFeedbackNode() {
+  return el("launchFeedback");
+}
+
+async function requestGitStatus() {
+  const state = resolveState();
+  if (state.gitBusy) return false;
+  const fb = gitFeedbackNode();
+  const conversation = selectedConversation();
+  if (!conversation) {
+    if (fb) showFeedback(fb, "Select a conversation first, then select Git status again.", "is-error");
+    updateLaunchControls();
+    return false;
+  }
+  const folder = launchFolderValue();
+  if (!folder) {
+    if (fb) showFeedback(fb, "Type or pick a project folder first. Cause: the project folder box is empty. Next action: type a folder on this machine or choose a recent folder, then select Git status again.", "is-error");
+    const input = el("launchProjectInput");
+    if (input && typeof input.focus === "function") input.focus();
+    return false;
+  }
+  patchState({ gitBusy: true });
+  updateLaunchControls();
+  const statusButton = el("gitStatusButton");
+  if (statusButton) statusButton.disabled = true;
+  const diffButton = el("gitDiffButton");
+  if (diffButton) diffButton.disabled = true;
+  try {
+    const data = await api("/api/git/status", { method: "POST", body: { project_dir: folder } });
+    const summary = summarizeGitStatus(data);
+    if (fb) showFeedback(fb, summary, "is-success");
+    return true;
+  } catch (error) {
+    if (fb) showFeedback(fb, "Git status was not loaded. Cause: " + error.message + " Next action: check the server connection in the header and that the project folder is on this machine, then select Git status again.", "is-error");
+    return false;
+  } finally {
+    patchState({ gitBusy: false });
+    updateLaunchControls();
+  }
+}
+
+async function requestGitDiff() {
+  const state = resolveState();
+  if (state.gitBusy) return false;
+  const fb = gitFeedbackNode();
+  const composeFb = el("composeFeedback");
+  const conversation = selectedConversation();
+  if (!conversation) {
+    if (fb) showFeedback(fb, "Select a conversation first, then select Git diff again.", "is-error");
+    updateLaunchControls();
+    return false;
+  }
+  const folder = launchFolderValue();
+  if (!folder) {
+    if (fb) showFeedback(fb, "Type or pick a project folder first. Cause: the project folder box is empty. Next action: type a folder on this machine or choose a recent folder, then select Git diff again.", "is-error");
+    const input = el("launchProjectInput");
+    if (input && typeof input.focus === "function") input.focus();
+    return false;
+  }
+  patchState({ gitBusy: true });
+  updateLaunchControls();
+  const statusButton = el("gitStatusButton");
+  if (statusButton) statusButton.disabled = true;
+  const diffButton = el("gitDiffButton");
+  if (diffButton) diffButton.disabled = true;
+  try {
+    const data = await api("/api/git/diff", { method: "POST", body: { project_dir: folder } });
+    const text = data && data.text ? String(data.text) : "";
+    if (!text.trim()) {
+      const note = "Git diff is empty for this folder. Nothing was attached. Next action: make a change in the folder, then select Git diff again if you want to attach it.";
+      if (fb) showFeedback(fb, note, "is-approval");
+      if (composeFb) setFeedback(composeFb, note, "is-approval");
+      return false;
+    }
+    let body = "Git diff (" + folder + "):\n" + text;
+    if (data && data.truncated) body += "\n\n(Diff truncated by the server.)";
+    await api("/api/conversations/" + encodeURIComponent(conversation.id) + "/messages", {
+      method: "POST",
+      body: { sender: "user", kind: "context", body: body }
+    });
+    const doneText = "Git diff attached to this conversation." + (data && data.truncated ? " The diff was truncated by the server." : "");
+    if (fb) showFeedback(fb, doneText, "is-success");
+    if (composeFb) setFeedback(composeFb, doneText, "is-success");
+    const loadThread = ab("loadThread");
+    if (loadThread) await loadThread({ quiet: true });
+    const loadConvs = ab("loadConversations");
+    if (loadConvs) await loadConvs({ quiet: true });
+    const updateChrome = ab("updateThreadChrome");
+    if (updateChrome) {
+      const fresh = selectedConversation();
+      if (fresh) updateChrome(fresh);
+    }
+    return true;
+  } catch (error) {
+    const message = "Git diff was not attached. Cause: " + error.message + " Next action: check the server connection in the header and that the project folder is on this machine, then select Git diff again.";
+    if (fb) showFeedback(fb, message, "is-error");
+    if (composeFb) setFeedback(composeFb, message, "is-error");
+    return false;
+  } finally {
+    patchState({ gitBusy: false });
+    updateLaunchControls();
+  }
 }
 function setLaunchDecisionVisible(visible) {
   const approve = el("launchApproveButton");
@@ -775,6 +945,27 @@ export function initComposer(els, deps) {
   if (launchReject) launchReject.addEventListener("click", function () { decideLaunch("reject"); });
   const launchStop = el("launchStopButton");
   if (launchStop) launchStop.addEventListener("click", function () { stopLaunchSession(); });
+  const launchProject = el("launchProjectInput");
+  if (launchProject) launchProject.addEventListener("input", function () { updateLaunchControls(); });
+  const recentFolders = el("launchRecentFolders");
+  if (recentFolders) {
+    recentFolders.addEventListener("change", function () {
+      const value = recentFolders.value ? String(recentFolders.value).trim() : "";
+      if (!value) return;
+      const input = el("launchProjectInput");
+      if (input) input.value = value;
+      updateLaunchControls();
+    });
+  }
+  const gitStatusBtn = el("gitStatusButton");
+  if (gitStatusBtn) gitStatusBtn.addEventListener("click", function () { requestGitStatus(); });
+  const gitDiffBtn = el("gitDiffButton");
+  if (gitDiffBtn) gitDiffBtn.addEventListener("click", function () { requestGitDiff(); });
+  const composerStore = ctx.store || (typeof window !== "undefined" && window.AB && window.AB.store);
+  if (composerStore && typeof composerStore.subscribe === "function") {
+    composerStore.subscribe(function () { populateRecentFolders(); });
+  }
+  populateRecentFolders();
   updateLaunchControls();
   const apiObj = {
     saveComposerDraft: saveComposerDraft,
@@ -790,6 +981,13 @@ export function initComposer(els, deps) {
     proposeLaunch: proposeLaunch,
     decideLaunch: decideLaunch,
     stopLaunchSession: stopLaunchSession,
+    recentFolderPaths: recentFolderPaths,
+    populateRecentFolders: populateRecentFolders,
+    summarizeGitStatus: summarizeGitStatus,
+    requestGitStatus: requestGitStatus,
+    loadGitStatus: requestGitStatus,
+    requestGitDiff: requestGitDiff,
+    loadGitDiff: requestGitDiff,
     findMentionQuery: findMentionQuery,
     parseSlashCommand: parseSlashCommand,
     validateAttachmentFile: validateAttachmentFile,
@@ -807,6 +1005,8 @@ export {
   copyKickoffPrompt, deleteSelectedChat, resetDeleteChatButton,
   updateLaunchControls, setLaunchDecisionVisible, showLaunchSession,
   proposeLaunch, decideLaunch, stopLaunchSession,
+  recentFolderPaths, populateRecentFolders, summarizeGitStatus,
+  requestGitStatus, requestGitDiff,
   addDroppedFiles, clearAttachments, renderAttachmentChips,
   updateMentionPopup, insertMention, hideMentionPopup
 };

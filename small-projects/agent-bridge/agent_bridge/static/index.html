@@ -266,7 +266,17 @@
                 <label for="launchProjectInput">Project folder</label>
                 <input id="launchProjectInput" type="text" autocomplete="off" spellcheck="false" placeholder="Project folder on this machine">
               </div>
+              <div class="field launch-field launch-recent-field">
+                <label for="launchRecentFolders">Recent folders</label>
+                <select id="launchRecentFolders">
+                  <option value="" selected>Choose a recent folder</option>
+                </select>
+              </div>
               <button type="button" id="launchAgentButton" class="button primary" disabled>Launch agent session</button>
+            </div>
+            <div class="button-row launch-git-row">
+              <button type="button" id="gitStatusButton" class="button secondary small" disabled>Git status</button>
+              <button type="button" id="gitDiffButton" class="button secondary small" disabled>Git diff</button>
             </div>
             <p id="launchFeedback" class="feedback" role="status" aria-live="polite"></p>
             <div class="button-row launch-actions">
@@ -309,6 +319,14 @@
           <div id="inspectorParticipants"></div>
           <h4>Attached context</h4>
           <div id="inspectorContext"><p class="empty-note">No attached context yet.</p></div>
+          <div id="inspectorLaunchOutput" class="inspector-launch-section" hidden>
+            <h4>Agent output</h4>
+            <p id="inspectorLaunchStatus" class="field-note" role="status"></p>
+            <pre id="inspectorLaunchOutputText" class="inspector-launch-output" aria-live="polite"></pre>
+            <div class="button-row">
+              <button type="button" id="inspectorLaunchStopButton" class="button danger small">Stop agent session</button>
+            </div>
+          </div>
           <h4>Routing</h4>
           <div id="inspectorRouting"></div>
         </aside>

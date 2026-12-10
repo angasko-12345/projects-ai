@@ -32,6 +32,7 @@ EXPECTED_NAMES = {
     "copilot-cli",
     "copilot-vscode",
     "antigravity-ide",
+    "aider",
 }
 
 JSON_STD_AGENTS = ("cursor", "windsurf", "cline", "roo", "kilo", "antigravity-ide")
@@ -50,7 +51,7 @@ class SpecTableTests(unittest.TestCase):
         names = {spec["name"] for spec in AGENT_SPECS}
         self.assertEqual(names, EXPECTED_NAMES)
         # The task text says 13 but lists 5 existing plus 9 new names.
-        self.assertEqual(len(names), 14)
+        self.assertEqual(len(names), 15)
 
     def test_each_spec_has_data_driven_fields(self):
         for spec in AGENT_SPECS:
