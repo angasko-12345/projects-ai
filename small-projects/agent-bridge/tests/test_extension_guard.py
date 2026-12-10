@@ -14,6 +14,13 @@ CHAT_HOSTS = [
     "https://claude.ai/*",
     "https://aistudio.google.com/*",
     "https://gemini.google.com/*",
+    "https://grok.com/*",
+    "https://www.perplexity.ai/*",
+    "https://chat.deepseek.com/*",
+    "https://chat.mistral.ai/*",
+    "https://copilot.microsoft.com/*",
+    "https://qwen.ai/*",
+    "https://huggingface.co/*",
 ]
 SELECTOR_FIELDS = [
     "assistantMessage",

@@ -15,9 +15,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import routing
+from . import routing, site_catalog
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 TAB_PARTICIPANT_RE = re.compile(r"^tab:[a-z0-9][a-z0-9-]*$")
 
@@ -175,6 +175,14 @@ _V6_STATEMENTS: tuple[str, ...] = (
     "ALTER TABLE conversation_participants ADD COLUMN role TEXT",
 )
 
+_V7_STATEMENTS: tuple[str, ...] = (
+    "CREATE TABLE IF NOT EXISTS site_profiles ("
+    "host TEXT PRIMARY KEY, "
+    "selectors TEXT NOT NULL, "
+    "source TEXT NOT NULL DEFAULT 'teach', "
+    "updated_at TEXT NOT NULL)",
+)
+
 _MIGRATIONS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
     (
         1,
@@ -207,6 +215,11 @@ _MIGRATIONS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
         "n-way routing: conversation routing_mode and judge_participant, "
         "participant role",
         _V6_STATEMENTS,
+    ),
+    (
+        7,
+        "site profiles: site_profiles teach overrides keyed by host",
+        _V7_STATEMENTS,
     ),
 )
 
@@ -600,6 +613,116 @@ class BridgeStore:
                     (_REMOTE_AUTO_APPROVE_KEY, "true" if auto_approve else "false"),
                 )
         return self.get_remote_settings()
+
+    # -- site profiles ----------------------------------------------------------
+
+    @staticmethod
+    def _site_host_text(host: Any) -> str:
+        return str(host or "").strip().lower().rstrip(".")
+
+    def get_site_profile(self, host: Any) -> dict[str, Any] | None:
+        host_text = self._site_host_text(host)
+        if not host_text:
+            return None
+        with self._lock:
+            row = self.connection.execute(
+                "SELECT host, selectors, source, updated_at "
+                "FROM site_profiles WHERE host = ?",
+                (host_text,),
+            ).fetchone()
+        if row is None:
+            return None
+        selectors = _parse_json(row["selectors"], {})
+        if not isinstance(selectors, dict):
+            selectors = {}
+        return {
+            "host": str(row["host"]),
+            "selectors": selectors,
+            "source": str(row["source"]),
+            "updated_at": row["updated_at"],
+        }
+
+    def set_site_profile(
+        self, host: Any, selectors: Any, source: str = "teach"
+    ) -> dict[str, Any]:
+        """Store a taught selector profile for a host, merged over the catalog.
+
+        Partial profiles are accepted: any of the six selector fields not
+        supplied is filled from the catalog entry for the host when one
+        exists. Fields still missing after that merge, supplied fields
+        that are not non-empty lists of non-empty strings, unknown field
+        names, and empty hosts all raise ValueError.
+        """
+        if not isinstance(host, str) or not host.strip():
+            raise ValueError("host is required and must be a non-empty string")
+        host_text = self._site_host_text(host)
+        if not host_text:
+            raise ValueError("host is required and must be a non-empty string")
+        if not isinstance(selectors, dict):
+            raise ValueError("selectors must be an object")
+        unknown = [
+            str(field)
+            for field in selectors
+            if field not in site_catalog.SELECTOR_FIELDS
+        ]
+        if unknown:
+            raise ValueError(
+                f"unknown selector fields: {', '.join(sorted(unknown))}"
+            )
+        catalog_entry = site_catalog.get_site(host_text)
+        catalog_selectors = (
+            catalog_entry["selectors"] if catalog_entry is not None else {}
+        )
+        merged: dict[str, list[str]] = {}
+        missing: list[str] = []
+        for field in site_catalog.SELECTOR_FIELDS:
+            if field in selectors:
+                value = selectors[field]
+                if not isinstance(value, list) or not value:
+                    raise ValueError(
+                        f"selectors.{field} must be a non-empty list "
+                        "of non-empty strings"
+                    )
+                cleaned: list[str] = []
+                for item in value:
+                    if not isinstance(item, str) or not item.strip():
+                        raise ValueError(
+                            f"selectors.{field} must be a non-empty list "
+                            "of non-empty strings"
+                        )
+                    cleaned.append(item.strip())
+                merged[field] = cleaned
+            elif field in catalog_selectors:
+                merged[field] = [str(item) for item in catalog_selectors[field]]
+            else:
+                missing.append(field)
+        if missing:
+            raise ValueError(
+                f"missing selector fields for {host_text}: {', '.join(missing)}"
+            )
+        source_text = str(source or "teach").strip() or "teach"
+        now = _utc_now()
+        with self._lock:
+            self.connection.execute(
+                "INSERT INTO site_profiles(host, selectors, source, updated_at) "
+                "VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(host) DO UPDATE SET selectors = excluded.selectors, "
+                "source = excluded.source, updated_at = excluded.updated_at",
+                (host_text, json.dumps(merged), source_text, now),
+            )
+        profile = self.get_site_profile(host_text)
+        assert profile is not None
+        return profile
+
+    def delete_site_profile(self, host: Any) -> bool:
+        host_text = self._site_host_text(host)
+        if not host_text:
+            return False
+        with self._lock:
+            cursor = self.connection.execute(
+                "DELETE FROM site_profiles WHERE host = ?", (host_text,)
+            )
+        return cursor.rowcount > 0
 
     def propose_remote_message(
         self,

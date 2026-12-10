@@ -4,7 +4,14 @@ const HOST_CHANNELS = [
   ["chatgpt.com", "consumer:chatgpt", "ChatGPT"],
   ["claude.ai", "consumer:claude", "Claude"],
   ["gemini.google.com", "consumer:gemini", "Gemini"],
-  ["aistudio.google.com", "consumer:aistudio", "AI Studio"]
+  ["aistudio.google.com", "consumer:aistudio", "AI Studio"],
+  ["grok.com", "consumer:grok", "Grok"],
+  ["perplexity.ai", "consumer:perplexity", "Perplexity"],
+  ["chat.deepseek.com", "consumer:deepseek", "DeepSeek"],
+  ["chat.mistral.ai", "consumer:mistral", "Mistral"],
+  ["copilot.microsoft.com", "consumer:copilot", "Copilot"],
+  ["qwen.ai", "consumer:qwen", "Qwen"],
+  ["huggingface.co", "consumer:huggingchat", "HuggingChat"]
 ];
 const DEFAULT_SERVER = "http://127.0.0.1:6767";
 const UNSUPPORTED_TEXT = "No supported chat in this tab. Open ChatGPT, Claude, AI Studio, or Gemini.";
@@ -19,7 +26,8 @@ const state = {
   connected: null,
   counterTimer: null,
   tabKey: "",
-  label: ""
+  label: "",
+  teachActive: false
 };
 
 function byId(id) {
@@ -64,6 +72,94 @@ function setFeedback(node, text, kind) {
   node.textContent = text || "";
   node.classList.remove("is-success", "is-error");
   if (kind) node.classList.add(kind);
+}
+
+function setTeachResult(text, kind) {
+  if (!elements.teachResult) return;
+  elements.teachResult.textContent = text || "";
+  elements.teachResult.classList.remove("is-success", "is-error");
+  if (kind) elements.teachResult.classList.add(kind);
+  elements.teachResult.hidden = !text;
+}
+
+function testCount(data, field) {
+  if (!data) return 0;
+  const counts = data.counts && typeof data.counts === "object" ? data.counts : {};
+  if (typeof counts[field] === "number") return counts[field];
+  if (typeof data[field] === "number") return data[field];
+  return 0;
+}
+
+function renderTestLines(lines) {
+  if (!elements.testTabResult) return;
+  clearNode(elements.testTabResult);
+  for (const line of lines) {
+    const row = document.createElement("p");
+    row.className = "test-result-line";
+    row.textContent = line;
+    elements.testTabResult.appendChild(row);
+  }
+  elements.testTabResult.hidden = lines.length === 0;
+}
+
+function renderTestResult(data) {
+  if (!data || data.ok === false) {
+    const detail = data && data.error ? String(data.error) : "This tab did not answer. Reload this chat tab, then try Test this tab again.";
+    renderTestLines([detail, "Nothing was sent."]);
+    return;
+  }
+  const composerVisible = data.composerVisible === true || data.visibleComposer === true || testCount(data, "composer") > 0;
+  renderTestLines([
+    composerVisible ? "Message box: found" : "Message box: not found yet",
+    testCount(data, "sendButton") > 0 ? "Send button: found" : "Send button: not found yet (it may appear after typing)",
+    testCount(data, "assistantMessage") > 0 ? "Reply area: found" : "Reply area: not found yet",
+    testCount(data, "loginMarker") > 0 ? "Sign-in check: a sign-in prompt was found on this page" : "Sign-in check: clear",
+    testCount(data, "captchaMarker") > 0 ? "CAPTCHA check: a check was found on this page" : "CAPTCHA check: clear",
+    testCount(data, "streamingIndicator") > 0 ? "Reply in progress: shown" : "Reply in progress: not shown",
+    "Nothing was sent."
+  ]);
+}
+
+async function testThisTab() {
+  if (!elements.testTabButton) return;
+  if (!state.site || state.tabId === null || state.tabId === undefined) {
+    renderTestLines(["Open a supported chat tab first, then select Test this tab again.", "Nothing was sent."]);
+    return;
+  }
+  elements.testTabButton.disabled = true;
+  renderTestLines(["Testing this tab. Nothing will be sent."]);
+  try {
+    const response = await sendToBackground({ type: "panel-test-tab", tabId: state.tabId });
+    renderTestResult(response);
+  } catch (error) {
+    renderTestResult({ ok: false, error: "This tab did not answer. Reload this chat tab, then try Test this tab again." });
+  } finally {
+    elements.testTabButton.disabled = !state.site;
+  }
+}
+
+async function teachThisSite() {
+  if (!elements.teachButton) return;
+  if (!state.site || state.tabId === null || state.tabId === undefined) {
+    setTeachResult("Open a supported chat tab first, then select Click-to-Teach again.", "is-error");
+    return;
+  }
+  elements.teachButton.disabled = true;
+  try {
+    const response = await sendToBackground({ type: "panel-teach-start", tabId: state.tabId });
+    if (!response || response.ok === false) {
+      state.teachActive = false;
+      elements.teachButton.disabled = false;
+      setTeachResult(response && response.error ? String(response.error) : "Click-to-Teach could not start in this tab. Reload this chat tab, then try again.", "is-error");
+      return;
+    }
+    state.teachActive = true;
+    setTeachResult("Click-to-Teach is on in the tab. Click the message box there, then follow the steps. Press Escape to stop.", "");
+  } catch (error) {
+    state.teachActive = false;
+    elements.teachButton.disabled = false;
+    setTeachResult("Click-to-Teach could not start in this tab. Reload this chat tab, then try again.", "is-error");
+  }
 }
 
 async function parseJson(response) {
@@ -336,6 +432,8 @@ function updateRelayControls() {
   elements.autoToggle.checked = state.autoOn;
   elements.autoToggle.disabled = !state.site || state.conversations.length === 0;
   elements.stopButton.disabled = !state.autoOn;
+  if (elements.testTabButton) elements.testTabButton.disabled = !state.site;
+  if (elements.teachButton) elements.teachButton.disabled = !state.site || state.teachActive;
 }
 
 function stopCounter() {
@@ -385,6 +483,7 @@ async function refresh() {
   const detected = await detectTab();
   state.tabId = detected.tabId;
   state.site = detected.site;
+  state.teachActive = false;
   if (!state.site) {
     state.autoOn = false;
     state.conversationId = null;
@@ -722,6 +821,18 @@ function bindEvents() {
     });
   }
 
+  if (elements.testTabButton) {
+    elements.testTabButton.addEventListener("click", function () {
+      testThisTab();
+    });
+  }
+
+  if (elements.teachButton) {
+    elements.teachButton.addEventListener("click", function () {
+      teachThisSite();
+    });
+  }
+
   if (elements.killAllButton) {
     elements.killAllButton.addEventListener("click", async function () {
       elements.killAllButton.disabled = true;
@@ -769,6 +880,18 @@ function bindEvents() {
         if (state.autoOn) startCounter();
         else stopCounter();
         updateRelayControls();
+      } else if (message.type === "teach-saved") {
+        state.teachActive = false;
+        if (elements.teachButton) elements.teachButton.disabled = !state.site;
+        setTeachResult("Saved. This site now uses your taught selectors. Reload the extension once, then this tab is ready.", "is-success");
+      } else if (message.type === "teach-cancelled") {
+        state.teachActive = false;
+        if (elements.teachButton) elements.teachButton.disabled = !state.site;
+        setTeachResult("Teach cancelled.", "");
+      } else if (message.type === "teach-failed") {
+        state.teachActive = false;
+        if (elements.teachButton) elements.teachButton.disabled = !state.site;
+        setTeachResult("Those clicks could not be saved. Check the server in Settings, then try Click-to-Teach again.", "is-error");
       }
     });
   }
@@ -789,7 +912,8 @@ function init() {
     "settingsForm", "serverUrlInput", "tokenInput", "settingsFeedback", "checkConnectionButton",
     "connectionStatus", "tabChip", "tabLabelInput", "saveLabelButton", "cooldownInput", "killAllButton",
     "pairButton", "pairSection", "pairCodeInput", "pairSubmitButton", "pairFeedback",
-    "pairTabsPanel", "refreshTabsButton", "openTabsList", "openTabsEmpty", "pairTabsFeedback"
+    "pairTabsPanel", "refreshTabsButton", "openTabsList", "openTabsEmpty", "pairTabsFeedback",
+    "testTabButton", "testTabResult", "teachButton", "teachResult"
   ];
   for (const id of ids) elements[id] = byId(id);
   setMessage("", false);

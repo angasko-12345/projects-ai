@@ -29,6 +29,7 @@ const TASK_BUTTON_LABELS = {
 const state = {
   conversations: [],
   agents: [],
+  sites: [],
   projects: [],
   selectedConversationId: null,
   selectedProjectId: null,
@@ -117,6 +118,13 @@ const CHANNEL_LABELS = {
   "consumer:claude": "Claude page",
   "consumer:gemini": "Gemini page",
   "consumer:aistudio": "AI Studio page",
+  "consumer:grok": "Grok page",
+  "consumer:perplexity": "Perplexity page",
+  "consumer:deepseek": "DeepSeek page",
+  "consumer:mistral": "Mistral page",
+  "consumer:copilot": "Copilot page",
+  "consumer:qwen": "Qwen page",
+  "consumer:huggingchat": "HuggingChat page",
   "api:openai": "OpenAI",
   "api:anthropic": "Anthropic",
   "api:gemini": "Gemini"
@@ -450,6 +458,7 @@ async function loadTabData(tab, quiet) {
   }
   if (tab === "connections") {
     await loadAgents({ quiet: quiet });
+    await loadSites({ quiet: quiet });
     return;
   }
   if (tab === "tasks") {
@@ -551,6 +560,43 @@ async function loadAgents(options) {
     }
   } catch (error) {
     setNote(elements.agentsStatus, "Agents could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then wait for the next automatic refresh or reload the page.", true);
+  }
+}
+
+function renderSites() {
+  if (!elements.siteList) return;
+  clearNode(elements.siteList);
+  if (elements.sitesEmpty) elements.sitesEmpty.hidden = state.sites.length !== 0;
+  for (const site of state.sites) {
+    const item = make("li");
+    const top = make("div", "site-row-top");
+    const title = make("p", "entry-title", site.display_name || site.host || "Web chat");
+    const pill = make("span", site.verified ? "pill site-pill-ok" : "pill", site.verified ? "Checked" : "Try Click-to-Teach");
+    top.appendChild(title);
+    top.appendChild(pill);
+    item.appendChild(top);
+    const metaParts = [];
+    if (site.host) metaParts.push(String(site.host));
+    if (site.channel) metaParts.push(friendlyChannel(site.channel));
+    if (metaParts.length) item.appendChild(make("p", "entry-meta", metaParts.join(". ")));
+    elements.siteList.appendChild(item);
+  }
+}
+
+async function loadSites(options) {
+  const quiet = Boolean(options && options.quiet);
+  if (!quiet && elements.sitesStatus) setNote(elements.sitesStatus, "Loading web chats.", false);
+  try {
+    const data = await api("/api/sites");
+    state.sites = Array.isArray(data.sites) ? data.sites : [];
+    renderSites();
+    if (elements.sitesStatus && (!quiet || elements.sitesStatus.classList.contains("is-error"))) {
+      setNote(elements.sitesStatus, state.sites.length + " web chats loaded.", false);
+    }
+  } catch (error) {
+    if (elements.sitesStatus) {
+      setNote(elements.sitesStatus, "Web chats could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then reopen the Connections tab or reload the page.", true);
+    }
   }
 }
 
@@ -3410,6 +3456,7 @@ async function init() {
     "newConversationForm", "newConvTitle", "newConvProject", "newConvChannel", "newConversationFeedback",
     "pairLeft", "pairRight", "pairFeedback", "pairPresetChatGptClaude", "pairPresetGeminiClaude", "pairPresetChatGptGemini", "agentsPill",
     "agentsStatus", "agentList", "agentsEmpty", "registerAgentForm", "agentName", "agentKind", "agentCapabilities", "registerAgentFeedback",
+    "sites-block", "sitesHeading", "sitesStatus", "siteList", "sitesEmpty",
     "pollForm", "pollAgent", "pollFeedback", "pollStatus", "pollResults", "resetPollButton",
     "taskStatusFilter", "tasksStatus", "taskList", "tasksEmpty", "createTaskForm", "taskTitle", "taskBody", "taskAssignee", "agentNameList",
     "taskCapability", "taskPriority", "taskProject", "taskConversation", "createTaskFeedback",
@@ -3468,6 +3515,7 @@ async function init() {
 
   await Promise.allSettled([
     loadAgents({ quiet: false }),
+    loadSites({ quiet: false }),
     loadProjects({ quiet: false }),
     loadConversations({ quiet: false }),
     loadTasks({ quiet: false }),

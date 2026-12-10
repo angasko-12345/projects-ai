@@ -9,7 +9,14 @@ const SITE_CHANNELS = {
   "chatgpt.com": { channel: "consumer:chatgpt", label: "ChatGPT", sitekey: "chatgpt" },
   "claude.ai": { channel: "consumer:claude", label: "Claude", sitekey: "claude" },
   "aistudio.google.com": { channel: "consumer:aistudio", label: "AI Studio", sitekey: "aistudio" },
-  "gemini.google.com": { channel: "consumer:gemini", label: "Gemini", sitekey: "gemini" }
+  "gemini.google.com": { channel: "consumer:gemini", label: "Gemini", sitekey: "gemini" },
+  "grok.com": { channel: "consumer:grok", label: "Grok", sitekey: "grok" },
+  "perplexity.ai": { channel: "consumer:perplexity", label: "Perplexity", sitekey: "perplexity" },
+  "chat.deepseek.com": { channel: "consumer:deepseek", label: "DeepSeek", sitekey: "deepseek" },
+  "chat.mistral.ai": { channel: "consumer:mistral", label: "Mistral", sitekey: "mistral" },
+  "copilot.microsoft.com": { channel: "consumer:copilot", label: "Copilot", sitekey: "copilot" },
+  "qwen.ai": { channel: "consumer:qwen", label: "Qwen", sitekey: "qwen" },
+  "huggingface.co": { channel: "consumer:huggingchat", label: "HuggingChat", sitekey: "huggingchat" }
 };
 
 const tabStates = new Map();
@@ -746,12 +753,27 @@ setInterval(function () {
   pollAllTabs();
 }, POLL_INTERVAL_MS);
 
+async function taughtSelectorsFor(site) {
+  if (!site || !site.key) return null;
+  try {
+    const response = await apiRequest("/api/sites/" + encodeURIComponent(site.key) + "/profile", "GET");
+    if (response && response.ok && response.data && response.data.source && response.data.source !== "catalog" && response.data.selectors) {
+      return response.data.selectors;
+    }
+  } catch {
+    // Fall through to the bundled selectors.
+  }
+  return null;
+}
+
 async function handleGetConfig(message, sender) {
   const tabId = sender && sender.tab ? sender.tab.id : null;
   const hostname = String(message.hostname || hostnameOf(sender && sender.tab ? sender.tab.url : "")).toLowerCase();
   const site = siteForHostname(hostname);
   const settings = await readSettings();
-  const selectors = site ? await loadSelectors() : {};
+  const bundled = site ? await loadSelectors() : {};
+  const taught = site ? await taughtSelectorsFor(site) : null;
+  const selectors = taught || bundled;
   let state = { autoOn: false, conversationId: null, autoStartedAt: 0, tabKey: "", label: "" };
   if (tabId !== null && tabId !== undefined) {
     state = stateFor(tabId);
@@ -786,6 +808,93 @@ function handleRelayApi(message, sender) {
   return apiRequest(path, method, message.body);
 }
 
+async function handlePanelTestTab(tabId) {
+  const key = Number(tabId);
+  if (!Number.isFinite(key)) {
+    return { ok: false, error: "Open a supported chat tab first, then select Test this tab again." };
+  }
+  let result = await sendToTabWithAck(key, { type: "test-selectors" }, 5000);
+  if (!result || result.noReceiver) {
+    const injected = await injectContentScript(key);
+    if (injected) {
+      result = await sendToTabWithAck(key, { type: "test-selectors" }, 5000);
+    }
+  }
+  if (!result || result.noReceiver) {
+    return { ok: false, error: "This tab did not answer. Reload this chat tab, then try Test this tab again. Nothing was sent." };
+  }
+  return result;
+}
+
+async function handlePanelTeachStart(tabId) {
+  const key = Number(tabId);
+  if (!Number.isFinite(key)) {
+    return { ok: false, error: "Open a supported chat tab first, then select Click-to-Teach again." };
+  }
+  let result = await sendToTabWithAck(key, { type: "teach-start" }, 5000);
+  if (!result || result.noReceiver) {
+    const injected = await injectContentScript(key);
+    if (injected) {
+      result = await sendToTabWithAck(key, { type: "teach-start" }, 5000);
+    }
+  }
+  if (!result || result.noReceiver) {
+    return { ok: false, error: "Click-to-Teach could not start in this tab. Reload this chat tab, then try again." };
+  }
+  return result;
+}
+
+function cleanTaughtSelectors(raw) {
+  const source = raw && typeof raw === "object" ? raw : {};
+  const cleaned = {};
+  for (const field of ["composer", "sendButton", "assistantMessage"]) {
+    const list = Array.isArray(source[field]) ? source[field] : [];
+    const seen = new Set();
+    const values = [];
+    for (const entry of list) {
+      const text = String(entry || "").trim();
+      if (!text || seen.has(text)) continue;
+      seen.add(text);
+      values.push(text);
+      if (values.length >= 2) break;
+    }
+    cleaned[field] = values;
+  }
+  return cleaned;
+}
+
+async function handleTeachDone(message, sender) {
+  const tabId = sender && sender.tab ? sender.tab.id : null;
+  const hostname = String((message && message.hostname) || hostnameOf(sender && sender.tab ? sender.tab.url : "")).toLowerCase();
+  const site = siteForHostname(hostname);
+  const hostKey = site ? site.key : hostname;
+  const selectors = cleanTaughtSelectors(message && message.selectors);
+  if (!hostKey || !selectors.composer.length || !selectors.sendButton.length || !selectors.assistantMessage.length) {
+    broadcast({ type: "teach-failed", tabId: tabId, host: hostKey });
+    return { ok: false, error: "Those clicks could not be saved. Try Click-to-Teach again." };
+  }
+  const response = await apiRequest("/api/sites/" + encodeURIComponent(hostKey) + "/profile", "POST", { selectors: selectors });
+  if (!response.ok) {
+    broadcast({ type: "teach-failed", tabId: tabId, host: hostKey });
+    const detail = response.error ? " " + response.error : "";
+    return { ok: false, error: "Those clicks could not be saved. Check the server in Settings, then try Click-to-Teach again." + detail };
+  }
+  broadcast({ type: "teach-saved", tabId: tabId, host: hostKey });
+  if (tabId !== null && tabId !== undefined) {
+    pushState(tabId, site);
+  }
+  return { ok: true, host: hostKey };
+}
+
+function handleTeachCancelled(message, sender) {
+  const tabId = sender && sender.tab ? sender.tab.id : null;
+  const hostname = String((message && message.hostname) || hostnameOf(sender && sender.tab ? sender.tab.url : "")).toLowerCase();
+  const site = siteForHostname(hostname);
+  const hostKey = site ? site.key : hostname;
+  broadcast({ type: "teach-cancelled", tabId: tabId, host: hostKey });
+  return { ok: true };
+}
+
 chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
   const type = message && message.type;
   if (!type) return false;
@@ -802,6 +911,32 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
       sendResponse({ ok: false, status: 0, data: null, error: error && error.message ? error.message : "Request failed." });
     });
     return true;
+  }
+
+  if (type === "panel-test-tab") {
+    handlePanelTestTab(message.tabId).then(sendResponse).catch(function (error) {
+      sendResponse({ ok: false, error: error && error.message ? error.message : "This tab could not be tested." });
+    });
+    return true;
+  }
+
+  if (type === "panel-teach-start") {
+    handlePanelTeachStart(message.tabId).then(sendResponse).catch(function (error) {
+      sendResponse({ ok: false, error: error && error.message ? error.message : "Click-to-Teach could not start." });
+    });
+    return true;
+  }
+
+  if (type === "teach-done") {
+    handleTeachDone(message, sender).then(sendResponse).catch(function (error) {
+      sendResponse({ ok: false, error: error && error.message ? error.message : "Those clicks could not be saved." });
+    });
+    return true;
+  }
+
+  if (type === "teach-cancelled") {
+    sendResponse(handleTeachCancelled(message, sender));
+    return false;
   }
 
   if (type === "relay-stopped") {
