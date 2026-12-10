@@ -413,6 +413,81 @@ class BridgeClient:
             self._clean({"decision": decision, "decided_by": decided_by}),
         )
 
+    def propose_compat_batch(
+        self,
+        agents: Any,
+        scope: str = "user",
+        project: Any = None,
+        requested_by: str | None = None,
+    ) -> Any:
+        return self._request(
+            "POST",
+            "/api/compat/batch",
+            self._clean(
+                {
+                    "agents": [str(item) for item in (agents or [])],
+                    "scope": scope,
+                    "project": str(project) if project is not None else None,
+                    "requested_by": requested_by,
+                }
+            ),
+        )
+
+    def decide_compat_batch(
+        self, approval_id: int, decision: str, decided_by: str | None = None
+    ) -> Any:
+        return self._request(
+            "POST",
+            "/api/compat/batch/decide",
+            self._clean(
+                {
+                    "approval_id": int(approval_id),
+                    "decision": decision,
+                    "decided_by": decided_by,
+                }
+            ),
+        )
+
+    def propose_launch(
+        self,
+        agent: str,
+        project_dir: Any,
+        conversation_id: int,
+        requested_by: str | None = None,
+    ) -> Any:
+        return self._request(
+            "POST",
+            "/api/launch",
+            self._clean(
+                {
+                    "agent": str(agent),
+                    "project_dir": str(project_dir),
+                    "conversation_id": int(conversation_id),
+                    "requested_by": requested_by,
+                }
+            ),
+        )
+
+    def decide_launch(
+        self, approval_id: int, decision: str, decided_by: str | None = None
+    ) -> Any:
+        return self._request(
+            "POST",
+            "/api/launch/decide",
+            self._clean(
+                {
+                    "approval_id": int(approval_id),
+                    "decision": decision,
+                    "decided_by": decided_by,
+                }
+            ),
+        )
+
+    def stop_launch(self, session_id: str) -> Any:
+        return self._request(
+            "POST", "/api/launch/stop", {"session_id": str(session_id)}
+        )
+
     def send_channel(
         self,
         provider: str,

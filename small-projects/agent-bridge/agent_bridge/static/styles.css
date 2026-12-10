@@ -1490,3 +1490,99 @@ code {
 #relayList .relay-feedback.is-success {
   color: var(--accent-bright);
 }
+
+/* Connect coding agents and launch an agent session */
+.compat-batch {
+  display: grid;
+  gap: 12px;
+}
+
+.compat-batch h2 {
+  margin: 0;
+}
+
+.compat-batch .section-intro {
+  margin: 0;
+}
+
+.compat-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+
+.compat-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.compat-row input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.compat-note {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.compat-scope-field {
+  max-width: 20rem;
+}
+
+.compat-results {
+  margin: 0;
+}
+
+.compat-results > li {
+  padding: 10px 12px;
+}
+
+.launch-block {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.launch-block h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.launch-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.launch-row .launch-field {
+  flex: 1 1 160px;
+}
+
+.launch-row .launch-project-field {
+  flex: 2 1 220px;
+}
+
+.launch-row .button {
+  flex: 0 0 auto;
+}
+
+.launch-actions {
+  margin: 0;
+}

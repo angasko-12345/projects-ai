@@ -67,7 +67,22 @@ class CompatDoctorTests(unittest.TestCase):
         )
         self.assertEqual(
             [a["name"] for a in result["agents"]],
-            ["opencode", "codex", "agy", "claude", "gemini"],
+            [
+                "opencode",
+                "codex",
+                "agy",
+                "claude",
+                "gemini",
+                "cursor",
+                "windsurf",
+                "cline",
+                "roo",
+                "kilo",
+                "goose",
+                "copilot-cli",
+                "copilot-vscode",
+                "antigravity-ide",
+            ],
         )
         for agent in result["agents"]:
             self.assertFalse(agent["found"], agent)

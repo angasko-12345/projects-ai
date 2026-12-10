@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import tomllib
 from collections.abc import Callable
@@ -41,6 +42,11 @@ AGENT_SPECS: tuple[dict[str, Any], ...] = (
         "display_name": "OpenCode",
         "binary": "opencode",
         "version_args": ["--version"],
+        "snippet_kind": "opencode_v2",
+        "root_key": "mcp",
+        "verify": {"mode": "handshake"},
+        "launch": {"binary": "opencode", "args": ["run"]},
+        "notes": [],
         "config_candidates": (
             ("home", ".config/opencode/opencode.json", "user"),
             ("home", ".config/opencode/opencode.jsonc", "user"),
@@ -55,6 +61,13 @@ AGENT_SPECS: tuple[dict[str, Any], ...] = (
         "display_name": "Codex",
         "binary": "codex",
         "version_args": ["--version"],
+        "snippet_kind": "toml",
+        "verify": {"mode": "mcp_list"},
+        "launch": {
+            "binary": "codex",
+            "args": ["exec", "--skip-git-repo-check", "--approve-for-me"],
+        },
+        "notes": [],
         "config_candidates": (
             ("home", ".codex/config.toml", "user"),
             ("project", ".codex/config.toml", "project"),
@@ -65,6 +78,10 @@ AGENT_SPECS: tuple[dict[str, Any], ...] = (
         "display_name": "Antigravity CLI",
         "binary": "agy",
         "version_args": ["--version"],
+        "snippet_kind": "json_std",
+        "root_key": "mcpServers",
+        "verify": {"mode": "mcp_list"},
+        "notes": [],
         "config_candidates": (
             ("home", ".gemini/config/mcp_config.json", "user"),
             ("home", ".gemini/antigravity/mcp_config.json", "user-legacy-app"),
@@ -78,6 +95,11 @@ AGENT_SPECS: tuple[dict[str, Any], ...] = (
         "display_name": "Claude Code",
         "binary": "claude",
         "version_args": ["--version"],
+        "snippet_kind": "json_std",
+        "root_key": "mcpServers",
+        "verify": {"mode": "mcp_list"},
+        "notes": [],
+        "inner_extra": {"type": "stdio"},
         "config_candidates": (
             ("home", ".claude.json", "user"),
             ("project", ".mcp.json", "project"),
@@ -88,9 +110,141 @@ AGENT_SPECS: tuple[dict[str, Any], ...] = (
         "display_name": "Gemini CLI",
         "binary": "gemini",
         "version_args": ["--version"],
+        "snippet_kind": "json_trust",
+        "root_key": "mcpServers",
+        "verify": {"mode": "mcp_list"},
+        "notes": [],
         "config_candidates": (
             ("home", ".gemini/settings.json", "user"),
             ("project", ".gemini/settings.json", "project"),
+        ),
+    },
+    {
+        "name": "cursor",
+        "display_name": "Cursor",
+        "binary": "cursor",
+        "version_args": ["--version"],
+        "snippet_kind": "json_std",
+        "root_key": "mcpServers",
+        "verify": {"mode": "file_contains"},
+        "notes": [],
+        "config_candidates": (
+            ("home", ".cursor/mcp.json", "user"),
+            ("project", ".cursor/mcp.json", "project"),
+        ),
+    },
+    {
+        "name": "windsurf",
+        "display_name": "Windsurf",
+        "binary": "windsurf",
+        "version_args": ["--version"],
+        "snippet_kind": "json_std",
+        "root_key": "mcpServers",
+        "verify": {"mode": "file_contains"},
+        "notes": [],
+        "config_candidates": (
+            ("home", ".codeium/windsurf/mcp_config.json", "user"),
+        ),
+    },
+    {
+        "name": "cline",
+        "display_name": "Cline",
+        "binary": "cline",
+        "version_args": ["--version"],
+        "snippet_kind": "json_std",
+        "root_key": "mcpServers",
+        "verify": {"mode": "file_contains"},
+        "notes": [],
+        "config_candidates": (
+            (
+                "home",
+                ".config/Code/User/globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json",
+                "user",
+            ),
+        ),
+    },
+    {
+        "name": "roo",
+        "display_name": "Roo Code",
+        "binary": "roo-code",
+        "binary_fallback": "roo",
+        "version_args": ["--version"],
+        "snippet_kind": "json_std",
+        "root_key": "mcpServers",
+        "verify": {"mode": "file_contains"},
+        "notes": [],
+        "config_candidates": (
+            (
+                "home",
+                ".config/Code/User/globalStorage/rooveterinaryinc.roo-cline/settings/mcp_settings.json",
+                "user",
+            ),
+        ),
+    },
+    {
+        "name": "kilo",
+        "display_name": "Kilo",
+        "binary": "kilo",
+        "version_args": ["--version"],
+        "snippet_kind": "json_std",
+        "root_key": "mcpServers",
+        "verify": {"mode": "file_contains"},
+        "notes": [],
+        "config_candidates": (
+            ("home", ".config/kilo/kilo.jsonc", "user"),
+            ("project", "kilo.jsonc", "project"),
+        ),
+    },
+    {
+        "name": "goose",
+        "display_name": "Goose",
+        "binary": "goose",
+        "version_args": ["--version"],
+        "snippet_kind": "none",
+        "verify": {"mode": "file_contains"},
+        "notes": ["manual YAML entry needed"],
+        "config_candidates": (
+            ("home", ".config/goose/config.yaml", "user"),
+        ),
+    },
+    {
+        "name": "copilot-cli",
+        "display_name": "Copilot CLI",
+        "binary": "copilot",
+        "version_args": ["--version"],
+        "snippet_kind": "none",
+        "verify": {"mode": "file_contains"},
+        "notes": ["Copilot CLI MCP config format unverified; manual setup"],
+        "config_candidates": (
+            ("home", ".config/github-copilot/config.json", "user"),
+            ("home", ".copilot/config.json", "user"),
+        ),
+    },
+    {
+        "name": "copilot-vscode",
+        "display_name": "Copilot (VS Code)",
+        "binary": "code",
+        "version_args": ["--version"],
+        "snippet_kind": "json_std",
+        "root_key": "servers",
+        "verify": {"mode": "file_contains"},
+        "notes": [],
+        "config_candidates": (
+            ("appdata", "Code/User/mcp.json", "user"),
+        ),
+    },
+    {
+        "name": "antigravity-ide",
+        "display_name": "Antigravity IDE",
+        "binary": "antigravity",
+        "version_args": ["--version"],
+        "snippet_kind": "json_std",
+        "root_key": "mcpServers",
+        "verify": {"mode": "file_contains"},
+        "notes": [],
+        "config_candidates": (
+            ("appdata", "Antigravity IDE/User/mcp_config.json", "user"),
+            ("home", ".gemini/antigravity-ide/mcp_config.json", "user"),
         ),
     },
 )
@@ -183,7 +337,13 @@ def doctor(
     agents: list[dict[str, Any]] = []
     for spec in AGENT_SPECS:
         resolved = resolve_binary(spec["binary"], which_fn=which_fn)
-        notes: list[str] = list(resolved["notes"])
+        if not resolved["found"] and spec.get("binary_fallback"):
+            fallback = resolve_binary(
+                str(spec["binary_fallback"]), which_fn=which_fn
+            )
+            if fallback["found"]:
+                resolved = fallback
+        notes: list[str] = list(resolved["notes"]) + list(spec.get("notes") or [])
         version: str | None = None
         version_raw: str | None = None
         probe_path = resolved["resolved_path"] or resolved["binary_path"]
@@ -210,6 +370,9 @@ def doctor(
 
         agent: dict[str, Any] = {
             "name": spec["name"],
+            "display_name": spec.get("display_name") or spec["name"],
+            "snippet_kind": spec.get("snippet_kind") or "none",
+            "launchable": bool(spec.get("launch")),
             "found": resolved["found"],
             "binary_path": resolved["binary_path"],
             "resolved_path": resolved["resolved_path"],
@@ -259,13 +422,12 @@ class CompatApplyError(CompatError):
         self.verified = False
 
 
-_ROOT_KEYS = {
-    "opencode": "mcp",
-    "claude": "mcpServers",
-    "agy": "mcpServers",
-    "gemini": "mcpServers",
-}
 _SPEC_NAMES = {spec["name"]: spec for spec in AGENT_SPECS}
+_ROOT_KEYS = {
+    spec["name"]: str(spec["root_key"])
+    for spec in AGENT_SPECS
+    if spec.get("root_key")
+}
 
 
 def parse_jsonc(text: str) -> dict[str, Any]:
@@ -348,7 +510,13 @@ def build_snippet(
     product_posix = _posix_path(product_dir)
     python_posix = _posix_path(python_exe)
     args = ["-m", "agent_bridge.mcp_server", "--db", db_posix]
-    if agent == "opencode":
+    spec = _SPEC_NAMES[agent]
+    snippet_kind = str(spec.get("snippet_kind") or "none")
+    if snippet_kind == "none":
+        raise CompatError(
+            f"no known snippet format for {agent}; manual setup only"
+        )
+    if snippet_kind == "opencode_v2":
         # Match the rea schema opencode debug config resolves: a
         # self-contained spawn-proof command, disabled flag, no env block.
         spawn_code = (
@@ -366,7 +534,7 @@ def build_snippet(
             "format": "json-merge",
             "entry": {"mcp": {"servers": {"agent-bridge": entry}}},
         }
-    if agent == "codex":
+    if snippet_kind == "toml":
         for value in (python_posix, db_posix, product_posix):
             if "'" in value:
                 raise CompatError(
@@ -381,30 +549,24 @@ def build_snippet(
             f"PYTHONPATH = '{product_posix}'\n"
         )
         return {"agent": agent, "format": "toml-block", "text": text}
-    if agent == "claude":
-        inner: dict[str, Any] = {
-            "type": "stdio",
-            "command": python_posix,
-            "args": args,
-            "env": {"PYTHONPATH": product_posix},
-        }
-    elif agent == "agy":
-        inner = {
-            "command": python_posix,
-            "args": args,
-            "env": {"PYTHONPATH": product_posix},
-        }
-    else:  # gemini
-        inner = {
-            "command": python_posix,
-            "args": args,
-            "env": {"PYTHONPATH": product_posix},
-            "trust": False,
-        }
+    if snippet_kind not in ("json_std", "json_trust"):
+        raise CompatError(
+            f"no known snippet format for {agent}; manual setup only"
+        )
+    inner: dict[str, Any] = {}
+    inner_extra = spec.get("inner_extra")
+    if isinstance(inner_extra, dict):
+        inner.update(inner_extra)
+    inner["command"] = python_posix
+    inner["args"] = args
+    inner["env"] = {"PYTHONPATH": product_posix}
+    if snippet_kind == "json_trust":
+        inner["trust"] = False
+    root_key = str(spec.get("root_key") or "mcpServers")
     return {
         "agent": agent,
         "format": "json-merge",
-        "entry": {"mcpServers": {"agent-bridge": inner}},
+        "entry": {root_key: {"agent-bridge": inner}},
     }
 
 
@@ -536,8 +698,19 @@ def _verify_agent(
     run_fn: Callable[..., Any] | None,
     snippet_command: list[str] | None = None,
     handshake_runner: Callable[..., Any] | None = None,
+    target_path: str | Path | None = None,
 ) -> bool:
     spec = _SPEC_NAMES[agent]
+    verify_spec = spec.get("verify") if isinstance(spec.get("verify"), dict) else {}
+    verify_mode = str((verify_spec or {}).get("mode") or "mcp_list")
+    if verify_mode == "file_contains":
+        if target_path is None:
+            return False
+        try:
+            text = Path(target_path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return False
+        return "agent-bridge" in text
     resolved = resolve_binary(spec["binary"])
     executable = resolved["resolved_path"] or resolved["binary_path"] or spec["binary"]
     args = [executable, "mcp", "list"]
@@ -561,7 +734,7 @@ def _verify_agent(
         return True
     # opencode 2.x omits local servers from `mcp list`; fall back to a real
     # initialize handshake against the exact snippet command.
-    if agent == "opencode" and snippet_command:
+    if snippet_command and (agent == "opencode" or verify_mode == "handshake"):
         return _handshake_probe(snippet_command, runner=handshake_runner)
     return False
 
@@ -605,7 +778,9 @@ def apply_snippet(
 
     already_current = False
     snippet_command: list[str] | None = None
-    if agent == "codex":
+    spec = _SPEC_NAMES[agent]
+    snippet_kind = str(spec.get("snippet_kind") or "none")
+    if snippet_kind == "toml":
         existing_text = original_bytes.decode("utf-8") if existed else ""
         if existed:
             try:
@@ -624,10 +799,13 @@ def apply_snippet(
         already_current = bool(existed and merged_text == existing_text)
         new_bytes = merged_text.encode("utf-8")
     else:
-        if agent == "opencode":
+        if snippet_kind == "opencode_v2":
             path_parts = ("mcp", "servers", "agent-bridge")
         else:
-            path_parts = (_ROOT_KEYS[agent], "agent-bridge")
+            root_key = str(
+                spec.get("root_key") or _ROOT_KEYS.get(agent) or "mcpServers"
+            )
+            path_parts = (root_key, "agent-bridge")
         inner: Any = snippet["entry"]
         for part in path_parts:
             inner = inner[part]
@@ -701,6 +879,7 @@ def apply_snippet(
             run_fn,
             snippet_command=snippet_command,
             handshake_runner=handshake_runner,
+            target_path=target,
         ):
             verified = True
         else:
@@ -723,10 +902,152 @@ def apply_snippet(
     }
 
 
+def apply_batch(
+    agents: list[str],
+    target_paths: dict[str, Path | str] | None = None,
+    db_path: str | Path = "agent-bridge.db",
+    product_dir: str | Path = ".",
+    python_exe: str | Path | None = None,
+    scope: str = "user",
+    project: str | Path | None = None,
+    home: str | Path | None = None,
+    appdata: str | Path | None = None,
+    verify: bool = True,
+    run_fn: Callable[..., Any] | None = None,
+    handshake_runner: Callable[..., Any] | None = None,
+) -> dict[str, Any]:
+    """Apply snippets for several agents; one failure never stops the batch.
+
+    Unknown agents and ``none`` snippet kinds produce ``ok=False`` entries
+    and are never written. ``target_paths`` overrides are used as given.
+    """
+    if python_exe is None:
+        python_exe = sys.executable
+    overrides: dict[str, Path | str] = dict(target_paths or {})
+    home_path = Path(home).expanduser() if home is not None else Path.home()
+    results: list[dict[str, Any]] = []
+    for raw_agent in list(agents or []):
+        agent = str(raw_agent)
+        override = overrides.get(agent)
+        target_obj = Path(override) if override is not None else None
+        spec = _SPEC_NAMES.get(agent)
+        if spec is None:
+            results.append(
+                {
+                    "agent": agent,
+                    "ok": False,
+                    "already_current": False,
+                    "verified": False,
+                    "target": _posix_path(target_obj) if target_obj else None,
+                    "backup_path": None,
+                    "error": f"unknown agent {agent!r}",
+                }
+            )
+            continue
+        if str(spec.get("snippet_kind") or "none") == "none":
+            reported = target_obj
+            if reported is None:
+                try:
+                    reported = resolve_target(
+                        agent,
+                        home=home_path,
+                        appdata=appdata,
+                        project=project,
+                        scope=scope,
+                    )
+                except CompatError:
+                    reported = None
+            results.append(
+                {
+                    "agent": agent,
+                    "ok": False,
+                    "already_current": False,
+                    "verified": False,
+                    "target": _posix_path(reported) if reported else None,
+                    "backup_path": None,
+                    "error": (
+                        f"no known snippet format for {agent}; "
+                        "manual setup only"
+                    ),
+                }
+            )
+            continue
+        try:
+            if target_obj is None:
+                target_obj = resolve_target(
+                    agent,
+                    home=home_path,
+                    appdata=appdata,
+                    project=project,
+                    scope=scope,
+                )
+            applied = apply_snippet(
+                agent,
+                target_obj,
+                db_path=db_path,
+                product_dir=product_dir,
+                python_exe=python_exe,
+                run_fn=run_fn,
+                verify=verify,
+                handshake_runner=handshake_runner,
+            )
+        except CompatApplyError as error:
+            results.append(
+                {
+                    "agent": agent,
+                    "ok": False,
+                    "already_current": False,
+                    "verified": False,
+                    "target": error.target
+                    or (_posix_path(target_obj) if target_obj else None),
+                    "backup_path": error.backup_path,
+                    "error": str(error),
+                }
+            )
+        except CompatError as error:
+            results.append(
+                {
+                    "agent": agent,
+                    "ok": False,
+                    "already_current": False,
+                    "verified": False,
+                    "target": _posix_path(target_obj) if target_obj else None,
+                    "backup_path": None,
+                    "error": str(error),
+                }
+            )
+        except Exception as error:  # noqa: BLE001 - batch must not stop on one agent
+            results.append(
+                {
+                    "agent": agent,
+                    "ok": False,
+                    "already_current": False,
+                    "verified": False,
+                    "target": _posix_path(target_obj) if target_obj else None,
+                    "backup_path": None,
+                    "error": str(error) or error.__class__.__name__,
+                }
+            )
+        else:
+            results.append(
+                {
+                    "agent": agent,
+                    "ok": True,
+                    "already_current": bool(applied.get("already_current")),
+                    "verified": applied.get("verified"),
+                    "target": applied.get("target"),
+                    "backup_path": applied.get("backup_path"),
+                    "error": None,
+                }
+            )
+    return {"results": results}
+
+
 __all__ = [
     "AGENT_SPECS",
     "CompatApplyError",
     "CompatError",
+    "apply_batch",
     "apply_snippet",
     "build_snippet",
     "doctor",
