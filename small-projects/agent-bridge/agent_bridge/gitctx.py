@@ -10,8 +10,12 @@ hunks afterwards, so a renamed lockfile never leaks into a patch board.
 from __future__ import annotations
 
 import fnmatch
+import os
+import queue
 import shutil
 import subprocess
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -63,8 +67,12 @@ _SENSITIVE_PATTERNS = (
 
 
 def _validate_project_dir(project_dir: str | Path) -> Path:
-    path = Path(project_dir) if project_dir is not None else Path("")
-    if not str(path):
+    if project_dir is None or (
+        isinstance(project_dir, str) and not project_dir.strip()
+    ):
+        raise ValueError("project_dir is required")
+    path = Path(project_dir)
+    if not str(path).strip():
         raise ValueError("project_dir is required")
     if not path.exists():
         raise ValueError(f"project_dir does not exist: {path.as_posix()}")
@@ -80,15 +88,61 @@ def _git_exe() -> str:
     return exe
 
 
+def _git_env() -> dict[str, str]:
+    """Sanitized git environment: no inherited GIT_* redirection.
+
+    Dropping every GIT_* variable prevents a poisoned parent env
+    (GIT_DIR, GIT_WORK_TREE, GIT_EXTERNAL_DIFF, GIT_CONFIG_COUNT and
+    KEY/VALUE pairs, GIT_SSH_COMMAND, and friends) from retargeting
+    git at another repository or at repo/env-controlled commands.
+    Only the pager and prompt settings are re-added, pinned safe.
+    """
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.upper().startswith("GIT_")
+    }
+    env["GIT_PAGER"] = "cat"
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
+
+def _git_argv(project_path: Path, args: list[str]) -> list[str]:
+    """Fixed git argv with repo-config command execution disabled.
+
+    ``--no-pager`` plus `-c` overrides neutralize repo-controlled
+    pager, external diff, credential helper, and fsmonitor settings
+    even if a parent environment or repo config tries to set them;
+    diff callers additionally pass --no-ext-diff/--no-textconv.
+    """
+    return [
+        _git_exe(),
+        "-C",
+        str(project_path),
+        "--no-pager",
+        "-c",
+        "core.pager=cat",
+        "-c",
+        "diff.external=",
+        "-c",
+        "credential.helper=",
+        "-c",
+        "core.fsmonitor=false",
+        *args,
+    ]
+
+
 def _run_git(project_path: Path, args: list[str], timeout: float) -> subprocess.CompletedProcess[str]:
-    exe = _git_exe()
     try:
         completed = subprocess.run(
-            [exe, "-C", str(project_path), *args],
+            _git_argv(project_path, args),
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
             shell=False,
+            env=_git_env(),
         )
     except subprocess.TimeoutExpired as error:
         raise RuntimeError(f"git {' '.join(args[:1])} timed out after {timeout}s") from error
@@ -210,6 +264,224 @@ def _diff_segments(text: str) -> list[tuple[str, str]]:
     return segments
 
 
+_DIFF_STREAM_SLACK_CHARS = 65536
+_DIFF_TIMEOUT_SECONDS = 60.0
+
+
+def _terminate_git_process(process: Any) -> None:
+    """Best-effort bounded tree termination for a git child."""
+    try:
+        if process.poll() is not None:
+            return
+    except Exception:  # noqa: BLE001 - fall through to termination attempts
+        pass
+    pid = getattr(process, "pid", None)
+    if os.name == "nt" and pid:
+        try:
+            subprocess.run(
+                ["taskkill", "/PID", str(pid), "/T", "/F"],
+                timeout=5,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+        except Exception:  # noqa: BLE001 - fall back to terminate/kill
+            pass
+        try:
+            process.wait(timeout=2)
+            return
+        except Exception:  # noqa: BLE001 - fall through
+            pass
+    for action in ("terminate", "kill"):
+        try:
+            getattr(process, action)()
+        except Exception:  # noqa: BLE001 - best effort
+            return
+        try:
+            process.wait(timeout=2)
+            return
+        except Exception:  # noqa: BLE001 - try the next action
+            continue
+
+
+def _stream_git_diff(
+    project_path: Path, args: list[str], limit: int, timeout: float = _DIFF_TIMEOUT_SECONDS
+) -> dict[str, Any]:
+    """Stream a git diff, storing at most ``limit`` kept characters.
+
+    Total stdout read is capped at ``limit + 64KB``; past the cap the
+    child tree is terminated and the result is marked truncated, so
+    memory stays bounded no matter how large the underlying diff is.
+    A monotonic deadline bounds wall time even if the child goes
+    silent with the pipes open.
+    """
+    try:
+        process = subprocess.Popen(
+            _git_argv(project_path, args),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            shell=False,
+            env=_git_env(),
+        )
+    except OSError as error:
+        raise RuntimeError(f"git command failed: {error}") from error
+
+    line_queue: queue.Queue[Any] = queue.Queue(maxsize=512)
+
+    def _reader() -> None:
+        try:
+            if process.stdout is not None:
+                for line in process.stdout:
+                    line_queue.put(line)
+        except (OSError, ValueError):
+            pass
+        finally:
+            try:
+                line_queue.put(None)
+            except Exception:  # noqa: BLE001 - queue may be abandoned
+                pass
+
+    stderr_parts: list[str] = []
+    stderr_stored = 0
+
+    def _stderr_reader() -> None:
+        nonlocal stderr_stored
+        try:
+            stream = process.stderr
+            if stream is None:
+                return
+            while True:
+                chunk = stream.read(8192)
+                if not chunk:
+                    break
+                if stderr_stored < 65536:
+                    piece = str(chunk)[: 65536 - stderr_stored]
+                    stderr_parts.append(piece)
+                    stderr_stored += len(piece)
+        except (OSError, ValueError):
+            pass
+
+    reader_thread = threading.Thread(
+        target=_reader, daemon=True, name="agent-bridge-git-diff-reader"
+    )
+    stderr_thread = threading.Thread(
+        target=_stderr_reader, daemon=True, name="agent-bridge-git-diff-stderr"
+    )
+    reader_thread.start()
+    stderr_thread.start()
+
+    cap = int(limit) + _DIFF_STREAM_SLACK_CHARS
+    deadline = time.monotonic() + float(timeout)
+    total_read = 0
+    kept_total = 0
+    kept_parts: list[str] = []
+    kept_len = 0
+    truncated = False
+    timed_out = False
+    cap_hit = False
+    files: list[str] = []
+    excluded: list[str] = []
+    current_path: str | None = None
+    current_kept = False
+
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            timed_out = True
+            break
+        try:
+            item = line_queue.get(timeout=min(0.25, remaining))
+        except queue.Empty:
+            continue
+        if item is None:
+            break
+        line = str(item)
+        total_read += len(line)
+        if line.startswith("diff --git "):
+            parts = line.strip().split()
+            target = parts[-1] if parts else ""
+            if target.startswith("b/"):
+                target = target[2:]
+            current_path = _unquote_path(target)
+            current_kept = not _is_excluded(current_path)
+            if current_kept:
+                files.append(current_path)
+            elif current_path not in excluded:
+                excluded.append(current_path)
+        if current_path is not None and current_kept:
+            kept_total += len(line)
+            if kept_len < limit:
+                piece = line[: limit - kept_len]
+                kept_parts.append(piece)
+                kept_len += len(piece)
+        if kept_total > limit:
+            truncated = True
+        if total_read > cap:
+            truncated = True
+            cap_hit = True
+            break
+
+    if timed_out or cap_hit:
+        _terminate_git_process(process)
+        drain_deadline = time.monotonic() + 1.0
+        while time.monotonic() < drain_deadline:
+            try:
+                drained = line_queue.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            if drained is None:
+                break
+    else:
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            _terminate_git_process(process)
+            timed_out = True
+        except Exception:  # noqa: BLE001 - poll below reports the code
+            pass
+    reader_thread.join(timeout=1)
+    stderr_thread.join(timeout=1)
+    for stream in (getattr(process, "stdout", None), getattr(process, "stderr", None)):
+        if stream is not None:
+            try:
+                stream.close()
+            except Exception:  # noqa: BLE001 - closing pipes is best effort
+                pass
+
+    if timed_out:
+        raise RuntimeError(f"git diff timed out after {timeout:g}s")
+    if not cap_hit:
+        code = getattr(process, "returncode", None)
+        if code is None:
+            try:
+                code = process.poll()
+            except Exception:  # noqa: BLE001 - treat as success below
+                code = 0
+        if code:
+            stderr_text = "".join(stderr_parts)
+            if "not a git repository" in stderr_text.lower():
+                raise RuntimeError("not a git repository")
+            detail = stderr_text.strip().splitlines()[0][:300] if stderr_text.strip() else ""
+            raise RuntimeError(
+                f"git command failed: {detail}" if detail else "git command failed"
+            )
+
+    text = "".join(kept_parts)
+    if truncated:
+        if text and not text.endswith("\n"):
+            text += "\n"
+        text += "[diff truncated]\n"
+    return {
+        "text": text,
+        "truncated": truncated,
+        "files": files,
+        "excluded": excluded,
+    }
+
+
 def git_diff_text(
     project_dir: str | Path, max_chars: int = 20000
 ) -> dict[str, Any]:
@@ -229,28 +501,24 @@ def git_diff_text(
         raise ValueError("max_chars must not be negative")
 
     excludes = _exclude_pathspecs()
-    args = ["diff", "HEAD", "--", ".", *excludes]
+    # Streamed and capped in _stream_git_diff (limit + 64KB read cap,
+    # 60s deadline): no external diff/textconv tools run.
+    args = ["diff", "--no-ext-diff", "--no-textconv", "HEAD", "--", ".", *excludes]
     try:
-        completed = _run_git(project_path, args, timeout=15)
+        streamed = _stream_git_diff(project_path, args, limit)
     except RuntimeError as error:
         # A brand-new repo has no HEAD yet; diff against the empty tree.
         if "HEAD" in str(error) or "unknown revision" in str(error):
-            fallback = ["diff", _EMPTY_TREE, "--", ".", *excludes]
-            completed = _run_git(project_path, fallback, timeout=15)
+            fallback = [
+                "diff", "--no-ext-diff", "--no-textconv", _EMPTY_TREE,
+                "--", ".", *excludes,
+            ]
+            streamed = _stream_git_diff(project_path, fallback, limit)
         else:
             raise
 
-    files: list[str] = []
-    excluded: list[str] = []
-    kept: list[str] = []
-    for path, segment in _diff_segments(completed.stdout or ""):
-        if _is_excluded(path):
-            if path not in excluded:
-                excluded.append(path)
-            continue
-        files.append(path)
-        kept.append(segment)
-
+    files = list(streamed["files"])
+    excluded = list(streamed["excluded"])
     try:
         summary = _status_summary(project_path)
     except RuntimeError:
@@ -260,16 +528,9 @@ def git_diff_text(
         if path and _is_excluded(path) and path not in excluded:
             excluded.append(path)
 
-    text = "".join(kept)
-    truncated = len(text) > limit
-    if truncated:
-        text = text[:limit]
-        if text and not text.endswith("\n"):
-            text += "\n"
-        text += "[diff truncated]\n"
     return {
-        "text": text,
-        "truncated": truncated,
+        "text": streamed["text"],
+        "truncated": streamed["truncated"],
         "files": files,
         "excluded": excluded,
     }

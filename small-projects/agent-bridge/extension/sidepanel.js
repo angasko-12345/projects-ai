@@ -812,6 +812,52 @@ async function pairWithOpenTab(otherTabId, otherLabel, button) {
   }
 }
 
+function radarRowTabId(row) {
+  if (!row) return "";
+  if (row.dataset && row.dataset.tabId !== undefined && row.dataset.tabId !== null && String(row.dataset.tabId) !== "") {
+    return String(row.dataset.tabId);
+  }
+  const queue = row.children ? Array.prototype.slice.call(row.children) : [];
+  while (queue.length) {
+    const node = queue.shift();
+    if (!node) continue;
+    if (node.dataset && node.dataset.tabId !== undefined && node.dataset.tabId !== null && String(node.dataset.tabId) !== "") {
+      return String(node.dataset.tabId);
+    }
+    if (node.children) {
+      for (const child of node.children) queue.push(child);
+    }
+  }
+  return "";
+}
+
+function removeRadarTabRow(tabId) {
+  if (!elements.radarList || tabId === null || tabId === undefined) return false;
+  const wanted = String(tabId);
+  const rows = elements.radarList.children ? Array.prototype.slice.call(elements.radarList.children) : [];
+  for (const row of rows) {
+    if (radarRowTabId(row) !== wanted) continue;
+    try {
+      if (row.parentNode && typeof row.parentNode.removeChild === "function") {
+        row.parentNode.removeChild(row);
+      } else if (typeof elements.radarList.removeChild === "function") {
+        elements.radarList.removeChild(row);
+      } else if (typeof row.remove === "function") {
+        row.remove();
+      } else {
+        continue;
+      }
+    } catch {
+      return false;
+    }
+    if (elements.radarEmpty && elements.radarList.children && elements.radarList.children.length === 0) {
+      elements.radarEmpty.hidden = false;
+    }
+    return true;
+  }
+  return false;
+}
+
 async function loadRadarTabs() {
   if (!elements.radarList) return;
   if (elements.radarFeedback) setFeedback(elements.radarFeedback, "", "");
@@ -829,6 +875,7 @@ async function loadRadarTabs() {
     if (!entry || entry.tabId === undefined || entry.tabId === null) continue;
     const item = document.createElement("li");
     item.className = "open-tab-row";
+    item.dataset.tabId = String(entry.tabId);
     const labelBox = document.createElement("span");
     labelBox.className = "open-tab-label";
     const labelText = String(entry.label || entry.host || "Chat tab");
@@ -1167,7 +1214,12 @@ function bindEvents() {
 
   if (chrome.runtime && chrome.runtime.onMessage) {
     chrome.runtime.onMessage.addListener(function (message) {
-      if (!message || message.tabId !== state.tabId) return;
+      if (!message) return;
+      if (message.type === "radar-tab-closed") {
+        removeRadarTabRow(message.tabId);
+        return;
+      }
+      if (message.tabId !== state.tabId) return;
       if (message.type === "relay-stopped-panel") {
         state.autoOn = false;
         elements.autoToggle.checked = false;

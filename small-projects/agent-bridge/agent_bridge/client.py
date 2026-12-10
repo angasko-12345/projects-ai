@@ -87,8 +87,10 @@ class BridgeClient:
             with urllib.request.urlopen(request, timeout=effective_timeout) as response:
                 raw = response.read()
         except urllib.error.HTTPError as error:
-            raw = error.read()
-            error.close()
+            try:
+                raw = error.read()
+            finally:
+                error.close()
             text = raw.decode("utf-8", errors="replace")
             message = text
             try:

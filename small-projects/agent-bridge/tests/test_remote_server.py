@@ -158,7 +158,8 @@ class RemoteServerTests(unittest.TestCase):
             "state": state,
             "code_challenge": challenge,
             "code_challenge_method": "S256",
-            "scope": "bridge",
+            # Audit v3: propose tools require a write-capable scope.
+            "scope": "bridge write",
         }
 
     def _approve(self, client, challenge, state="xyz"):

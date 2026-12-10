@@ -280,7 +280,12 @@ class ForkStoreTests(unittest.TestCase):
             [msg["to_participant"] for msg in copied],
             ["tab:claude-2", "tab:claude-1"],
         )
-        self.assertEqual([msg["approval_state"] for msg in copied], [None, None])
+        # Audit v3: pending copies keep their gate in the fork instead
+        # of laundering to delivered (None).
+        self.assertEqual(
+            [msg["approval_state"] for msg in copied],
+            ["pending_approval", "pending_approval"],
+        )
         self.assertEqual(copied[1]["reply_to"], copied[0]["id"])
         self.assertNotIn(
             messages[2]["body"], [msg["body"] for msg in copied]

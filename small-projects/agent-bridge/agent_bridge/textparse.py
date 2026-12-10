@@ -86,6 +86,10 @@ def parse_jsonc(text: str) -> dict[str, Any]:
             out.append(char)
     try:
         parsed = json.loads("".join(out))
+    except RecursionError as error:
+        raise CompatError(
+            "unparseable JSONC input: input is too deeply nested"
+        ) from error
     except json.JSONDecodeError as error:
         raise CompatError(f"unparseable JSONC input: {error}") from error
     if not isinstance(parsed, dict):

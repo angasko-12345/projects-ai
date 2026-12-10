@@ -339,8 +339,18 @@ def _start_tunnel(manager: TunnelManager) -> None:
         print(f"remote MCP (tunnel) failed: {error}", flush=True)
 
 
-def _start_tray_thread(tunnel_manager: Any, gui_url: str) -> threading.Thread | None:
-    """Start the tray loop on a daemon thread, or warn and return None."""
+def _start_tray_thread(
+    tunnel_manager: Any,
+    gui_url: str,
+    holder: dict[str, Any] | None = None,
+) -> threading.Thread | None:
+    """Start the tray loop on a daemon thread, or warn and return None.
+
+    When a holder dict is given, the tunnel manager is assigned into
+    it before the tray thread starts, so the quit handler always
+    resolves the manager through the holder even if startup is
+    still in flight when Quit is picked.
+    """
     from .desktop import tray_available, tray_main
 
     if not tray_available():
@@ -351,14 +361,20 @@ def _start_tray_thread(tunnel_manager: Any, gui_url: str) -> threading.Thread | 
         )
         return None
 
+    if holder is not None:
+        holder["manager"] = tunnel_manager
+
     def _on_quit() -> None:
         # The tray loop owns its own thread: SystemExit there would only end
         # that thread, and serve_forever has no prompt shutdown path from
         # here. The tunnel manager stop tree-kills its cloudflared children,
         # so after stopping it, ending this CLI-owned process with os._exit
         # is the clean exit path.
+        manager = (
+            holder.get("manager") if holder is not None else None
+        ) or tunnel_manager
         try:
-            tunnel_manager.stop()
+            manager.stop()
         except Exception:  # noqa: BLE001 - exiting anyway; stop is best effort
             pass
         os._exit(0)
@@ -376,6 +392,7 @@ def _start_tray_thread(tunnel_manager: Any, gui_url: str) -> threading.Thread | 
 def _run_server(
     args: argparse.Namespace,
     on_started: Any = None,
+    tunnel_holder: dict[str, Any] | None = None,
 ) -> int:
     host = str(args.host or "127.0.0.1").strip().lower()
     if host not in LOOPBACK_HOSTNAMES:
@@ -392,6 +409,10 @@ def _run_server(
         remote_port,
         cloudflared_cmd=getattr(args, "cloudflared", None),
     )
+    if tunnel_holder is not None:
+        # Publish the manager into the holder before any tray thread
+        # or auto-tunnel start can race a tray Quit.
+        tunnel_holder["manager"] = tunnel_manager
     remote_db_text = ":memory:" if db_path == ":memory:" else f"{db_path}.remote.db"
     remote_store = RemoteStore(remote_db_text)
     server, _token = make_server(
@@ -475,10 +496,14 @@ def _launch(args: argparse.Namespace) -> int:
             return 1
         print(f"desktop shortcut: {shortcut_path.as_posix()}")
     tray_on_started = None
+    tunnel_holder: dict[str, Any] = {}
     if getattr(args, "tray", False):
 
         def _tray_on_started(started_manager: Any, _url: str = url) -> None:
-            _start_tray_thread(started_manager, _url)
+            # Assign into the holder before the tray thread starts so
+            # its quit handler can always resolve the manager.
+            tunnel_holder["manager"] = started_manager
+            _start_tray_thread(started_manager, _url, holder=tunnel_holder)
 
         tray_on_started = _tray_on_started
 
@@ -486,7 +511,9 @@ def _launch(args: argparse.Namespace) -> int:
         # Preserve the plain _run_server(args) call when tray is off.
         if tray_on_started is None:
             return _run_server(args)
-        return _run_server(args, on_started=tray_on_started)
+        return _run_server(
+            args, on_started=tray_on_started, tunnel_holder=tunnel_holder
+        )
 
     try:
         request = urllib.request.Request(health_url, method="GET")
@@ -770,6 +797,9 @@ def _compat(args: argparse.Namespace) -> int:
             return 1
         except CompatError as error:
             print(f"error: {error}", file=sys.stderr)
+            return 1
+        except RecursionError:
+            print("error: config is too deeply nested", file=sys.stderr)
             return 1
         print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
         return 0

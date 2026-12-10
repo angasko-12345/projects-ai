@@ -37,6 +37,8 @@ VERIFY_TIMEOUT_SECONDS = 60
 VERIFY_INTERVAL_SECONDS = 3
 HOST_TIMEOUT_SECONDS = 60
 OUTPUT_BUFFER_LINES = 20
+MAX_PUMP_LINE_CHARS = 8192
+READER_JOIN_TIMEOUT_SECONDS = 1.0
 
 
 def _normalize_host(raw: str) -> str:
@@ -115,6 +117,8 @@ class TunnelManager:
         self._error: str | None = None
         self._verified = False
         self._host_event = threading.Event()
+        self._generation = 0
+        self._monitor_thread: threading.Thread | None = None
 
     # -- public surface -------------------------------------------------------
 
@@ -127,6 +131,8 @@ class TunnelManager:
                 return self._snapshot()
             stale = current if current is not None else None
             self._process = None
+            self._generation += 1
+            generation = self._generation
             self._state = "starting"
             self._host = None
             self._error = None
@@ -162,8 +168,17 @@ class TunnelManager:
                 self._error = f"{INSTALL_HINT} (could not start {executable[0]}: {error})"
             return self.status()
 
+        orphaned = False
         with self._lock:
-            self._process = process
+            if generation != self._generation or self._state != "starting":
+                # stop() ran while Popen was in flight: never publish
+                # this process, terminate it below instead.
+                orphaned = True
+            else:
+                self._process = process
+        if orphaned:
+            self._terminate(process)
+            return self.status()
         for stream in (process.stdout, process.stderr):
             reader = threading.Thread(
                 target=self._pump,
@@ -179,6 +194,7 @@ class TunnelManager:
             daemon=True,
             name="agent-bridge-tunnel-monitor",
         )
+        self._monitor_thread = monitor
         monitor.start()
 
         self._host_event.wait(timeout=HOST_TIMEOUT_SECONDS)
@@ -189,6 +205,10 @@ class TunnelManager:
             return self.status()
         if host is None:
             with self._lock:
+                if generation != self._generation or self._state != "starting":
+                    # A stop (or a newer start) superseded this attempt;
+                    # honor its state instead of overwriting with failed.
+                    return self._snapshot()
                 alive = self._process
                 self._process = None
                 self._state = "failed"
@@ -209,6 +229,7 @@ class TunnelManager:
 
     def stop(self) -> dict[str, Any]:
         with self._lock:
+            self._generation += 1
             process = self._process
             self._process = None
             self._state = "off"
@@ -216,9 +237,42 @@ class TunnelManager:
             self._error = None
             self._verified = False
             self._host_event.set()
+            readers = list(self._readers)
+            monitor = self._monitor_thread
         if process is not None:
             self._terminate(process)
+        self._join_threads(readers, monitor)
         return self.status()
+
+    def _join_threads(
+        self,
+        readers: list[threading.Thread],
+        monitor: threading.Thread | None,
+    ) -> None:
+        """Join pump/monitor threads with a short total deadline.
+
+        Never blocks stop indefinitely and never closes pipes from
+        this thread: a surviving grandchild can hold a reader in
+        readline, so the daemon reader is abandoned (it closes its
+        own stream when the pipe eventually reaches EOF).
+        """
+        deadline = time.monotonic() + READER_JOIN_TIMEOUT_SECONDS
+        for thread in readers:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            thread.join(timeout=remaining)
+        survivors = [thread for thread in readers if thread.is_alive()]
+        if survivors:
+            logger.warning(
+                "tunnel stop left %d reader thread(s) blocked on pipes "
+                "held by a surviving child process; abandoning them",
+                len(survivors),
+            )
+        if monitor is not None and monitor is not threading.current_thread():
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                monitor.join(timeout=remaining)
 
     def status(self) -> dict[str, Any]:
         with self._lock:
@@ -265,18 +319,39 @@ class TunnelManager:
         if stream is None:
             return
         try:
-            for line in stream:
-                self._consume_line(line)
+            readline = getattr(stream, "readline", None)
+            if callable(readline):
+                while True:
+                    first = readline(MAX_PUMP_LINE_CHARS)
+                    if not first:
+                        break
+                    if len(first) >= MAX_PUMP_LINE_CHARS and not str(
+                        first
+                    ).endswith("\n"):
+                        # Oversized line: discard the remainder in
+                        # bounded chunks so a newline-less stream can
+                        # never buffer an unbounded line in memory.
+                        while True:
+                            more = readline(MAX_PUMP_LINE_CHARS)
+                            if not more or str(more).endswith("\n"):
+                                break
+                    self._consume_line(str(first))
+            else:
+                for line in stream:
+                    self._consume_line(str(line))
         except (OSError, ValueError):
             pass
         finally:
+            # The pump owns its stream and closes it here, in its own
+            # thread, after EOF. stop() must never close from its
+            # thread while this reader may be blocked in readline.
             try:
                 stream.close()
-            except OSError:
+            except Exception:  # noqa: BLE001 - closing is best effort
                 pass
 
     def _consume_line(self, line: str) -> None:
-        text = str(line).strip()
+        text = str(line).strip()[:MAX_PUMP_LINE_CHARS]
         if not text:
             return
         with self._lock:
@@ -361,15 +436,11 @@ class TunnelManager:
     @classmethod
     def _terminate(cls, process: subprocess.Popen[str]) -> None:
         cls._terminate_tree(getattr(process, "pid", None), process)
-        for stream in (
-            getattr(process, "stdout", None),
-            getattr(process, "stderr", None),
-        ):
-            if stream is not None:
-                try:
-                    stream.close()
-                except Exception:  # noqa: BLE001 - closing pipes is best effort
-                    pass
+        # Never close stdout/stderr here: reader threads may be
+        # blocked in readline on pipes held by a surviving
+        # grandchild, and close() from this thread would block on
+        # the buffered reader lock until that grandchild exits.
+        # _pump closes each stream in its own thread at EOF.
 
 
 __all__ = ["TunnelManager", "verify_https_challenge"]

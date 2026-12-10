@@ -763,7 +763,10 @@ def apply_snippet(
         inner: Any = snippet["entry"]
         for part in path_parts:
             inner = inner[part]
-        inner = copy.deepcopy(inner)
+        try:
+            inner = copy.deepcopy(inner)
+        except RecursionError as error:
+            raise CompatError("config is too deeply nested") from error
         if isinstance(inner, dict) and isinstance(inner.get("command"), list):
             snippet_command = [str(part) for part in inner["command"]]
         if existed:
@@ -773,6 +776,10 @@ def apply_snippet(
             else:
                 try:
                     data = json.loads(existing_text)
+                except RecursionError as error:
+                    raise CompatError(
+                        "unparseable JSON config: input is too deeply nested"
+                    ) from error
                 except json.JSONDecodeError as error:
                     raise CompatError(f"unparseable JSON config: {error}") from error
                 if not isinstance(data, dict):
@@ -793,13 +800,21 @@ def apply_snippet(
                 raise CompatError(f"existing {part} value is not an object")
         if isinstance(cursor, dict):
             existing_inner = cursor.get(path_parts[-1])
-        merged = copy.deepcopy(data)
+        try:
+            merged = copy.deepcopy(data)
+        except RecursionError as error:
+            raise CompatError("config is too deeply nested") from error
         merged_cursor: dict[str, Any] = merged
         for part in path_parts[:-1]:
             merged_cursor = merged_cursor.setdefault(part, {})
         merged_cursor[path_parts[-1]] = inner
-        rendered = json.dumps(merged, indent=2) + "\n"
-        existing_canonical = json.dumps(data, indent=2) + "\n" if existed else None
+        try:
+            rendered = json.dumps(merged, indent=2) + "\n"
+            existing_canonical = (
+                json.dumps(data, indent=2) + "\n" if existed else None
+            )
+        except RecursionError as error:
+            raise CompatError("config is too deeply nested") from error
         already_current = bool(
             existed
             and existing_inner == inner

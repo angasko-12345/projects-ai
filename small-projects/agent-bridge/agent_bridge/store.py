@@ -12,6 +12,7 @@ import re
 import sqlite3
 import threading
 import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -331,7 +332,7 @@ def _search_limit(limit: Any) -> int:
 
 def _fts_match_query(query: Any) -> str:
     """Quote each whitespace token as an FTS5 phrase, doubling inner quotes."""
-    tokens = str(query or "").split()
+    tokens = str(query or "").split()[:16]
     return " ".join(
         '"' + token.replace('"', '""') + '"' for token in tokens
     )
@@ -427,6 +428,7 @@ class BridgeStore:
                 if self._path_text != ":memory:":
                     conn.execute("PRAGMA journal_mode = WAL")
                 self._migrate(conn)
+                self._ensure_fts_integrity(conn)
                 self._verify_schema(conn)
                 return conn
             except sqlite3.DatabaseError as error:
@@ -482,6 +484,128 @@ class BridgeStore:
             return False
         conn.execute(statement)
         return True
+
+    @contextmanager
+    def _immediate(self):
+        """Run the block in BEGIN IMMEDIATE, committing or rolling back.
+
+        Cross-process safety needs the write lock before the read so a
+        validate-then-update sequence cannot interleave with another
+        process sharing the same file. Nested use inside an already open
+        transaction simply joins that transaction.
+        """
+        if self.connection.in_transaction:
+            yield
+            return
+        self.connection.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+        except BaseException:
+            try:
+                self.connection.execute("ROLLBACK")
+            except sqlite3.Error:
+                pass
+            raise
+        else:
+            self.connection.execute("COMMIT")
+
+    @staticmethod
+    def _fts_state_ok(conn: sqlite3.Connection) -> bool:
+        try:
+            names = {
+                str(row[0])
+                for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE name IN "
+                    "('messages_fts', 'trg_messages_fts_ai', "
+                    "'trg_messages_fts_au', 'trg_messages_fts_ad')"
+                ).fetchall()
+            }
+            if names != {
+                "messages_fts",
+                "trg_messages_fts_ai",
+                "trg_messages_fts_au",
+                "trg_messages_fts_ad",
+            }:
+                return False
+            message_count = int(
+                conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
+            )
+            fts_count = int(
+                conn.execute("SELECT COUNT(*) FROM messages_fts").fetchone()[0]
+            )
+            if message_count != fts_count:
+                return False
+            # Queryable probe: a MATCH against a quoted phrase must run.
+            conn.execute(
+                "SELECT rowid FROM messages_fts WHERE messages_fts MATCH ? LIMIT 1",
+                ('"bridge"',),
+            ).fetchone()
+            return True
+        except sqlite3.Error:
+            return False
+
+    def _repair_fts(self, conn: sqlite3.Connection) -> None:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            for trigger in (
+                "trg_messages_fts_ai",
+                "trg_messages_fts_au",
+                "trg_messages_fts_ad",
+            ):
+                conn.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+            conn.execute("DROP TABLE IF EXISTS messages_fts")
+            conn.execute(
+                "CREATE VIRTUAL TABLE messages_fts USING fts5("
+                "body, sender, tokenize='porter unicode61')"
+            )
+            conn.execute(
+                "INSERT INTO messages_fts(rowid, body, sender) "
+                "SELECT id, body, sender FROM messages"
+            )
+            conn.execute(
+                "CREATE TRIGGER trg_messages_fts_ai "
+                "AFTER INSERT ON messages BEGIN "
+                "INSERT INTO messages_fts(rowid, body, sender) "
+                "VALUES (NEW.id, NEW.body, NEW.sender); "
+                "END"
+            )
+            conn.execute(
+                "CREATE TRIGGER trg_messages_fts_au "
+                "AFTER UPDATE OF body, sender ON messages BEGIN "
+                "DELETE FROM messages_fts WHERE rowid = OLD.id; "
+                "INSERT INTO messages_fts(rowid, body, sender) "
+                "VALUES (NEW.id, NEW.body, NEW.sender); "
+                "END"
+            )
+            conn.execute(
+                "CREATE TRIGGER trg_messages_fts_ad "
+                "AFTER DELETE ON messages BEGIN "
+                "DELETE FROM messages_fts WHERE rowid = OLD.id; "
+                "END"
+            )
+            conn.execute("COMMIT")
+        except BaseException:
+            try:
+                conn.execute("ROLLBACK")
+            except sqlite3.Error:
+                pass
+            raise
+
+    def _ensure_fts_integrity(self, conn: sqlite3.Connection) -> None:
+        if self._fts_state_ok(conn):
+            return
+        try:
+            self._repair_fts(conn)
+        except sqlite3.Error as error:
+            raise RuntimeError(
+                "messages full-text index is missing or corrupt and could "
+                f"not be repaired ({error}); restore the database from backup"
+            ) from error
+        if not self._fts_state_ok(conn):
+            raise RuntimeError(
+                "messages full-text index repair failed verification; "
+                "restore the database from backup"
+            )
 
     def _verify_schema(self, conn: sqlite3.Connection) -> None:
         expected: dict[str, set[str]] = {
@@ -648,32 +772,42 @@ class BridgeStore:
         stored_cwd = _posix_path(cwd) if cwd else None
         now = _utc_now()
         with self._lock:
-            existing = self.connection.execute(
-                "SELECT name FROM agents WHERE name = ?", (name,)
-            ).fetchone()
             try:
-                if existing is None:
-                    self.connection.execute(
-                        "INSERT INTO agents(name, kind, capabilities, metadata, "
-                        "last_seen_at, created_at, participant_id, display_label, "
-                        "role, cwd, branch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (
-                            name, str(kind or "agent"), json.dumps(caps),
-                            json.dumps(meta), now, now, participant,
-                            display_label, role, stored_cwd, branch,
-                        ),
-                    )
-                else:
-                    self.connection.execute(
-                        "UPDATE agents SET kind = ?, capabilities = ?, metadata = ?, "
-                        "last_seen_at = ?, participant_id = ?, display_label = ?, "
-                        "role = ?, cwd = ?, branch = ? WHERE name = ?",
-                        (
-                            str(kind or "agent"), json.dumps(caps), json.dumps(meta),
-                            now, participant, display_label, role, stored_cwd,
-                            branch, name,
-                        ),
-                    )
+                with self._immediate():
+                    owner = self.connection.execute(
+                        "SELECT name FROM agents WHERE participant_id = ? "
+                        "AND name != ?",
+                        (participant, name),
+                    ).fetchone()
+                    if owner is not None:
+                        raise ValueError(
+                            f"participant_id {participant!r} is already in use"
+                        )
+                    existing = self.connection.execute(
+                        "SELECT name FROM agents WHERE name = ?", (name,)
+                    ).fetchone()
+                    if existing is None:
+                        self.connection.execute(
+                            "INSERT INTO agents(name, kind, capabilities, metadata, "
+                            "last_seen_at, created_at, participant_id, display_label, "
+                            "role, cwd, branch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            (
+                                name, str(kind or "agent"), json.dumps(caps),
+                                json.dumps(meta), now, now, participant,
+                                display_label, role, stored_cwd, branch,
+                            ),
+                        )
+                    else:
+                        self.connection.execute(
+                            "UPDATE agents SET kind = ?, capabilities = ?, metadata = ?, "
+                            "last_seen_at = ?, participant_id = ?, display_label = ?, "
+                            "role = ?, cwd = ?, branch = ? WHERE name = ?",
+                            (
+                                str(kind or "agent"), json.dumps(caps), json.dumps(meta),
+                                now, participant, display_label, role, stored_cwd,
+                                branch, name,
+                            ),
+                        )
             except sqlite3.IntegrityError as error:
                 raise ValueError(
                     f"participant_id {participant!r} is already in use"
@@ -1129,6 +1263,7 @@ class BridgeStore:
                 sender,
                 str(body),
                 kind="message",
+                _auto_decision=decision,
             )
             if decision == "deliver":
                 state = "approved"
@@ -1173,6 +1308,7 @@ class BridgeStore:
                 str(sender or ""),
                 body,
                 kind="patch",
+                _auto_decision=decision,
             )
             if decision == "deliver":
                 state = "approved"
@@ -1320,7 +1456,7 @@ class BridgeStore:
         if not participant:
             raise ValueError("participant_id is required")
         validated_role = routing.validate_role(role) if role is not None else None
-        with self._lock:
+        with self._lock, self._immediate():
             conv = self.connection.execute(
                 "SELECT id FROM conversations WHERE id = ?", (int(conversation_id),)
             ).fetchone()
@@ -1624,7 +1760,8 @@ class BridgeStore:
         max turns, members with roles and positions, and messages with
         id up to the fork point. Copied messages keep sender, recipient,
         kind, status, body, timestamps, and to_participant; approval
-        state resets to None and reply_to is remapped into the fork.
+        state is preserved except already-delivered copies normalize to
+        None, and reply_to is remapped into the fork.
         The fork starts with auto_relay off and zero turns used, and a
         consensus fork starts a fresh vote round. An upto id beyond the
         last message clamps to the last message.
@@ -1645,6 +1782,8 @@ class BridgeStore:
             ).fetchone()
             if conv is None:
                 raise KeyError(f"unknown conversation {conversation_id}")
+            if str(conv["status"] or "") == "deleted":
+                raise ValueError("conversation is deleted")
             message_rows = self.connection.execute(
                 f"SELECT {_MESSAGE_COLUMNS} FROM messages "
                 "WHERE conversation_id = ? ORDER BY id ASC",
@@ -1686,8 +1825,6 @@ class BridgeStore:
                 str(judge_value).strip() if judge_value else None
             ) or None
             status_text = str(conv["status"] or "open")
-            if status_text == "deleted":
-                status_text = "open"
             now = _utc_now()
             self.connection.execute("BEGIN IMMEDIATE")
             try:
@@ -1734,11 +1871,17 @@ class BridgeStore:
                         if old_reply is not None
                         else None
                     )
+                    copied_state = row["approval_state"]
+                    if copied_state in (None, "approved"):
+                        # Already delivered: None-equivalent in the fork.
+                        # Pending and rejected copies keep their state so
+                        # a fork cannot launder a gated message to visible.
+                        copied_state = None
                     message_cursor = self.connection.execute(
                         "INSERT INTO messages(conversation_id, sender, "
                         "recipient, kind, body, reply_to, status, "
                         "created_at, to_participant, approval_state) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (
                             new_id,
                             row["sender"],
@@ -1749,6 +1892,7 @@ class BridgeStore:
                             row["status"],
                             row["created_at"],
                             row["to_participant"],
+                            copied_state,
                         ),
                     )
                     id_map[old_id] = int(message_cursor.lastrowid)
@@ -1921,10 +2065,9 @@ class BridgeStore:
                 raise ValueError("max_turns must be an integer between 1 and 50")
             if not MIN_TURNS <= max_turns <= MAX_TURNS:
                 raise ValueError("max_turns must be an integer between 1 and 50")
-        with self._lock:
+        with self._lock, self._immediate():
             row = self.connection.execute(
-                "SELECT auto_relay, max_turns, auto_turns_used, kickoff_first, "
-                "routing_mode FROM conversations WHERE id = ?",
+                "SELECT auto_relay, routing_mode FROM conversations WHERE id = ?",
                 (int(conversation_id),),
             ).fetchone()
             if row is None:
@@ -1932,18 +2075,29 @@ class BridgeStore:
             next_relay = (
                 bool(row["auto_relay"]) if auto_relay is None else bool(auto_relay)
             )
-            next_max = int(row["max_turns"]) if max_turns is None else int(max_turns)
-            next_used = 0 if reset_turns else int(row["auto_turns_used"])
-            next_kickoff = (
-                bool(row["kickoff_first"])
-                if kickoff_first is None
-                else bool(kickoff_first)
-            )
+            # Field-only update: untouched columns are never rewritten
+            # from a stale read, so a concurrent turn spend or another
+            # settings change between read and write cannot be undone.
+            assignments: list[str] = []
+            params: list[Any] = []
+            if auto_relay is not None:
+                assignments.append("auto_relay = ?")
+                params.append(1 if bool(auto_relay) else 0)
+            if max_turns is not None:
+                assignments.append("max_turns = ?")
+                params.append(int(max_turns))
+            if reset_turns:
+                assignments.append("auto_turns_used = 0")
+            if kickoff_first is not None:
+                assignments.append("kickoff_first = ?")
+                params.append(1 if bool(kickoff_first) else 0)
+            assignments.append("updated_at = ?")
+            params.append(_utc_now())
+            params.append(int(conversation_id))
             self.connection.execute(
-                "UPDATE conversations SET auto_relay = ?, max_turns = ?, "
-                "auto_turns_used = ?, kickoff_first = ?, updated_at = ? WHERE id = ?",
-                (1 if next_relay else 0, next_max, next_used,
-                 1 if next_kickoff else 0, _utc_now(), int(conversation_id)),
+                "UPDATE conversations SET " + ", ".join(assignments)
+                + " WHERE id = ?",
+                tuple(params),
             )
             if reset_turns and next_relay:
                 try:
@@ -2052,11 +2206,33 @@ class BridgeStore:
         kind: str = "message",
         reply_to: int | None = None,
         to_participant: str | None = None,
+        _auto_decision: str | None = None,
     ) -> dict[str, Any]:
         sender_text = str(sender or "").strip()
         if not sender_text:
             raise ValueError("message sender is required")
         normalized_kind = routing.validate_message_kind(kind)
+        if normalized_kind == "patch":
+            if isinstance(body, dict):
+                patch_payload: Any = body
+                body = json.dumps(body)
+            else:
+                try:
+                    patch_payload = json.loads(str(body or ""))
+                except (TypeError, ValueError) as error:
+                    raise ValueError(
+                        "patch body must be valid JSON with title and diff"
+                    ) from error
+            if not isinstance(patch_payload, dict):
+                raise ValueError(
+                    "patch body must be a JSON object with title and diff"
+                )
+            patch_title = patch_payload.get("title")
+            patch_diff = patch_payload.get("diff")
+            if not isinstance(patch_title, str) or not isinstance(patch_diff, str):
+                raise ValueError("patch title and diff must be strings")
+            if len(patch_diff) > 60000:
+                raise ValueError("diff exceeds 60000 character limit")
         now = _utc_now()
         participant_text = str(to_participant).strip() if to_participant else ""
         with self._lock:
@@ -2131,6 +2307,17 @@ class BridgeStore:
                     judge_participant_value,
                 )
             )
+            synthesis_already_delivered = bool(
+                is_consensus
+                and self._consensus_synthesized_after_id_locked(
+                    int(conversation_id)
+                )
+                > self._consensus_reset_after_id_locked(int(conversation_id))
+                and self._consensus_synthesized_after_id_locked(
+                    int(conversation_id)
+                )
+                > 0
+            )
             recipient_participant: str | None = None
             recipient_text = (
                 str(effective_recipient).strip()
@@ -2157,11 +2344,17 @@ class BridgeStore:
                 int(conv["auto_turns_used"] or 0)
                 >= _effective_max(conv["max_turns"])
             )
+            # Provider/channel replies (for example "openai" or a
+            # "llama:<slot>" label) arrive with no resolvable registered
+            # participant and keep the judge-plain consume path. A
+            # registered outsider is resolvable but not a member: it
+            # must neither enroll nor act as a judge/synthesizer.
             is_judge_nonmember_plain = bool(
                 routing_mode_value in ("judge", "consensus")
                 and not is_user
                 and not participant_text
                 and sender_member is None
+                and sender_resolvable is None
                 and judge_auto_active
                 and normalized_kind != "status"
                 and not sender_text.startswith("remote-mcp")
@@ -2273,28 +2466,43 @@ class BridgeStore:
                 if recipient_empty:
                     effective_recipient = "*"
             elif is_judge_plain:
-                decision = self._consume_auto_turn_locked(
-                    int(conversation_id), is_user
-                )
-                if decision == "deliver":
-                    approval_state = None
-                elif decision == "pend":
-                    approval_state = "pending_approval"
-                else:
-                    needs_approval = routing.relay_gate(
-                        self.get_relay_mode(),
-                        True,
-                        is_user,
-                    )
-                    approval_state = (
-                        "pending_approval" if needs_approval else None
-                    )
                 if (
                     is_consensus
                     and consensus_complete_before
-                    and approval_state is None
+                    and synthesis_already_delivered
                 ):
-                    consensus_synthesis_delivered = True
+                    # A second plain judge message after the synthesis
+                    # for this round was delivered pends, spends no turn,
+                    # and does not re-deliver a synthesis.
+                    approval_state = "pending_approval"
+                else:
+                    decision = (
+                        _auto_decision
+                        if _auto_decision is not None
+                        else self._consume_auto_turn_locked(
+                            int(conversation_id), is_user
+                        )
+                    )
+                    if decision == "deliver":
+                        approval_state = None
+                    elif decision == "pend":
+                        approval_state = "pending_approval"
+                    else:
+                        needs_approval = routing.relay_gate(
+                            self.get_relay_mode(),
+                            True,
+                            is_user,
+                        )
+                        approval_state = (
+                            "pending_approval" if needs_approval else None
+                        )
+                    if (
+                        is_consensus
+                        and is_judge_sender
+                        and consensus_complete_before
+                        and approval_state is None
+                    ):
+                        consensus_synthesis_delivered = True
                 stored_to_participant = None
                 recipient_empty = effective_recipient is None or (
                     isinstance(effective_recipient, str)
@@ -2323,8 +2531,12 @@ class BridgeStore:
                 if is_kickoff:
                     approval_state = None
                 else:
-                    decision = self._consume_auto_turn_locked(
-                        int(conversation_id), is_user
+                    decision = (
+                        _auto_decision
+                        if _auto_decision is not None
+                        else self._consume_auto_turn_locked(
+                            int(conversation_id), is_user
+                        )
                     )
                     if decision == "deliver":
                         approval_state = None
@@ -2341,8 +2553,12 @@ class BridgeStore:
                         )
             body_text = str(body)
             stored_body = body_text
-            if approval_state is None and (
-                stored_to_participant is not None or effective_recipient == "*"
+            if (
+                normalized_kind != "patch"
+                and approval_state is None
+                and (
+                    stored_to_participant is not None or effective_recipient == "*"
+                )
             ):
                 member_count = len(members_before)
                 if routing_mode_value == "round_robin":
@@ -2400,7 +2616,13 @@ class BridgeStore:
                 ),
             )
             mid = int(cursor.lastrowid)
-            if sender_resolvable:
+            if sender_resolvable and not (
+                routing_mode_value in ("judge", "consensus")
+                and sender_member is None
+                and sender_resolvable != judge_participant_value
+            ):
+                # In judge/consensus modes a non-member sender does not
+                # enroll by sending; round_robin/mention keep auto-join.
                 self._add_conversation_member_locked(
                     int(conversation_id), sender_resolvable
                 )
@@ -2530,7 +2752,7 @@ class BridgeStore:
             raise ValueError("decision must be 'approve', 'reject', or 'edit'")
         if normalized == "edit" and not str(body or "").strip():
             raise ValueError("edit decision requires a non-empty body")
-        with self._lock:
+        with self._lock, self._immediate():
             row = self.connection.execute(
                 f"SELECT {_MESSAGE_COLUMNS} FROM messages WHERE id = ?",
                 (int(message_id),),
@@ -2540,21 +2762,28 @@ class BridgeStore:
             if str(row["approval_state"] or "") != "pending_approval":
                 raise ValueError(f"message {message_id} is not pending approval")
             now = _utc_now()
+            cursor: sqlite3.Cursor
             if normalized == "approve":
-                self.connection.execute(
-                    "UPDATE messages SET approval_state = 'approved' WHERE id = ?",
+                cursor = self.connection.execute(
+                    "UPDATE messages SET approval_state = 'approved' "
+                    "WHERE id = ? AND approval_state = 'pending_approval'",
                     (int(message_id),),
                 )
             elif normalized == "reject":
-                self.connection.execute(
-                    "UPDATE messages SET approval_state = 'rejected' WHERE id = ?",
+                cursor = self.connection.execute(
+                    "UPDATE messages SET approval_state = 'rejected' "
+                    "WHERE id = ? AND approval_state = 'pending_approval'",
                     (int(message_id),),
                 )
             else:
-                self.connection.execute(
+                cursor = self.connection.execute(
                     "UPDATE messages SET body = ?, approval_state = 'approved' "
-                    "WHERE id = ?",
+                    "WHERE id = ? AND approval_state = 'pending_approval'",
                     (str(body), int(message_id)),
+                )
+            if cursor.rowcount != 1:
+                raise ValueError(
+                    f"message {message_id} is not pending approval"
                 )
             guidance_message: dict[str, Any] | None = None
             if guidance is not None and str(guidance).strip():
@@ -2664,18 +2893,24 @@ class BridgeStore:
         self, task_id: int, status: str, actor: str | None = None
     ) -> dict[str, Any]:
         target = str(status or "").strip().lower()
-        with self._lock:
+        with self._lock, self._immediate():
             row = self.connection.execute(
                 "SELECT status FROM tasks WHERE id = ?", (int(task_id),)
             ).fetchone()
             if row is None:
                 raise KeyError(f"unknown task {task_id}")
-            routing.validate_task_transition(str(row["status"]), target)
+            current_status = str(row["status"])
+            routing.validate_task_transition(current_status, target)
             now = _utc_now()
-            self.connection.execute(
-                "UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?",
-                (target, now, int(task_id)),
+            cursor = self.connection.execute(
+                "UPDATE tasks SET status = ?, updated_at = ? "
+                "WHERE id = ? AND status = ?",
+                (target, now, int(task_id), current_status),
             )
+            if cursor.rowcount != 1:
+                raise ValueError(
+                    f"task cannot move from {current_status!r} to {target!r}"
+                )
         task = self.get_task(int(task_id))
         assert task is not None
         return task
@@ -2802,7 +3037,7 @@ class BridgeStore:
         if normalized not in mapping:
             raise ValueError("decision must be 'approved' or 'rejected'")
         final = mapping[normalized]
-        with self._lock:
+        with self._lock, self._immediate():
             row = self.connection.execute(
                 "SELECT status FROM approvals WHERE id = ?", (int(approval_id),)
             ).fetchone()
@@ -2810,11 +3045,13 @@ class BridgeStore:
                 raise KeyError(f"unknown approval {approval_id}")
             if str(row["status"]) != "pending":
                 raise ValueError(f"approval {approval_id} is already decided")
-            self.connection.execute(
+            cursor = self.connection.execute(
                 "UPDATE approvals SET status = ?, decided_by = ?, decided_at = ? "
-                "WHERE id = ?",
+                "WHERE id = ? AND status = 'pending'",
                 (final, decided_by, _utc_now(), int(approval_id)),
             )
+            if cursor.rowcount != 1:
+                raise ValueError(f"approval {approval_id} is already decided")
         approval = self.get_approval(int(approval_id))
         assert approval is not None
         return approval
@@ -2842,6 +3079,8 @@ class BridgeStore:
             "JOIN messages m ON m.id = messages_fts.rowid "
             "JOIN conversations c ON c.id = m.conversation_id "
             "WHERE messages_fts MATCH ? AND c.status != 'deleted' "
+            "AND (m.approval_state IS NULL OR m.approval_state NOT IN "
+            "('pending_approval', 'rejected')) "
             "ORDER BY m.created_at DESC, m.id DESC "
             "LIMIT ?"
         )
@@ -2854,6 +3093,8 @@ class BridgeStore:
             "JOIN messages m ON m.id = messages_fts.rowid "
             "JOIN conversations c ON c.id = m.conversation_id "
             "WHERE messages_fts MATCH ? AND c.status != 'deleted' "
+            "AND (m.approval_state IS NULL OR m.approval_state NOT IN "
+            "('pending_approval', 'rejected')) "
             "ORDER BY m.created_at DESC, m.id DESC "
             "LIMIT ?"
         )
@@ -2896,6 +3137,10 @@ class BridgeStore:
         pack_text = str(pack_name or "").strip()
         if not 1 <= len(pack_text) <= 60:
             raise ValueError("pack_name must be 1..60 characters")
+        if "/" in pack_text or "\\" in pack_text or ".." in pack_text:
+            raise ValueError(
+                "pack_name must be 1..60 characters without slashes"
+            )
         return pack_text
 
     def pin_message(self, message_id: Any, pack_name: Any) -> dict[str, Any]:

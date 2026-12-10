@@ -1496,8 +1496,18 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(400, "Patch message body is not valid JSON.") from exc
             if not isinstance(patch_payload, dict):
                 raise ApiError(400, "Patch message body is not a patch payload.")
-            patch_title = str(patch_payload.get("title") or "")
-            patch_diff = str(patch_payload.get("diff") or "")
+            title_value = patch_payload.get("title")
+            diff_value = patch_payload.get("diff")
+            if not isinstance(title_value, str) or not isinstance(diff_value, str):
+                raise ApiError(
+                    400, "Patch title and diff must be strings."
+                )
+            if not diff_value.strip():
+                raise ApiError(400, "Patch diff is required.")
+            if len(diff_value) > 60000:
+                raise ApiError(400, "Patch diff exceeds 60000 character limit.")
+            patch_title = title_value
+            patch_diff = diff_value
             patch_sender = str(original.get("sender") or "")
             routed_body = f"Patch from {patch_sender}: {patch_title}\n\n{patch_diff}"
             conversation = store.get_conversation(int(original["conversation_id"]))

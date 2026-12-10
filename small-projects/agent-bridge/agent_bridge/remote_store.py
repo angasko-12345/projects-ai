@@ -42,7 +42,8 @@ CREATE TABLE IF NOT EXISTS access_tokens (
     token_hash TEXT PRIMARY KEY,
     client_id TEXT,
     expires_at TEXT,
-    created_at TEXT
+    created_at TEXT,
+    scope TEXT
 )
 """,
 )
@@ -115,6 +116,18 @@ class RemoteStore:
         try:
             for statement in _V1_STATEMENTS:
                 self.connection.execute(statement)
+            # Additive migration for pre-existing access_tokens tables:
+            # CREATE IF NOT EXISTS does not add the scope column.
+            columns = {
+                str(row[1])
+                for row in self.connection.execute(
+                    "PRAGMA table_info(access_tokens)"
+                ).fetchall()
+            }
+            if "scope" not in columns:
+                self.connection.execute(
+                    "ALTER TABLE access_tokens ADD COLUMN scope TEXT"
+                )
             self.connection.execute("COMMIT")
         except BaseException:
             try:
@@ -226,13 +239,24 @@ class RemoteStore:
             ).fetchone()
         return dict(consumed) if consumed else None
 
-    def create_token(self, client_id: str, ttl_seconds: float = 28800) -> str:
+    def create_token(
+        self,
+        client_id: str,
+        ttl_seconds: float = 28800,
+        scope: str | None = None,
+    ) -> str:
         plaintext = secrets.token_urlsafe(32)
         with self._lock:
             self.connection.execute(
                 "INSERT INTO access_tokens(token_hash, client_id, expires_at, "
-                "created_at) VALUES (?, ?, ?, ?)",
-                (hash_secret(plaintext), str(client_id), _expiry(ttl_seconds), _utc_now()),
+                "created_at, scope) VALUES (?, ?, ?, ?, ?)",
+                (
+                    hash_secret(plaintext),
+                    str(client_id),
+                    _expiry(ttl_seconds),
+                    _utc_now(),
+                    str(scope) if scope else None,
+                ),
             )
         return plaintext
 
@@ -242,12 +266,26 @@ class RemoteStore:
             self.connection.execute("DELETE FROM access_tokens")
             self.connection.execute("DELETE FROM auth_codes")
 
-    def validate_token(self, plaintext: str) -> str | None:
+    def validate_token_full(
+        self, plaintext: str
+    ) -> tuple[str, str | None] | None:
+        """Return ``(client_id, scope)`` for a valid token, or None.
+
+        A null or empty stored scope means a legacy/full-access token.
+        """
         if not plaintext:
             return None
         with self._lock:
+            columns = {
+                str(row[1])
+                for row in self.connection.execute(
+                    "PRAGMA table_info(access_tokens)"
+                ).fetchall()
+            }
+            scope_expr = "scope" if "scope" in columns else "NULL"
             row = self.connection.execute(
-                "SELECT client_id, expires_at FROM access_tokens WHERE token_hash = ?",
+                f"SELECT client_id, expires_at, {scope_expr} AS scope "
+                "FROM access_tokens WHERE token_hash = ?",
                 (hash_secret(str(plaintext)),),
             ).fetchone()
         if row is None:
@@ -255,7 +293,15 @@ class RemoteStore:
         expires = _parse_time(row["expires_at"])
         if expires is None or expires <= datetime.now(timezone.utc):
             return None
-        return str(row["client_id"])
+        scope_value = row["scope"]
+        return (
+            str(row["client_id"]),
+            str(scope_value) if scope_value else None,
+        )
+
+    def validate_token(self, plaintext: str) -> str | None:
+        validated = self.validate_token_full(plaintext)
+        return validated[0] if validated is not None else None
 
 
 __all__ = ["RemoteStore", "hash_secret"]
