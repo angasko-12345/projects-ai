@@ -53,7 +53,12 @@ const state = {
   conversationSearchQuery: "",
   threadMessages: [],
   hubAutoTitle: "",
-  hubBusy: false
+  hubBusy: false,
+  compatApprovalId: null,
+  compatBusy: false,
+  launchApprovalId: null,
+  launchSessionId: null,
+  launchBusy: false
 };
 
 const ROUTING_OPTIONS = [
@@ -70,6 +75,41 @@ const ROLE_OPTIONS = [
   { value: "fact_checker", label: "Fact-Checker" },
   { value: "judge", label: "Judge" }
 ];
+
+const COMPAT_AGENTS = [
+  { value: "opencode", label: "OpenCode" },
+  { value: "codex", label: "Codex" },
+  { value: "agy", label: "Antigravity CLI" },
+  { value: "claude", label: "Claude Code" },
+  { value: "gemini", label: "Gemini CLI" },
+  { value: "cursor", label: "Cursor" },
+  { value: "windsurf", label: "Windsurf" },
+  { value: "cline", label: "Cline" },
+  { value: "roo", label: "Roo Code" },
+  { value: "kilo", label: "Kilo Code" },
+  { value: "goose", label: "Goose", note: "Manual setup only" },
+  { value: "copilot-cli", label: "Copilot CLI", note: "Manual setup only" },
+  { value: "copilot-vscode", label: "Copilot (VS Code)" },
+  { value: "antigravity-ide", label: "Antigravity IDE" }
+];
+
+const LAUNCH_AGENT_LABELS = {
+  codex: "Codex",
+  opencode: "OpenCode"
+};
+
+function compatAgentLabel(value) {
+  const key = String(value || "");
+  for (const agent of COMPAT_AGENTS) {
+    if (agent.value === key) return agent.label;
+  }
+  return LAUNCH_AGENT_LABELS[key] || key;
+}
+
+function shortId(value) {
+  const text = String(value === undefined || value === null ? "" : value);
+  return text.length > 8 ? text.slice(0, 8) : text;
+}
 
 const CHANNEL_LABELS = {
   "shared": "Shared",
@@ -1257,6 +1297,7 @@ function renderThreadEmpty(message) {
   }
   renderAutoControls(null);
   renderRoutingControls(null);
+  updateLaunchControls();
   setNote(elements.threadStatus, message || "No thread loaded yet.", false);
   elements.composeSubmit.disabled = true;
   elements.composeNote.textContent = "Select a conversation before sending.";
@@ -1284,6 +1325,7 @@ function updateThreadChrome(conversation) {
   }
   renderAutoControls(conversation);
   renderRoutingControls(conversation);
+  updateLaunchControls();
 }
 
 function renderAutoControls(conversation) {
@@ -1625,6 +1667,293 @@ async function setTaskStatus(taskId, status, button) {
   }
 }
 
+function renderCompatAgents() {
+  if (!elements.compatAgentList) return;
+  const previouslyChecked = new Set();
+  const existing = elements.compatAgentList.querySelectorAll("input.compat-agent-check");
+  for (const input of existing) {
+    if (input.checked) previouslyChecked.add(String(input.value || ""));
+  }
+  clearNode(elements.compatAgentList);
+  for (const agent of COMPAT_AGENTS) {
+    const row = make("label", "compat-row");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.className = "compat-agent-check";
+    input.value = agent.value;
+    input.checked = previouslyChecked.has(agent.value);
+    input.setAttribute("aria-label", agent.label);
+    row.appendChild(input);
+    row.appendChild(make("span", "", agent.label));
+    if (agent.note) row.appendChild(make("span", "compat-note", agent.note));
+    elements.compatAgentList.appendChild(row);
+  }
+}
+
+function updateCompatScope() {
+  const isProject = elements.compatScope && elements.compatScope.value === "project";
+  if (elements.compatProjectField) elements.compatProjectField.hidden = !isProject;
+  if (elements.compatProject) elements.compatProject.hidden = !isProject;
+}
+
+function checkedCompatAgents() {
+  if (!elements.compatAgentList) return [];
+  const inputs = elements.compatAgentList.querySelectorAll("input.compat-agent-check");
+  const picked = [];
+  for (const input of inputs) {
+    if (input.checked && input.value) picked.push(String(input.value));
+  }
+  return picked;
+}
+
+function setCompatDecisionVisible(visible) {
+  if (elements.compatApproveButton) elements.compatApproveButton.hidden = !visible;
+  if (elements.compatRejectButton) elements.compatRejectButton.hidden = !visible;
+}
+
+function renderCompatResults(results) {
+  if (!elements.compatResults) return;
+  clearNode(elements.compatResults);
+  const list = Array.isArray(results) ? results : [];
+  elements.compatResults.hidden = list.length === 0;
+  for (const result of list) {
+    const label = compatAgentLabel(result && result.agent ? result.agent : "");
+    let text;
+    if (!result || !result.ok) {
+      const detail = result && result.error ? String(result.error) : "there was a problem on this machine";
+      text = label + " - failed: " + detail;
+    } else if (result.already_current) {
+      text = label + " - already up to date";
+    } else if (result.backup_path) {
+      text = label + " - connected (backup saved)";
+    } else {
+      text = label + " - connected";
+    }
+    const item = make("li");
+    item.appendChild(make("p", "entry-body", text));
+    elements.compatResults.appendChild(item);
+  }
+}
+
+async function submitCompatBatch() {
+  if (state.compatBusy) return;
+  if (!elements.compatFeedback) return;
+  const agents = checkedCompatAgents();
+  if (!agents.length) {
+    showFeedback(elements.compatFeedback, "Pick at least one agent first, then select Connect selected agents again.", "is-error");
+    return;
+  }
+  const scope = elements.compatScope && elements.compatScope.value === "project" ? "project" : "user";
+  const project = elements.compatProject ? elements.compatProject.value.trim() : "";
+  if (scope === "project" && !project) {
+    showFeedback(elements.compatFeedback, "Type the project folder on this machine first, then select Connect selected agents again.", "is-error");
+    if (elements.compatProject) elements.compatProject.focus();
+    return;
+  }
+  const body = { agents: agents, scope: scope };
+  if (scope === "project") body.project = project;
+  state.compatBusy = true;
+  if (elements.compatBatchButton) elements.compatBatchButton.disabled = true;
+  setCompatDecisionVisible(false);
+  state.compatApprovalId = null;
+  if (elements.compatResults) {
+    clearNode(elements.compatResults);
+    elements.compatResults.hidden = true;
+  }
+  setFeedback(elements.compatFeedback, "", "");
+  try {
+    const data = await api("/api/compat/batch", { method: "POST", body: body });
+    const approval = data && data.approval ? data.approval : data;
+    const approvalId = approval && approval.id !== undefined ? approval.id : null;
+    if (approvalId === null || approvalId === "") throw new Error("The reply did not include an approval number.");
+    state.compatApprovalId = approvalId;
+    setCompatDecisionVisible(true);
+    showFeedback(elements.compatFeedback, "Approval created (#" + approvalId + "). Approve it in Waiting on You, then it connects automatically.", "is-approval");
+    await loadApprovalBadge();
+  } catch (error) {
+    showFeedback(elements.compatFeedback, "Agents were not connected. Cause: " + error.message + " Next action: check the server connection in the header, then select Connect selected agents again.", "is-error");
+  } finally {
+    state.compatBusy = false;
+    if (elements.compatBatchButton) elements.compatBatchButton.disabled = false;
+  }
+}
+
+async function decideCompatBatch(decision) {
+  if (state.compatBusy) return;
+  if (!elements.compatFeedback) return;
+  const approvalId = state.compatApprovalId;
+  if (approvalId === null || approvalId === undefined || approvalId === "") {
+    showFeedback(elements.compatFeedback, "No connection request is waiting here. Select Connect selected agents first, then approve or reject it.", "is-error");
+    return;
+  }
+  state.compatBusy = true;
+  if (elements.compatBatchButton) elements.compatBatchButton.disabled = true;
+  if (elements.compatApproveButton) elements.compatApproveButton.disabled = true;
+  if (elements.compatRejectButton) elements.compatRejectButton.disabled = true;
+  try {
+    const data = await api("/api/compat/batch/decide", {
+      method: "POST",
+      body: { approval_id: approvalId, decision: decision }
+    });
+    state.compatApprovalId = null;
+    setCompatDecisionVisible(false);
+    if (decision === "reject") {
+      if (elements.compatResults) {
+        clearNode(elements.compatResults);
+        elements.compatResults.hidden = true;
+      }
+      showFeedback(elements.compatFeedback, "Connection request rejected. Nothing was connected. Pick agents again, then select Connect selected agents if you want to try again.", "is-approval");
+    } else {
+      const results = data && Array.isArray(data.results) ? data.results : [];
+      renderCompatResults(results);
+      if (results.length) {
+        showFeedback(elements.compatFeedback, "Connecting finished. See the result for each agent below.", "is-success");
+      } else {
+        showFeedback(elements.compatFeedback, "Approval recorded, but no agent results came back. Next action: open Waiting on You to check, or select Connect selected agents to try again.", "is-approval");
+      }
+    }
+    await loadApprovalBadge();
+  } catch (error) {
+    showFeedback(elements.compatFeedback, "The connection decision was not saved. Cause: " + error.message + " Next action: check the server connection in the header, then select Approve or Reject again, or decide in Waiting on You.", "is-error");
+  } finally {
+    state.compatBusy = false;
+    if (elements.compatBatchButton) elements.compatBatchButton.disabled = false;
+    if (elements.compatApproveButton) elements.compatApproveButton.disabled = false;
+    if (elements.compatRejectButton) elements.compatRejectButton.disabled = false;
+  }
+}
+
+function updateLaunchControls() {
+  if (!elements.launchAgentButton) return;
+  const hasConversation = Boolean(selectedConversation());
+  elements.launchAgentButton.disabled = !hasConversation || Boolean(state.launchBusy);
+}
+
+function setLaunchDecisionVisible(visible) {
+  if (elements.launchApproveButton) elements.launchApproveButton.hidden = !visible;
+  if (elements.launchRejectButton) elements.launchRejectButton.hidden = !visible;
+}
+
+function showLaunchSession(session) {
+  const sessionId = session && session.session_id !== undefined ? session.session_id : null;
+  if (sessionId === null || sessionId === "") return false;
+  state.launchSessionId = sessionId;
+  state.launchApprovalId = null;
+  setLaunchDecisionVisible(false);
+  if (elements.launchStopButton) {
+    elements.launchStopButton.hidden = false;
+    elements.launchStopButton.disabled = false;
+  }
+  if (elements.launchFeedback) {
+    showFeedback(elements.launchFeedback, "Agent session running (id " + shortId(sessionId) + ")", "is-success");
+  }
+  return true;
+}
+
+async function proposeLaunch() {
+  if (state.launchBusy) return;
+  if (!elements.launchFeedback) return;
+  const conversation = selectedConversation();
+  if (!conversation) {
+    showFeedback(elements.launchFeedback, "Select a conversation first, then select Launch agent session again.", "is-error");
+    updateLaunchControls();
+    return;
+  }
+  const agent = elements.launchAgentSelect ? String(elements.launchAgentSelect.value || "codex") : "codex";
+  const projectDir = elements.launchProjectInput ? elements.launchProjectInput.value.trim() : "";
+  state.launchBusy = true;
+  updateLaunchControls();
+  setLaunchDecisionVisible(false);
+  if (elements.launchStopButton) elements.launchStopButton.hidden = true;
+  state.launchApprovalId = null;
+  setFeedback(elements.launchFeedback, "", "");
+  try {
+    const data = await api("/api/launch", {
+      method: "POST",
+      body: { agent: agent, project_dir: projectDir, conversation_id: conversation.id }
+    });
+    const approval = data && data.approval ? data.approval : data;
+    const approvalId = approval && approval.id !== undefined ? approval.id : null;
+    if (approvalId === null || approvalId === "") throw new Error("The reply did not include an approval number.");
+    state.launchApprovalId = approvalId;
+    setLaunchDecisionVisible(true);
+    showFeedback(elements.launchFeedback, "Approval created (#" + approvalId + "). Approve it here, or in Waiting on You, to start the agent session.", "is-approval");
+    await loadApprovalBadge();
+  } catch (error) {
+    showFeedback(elements.launchFeedback, "Agent session was not started. Cause: " + error.message + " Next action: check the server connection in the header and that the project folder is on this machine, then select Launch agent session again.", "is-error");
+  } finally {
+    state.launchBusy = false;
+    updateLaunchControls();
+  }
+}
+
+async function decideLaunch(decision) {
+  if (state.launchBusy) return;
+  if (!elements.launchFeedback) return;
+  const approvalId = state.launchApprovalId;
+  if (approvalId === null || approvalId === undefined || approvalId === "") {
+    showFeedback(elements.launchFeedback, "No launch request is waiting here. Select a conversation, then select Launch agent session first.", "is-error");
+    return;
+  }
+  state.launchBusy = true;
+  updateLaunchControls();
+  if (elements.launchApproveButton) elements.launchApproveButton.disabled = true;
+  if (elements.launchRejectButton) elements.launchRejectButton.disabled = true;
+  try {
+    const data = await api("/api/launch/decide", {
+      method: "POST",
+      body: { approval_id: approvalId, decision: decision }
+    });
+    state.launchApprovalId = null;
+    setLaunchDecisionVisible(false);
+    if (decision === "reject") {
+      showFeedback(elements.launchFeedback, "Launch request rejected. Nothing was started. Select Launch agent session again if you want to try again.", "is-approval");
+    } else {
+      const session = data && data.session ? data.session : null;
+      if (!showLaunchSession(session)) {
+        showFeedback(elements.launchFeedback, "Approval recorded, but no agent session came back. Next action: open Waiting on You to check, or select Launch agent session again to ask again.", "is-approval");
+      }
+    }
+    await loadApprovalBadge();
+  } catch (error) {
+    showFeedback(elements.launchFeedback, "The launch decision was not saved. Cause: " + error.message + " Next action: check the server connection in the header, then select Approve or Reject again, or decide in Waiting on You.", "is-error");
+  } finally {
+    state.launchBusy = false;
+    updateLaunchControls();
+    if (elements.launchApproveButton) elements.launchApproveButton.disabled = false;
+    if (elements.launchRejectButton) elements.launchRejectButton.disabled = false;
+  }
+}
+
+async function stopLaunchSession() {
+  if (state.launchBusy) return;
+  if (!elements.launchFeedback) return;
+  const sessionId = state.launchSessionId;
+  if (sessionId === null || sessionId === undefined || sessionId === "") {
+    showFeedback(elements.launchFeedback, "No agent session is running here to stop. Launch a session first, then select Stop agent session.", "is-error");
+    return;
+  }
+  state.launchBusy = true;
+  updateLaunchControls();
+  if (elements.launchStopButton) elements.launchStopButton.disabled = true;
+  try {
+    const data = await api("/api/launch/stop", {
+      method: "POST",
+      body: { session_id: sessionId }
+    });
+    const stoppedId = data && data.session_id !== undefined ? data.session_id : sessionId;
+    state.launchSessionId = null;
+    if (elements.launchStopButton) elements.launchStopButton.hidden = true;
+    showFeedback(elements.launchFeedback, "Agent session stopped (id " + shortId(stoppedId) + ").", "is-success");
+  } catch (error) {
+    showFeedback(elements.launchFeedback, "Agent session did not stop. Cause: " + error.message + " Next action: check the server connection in the header, then select Stop agent session again.", "is-error");
+  } finally {
+    state.launchBusy = false;
+    updateLaunchControls();
+    if (elements.launchStopButton) elements.launchStopButton.disabled = false;
+  }
+}
+
 async function loadApprovals(options) {
   const quiet = Boolean(options && options.quiet);
   if (!quiet) setNote(elements.approvalsStatus, "Loading pending approvals.", false);
@@ -1643,16 +1972,49 @@ async function loadApprovals(options) {
   }
 }
 
+function approvalTitle(approval) {
+  if (approval && approval.action === "compat_apply_batch") return "Connect coding agents";
+  if (approval && approval.action === "launch_agent") return "Launch agent session";
+  if (approval && approval.action) return String(approval.action);
+  const id = approval && approval.id !== undefined ? approval.id : "";
+  return "Approval " + id;
+}
+
+function approvalReadableParts(approval) {
+  const parts = [];
+  const payload = approval && approval.payload && typeof approval.payload === "object" ? approval.payload : null;
+  if (!payload) return parts;
+  if (Array.isArray(payload.agents) && payload.agents.length) {
+    parts.push("Connect: " + payload.agents.map(function (value) { return compatAgentLabel(value); }).join(", "));
+  }
+  if (payload.agent) {
+    parts.push("Agent: " + compatAgentLabel(payload.agent));
+  }
+  if (payload.scope === "project") {
+    parts.push("Where: This project");
+  } else if (payload.scope === "user") {
+    parts.push("Where: This computer");
+  }
+  const folder = payload.project || payload.project_dir || "";
+  if (folder) parts.push("Project folder: " + String(folder));
+  return parts;
+}
+
 function renderApprovals(approvals) {
   updateApprovalsBadge(approvals.length);
   clearNode(elements.approvalList);
   elements.approvalsEmpty.hidden = approvals.length !== 0;
   for (const approval of approvals) {
     const item = make("li");
-    item.appendChild(make("p", "entry-title", approval.action || ("Approval " + approval.id)));
+    item.appendChild(make("p", "entry-title", approvalTitle(approval)));
     const metaParts = [];
     if (approval.id !== undefined) metaParts.push("Approval id: " + approval.id);
-    if (approval.summary) metaParts.push(approval.summary);
+    const readable = approvalReadableParts(approval);
+    if (readable.length) {
+      for (const part of readable) metaParts.push(part);
+    } else if (approval.summary) {
+      metaParts.push(approval.summary);
+    }
     if (approval.requested_by) metaParts.push("Requested by: " + friendlySender(approval.requested_by, buildAgentLabelMap()));
     if (approval.created_at) metaParts.push(formatTime(approval.created_at));
     if (approval.status) metaParts.push("Status: " + approval.status);
@@ -1664,7 +2026,7 @@ function renderApprovals(approvals) {
     approve.dataset.focusKey = "approval-" + approval.id + "-approved";
     approve.textContent = "Approve request";
     approve.addEventListener("click", function () {
-      decideApproval(approval.id, "approved", approve);
+      decideApproval(approval.id, "approved", approve, approval.action || "");
     });
     const reject = document.createElement("button");
     reject.type = "button";
@@ -1672,7 +2034,7 @@ function renderApprovals(approvals) {
     reject.dataset.focusKey = "approval-" + approval.id + "-rejected";
     reject.textContent = "Reject request";
     reject.addEventListener("click", function () {
-      decideApproval(approval.id, "rejected", reject);
+      decideApproval(approval.id, "rejected", reject, approval.action || "");
     });
     row.appendChild(approve);
     row.appendChild(reject);
@@ -1681,15 +2043,48 @@ function renderApprovals(approvals) {
   }
 }
 
-async function decideApproval(approvalId, decision, button) {
-  const row = button.parentNode;
+async function decideApproval(approvalId, decision, button, action) {
+  const row = button && button.parentNode ? button.parentNode : null;
   const buttons = row ? row.querySelectorAll("button") : [button];
   for (const item of buttons) item.disabled = true;
+  const shortDecision = decision === "approved" ? "approve" : "reject";
   try {
-    await api("/api/approvals/" + encodeURIComponent(approvalId) + "/decide", {
-      method: "POST",
-      body: { decision: decision, decided_by: identity() }
-    });
+    let data = null;
+    if (action === "compat_apply_batch") {
+      data = await api("/api/compat/batch/decide", {
+        method: "POST",
+        body: { approval_id: approvalId, decision: shortDecision }
+      });
+      const results = data && Array.isArray(data.results) ? data.results : [];
+      if (results.length) renderCompatResults(results);
+      if (elements.compatFeedback) {
+        if (results.length) {
+          showFeedback(elements.compatFeedback, "Connecting finished. See the result for each agent below.", "is-success");
+        } else if (decision === "rejected") {
+          showFeedback(elements.compatFeedback, "Connection request rejected. Nothing was connected.", "is-approval");
+        }
+      }
+      if (String(state.compatApprovalId) === String(approvalId)) {
+        state.compatApprovalId = null;
+        setCompatDecisionVisible(false);
+      }
+    } else if (action === "launch_agent") {
+      data = await api("/api/launch/decide", {
+        method: "POST",
+        body: { approval_id: approvalId, decision: shortDecision }
+      });
+      const session = data && data.session ? data.session : null;
+      if (session && decision === "approved") showLaunchSession(session);
+      if (String(state.launchApprovalId) === String(approvalId)) {
+        state.launchApprovalId = null;
+        if (decision !== "approved" || !session) setLaunchDecisionVisible(false);
+      }
+    } else {
+      data = await api("/api/approvals/" + encodeURIComponent(approvalId) + "/decide", {
+        method: "POST",
+        body: { decision: decision, decided_by: identity() }
+      });
+    }
     setNote(elements.approvalsStatus, "Approval " + approvalId + " " + (decision === "approved" ? "approved" : "rejected") + " by " + identity() + ".", false);
     await loadApprovals({ quiet: true });
   } catch (error) {
@@ -2428,6 +2823,46 @@ function bindEvents() {
       copyMarkdownSummary();
     });
   }
+  if (elements.compatScope) {
+    elements.compatScope.addEventListener("change", function () {
+      updateCompatScope();
+    });
+  }
+  if (elements.compatBatchButton) {
+    elements.compatBatchButton.addEventListener("click", function () {
+      submitCompatBatch();
+    });
+  }
+  if (elements.compatApproveButton) {
+    elements.compatApproveButton.addEventListener("click", function () {
+      decideCompatBatch("approve");
+    });
+  }
+  if (elements.compatRejectButton) {
+    elements.compatRejectButton.addEventListener("click", function () {
+      decideCompatBatch("reject");
+    });
+  }
+  if (elements.launchAgentButton) {
+    elements.launchAgentButton.addEventListener("click", function () {
+      proposeLaunch();
+    });
+  }
+  if (elements.launchApproveButton) {
+    elements.launchApproveButton.addEventListener("click", function () {
+      decideLaunch("approve");
+    });
+  }
+  if (elements.launchRejectButton) {
+    elements.launchRejectButton.addEventListener("click", function () {
+      decideLaunch("reject");
+    });
+  }
+  if (elements.launchStopButton) {
+    elements.launchStopButton.addEventListener("click", function () {
+      stopLaunchSession();
+    });
+  }
 
   for (const pairSelect of [elements.pairLeft, elements.pairRight]) {
     if (!pairSelect) continue;
@@ -2997,7 +3432,11 @@ async function init() {
     "autoFeedback", "pauseBanner", "pauseBannerText", "continueAutoButton", "stopAutoBannerButton",
     "skipLink", "viewTabs", "approvalsBadge", "tab-chats", "tab-waiting", "tab-connections", "tab-tasks",
     "panel-chats", "panel-waiting", "panel-connections", "panel-tasks",
-    "conversationsHeading"
+    "conversationsHeading",
+    "compat-batch", "compatAgentList", "compatScope", "compatProject", "compatProjectField",
+    "compatBatchButton", "compatApproveButton", "compatRejectButton", "compatFeedback", "compatResults",
+    "launchAgentSelect", "launchProjectInput", "launchAgentButton", "launchApproveButton",
+    "launchRejectButton", "launchStopButton", "launchFeedback"
   ];
   for (const id of ids) elements[id] = byId(id);
 
@@ -3019,6 +3458,9 @@ async function init() {
   if (!TAB_IDS.includes(savedTab)) savedTab = "chats";
 
   bindEvents();
+  renderCompatAgents();
+  updateCompatScope();
+  updateLaunchControls();
   activateTab(savedTab, { focusTab: false, load: false });
   renderThreadEmpty();
   await bootstrapSession();

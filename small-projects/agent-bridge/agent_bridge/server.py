@@ -15,14 +15,17 @@ import mimetypes
 import os
 import queue
 import secrets
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import channels
+from . import channels, launcher
+from .compat import apply_batch
 from .events import get_event_bus
+from .launcher import launch_agent_session, stop_session
 from .store import BridgeStore
 
 logger = logging.getLogger(__name__)
@@ -356,6 +359,40 @@ def _maybe_schedule_auto_talk(
     )
     if provider:
         auto_talk.schedule_autoreply(store, message, conversation, provider)
+
+
+_LAUNCHER_ORIGINALS = {
+    "launch_agent_session": launch_agent_session,
+    "stop_session": stop_session,
+}
+
+
+def _launcher_fn(name: str):
+    """Resolve a launcher callable, honoring patches to either namespace.
+
+    Tests may patch ``agent_bridge.server.launch_agent_session`` or
+    ``agent_bridge.launcher.launch_agent_session``; prefer whichever was
+    replaced after import, otherwise use the launcher module function.
+    """
+    patched = globals().get(name)
+    if patched is not None and patched is not _LAUNCHER_ORIGINALS.get(name):
+        return patched
+    return getattr(launcher, name)
+
+
+def _server_db_path(store: BridgeStore) -> Path:
+    candidate = (
+        getattr(store, "db_path", None)
+        or getattr(store, "_path_text", None)
+        or "agent-bridge.db"
+    )
+    if str(candidate) == ":memory:":
+        candidate = "agent-bridge.db"
+    return Path(str(candidate)).expanduser()
+
+
+def _server_product_dir() -> Path:
+    return Path(__file__).resolve().parent.parent
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1102,6 +1139,164 @@ class Handler(BaseHTTPRequestHandler):
             return 200, self._tunnel_manager().stop()
         if head == ["remote", "tunnel", "status"] and method == "GET":
             return 200, self._tunnel_manager().status()
+
+        # Compat batch apply (approval gated; applies only on approve)
+        if head == ["compat", "batch"]:
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            data = body()
+            agents_raw = data.get("agents")
+            if not isinstance(agents_raw, list) or not agents_raw:
+                raise ApiError(400, "agents must be a non-empty list.")
+            agents = [str(item).strip() for item in agents_raw if str(item).strip()]
+            if not agents:
+                raise ApiError(400, "agents must be a non-empty list.")
+            scope = _str(data, "scope", "user").strip() or "user"
+            if scope not in ("user", "project"):
+                raise ApiError(400, "scope must be 'user' or 'project'.")
+            project_raw = data.get("project")
+            project_value = None if project_raw is None else str(project_raw) or None
+            requested_by = (
+                _str(data, "sender").strip()
+                or _str(data, "requested_by").strip()
+                or "gui"
+            )
+            approval = store.create_approval(
+                "compat_apply_batch",
+                f"Apply agent-bridge MCP config for {', '.join(agents)}",
+                payload={
+                    "agents": agents,
+                    "scope": scope,
+                    "project": project_value,
+                },
+                requested_by=requested_by,
+            )
+            return 201, approval
+        if head == ["compat", "batch", "decide"]:
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            data = body()
+            aid = _opt_int(data.get("approval_id"))
+            if aid is None:
+                raise ApiError(400, "approval_id is required.")
+            approval = store.get_approval(aid)
+            if approval is None:
+                raise ApiError(404, "Approval not found.")
+            if approval.get("action") != "compat_apply_batch":
+                raise ApiError(
+                    400, "Approval is not a compat_apply_batch approval."
+                )
+            decision = _str(data, "decision").strip()
+            if not decision:
+                raise ApiError(400, "Approval decision is required.")
+            updated = store.decide_approval(
+                aid, decision, decided_by=_str(data, "decided_by") or None
+            )
+            if updated.get("status") != "approved":
+                return 200, {"approval": updated, "results": []}
+            payload = updated.get("payload") if isinstance(updated.get("payload"), dict) else {}
+            batch_agents = payload.get("agents") if isinstance(payload.get("agents"), list) else []
+            batch_scope = str(payload.get("scope") or "user")
+            batch_project = payload.get("project")
+            batch_result = apply_batch(
+                batch_agents,
+                None,
+                db_path=_server_db_path(store),
+                product_dir=_server_product_dir(),
+                python_exe=sys.executable,
+                scope=batch_scope,
+                project=batch_project,
+            )
+            results = batch_result.get("results", []) if isinstance(batch_result, dict) else []
+            return 200, {"approval": updated, "results": results}
+
+        # Agent launch (approval gated; spawns only on approve)
+        if head == ["launch"]:
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            data = body()
+            launch_agent = _str(data, "agent").strip()
+            if not launch_agent:
+                raise ApiError(400, "agent is required.")
+            launch_project_dir = _str(data, "project_dir").strip()
+            if not launch_project_dir:
+                raise ApiError(400, "project_dir is required.")
+            launch_conversation_id = _opt_int(data.get("conversation_id"))
+            if launch_conversation_id is None:
+                raise ApiError(400, "conversation_id is required.")
+            requested_by = (
+                _str(data, "sender").strip()
+                or _str(data, "requested_by").strip()
+                or "gui"
+            )
+            approval = store.create_approval(
+                "launch_agent",
+                (
+                    f"Launch {launch_agent} in {launch_project_dir} "
+                    f"for conversation {launch_conversation_id}"
+                ),
+                payload={
+                    "agent": launch_agent,
+                    "project_dir": launch_project_dir,
+                    "conversation_id": launch_conversation_id,
+                },
+                requested_by=requested_by,
+            )
+            return 201, approval
+        if head == ["launch", "decide"]:
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            data = body()
+            aid = _opt_int(data.get("approval_id"))
+            if aid is None:
+                raise ApiError(400, "approval_id is required.")
+            approval = store.get_approval(aid)
+            if approval is None:
+                raise ApiError(404, "Approval not found.")
+            if approval.get("action") != "launch_agent":
+                raise ApiError(400, "Approval is not a launch_agent approval.")
+            decision = _str(data, "decision").strip()
+            if not decision:
+                raise ApiError(400, "Approval decision is required.")
+            updated = store.decide_approval(
+                aid, decision, decided_by=_str(data, "decided_by") or None
+            )
+            if updated.get("status") != "approved":
+                return 200, {"approval": updated, "session": None}
+            payload = updated.get("payload") if isinstance(updated.get("payload"), dict) else {}
+            launch_agent = str(payload.get("agent") or "").strip()
+            launch_project_dir = str(payload.get("project_dir") or "").strip()
+            launch_conversation_id = _opt_int(payload.get("conversation_id"))
+            conversation = (
+                store.get_conversation(launch_conversation_id)
+                if launch_conversation_id is not None
+                else None
+            )
+            if launch_conversation_id is not None and conversation is None:
+                raise ApiError(404, "Conversation not found.")
+            if conversation is not None:
+                from . import auto_talk
+
+                prompt = auto_talk.build_kickoff_prompt(conversation)
+            elif launch_conversation_id is not None:
+                prompt = f"Continue conversation {launch_conversation_id}."
+            else:
+                prompt = "Start a new agent session."
+            session = _launcher_fn("launch_agent_session")(
+                launch_agent,
+                launch_project_dir,
+                prompt,
+                db_path=_server_db_path(store),
+            )
+            return 200, {"approval": updated, "session": session}
+        if head == ["launch", "stop"]:
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            data = body()
+            session_id = _str(data, "session_id").strip()
+            if not session_id:
+                raise ApiError(400, "session_id is required.")
+            return 200, _launcher_fn("stop_session")(session_id)
 
         if head == ["dashboard"] and method == "GET":
             return 200, store.dashboard()

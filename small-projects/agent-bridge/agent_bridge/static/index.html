@@ -222,6 +222,30 @@
             <span id="routingFeedback" class="inline-feedback" role="status"></span>
             <span id="copySummaryFeedback" class="inline-feedback" role="status"></span>
           </div>
+
+          <div class="launch-block">
+            <h3>Launch agent session</h3>
+            <div class="launch-row">
+              <div class="field launch-field">
+                <label for="launchAgentSelect">Agent</label>
+                <select id="launchAgentSelect">
+                  <option value="codex" selected>Codex</option>
+                  <option value="opencode">OpenCode</option>
+                </select>
+              </div>
+              <div class="field launch-field launch-project-field">
+                <label for="launchProjectInput">Project folder</label>
+                <input id="launchProjectInput" type="text" autocomplete="off" spellcheck="false" placeholder="Project folder on this machine">
+              </div>
+              <button type="button" id="launchAgentButton" class="button primary" disabled>Launch agent session</button>
+            </div>
+            <p id="launchFeedback" class="feedback" role="status" aria-live="polite"></p>
+            <div class="button-row launch-actions">
+              <button type="button" id="launchApproveButton" class="button primary small" hidden>Approve</button>
+              <button type="button" id="launchRejectButton" class="button secondary small" hidden>Reject</button>
+              <button type="button" id="launchStopButton" class="button danger small" hidden>Stop agent session</button>
+            </div>
+          </div>
         </div>
 
         <details class="roles-panel" id="rolesPanel" hidden>
@@ -299,7 +323,31 @@
   </section>
 
   <section id="panel-connections" role="tabpanel" aria-labelledby="tab-connections" tabindex="-1" class="panel" hidden>
-    <div id="agents">
+    <div id="compat-batch" class="compat-batch">
+      <h2>Connect coding agents</h2>
+      <p class="section-intro">Pick the coding agents on this machine to connect. Nothing changes until you approve the request.</p>
+      <div id="compatAgentList" class="compat-list" role="group" aria-label="Coding agents to connect"></div>
+      <div class="field compat-scope-field">
+        <label for="compatScope">Where to connect them</label>
+        <select id="compatScope">
+          <option value="user" selected>This computer</option>
+          <option value="project">This project</option>
+        </select>
+      </div>
+      <div class="field" id="compatProjectField" hidden>
+        <label for="compatProject">Project folder on this machine</label>
+        <input id="compatProject" type="text" autocomplete="off" spellcheck="false" placeholder="Project folder on this machine">
+      </div>
+      <p id="compatFeedback" class="feedback" role="status" aria-live="polite"></p>
+      <div class="button-row">
+        <button type="button" id="compatBatchButton" class="button primary">Connect selected agents</button>
+        <button type="button" id="compatApproveButton" class="button primary small" hidden>Approve</button>
+        <button type="button" id="compatRejectButton" class="button secondary small" hidden>Reject</button>
+      </div>
+      <ul id="compatResults" class="simple-list compat-results" hidden></ul>
+    </div>
+
+    <div id="agents" class="ruled-top tab-section">
       <h2 id="agentsHeading" tabindex="-1">Agents</h2>
       <p class="section-intro">Agents registered on this server. Online or offline comes from the server response, not from this page guessing.</p>
       <p id="agentsStatus" class="state-note" role="status">Loading agents.</p>
