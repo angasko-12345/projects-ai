@@ -1592,6 +1592,47 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, {"deleted": store.delete_site_profile(profile_host)}
             raise ApiError(405, "Method not allowed.")
 
+        # Search and memory packs
+        if head == ["search"]:
+            if method != "GET":
+                raise ApiError(405, "Method not allowed.")
+            search_query = _query_value(query, "q") or _query_value(query, "query")
+            search_limit = _int_query(query, "limit", 20)
+            return 200, {
+                "results": store.search_messages(search_query, limit=search_limit)
+            }
+        if head == ["memory", "pins"]:
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            data = body()
+            pin_message_id = _opt_int(data.get("message_id"))
+            if pin_message_id is None:
+                raise ApiError(400, "message_id is required.")
+            return 201, store.pin_message(
+                pin_message_id, _str(data, "pack_name")
+            )
+        if len(head) == 3 and head[:2] == ["memory", "pins"]:
+            if method != "DELETE":
+                raise ApiError(405, "Method not allowed.")
+            unpin_id = _opt_int(head[2])
+            if unpin_id is None:
+                raise ApiError(400, "Expected a number for message id.")
+            return 200, {"deleted": store.unpin_message(unpin_id)}
+        if head == ["memory", "packs"]:
+            if method != "GET":
+                raise ApiError(405, "Method not allowed.")
+            return 200, {"packs": store.list_memory_packs()}
+        if len(head) == 3 and head[:2] == ["memory", "packs"]:
+            pack_name_value = unquote(head[2]).strip()
+            if method == "GET":
+                pack = store.get_memory_pack(pack_name_value)
+                if pack is None:
+                    raise ApiError(404, "Memory pack not found.")
+                return 200, pack
+            if method == "DELETE":
+                return 200, {"deleted": store.delete_memory_pack(pack_name_value)}
+            raise ApiError(405, "Method not allowed.")
+
         if head == ["dashboard"] and method == "GET":
             return 200, store.dashboard()
 

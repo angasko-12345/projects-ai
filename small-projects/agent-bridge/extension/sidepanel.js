@@ -117,10 +117,12 @@ function renderTestResult(data) {
     return;
   }
   const composerVisible = data.composerVisible === true || data.visibleComposer === true || testCount(data, "composer") > 0;
+  const highlighted = (data.highlighted && typeof data.highlighted === "object" ? data.highlighted : (data.flashed && typeof data.flashed === "object" ? data.flashed : {}));
+  const hint = function (field) { return highlighted[field] ? " (highlighted)" : ""; };
   renderTestLines([
-    composerVisible ? "Message box: found" : "Message box: not found yet",
-    testCount(data, "sendButton") > 0 ? "Send button: found" : "Send button: not found yet (it may appear after typing)",
-    testCount(data, "assistantMessage") > 0 ? "Reply area: found" : "Reply area: not found yet",
+    composerVisible ? "Message box: found" + hint("composer") : "Message box: not found yet",
+    testCount(data, "sendButton") > 0 ? "Send button: found" + hint("sendButton") : "Send button: not found yet (it may appear after typing)",
+    testCount(data, "assistantMessage") > 0 ? "Reply area: found" + hint("assistantMessage") : "Reply area: not found yet",
     testCount(data, "loginMarker") > 0 ? "Sign-in check: a sign-in prompt was found on this page" : "Sign-in check: clear",
     testCount(data, "captchaMarker") > 0 ? "CAPTCHA check: a check was found on this page" : "CAPTCHA check: clear",
     testCount(data, "streamingIndicator") > 0 ? "Reply in progress: shown" : "Reply in progress: not shown",

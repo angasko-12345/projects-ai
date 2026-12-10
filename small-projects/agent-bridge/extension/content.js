@@ -10,6 +10,7 @@
   const CONFIG_MAX_ATTEMPTS = 8;
   const RUNTIME_TIMEOUT_MS = 10000;
   const TEACH_TIMEOUT_MS = 60000;
+  const TEST_FLASH_MS = 4000;
 
   const state = {
     ready: false,
@@ -631,6 +632,56 @@
 
   const SELECTOR_FIELDS = ["assistantMessage", "composer", "sendButton", "streamingIndicator", "loginMarker", "captchaMarker"];
 
+  function flashTestElement(element, ok) {
+    if (!element || typeof element.getBoundingClientRect !== "function") return false;
+    let rect;
+    try {
+      rect = element.getBoundingClientRect();
+    } catch {
+      return false;
+    }
+    if (!rect || !(Number(rect.width) > 0) || !(Number(rect.height) > 0)) return false;
+    const host = document.body || document.documentElement;
+    if (!host || typeof host.appendChild !== "function") return false;
+    let overlay;
+    try {
+      overlay = document.createElement("div");
+    } catch {
+      return false;
+    }
+    if (!overlay || !overlay.style) return false;
+    overlay.className = "ab-test-flash";
+    try {
+      if (typeof overlay.setAttribute === "function") overlay.setAttribute("aria-hidden", "true");
+    } catch { /* attribute is decorative only */ }
+    const scrollX = Number(window.scrollX || 0) || 0;
+    const scrollY = Number(window.scrollY || 0) || 0;
+    overlay.style.position = "absolute";
+    overlay.style.left = String(Math.max(0, Number(rect.left || 0) + scrollX - 3)) + "px";
+    overlay.style.top = String(Math.max(0, Number(rect.top || 0) + scrollY - 3)) + "px";
+    overlay.style.width = String(Number(rect.width) + 6) + "px";
+    overlay.style.height = String(Number(rect.height) + 6) + "px";
+    overlay.style.border = "3px solid " + (ok ? "green" : "red");
+    overlay.style.pointerEvents = "none";
+    overlay.style.zIndex = "2147483647";
+    overlay.style.boxSizing = "border-box";
+    try {
+      host.appendChild(overlay);
+    } catch {
+      return false;
+    }
+    setTimeout(function () {
+      try {
+        if (overlay.parentNode && typeof overlay.parentNode.removeChild === "function") {
+          overlay.parentNode.removeChild(overlay);
+        } else if (typeof overlay.remove === "function") {
+          overlay.remove();
+        }
+      } catch { /* overlay is already gone */ }
+    }, TEST_FLASH_MS);
+    return true;
+  }
+
   function runSelectorTest() {
     const counts = {};
     for (const field of SELECTOR_FIELDS) {
@@ -645,7 +696,21 @@
       counts[field] = total;
     }
     const composerVisible = Boolean(firstVisible("composer"));
-    const result = { ok: true, counts: counts, composerVisible: composerVisible };
+    const highlighted = { composer: false, sendButton: false, assistantMessage: false };
+    const composerElementForFlash = firstVisible("composer");
+    if (composerElementForFlash) {
+      highlighted.composer = flashTestElement(composerElementForFlash, true);
+    }
+    const sendVisible = firstVisible("sendButton");
+    const sendTarget = sendVisible || lastMatching("sendButton");
+    if (sendTarget) {
+      highlighted.sendButton = flashTestElement(sendTarget, Boolean(sendVisible));
+    }
+    const assistantElementForFlash = lastMatching("assistantMessage");
+    if (assistantElementForFlash) {
+      highlighted.assistantMessage = flashTestElement(assistantElementForFlash, isVisible(assistantElementForFlash));
+    }
+    const result = { ok: true, counts: counts, composerVisible: composerVisible, highlighted: highlighted, flashed: highlighted };
     for (const field of SELECTOR_FIELDS) {
       result[field] = counts[field];
     }
@@ -669,27 +734,38 @@
 
   function selectorCandidatesFor(element) {
     const candidates = [];
+    const broadCandidates = [];
     if (!element || typeof element.tagName !== "string") return candidates;
+    function isDuplicate(candidate) {
+      return candidates.indexOf(candidate) !== -1 || broadCandidates.indexOf(candidate) !== -1;
+    }
     function consider(candidate) {
-      if (!candidate || candidates.length >= 2 || candidates.indexOf(candidate) !== -1) return;
+      if (!candidate || isDuplicate(candidate)) return;
       let nodes;
       try {
         nodes = document.querySelectorAll(candidate);
       } catch {
         return;
       }
+      let matchesElement = false;
       for (const node of nodes) {
         if (node === element) {
-          candidates.push(candidate);
-          return;
+          matchesElement = true;
+          break;
         }
+      }
+      if (!matchesElement) return;
+      if (nodes.length === 1 && candidates.length < 2) {
+        candidates.push(candidate);
+      } else if (broadCandidates.length < 2) {
+        broadCandidates.push(candidate);
       }
     }
     const tag = element.tagName.toLowerCase();
     const id = String(element.id || "").trim();
     if (id && isCssIdent(id)) {
       try {
-        if (document.querySelectorAll("#" + id).length === 1) candidates.push("#" + id);
+        if (document.querySelectorAll("#" + id).length === 1 && !isDuplicate("#" + id)) candidates.push("#" + id);
       } catch {
         // Fall through to the other candidates below.
       }
@@ -709,8 +785,9 @@
       const classes = element.className.split(/\s+/).filter(isCssIdent).slice(0, 2);
       if (classes.length) consider(tag + "." + classes.join("."));
     }
-    if (!candidates.length) consider(tag);
-    return candidates.slice(0, 2);
+    if (!candidates.length && !broadCandidates.length) consider(tag);
+    if (candidates.length) return candidates.slice(0, 2);
+    return broadCandidates.slice(0, 2);
   }
 
   function cleanupTeach() {
@@ -857,6 +934,11 @@
     if (message.type !== "relay-state") return false;
     if (message.tabKey) state.tabKey = String(message.tabKey);
     if (message.label) state.label = String(message.label);
+    if (message.fromTeachRefresh) {
+      state.configAttempts = 0;
+      loadConfig();
+      return false;
+    }
     applyRelayState(message);
     return false;
   });

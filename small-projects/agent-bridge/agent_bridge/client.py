@@ -591,5 +591,38 @@ class BridgeClient:
     def test_site(self, host: str) -> Any:
         return self._request("POST", "/api/sites/test", {"host": str(host)})
 
+    def search_messages(self, q: str, limit: int = 20) -> Any:
+        try:
+            limit_value = int(limit)
+        except (TypeError, ValueError):
+            limit_value = 20
+        params = urllib.parse.urlencode(
+            {"q": str(q or ""), "limit": limit_value}
+        )
+        return self._request("GET", f"/api/search?{params}")
+
+    def pin_message(self, message_id: int, pack_name: str) -> Any:
+        return self._request(
+            "POST",
+            "/api/memory/pins",
+            {"message_id": int(message_id), "pack_name": str(pack_name)},
+        )
+
+    def unpin_message(self, message_id: int) -> Any:
+        return self._request(
+            "DELETE", f"/api/memory/pins/{int(message_id)}"
+        )
+
+    def list_memory_packs(self) -> Any:
+        return self._request("GET", "/api/memory/packs")
+
+    def get_memory_pack(self, pack_name: str) -> Any:
+        quoted = urllib.parse.quote(str(pack_name), safe="")
+        return self._request("GET", f"/api/memory/packs/{quoted}")
+
+    def delete_memory_pack(self, pack_name: str) -> Any:
+        quoted = urllib.parse.quote(str(pack_name), safe="")
+        return self._request("DELETE", f"/api/memory/packs/{quoted}")
+
 
 __all__ = ["BridgeClient", "BridgeError", "DEFAULT_BASE_URL"]

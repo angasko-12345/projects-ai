@@ -46,12 +46,12 @@ import {
 } from "./components/connections.js";
 import {
   initPalette, openPalette, closePalette, togglePalette, isPaletteOpen,
-  buildPaletteCommands, filterCommands, moveSelection
+  buildPaletteCommands, filterCommands, mergePaletteResults, moveSelection
 } from "./components/palette.js";
 import {
   initInspector, openInspector, closeInspector, toggleInspector, isInspectorOpen, renderInspector,
   updateInspectorLaunchOutput, fetchInspectorLaunchOutput, stopInspectorLaunchOutputPolling,
-  handleInspectorLaunchStop
+  handleInspectorLaunchStop, formatPackForComposer, refreshMemoryPacks
 } from "./components/inspector.js";
 import {
   initTasks, loadTasks, loadProjects, loadContext, setTaskStatus, populateProjectSelects
@@ -152,7 +152,10 @@ function publishAB() {
     isPaletteOpen: isPaletteOpen,
     buildPaletteCommands: buildPaletteCommands,
     filterCommands: filterCommands,
+    mergePaletteResults: mergePaletteResults,
     moveSelection: moveSelection,
+    formatPackForComposer: formatPackForComposer,
+    refreshMemoryPacks: refreshMemoryPacks,
     openInspector: openInspector,
     closeInspector: closeInspector,
     toggleInspector: toggleInspector,
@@ -237,6 +240,9 @@ function componentDeps() {
     openPalette: openPalette,
     closePalette: closePalette,
     togglePalette: togglePalette,
+    mergePaletteResults: mergePaletteResults,
+    formatPackForComposer: formatPackForComposer,
+    refreshMemoryPacks: refreshMemoryPacks,
     openInspector: openInspector,
     closeInspector: closeInspector,
     toggleInspector: toggleInspector,
@@ -535,7 +541,7 @@ async function init() {
     "extendTurnsButton", "pauseAutoButton", "routingBadge", "turnProgress", "turnProgressFill", "codeCopyFeedback",
     "paletteOverlay", "paletteInput", "paletteList",
     "mentionList", "attachmentChips",
-    "inspectorToggle", "inspectorDrawer", "inspectorClose", "inspectorForkButton", "inspectorParticipants", "inspectorContext", "inspectorRouting", "inspectorFeedback",
+    "inspectorToggle", "inspectorDrawer", "inspectorClose", "inspectorForkButton", "inspectorParticipants", "inspectorContext", "inspectorRouting", "inspectorFeedback", "inspectorMemoryPacks",
     "radar", "radarStatus", "radarFeedback", "radarTabList", "radarTabsEmpty", "radarCodingList", "radarCodingEmpty",
     "radarTunnelText", "radarCopyGeminiButton", "enableAlertsButton", "testAlertButton", "alertChimeToggle", "alertsFeedback"
   ];
@@ -694,10 +700,10 @@ export {
   loadTasks, loadProjects, loadContext, setTaskStatus, populateProjectSelects,
   handleRadarLiveEvent,
   initPalette, openPalette, closePalette, togglePalette, isPaletteOpen,
-  buildPaletteCommands, filterCommands, moveSelection,
+  buildPaletteCommands, filterCommands, mergePaletteResults, moveSelection,
   initInspector, openInspector, closeInspector, toggleInspector, isInspectorOpen, renderInspector,
   updateInspectorLaunchOutput, fetchInspectorLaunchOutput, stopInspectorLaunchOutputPolling,
-  handleInspectorLaunchStop
+  handleInspectorLaunchStop, formatPackForComposer, refreshMemoryPacks
 };
 
 if (typeof document !== "undefined" && document && typeof document.addEventListener === "function") {

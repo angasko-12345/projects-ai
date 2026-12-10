@@ -52,6 +52,31 @@ export function filterCommands(cmds, query) {
   });
 }
 
+// Merge command results with full-text message results. Commands are
+// filtered by the query here (filtering an already filtered list is a
+// no-op, so callers may pass either form) and always come first. Message
+// results are only included once the trimmed query is at least 3
+// characters long, which is the same gate the debounced search fetch
+// uses. Message entries keep their server fields (message_id,
+// conversation_id, title, sender, snippet, created_at) and gain kind
+// "message" plus label/hint aliases for rendering.
+export function mergePaletteResults(commands, searchResults, query) {
+  const commandList = filterCommands(Array.isArray(commands) ? commands : [], query);
+  const trimmed = String(query || "").trim();
+  if (trimmed.length < 3) return commandList.slice();
+  const messageList = Array.isArray(searchResults) ? searchResults : [];
+  const merged = commandList.slice();
+  for (const result of messageList) {
+    if (!result) continue;
+    merged.push(Object.assign({}, result, {
+      kind: "message",
+      label: result.title || result.label || "Message",
+      hint: result.sender || result.hint || ""
+    }));
+  }
+  return merged;
+}
+
 export function moveSelection(sel, delta, count) {
   const total = Number(count);
   if (!Number.isFinite(total) || total < 1) return -1;
@@ -66,7 +91,17 @@ export function moveSelection(sel, delta, count) {
 }
 
 // ---------- Palette state ----------
-const paletteState = { open: false, commands: [], items: [], selected: 0, previousFocus: null };
+const paletteState = {
+  open: false,
+  commands: [],
+  items: [],
+  selected: 0,
+  previousFocus: null,
+  searchResults: [],
+  searchQuery: "",
+  searchTimer: null,
+  searchSeq: 0
+};
 
 function activateChatsTab() {
   const activate = ab("activateTab");
@@ -226,25 +261,142 @@ export function buildPaletteCommands() {
 function paletteInputEl() { return el("paletteInput"); }
 function paletteOverlayEl() { return el("paletteOverlay"); }
 
+function searchSenderLabel(sender) {
+  const raw = String(sender || "").trim();
+  if (!raw) return "Unknown sender";
+  if (raw === "user") return "You";
+  return raw;
+}
+
+function findMessageElement(messageId) {
+  if (typeof document === "undefined" || !document) return null;
+  if (messageId === undefined || messageId === null || String(messageId) === "") return null;
+  const wanted = String(messageId);
+  try {
+    if (typeof document.getElementById === "function") {
+      const byIdNode = document.getElementById("message-" + wanted);
+      if (byIdNode) return byIdNode;
+    }
+  } catch { void 0; }
+  try {
+    if (typeof document.querySelectorAll === "function") {
+      const nodes = document.querySelectorAll("[data-message-id]");
+      for (const node of Array.from(nodes || [])) {
+        if (node && node.dataset && String(node.dataset.messageId) === wanted) return node;
+      }
+    }
+  } catch { void 0; }
+  try {
+    if (typeof document.querySelector === "function") {
+      return document.querySelector('[data-message-id="' + wanted.replace(/"/g, "") + '"]');
+    }
+  } catch { void 0; }
+  return null;
+}
+
+export function flashMessageById(messageId) {
+  const target = findMessageElement(messageId);
+  if (!target) return false;
+  try {
+    if (typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "center" });
+  } catch { void 0; }
+  try {
+    if (target.classList && typeof target.classList.add === "function") target.classList.add("msg-flash");
+  } catch { void 0; }
+  setTimeout(function () {
+    try {
+      if (target.classList && typeof target.classList.remove === "function") target.classList.remove("msg-flash");
+    } catch { void 0; }
+  }, 2000);
+  return true;
+}
+
+async function jumpToSearchResult(result) {
+  if (!result || result.conversation_id === undefined || result.conversation_id === null) return false;
+  const jump = ab("selectConversation");
+  if (jump) await jump(result.conversation_id, false);
+  flashMessageById(result.message_id);
+  return true;
+}
+
+function cancelScheduledSearch() {
+  if (paletteState.searchTimer) {
+    clearTimeout(paletteState.searchTimer);
+    paletteState.searchTimer = null;
+  }
+}
+
+function schedulePaletteSearch(query) {
+  cancelScheduledSearch();
+  const trimmed = String(query || "").trim();
+  if (trimmed.length < 3) {
+    paletteState.searchResults = [];
+    paletteState.searchQuery = "";
+    return;
+  }
+  const seq = paletteState.searchSeq + 1;
+  paletteState.searchSeq = seq;
+  paletteState.searchTimer = setTimeout(async function () {
+    paletteState.searchTimer = null;
+    const input = paletteInputEl();
+    const current = input ? String(input.value || "").trim() : "";
+    if (current !== trimmed) return;
+    try {
+      const data = await api("/api/search?q=" + encodeURIComponent(trimmed) + "&limit=20");
+      if (seq !== paletteState.searchSeq) return;
+      const latestInput = paletteInputEl();
+      if (latestInput && String(latestInput.value || "").trim() !== trimmed) return;
+      if (!paletteState.open) return;
+      paletteState.searchResults = data && Array.isArray(data.results) ? data.results : [];
+      paletteState.searchQuery = trimmed;
+      refreshPaletteItems();
+    } catch (error) {
+      void error;
+      if (seq !== paletteState.searchSeq) return;
+      paletteState.searchResults = [];
+      paletteState.searchQuery = trimmed;
+      if (paletteState.open) refreshPaletteItems();
+    }
+  }, 250);
+}
+
 function renderPaletteList() {
   const list = el("paletteList");
   if (!list) return;
   clearNode(list);
+  const input = paletteInputEl();
+  const query = input ? String(input.value || "").trim() : "";
   if (!paletteState.items.length) {
-    const empty = make("li", "palette-empty", "No matching commands.");
-    list.appendChild(empty);
+    const emptyText = query.length >= 3 ? "No matching commands or messages." : "No matching commands.";
+    list.appendChild(make("li", "palette-empty", emptyText));
     return;
   }
+  const hasMessages = paletteState.items.some(function (entry) { return entry && entry.kind === "message"; });
+  let lastKind = null;
   paletteState.items.forEach(function (command, index) {
+    const kind = command && command.kind === "message" ? "message" : "command";
+    if (hasMessages && kind !== lastKind) {
+      const header = make("li", "palette-section-label", kind === "message" ? "Messages" : "Commands");
+      header.setAttribute("role", "presentation");
+      list.appendChild(header);
+      lastKind = kind;
+    }
     const item = make("li", "", "");
     item.setAttribute("role", "option");
     item.setAttribute("aria-selected", index === paletteState.selected ? "true" : "false");
-    const button = make("button", "palette-command" + (index === paletteState.selected ? " is-selected" : ""), "");
+    const button = make("button", "palette-command" + (kind === "message" ? " palette-message" : "") + (index === paletteState.selected ? " is-selected" : ""), "");
     button.type = "button";
     button.dataset.index = String(index);
-    button.appendChild(make("span", "palette-label", command.label || ""));
-    if (command.hint) button.appendChild(document.createTextNode(" "));
-    if (command.hint) button.appendChild(make("span", "palette-hint", command.hint));
+    if (kind === "message") {
+      button.appendChild(make("span", "palette-label", command.title || command.label || "Message"));
+      button.appendChild(make("span", "palette-hint palette-sender", searchSenderLabel(command.sender)));
+      const snippet = command.snippet || command.body || "";
+      if (snippet) button.appendChild(make("span", "palette-snippet", String(snippet)));
+    } else {
+      button.appendChild(make("span", "palette-label", command.label || ""));
+      if (command.hint) button.appendChild(document.createTextNode(" "));
+      if (command.hint) button.appendChild(make("span", "palette-hint", command.hint));
+    }
     item.appendChild(button);
     list.appendChild(item);
   });
@@ -252,7 +404,20 @@ function renderPaletteList() {
 
 function refreshPaletteItems() {
   const input = paletteInputEl();
-  paletteState.items = filterCommands(paletteState.commands, input ? input.value : "");
+  const query = input ? input.value : "";
+  const trimmed = String(query || "").trim();
+  const filtered = filterCommands(paletteState.commands, query);
+  const searchResults = trimmed.length >= 3 && paletteState.searchQuery === trimmed ? paletteState.searchResults : [];
+  const merged = mergePaletteResults(filtered, searchResults, query);
+  paletteState.items = merged.map(function (entry) {
+    if (entry && entry.kind === "message" && typeof entry.run !== "function") {
+      const result = entry;
+      return Object.assign({}, entry, {
+        run: async function () { await jumpToSearchResult(result); }
+      });
+    }
+    return entry;
+  });
   if (paletteState.selected >= paletteState.items.length) paletteState.selected = 0;
   if (paletteState.selected < 0) paletteState.selected = 0;
   renderPaletteList();
@@ -265,6 +430,10 @@ export function openPalette() {
   if (typeof document !== "undefined" && document.activeElement && document.activeElement !== input) {
     paletteState.previousFocus = document.activeElement;
   }
+  cancelScheduledSearch();
+  paletteState.searchSeq += 1;
+  paletteState.searchResults = [];
+  paletteState.searchQuery = "";
   paletteState.commands = buildPaletteCommands();
   paletteState.selected = 0;
   overlay.hidden = false;
@@ -279,6 +448,8 @@ export function openPalette() {
 }
 
 export function closePalette() {
+  cancelScheduledSearch();
+  paletteState.searchSeq += 1;
   const overlay = paletteOverlayEl();
   if (!overlay) return false;
   overlay.hidden = true;
@@ -367,7 +538,10 @@ export function initPalette(els, deps) {
   if (input) {
     input.addEventListener("input", function () {
       paletteState.selected = 0;
+      const query = String(input.value || "");
+      if (query.trim() !== paletteState.searchQuery) paletteState.searchResults = [];
       refreshPaletteItems();
+      schedulePaletteSearch(query);
     });
     input.addEventListener("keydown", handlePaletteInputKeydown);
   }
@@ -406,6 +580,8 @@ export function initPalette(els, deps) {
     isPaletteOpen: isPaletteOpen,
     buildPaletteCommands: buildPaletteCommands,
     filterCommands: filterCommands,
+    mergePaletteResults: mergePaletteResults,
+    flashMessageById: flashMessageById,
     moveSelection: moveSelection
   };
   register(apiObj);

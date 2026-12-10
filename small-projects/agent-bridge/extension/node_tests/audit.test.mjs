@@ -478,7 +478,8 @@ async function loadApp(options) {
   }
 }
 
-function loadContent() {
+function loadContent(options) {
+  const opts = options || {};
   const timers = fakeTimers();
   const runtimeMessages = [];
   const messageListeners = [];
@@ -499,7 +500,7 @@ function loadContent() {
     createElement: function (tag) { return makeElement(tag); },
     createRange: function () { return { selectNodeContents: function () {} }; },
     querySelector: function () { return null; },
-    querySelectorAll: function () { return []; },
+    querySelectorAll: opts.querySelectorAllImpl || function () { return []; },
     execCommand: function () { return false; }
   };
   const sandbox = Object.assign(timers, {
@@ -508,7 +509,9 @@ function loadContent() {
     document: documentStub,
     window: {
       location: { hostname: "chatgpt.com" },
-      getComputedStyle: function () { return { visibility: "visible", display: "block", opacity: "1" }; },
+      scrollX: opts.scrollX || 0,
+      scrollY: opts.scrollY || 0,
+      getComputedStyle: opts.getComputedStyleImpl || function () { return { visibility: "visible", display: "block", opacity: "1" }; },
       getSelection: function () { return { removeAllRanges: function () {}, addRange: function () {} }; },
       HTMLTextAreaElement: function () {},
       HTMLInputElement: function () {}
@@ -518,7 +521,9 @@ function loadContent() {
         lastError: null,
         sendMessage: function (message, cb) {
           runtimeMessages.push(message);
+          if (opts.runtimeMessageImpl) return opts.runtimeMessageImpl(message, cb);
           if (cb) cb(null);
+          return undefined;
         },
         onMessage: { addListener: function (fn) { messageListeners.push(fn); } }
       },
@@ -552,6 +557,8 @@ function loadContent() {
     messageListeners: messageListeners,
     observers: observers,
     createdElements: createdElements,
+    document: documentStub,
+    body: body,
     run: function () { vm.runInContext(source, sandbox, { filename: "content.js" }); }
   };
 }
@@ -2464,6 +2471,254 @@ test("PR3 patch card renders title, diff text, copy and route controls", async f
   assert.equal(routeButton.textContent, "Route");
   assert.ok(routeButton.className.includes("patch-route-button"));
   assert.equal(routeButton.id, undefined);
+});
+
+// ---- PR4 FTS palette, memory pins, test-tab highlighter, teach refresh ----
+
+test("PR4 palette mergePaletteResults puts commands first and gates messages below 3 chars", async function () {
+  const api = await loadApp();
+  assert.equal(typeof api.mergePaletteResults, "function");
+  const commands = [
+    { label: "Quick pair...", hint: "Pick chats" },
+    { label: "New chat", hint: "Create a conversation" }
+  ];
+  const results = [
+    { message_id: 41, conversation_id: 9, title: "Planning chat", sender: "user", snippet: "hello <b>world</b>", created_at: "2026-01-01" },
+    { message_id: 42, conversation_id: 10, title: "Code chat", sender: "tab:claude-1", snippet: "second hit", created_at: "2026-01-02" }
+  ];
+  const short = api.mergePaletteResults(commands, results, "ch");
+  assert.equal(short.length, 2);
+  assert.equal(short[0].label, "Quick pair...");
+  const merged = api.mergePaletteResults(commands, results, "chat");
+  assert.equal(merged.length, 4);
+  assert.equal(merged[0].label, "Quick pair...");
+  assert.equal(merged[1].label, "New chat");
+  assert.equal(merged[2].kind, "message");
+  assert.equal(merged[2].message_id, 41);
+  assert.equal(merged[2].conversation_id, 9);
+  assert.equal(merged[2].snippet, "hello <b>world</b>");
+  assert.equal(merged[3].message_id, 42);
+  assert.equal(api.mergePaletteResults(null, null, "chat").length, 0);
+  assert.equal(api.mergePaletteResults(commands, null, "  ch ").length, 2);
+  assert.equal(api.mergePaletteResults(commands, results, "").length, 2);
+  const filteredOnly = api.mergePaletteResults(commands, results, "quick");
+  assert.equal(filteredOnly.length, 3);
+  assert.equal(filteredOnly[0].label, "Quick pair...");
+  assert.equal(filteredOnly[1].kind, "message");
+});
+
+test("PR4 inspector formatPackForComposer formats lines and truncates at 20000 chars", async function () {
+  const api = await loadApp();
+  assert.equal(typeof api.formatPackForComposer, "function");
+  const text = api.formatPackForComposer({
+    pack_name: "Favorites",
+    items: [
+      { sender: "Alice", body: "first note" },
+      { sender: "user", body: "second note" }
+    ]
+  });
+  assert.equal(text, "Memory Pack (Favorites):\n[Alice]: first note\n[user]: second note");
+  assert.equal(api.formatPackForComposer({ pack_name: "Empty", items: [] }), "Memory Pack (Empty):");
+  const longBody = "x".repeat(25000);
+  const truncated = api.formatPackForComposer({
+    pack_name: "Big",
+    items: [{ sender: "Alice", body: longBody }]
+  });
+  assert.ok(truncated.length <= 20000, "truncated pack stays within 20000 chars, got " + truncated.length);
+  assert.ok(truncated.includes("Truncated"));
+  assert.ok(truncated.startsWith("Memory Pack (Big):"));
+});
+
+test("PR4 sidepanel test result lines gain highlighted hints only when flashed", async function () {
+  const api = loadSidepanel({
+    onSendMessage: function (message, cb) {
+      if (message && message.type === "panel-test-tab") {
+        cb({
+          ok: true,
+          composerVisible: true,
+          counts: { composer: 1, sendButton: 1, assistantMessage: 1, loginMarker: 0, captchaMarker: 0, streamingIndicator: 0 },
+          highlighted: { composer: true, sendButton: true, assistantMessage: false }
+        });
+      } else if (cb) cb(null);
+    }
+  });
+  api.elements.testTabResult = stubElement("div");
+  api.elements.radarFeedback = stubElement("p");
+  api.state.tabId = 9;
+  await api.testRadarTab(9, "Claude", stubElement("button"));
+  const lines = api.elements.testTabResult.children.map(function (child) { return child.textContent; });
+  assert.ok(lines[0].includes("(highlighted)"), lines[0]);
+  assert.ok(lines[1].includes("(highlighted)"), lines[1]);
+  assert.equal(lines[2].includes("(highlighted)"), false, lines[2]);
+});
+
+test("PR4 background teach-done pushes relay-state with fromTeachRefresh", async function () {
+  const loaded = loadBackground();
+  const result = await loaded.api.handleTeachDone(
+    { hostname: "claude.ai", selectors: { composer: ["#c"], sendButton: ["#s"], assistantMessage: ["#a"] } },
+    { tab: { id: 7, url: "https://claude.ai/chat" } }
+  );
+  assert.equal(result.ok, true);
+  const relayStates = loaded.tabSentMessages.filter(function (entry) { return entry.message && entry.message.type === "relay-state"; });
+  assert.ok(relayStates.length >= 1, "teach-done sent a relay-state to the tab");
+  assert.equal(relayStates[relayStates.length - 1].message.fromTeachRefresh, true);
+});
+
+test("PR4 content relay-state with fromTeachRefresh re-requests config", async function () {
+  const loaded = loadContent();
+  loaded.run();
+  await flushMicrotasks();
+  loaded.runtimeMessages.length = 0;
+  loaded.messageListeners[0]({ type: "relay-state", autoOn: false, fromTeachRefresh: true }, {}, function () {});
+  assert.ok(
+    loaded.runtimeMessages.some(function (message) { return message.type === "relay-get-config"; }),
+    "teach refresh asked the background for a fresh config"
+  );
+  loaded.runtimeMessages.length = 0;
+  loaded.messageListeners[0]({ type: "relay-state", autoOn: false }, {}, function () {});
+  assert.equal(
+    loaded.runtimeMessages.some(function (message) { return message.type === "relay-get-config"; }),
+    false,
+    "a plain relay-state does not re-request config"
+  );
+});
+
+test("PR4 content test-selectors flashes overlays and reports highlighted fields", async function () {
+  const composerEl = stubElement("textarea");
+  composerEl.getBoundingClientRect = function () { return { left: 10, top: 20, width: 100, height: 40 }; };
+  const sendEl = stubElement("button");
+  sendEl.getBoundingClientRect = function () { return { left: 120, top: 20, width: 30, height: 30 }; };
+  const assistantEl = stubElement("div");
+  assistantEl.getBoundingClientRect = function () { return { left: 0, top: 60, width: 200, height: 50 }; };
+  const bySelector = {
+    "#composer": [composerEl],
+    "#send": [sendEl],
+    ".reply": [assistantEl],
+    "#streaming": [],
+    "#login": [],
+    "#captcha": []
+  };
+  const loaded = loadContent({
+    querySelectorAllImpl: function (selector) { return (bySelector[selector] || []).slice(); },
+    runtimeMessageImpl: function (message, cb) {
+      if (message && message.type === "relay-get-config") {
+        cb({
+          ok: true,
+          serverUrl: "http://127.0.0.1:6767",
+          channel: "consumer:chatgpt",
+          label: "ChatGPT",
+          tabKey: "tab:chatgpt-1",
+          selectors: {
+            composer: ["#composer"],
+            sendButton: ["#send"],
+            assistantMessage: [".reply"],
+            streamingIndicator: ["#streaming"],
+            loginMarker: ["#login"],
+            captchaMarker: ["#captcha"]
+          },
+          autoOn: false,
+          conversationId: null
+        });
+        return;
+      }
+      if (cb) cb(null);
+    }
+  });
+  loaded.run();
+  await flushMicrotasks();
+  const responses = [];
+  loaded.messageListeners[0]({ type: "test-selectors" }, {}, function (value) { responses.push(value); });
+  await flushMicrotasks();
+  assert.equal(responses.length, 1);
+  assert.equal(responses[0].composer, 1);
+  assert.equal(responses[0].sendButton, 1);
+  assert.equal(responses[0].assistantMessage, 1);
+  assert.equal(responses[0].highlighted.composer, true);
+  assert.equal(responses[0].highlighted.sendButton, true);
+  assert.equal(responses[0].highlighted.assistantMessage, true);
+  const overlays = loaded.createdElements.filter(function (element) { return element.className === "ab-test-flash"; });
+  assert.equal(overlays.length, 3);
+  for (const overlay of overlays) {
+    assert.ok(overlay.style.border.includes("green"), "visible elements flash green: " + overlay.style.border);
+    assert.equal(overlay.style.position, "absolute");
+    assert.equal(overlay.style.pointerEvents, "none");
+  }
+  assert.equal(loaded.body.children.includes(overlays[0]), true);
+  const flashTimers = loaded.timers.scheduled.filter(function (entry) { return entry.ms === 4000; });
+  assert.equal(flashTimers.length, 3);
+  loaded.timers.fire(flashTimers[0]);
+  assert.equal(loaded.body.children.includes(overlays[0]), false);
+});
+
+test("PR4 content test-selectors flashes red for hidden send and reply elements", async function () {
+  const composerEl = stubElement("textarea");
+  composerEl.getBoundingClientRect = function () { return { left: 10, top: 20, width: 100, height: 40 }; };
+  const sendEl = stubElement("button");
+  sendEl.getBoundingClientRect = function () { return { left: 120, top: 20, width: 30, height: 30 }; };
+  const assistantEl = stubElement("div");
+  assistantEl.getBoundingClientRect = function () { return { left: 0, top: 60, width: 200, height: 50 }; };
+  const bySelector = {
+    "#composer": [composerEl],
+    "#send": [sendEl],
+    ".reply": [assistantEl],
+    "#streaming": [],
+    "#login": [],
+    "#captcha": []
+  };
+  const loaded = loadContent({
+    querySelectorAllImpl: function (selector) { return (bySelector[selector] || []).slice(); },
+    getComputedStyleImpl: function (element) {
+      if (element === sendEl || element === assistantEl) return { visibility: "hidden", display: "block", opacity: "1" };
+      return { visibility: "visible", display: "block", opacity: "1" };
+    },
+    runtimeMessageImpl: function (message, cb) {
+      if (message && message.type === "relay-get-config") {
+        cb({
+          ok: true,
+          serverUrl: "http://127.0.0.1:6767",
+          channel: "consumer:chatgpt",
+          label: "ChatGPT",
+          tabKey: "tab:chatgpt-1",
+          selectors: {
+            composer: ["#composer"],
+            sendButton: ["#send"],
+            assistantMessage: [".reply"],
+            streamingIndicator: ["#streaming"],
+            loginMarker: ["#login"],
+            captchaMarker: ["#captcha"]
+          },
+          autoOn: false,
+          conversationId: null
+        });
+        return;
+      }
+      if (cb) cb(null);
+    }
+  });
+  loaded.run();
+  await flushMicrotasks();
+  const responses = [];
+  loaded.messageListeners[0]({ type: "test-selectors" }, {}, function (value) { responses.push(value); });
+  await flushMicrotasks();
+  assert.equal(responses.length, 1);
+  assert.equal(responses[0].highlighted.composer, true);
+  assert.equal(responses[0].highlighted.sendButton, true);
+  assert.equal(responses[0].highlighted.assistantMessage, true);
+  const overlays = loaded.createdElements.filter(function (element) { return element.className === "ab-test-flash"; });
+  assert.equal(overlays.length, 3);
+  assert.ok(overlays[0].style.border.includes("green"), overlays[0].style.border);
+  assert.ok(overlays[1].style.border.includes("red"), overlays[1].style.border);
+  assert.ok(overlays[2].style.border.includes("red"), overlays[2].style.border);
+});
+
+test("PR4 content teach candidate generation dedupes and prefers unique selectors", function () {
+  const source = readFileSync(path.join(extensionDir, "content.js"), "utf8");
+  assert.ok(source.includes("broadCandidates"), "unique candidates are separated from broad ones");
+  assert.ok(source.includes("isDuplicate"), "candidates are deduped before being kept");
+  assert.ok(source.includes("nodes.length === 1"), "a candidate that matches only the clicked element counts as unique");
+  assert.ok(source.includes("candidates.slice(0, 2)"), "at most two candidates are kept");
+  const backgroundSource = readFileSync(path.join(extensionDir, "background-relay.js"), "utf8");
+  assert.ok(backgroundSource.includes("seen.has(text)"), "background taught-selector cleaning dedupes too");
 });
 
 test("PR3 compat list includes an enabled aider row with a manual setup note", async function () {

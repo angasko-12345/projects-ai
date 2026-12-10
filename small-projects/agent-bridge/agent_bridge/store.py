@@ -21,7 +21,7 @@ from .constants import DEFAULT_MAX_TURNS, MAX_TURNS, MIN_TURNS
 
 logger = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 TAB_PARTICIPANT_RE = re.compile(r"^tab:[a-z0-9][a-z0-9-]*$")
 
@@ -187,6 +187,34 @@ _V7_STATEMENTS: tuple[str, ...] = (
     "updated_at TEXT NOT NULL)",
 )
 
+_V8_STATEMENTS: tuple[str, ...] = (
+    "CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5("
+    "body, sender, tokenize='porter unicode61')",
+    "CREATE TABLE IF NOT EXISTS memory_pins ("
+    "message_id INTEGER PRIMARY KEY, "
+    "pack_name TEXT NOT NULL, "
+    "pinned_at TEXT NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS idx_memory_pins_pack "
+    "ON memory_pins(pack_name)",
+    "INSERT INTO messages_fts(rowid, body, sender) "
+    "SELECT id, body, sender FROM messages",
+    "CREATE TRIGGER IF NOT EXISTS trg_messages_fts_ai "
+    "AFTER INSERT ON messages BEGIN "
+    "INSERT INTO messages_fts(rowid, body, sender) "
+    "VALUES (NEW.id, NEW.body, NEW.sender); "
+    "END",
+    "CREATE TRIGGER IF NOT EXISTS trg_messages_fts_au "
+    "AFTER UPDATE OF body, sender ON messages BEGIN "
+    "DELETE FROM messages_fts WHERE rowid = OLD.id; "
+    "INSERT INTO messages_fts(rowid, body, sender) "
+    "VALUES (NEW.id, NEW.body, NEW.sender); "
+    "END",
+    "CREATE TRIGGER IF NOT EXISTS trg_messages_fts_ad "
+    "AFTER DELETE ON messages BEGIN "
+    "DELETE FROM messages_fts WHERE rowid = OLD.id; "
+    "END",
+)
+
 _MIGRATIONS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
     (
         1,
@@ -224,6 +252,12 @@ _MIGRATIONS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
         7,
         "site profiles: site_profiles teach overrides keyed by host",
         _V7_STATEMENTS,
+    ),
+    (
+        8,
+        "fts memory: messages_fts full-text index with sync triggers, "
+        "memory_pins packs",
+        _V8_STATEMENTS,
     ),
 )
 
@@ -282,6 +316,34 @@ def _clamp_limit(limit: Any) -> int:
     if value <= 0:
         return 100
     return min(value, 1000)
+
+
+def _search_limit(limit: Any) -> int:
+    """Search limit: missing, invalid, 0 or negative means 20; cap at 100."""
+    try:
+        value = int(limit or 20)
+    except (TypeError, ValueError):
+        return 20
+    if value <= 0:
+        return 20
+    return min(value, 100)
+
+
+def _fts_match_query(query: Any) -> str:
+    """Quote each whitespace token as an FTS5 phrase, doubling inner quotes."""
+    tokens = str(query or "").split()
+    return " ".join(
+        '"' + token.replace('"', '""') + '"' for token in tokens
+    )
+
+
+def _pin_now() -> str:
+    """Pin timestamp with microsecond precision so pin order is stable."""
+    return (
+        datetime.now(timezone.utc)
+        .isoformat(timespec="microseconds")
+        .replace("+00:00", "Z")
+    )
 
 
 def _sanitize_display_label(value: Any) -> str | None:
@@ -2756,6 +2818,218 @@ class BridgeStore:
         approval = self.get_approval(int(approval_id))
         assert approval is not None
         return approval
+
+    # -- search and memory pins ----------------------------------------------
+
+    def search_messages(self, query: Any, limit: Any = 20) -> list[dict[str, Any]]:
+        """Full-text search over message bodies and senders.
+
+        Returns ``[{message_id, conversation_id, title, sender, snippet,
+        created_at}]`` for conversations whose status is not ``deleted``.
+        The query is sanitized by quoting each whitespace token as an FTS5
+        phrase, so FTS operators in user input cannot change semantics or
+        crash the query. Empty queries return ``[]``.
+        """
+        match_query = _fts_match_query(query)
+        if not match_query:
+            return []
+        effective_limit = _search_limit(limit)
+        plain_sql = (
+            "SELECT m.id AS message_id, m.conversation_id AS conversation_id, "
+            "c.title AS title, m.sender AS sender, m.body AS _body, "
+            "m.created_at AS created_at "
+            "FROM messages_fts "
+            "JOIN messages m ON m.id = messages_fts.rowid "
+            "JOIN conversations c ON c.id = m.conversation_id "
+            "WHERE messages_fts MATCH ? AND c.status != 'deleted' "
+            "ORDER BY m.created_at DESC, m.id DESC "
+            "LIMIT ?"
+        )
+        snippet_sql = (
+            "SELECT m.id AS message_id, m.conversation_id AS conversation_id, "
+            "c.title AS title, m.sender AS sender, "
+            "snippet(messages_fts, 0, '[', ']', '...', 16) AS snippet, "
+            "m.body AS _body, m.created_at AS created_at "
+            "FROM messages_fts "
+            "JOIN messages m ON m.id = messages_fts.rowid "
+            "JOIN conversations c ON c.id = m.conversation_id "
+            "WHERE messages_fts MATCH ? AND c.status != 'deleted' "
+            "ORDER BY m.created_at DESC, m.id DESC "
+            "LIMIT ?"
+        )
+        with self._lock:
+            rows = None
+            try:
+                rows = self.connection.execute(
+                    snippet_sql, (match_query, effective_limit)
+                ).fetchall()
+            except sqlite3.Error:
+                try:
+                    rows = self.connection.execute(
+                        plain_sql, (match_query, effective_limit)
+                    ).fetchall()
+                except sqlite3.Error:
+                    return []
+            results: list[dict[str, Any]] = []
+            for row in rows or []:
+                body_text = str(row["_body"] or "")
+                snippet_value = row["snippet"] if "snippet" in row.keys() else None
+                snippet_text = (
+                    str(snippet_value)
+                    if snippet_value
+                    else body_text[:160]
+                )
+                results.append(
+                    {
+                        "message_id": int(row["message_id"]),
+                        "conversation_id": int(row["conversation_id"]),
+                        "title": row["title"],
+                        "sender": row["sender"],
+                        "snippet": snippet_text,
+                        "created_at": row["created_at"],
+                    }
+                )
+            return results
+
+    @staticmethod
+    def _pin_pack_name(pack_name: Any) -> str:
+        pack_text = str(pack_name or "").strip()
+        if not 1 <= len(pack_text) <= 60:
+            raise ValueError("pack_name must be 1..60 characters")
+        return pack_text
+
+    def pin_message(self, message_id: Any, pack_name: Any) -> dict[str, Any]:
+        """Pin a message into a named pack, one pin per message globally.
+
+        Pinning to the same pack again returns the existing pin unchanged.
+        Pinning to a different pack moves the single pin row. Raises
+        ValueError for an invalid pack name and KeyError for an unknown
+        message.
+        """
+        pack_text = self._pin_pack_name(pack_name)
+        try:
+            mid = int(message_id)
+        except (TypeError, ValueError) as exc:
+            raise KeyError(f"unknown message {message_id}") from exc
+        with self._lock:
+            message = self.connection.execute(
+                "SELECT id FROM messages WHERE id = ?", (mid,)
+            ).fetchone()
+            if message is None:
+                raise KeyError(f"unknown message {message_id}")
+            existing = self.connection.execute(
+                "SELECT message_id, pack_name, pinned_at FROM memory_pins "
+                "WHERE message_id = ?",
+                (mid,),
+            ).fetchone()
+            if existing is not None:
+                if str(existing["pack_name"]) == pack_text:
+                    return {
+                        "message_id": int(existing["message_id"]),
+                        "pack_name": str(existing["pack_name"]),
+                        "pinned_at": existing["pinned_at"],
+                    }
+                moved_at = _pin_now()
+                self.connection.execute(
+                    "UPDATE memory_pins SET pack_name = ?, pinned_at = ? "
+                    "WHERE message_id = ?",
+                    (pack_text, moved_at, mid),
+                )
+                return {
+                    "message_id": mid,
+                    "pack_name": pack_text,
+                    "pinned_at": moved_at,
+                }
+            pinned_at = _pin_now()
+            self.connection.execute(
+                "INSERT INTO memory_pins(message_id, pack_name, pinned_at) "
+                "VALUES (?, ?, ?)",
+                (mid, pack_text, pinned_at),
+            )
+            return {
+                "message_id": mid,
+                "pack_name": pack_text,
+                "pinned_at": pinned_at,
+            }
+
+    def unpin_message(self, message_id: Any) -> bool:
+        """Remove any pin for a message. Returns True when a pin existed."""
+        try:
+            mid = int(message_id)
+        except (TypeError, ValueError):
+            return False
+        with self._lock:
+            cursor = self.connection.execute(
+                "DELETE FROM memory_pins WHERE message_id = ?", (mid,)
+            )
+        return cursor.rowcount > 0
+
+    def list_memory_packs(self) -> list[dict[str, Any]]:
+        """Return ``[{pack_name, count, updated_at}]`` ordered by pack name."""
+        with self._lock:
+            rows = self.connection.execute(
+                "SELECT pack_name, COUNT(*) AS count, "
+                "MAX(pinned_at) AS updated_at FROM memory_pins "
+                "GROUP BY pack_name ORDER BY pack_name ASC"
+            ).fetchall()
+        return [
+            {
+                "pack_name": str(row["pack_name"]),
+                "count": int(row["count"]),
+                "updated_at": row["updated_at"],
+            }
+            for row in rows
+        ]
+
+    def get_memory_pack(self, pack_name: Any) -> dict[str, Any] | None:
+        """Return one pack with live message items, or None when unknown.
+
+        Items are ``[{message_id, conversation_id, sender, body,
+        created_at}]`` ordered by ``pinned_at``. Pins survive conversation
+        soft-deletion, so deleted conversations are not filtered here.
+        """
+        pack_text = str(pack_name or "").strip()
+        if not pack_text:
+            return None
+        with self._lock:
+            exists = self.connection.execute(
+                "SELECT pack_name FROM memory_pins WHERE pack_name = ? LIMIT 1",
+                (pack_text,),
+            ).fetchone()
+            if exists is None:
+                return None
+            rows = self.connection.execute(
+                "SELECT p.message_id AS message_id, "
+                "m.conversation_id AS conversation_id, m.sender AS sender, "
+                "m.body AS body, m.created_at AS created_at "
+                "FROM memory_pins p "
+                "JOIN messages m ON m.id = p.message_id "
+                "WHERE p.pack_name = ? "
+                "ORDER BY p.pinned_at ASC, p.message_id ASC",
+                (pack_text,),
+            ).fetchall()
+        items = [
+            {
+                "message_id": int(row["message_id"]),
+                "conversation_id": int(row["conversation_id"]),
+                "sender": row["sender"],
+                "body": row["body"],
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        ]
+        return {"pack_name": pack_text, "items": items}
+
+    def delete_memory_pack(self, pack_name: Any) -> bool:
+        """Delete every pin in a pack. Returns True when any pin existed."""
+        pack_text = str(pack_name or "").strip()
+        if not pack_text:
+            return False
+        with self._lock:
+            cursor = self.connection.execute(
+                "DELETE FROM memory_pins WHERE pack_name = ?", (pack_text,)
+            )
+        return cursor.rowcount > 0
 
     # -- dashboard ----------------------------------------------------------
 

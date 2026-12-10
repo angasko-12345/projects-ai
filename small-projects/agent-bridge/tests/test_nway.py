@@ -43,7 +43,7 @@ class NwayStoreTests(unittest.TestCase):
         )
 
     def test_schema_v6_present(self):
-        self.assertEqual(SCHEMA_VERSION, 7)
+        self.assertEqual(SCHEMA_VERSION, 8)
         conv_cols = {
             row[1]
             for row in self.store.connection.execute(
@@ -74,7 +74,7 @@ class NwayStoreTests(unittest.TestCase):
                 rows = reopened.connection.execute(
                     "SELECT version FROM schema_migrations ORDER BY version"
                 ).fetchall()
-                self.assertEqual([int(r[0]) for r in rows], [1, 2, 3, 4, 5, 6, 7])
+                self.assertEqual([int(r[0]) for r in rows], [1, 2, 3, 4, 5, 6, 7, 8])
             finally:
                 reopened.close()
 
