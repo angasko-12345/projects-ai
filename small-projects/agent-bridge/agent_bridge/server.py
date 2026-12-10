@@ -23,11 +23,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import channels, launcher, site_catalog
+from . import channels, gitctx, launcher, site_catalog
 from .compat import apply_batch
 from .constants import DEFAULT_MAX_TURNS, DEFAULT_SERVER_PORT, MAX_TURNS, MIN_TURNS
 from .events import get_event_bus
-from .launcher import launch_agent_session, stop_session
+from .launcher import launch_agent_session, read_session_output, stop_session
 from .store import BridgeStore
 
 logger = logging.getLogger(__name__)
@@ -405,6 +405,7 @@ def _maybe_schedule_auto_talk(
 _LAUNCHER_ORIGINALS = {
     "launch_agent_session": launch_agent_session,
     "stop_session": stop_session,
+    "read_session_output": read_session_output,
 }
 
 
@@ -1427,6 +1428,88 @@ class Handler(BaseHTTPRequestHandler):
             if not session_id:
                 raise ApiError(400, "session_id is required.")
             return 200, _launcher_fn("stop_session")(session_id)
+        if len(head) == 4 and head[0] == "launch" and head[1] == "sessions" and head[3] == "output":
+            if method != "GET":
+                raise ApiError(405, "Method not allowed.")
+            session_id = unquote(head[2]).strip()
+            if not session_id:
+                raise ApiError(400, "session_id is required.")
+            max_chars = _int_query(query, "max_chars", 8000)
+            return 200, _launcher_fn("read_session_output")(session_id, max_chars=max_chars)
+
+        # Git context (status and diff for a project directory)
+        if head == ["git", "status"]:
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            data = body()
+            project_dir = _str(data, "project_dir").strip()
+            if not project_dir:
+                raise ApiError(400, "project_dir is required.")
+            try:
+                return 200, gitctx.git_status_summary(project_dir)
+            except ValueError as exc:
+                raise ApiError(400, str(exc)) from exc
+            except RuntimeError as exc:
+                status_code = 400 if str(exc) == "not a git repository" else 503
+                raise ApiError(status_code, str(exc)) from exc
+        if head == ["git", "diff"]:
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            data = body()
+            project_dir = _str(data, "project_dir").strip()
+            if not project_dir:
+                raise ApiError(400, "project_dir is required.")
+            max_chars_raw = data.get("max_chars")
+            if max_chars_raw is None:
+                max_chars = 20000
+            elif isinstance(max_chars_raw, bool) or not isinstance(max_chars_raw, int):
+                raise ApiError(400, "max_chars must be an integer.")
+            else:
+                max_chars = max_chars_raw
+            try:
+                return 200, gitctx.git_diff_text(project_dir, max_chars=max_chars)
+            except ValueError as exc:
+                raise ApiError(400, str(exc)) from exc
+            except RuntimeError as exc:
+                status_code = 400 if str(exc) == "not a git repository" else 503
+                raise ApiError(status_code, str(exc)) from exc
+
+        # Patch routing (convert a patch message into a targeted delivery)
+        if head == ["patches", "route"]:
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            data = body()
+            message_id = _opt_int(data.get("message_id"))
+            if message_id is None:
+                raise ApiError(400, "message_id is required.")
+            to_participant = _str(data, "to_participant").strip()
+            if not to_participant:
+                raise ApiError(400, "to_participant is required.")
+            original = store.get_message(message_id)
+            if original is None:
+                raise ApiError(404, "Message not found.")
+            if original.get("kind") != "patch":
+                raise ApiError(400, "Message is not a patch.")
+            try:
+                patch_payload = json.loads(str(original.get("body") or ""))
+            except ValueError as exc:
+                raise ApiError(400, "Patch message body is not valid JSON.") from exc
+            if not isinstance(patch_payload, dict):
+                raise ApiError(400, "Patch message body is not a patch payload.")
+            patch_title = str(patch_payload.get("title") or "")
+            patch_diff = str(patch_payload.get("diff") or "")
+            patch_sender = str(original.get("sender") or "")
+            routed_body = f"Patch from {patch_sender}: {patch_title}\n\n{patch_diff}"
+            conversation = store.get_conversation(int(original["conversation_id"]))
+            routed = store.add_message(
+                int(original["conversation_id"]),
+                patch_sender,
+                routed_body,
+                kind="message",
+                to_participant=to_participant,
+            )
+            _maybe_schedule_auto_talk(store, conversation, routed, patch_sender)
+            return 201, routed
 
         # Sites catalog and teach profiles
         if head == ["sites"]:

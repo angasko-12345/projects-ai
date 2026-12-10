@@ -263,6 +263,8 @@ function populateProjectSelects() {
   if (contextSelect && after.selectedProjectId !== null && after.selectedProjectId !== undefined && after.selectedProjectId !== "") {
     contextSelect.value = String(after.selectedProjectId);
   }
+  const populateRecent = ab("populateRecentFolders");
+  if (populateRecent) populateRecent();
 }
 async function loadProjects(options) {
   const quiet = Boolean(options && options.quiet);

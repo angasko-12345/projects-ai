@@ -161,6 +161,19 @@ REMOTE_TOOLS: list[dict[str, Any]] = [
             ["conversation_id", "body"],
         ),
     },
+    {
+        "name": "bridge_propose_patch",
+        "description": "Propose a patch; gated for approval unless auto-approve is on.",
+        "inputSchema": _schema(
+            {
+                "conversation_id": _int_prop("Conversation id"),
+                "title": _str_prop("Patch title"),
+                "diff": _str_prop("Unified diff text (max 60000 chars)"),
+                "sender_label": _str_prop("Optional sender label suffix"),
+            },
+            ["conversation_id", "title", "diff"],
+        ),
+    },
 ]
 
 
@@ -260,6 +273,31 @@ def _call_remote_tool(name: str, arguments: dict[str, Any], store: BridgeStore) 
             conversation_id,
             str(arguments.get("body") or ""),
             sender_label=arguments.get("sender_label"),
+        )
+        if (
+            conversation is not None
+            and conversation.get("auto_relay")
+            and message.get("approval_state") == "approved"
+        ):
+            from . import auto_talk
+
+            provider = auto_talk.resolve_provider(conversation.get("channel"))
+            if provider:
+                auto_talk.schedule_autoreply(store, message, conversation, provider)
+        return {"message_id": message["id"], "status": message["approval_state"]}
+    if name == "bridge_propose_patch":
+        diff = str(arguments.get("diff") or "")
+        if len(diff) > 60000:
+            raise ValueError("diff exceeds 60000 character limit")
+        label = str(arguments.get("sender_label") or "").strip()
+        sender = f"remote-mcp:{label}" if label else "remote-mcp"
+        conversation_id = int(arguments["conversation_id"])
+        conversation = store.get_conversation(conversation_id)
+        message = store.propose_patch(
+            conversation_id,
+            sender,
+            str(arguments.get("title") or ""),
+            diff,
         )
         if (
             conversation is not None

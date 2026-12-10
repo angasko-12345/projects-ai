@@ -931,6 +931,69 @@ a {
   font-size: 0.72rem;
 }
 
+/* Patch board cards (kind patch messages) */
+.bubble-row .bubble:has(.patch-card) {
+  max-width: min(94%, 760px);
+}
+
+.patch-card {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--accent-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--panel-3);
+}
+
+.patch-title {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.patch-diff {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  white-space: pre;
+}
+
+.patch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.patch-route-label {
+  display: grid;
+  flex: 1 1 180px;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.patch-route-select {
+  min-height: 34px;
+}
+
+.patch-copy-button,
+.patch-route-button {
+  flex: 0 0 auto;
+}
+
 .composer {
   flex: 0 0 auto;
   display: grid;
@@ -1605,6 +1668,14 @@ code {
   margin: 0;
 }
 
+.launch-git-row {
+  margin: 0;
+}
+
+.launch-recent-field {
+  flex: 1 1 180px;
+}
+
 /* ---------- Collapsible sidebar, presets, badges ---------- */
 
 body.gui-collapsed .chats-shell {
@@ -1985,4 +2056,25 @@ body.gui-collapsed .chat-sidebar {
 .inspector-metric-line {
   margin: var(--space-1) 0 var(--space-2);
   font-variant-numeric: tabular-nums;
+}
+
+.inspector-launch-section {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.inspector-launch-output {
+  margin: 0;
+  max-height: 280px;
+  overflow: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-3);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

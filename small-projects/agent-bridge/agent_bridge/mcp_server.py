@@ -153,6 +153,19 @@ TOOLS: list[dict[str, Any]] = [
         "inputSchema": _schema({"status": _str_prop("Conversation status")}),
     },
     {
+        "name": "bridge_propose_patch",
+        "description": "Propose a patch (kind 'patch', body JSON {title, diff}).",
+        "inputSchema": _schema(
+            {
+                "conversation_id": _int_prop("Conversation id"),
+                "sender": _str_prop("Sender agent name"),
+                "title": _str_prop("Patch title"),
+                "diff": _str_prop("Unified diff text (max 60000 chars)"),
+            },
+            ["conversation_id", "sender", "title", "diff"],
+        ),
+    },
+    {
         "name": "bridge_wait_for_message",
         "description": "Wait until a message arrives for an agent, or time out.",
         "inputSchema": _schema(
@@ -249,6 +262,16 @@ def _call_tool(name: str, arguments: dict[str, Any], store: BridgeStore) -> Any:
         )
     if name == "bridge_list_conversations":
         return {"conversations": store.list_conversations(status=arguments.get("status"))}
+    if name == "bridge_propose_patch":
+        diff = str(arguments.get("diff") or "")
+        if len(diff) > 60000:
+            raise ValueError("diff exceeds 60000 character limit")
+        return store.propose_patch(
+            int(arguments["conversation_id"]),
+            str(arguments.get("sender") or ""),
+            str(arguments.get("title") or ""),
+            diff,
+        )
     if name == "bridge_wait_for_message":
         timeout_raw = arguments.get("timeout_seconds", 25)
         timeout_value = 25 if timeout_raw is None else float(timeout_raw)

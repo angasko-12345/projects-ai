@@ -24,7 +24,8 @@ const COMPAT_AGENTS = [
   { value: "goose", label: "Goose", note: "Manual setup only" },
   { value: "copilot-cli", label: "Copilot CLI", note: "Manual setup only" },
   { value: "copilot-vscode", label: "Copilot (VS Code)" },
-  { value: "antigravity-ide", label: "Antigravity IDE" }
+  { value: "antigravity-ide", label: "Antigravity IDE" },
+  { value: "aider", label: "Aider", note: "Manual setup only" }
 ];
 const LAUNCH_AGENT_LABELS = { codex: "Codex", opencode: "OpenCode" };
 const TUNNEL_STATES = ["off", "starting", "running", "failed"];

@@ -2329,3 +2329,159 @@ test("playbook spec-to-build draft puts the browser tab first as hub architect",
   assert.equal(draft.judgeId, null);
   assert.equal(draft.title, "Spec to Build");
 });
+
+// ---- v3 PR3 fleet patchboard: patch parse, recent folders, git summary, compat ----
+
+test("PR3 parsePatchBody returns title and diff for a valid patch body", async function () {
+  const api = await loadApp();
+  assert.equal(typeof api.parsePatchBody, "function");
+  const parsed = api.parsePatchBody(JSON.stringify({ title: "Fix the thing", diff: "diff --git a/x b/x\n+hello" }));
+  assert.deepEqual(parsed, { title: "Fix the thing", diff: "diff --git a/x b/x\n+hello" });
+});
+
+test("PR3 parsePatchBody returns null for malformed patch bodies", async function () {
+  const api = await loadApp();
+  const malformed = [
+    "",
+    "   ",
+    "not json at all",
+    "{broken",
+    "[]",
+    "{}",
+    JSON.stringify({ title: "Only a title" }),
+    JSON.stringify({ diff: "only a diff" }),
+    JSON.stringify({ title: 42, diff: "diff text" }),
+    JSON.stringify({ title: "T", diff: 42 }),
+    JSON.stringify({ title: "T", diff: "" }),
+    JSON.stringify(["title", "diff"]),
+    "42",
+    "\"a plain string\""
+  ];
+  for (const body of malformed) {
+    assert.equal(api.parsePatchBody(body), null, body);
+  }
+  assert.equal(api.parsePatchBody(undefined), null);
+  assert.equal(api.parsePatchBody(null), null);
+  assert.equal(api.parsePatchBody(42), null);
+  assert.equal(api.parsePatchBody({ title: "T", diff: "d" }), null);
+});
+
+test("PR3 recentFolderPaths dedupes trimmed non-empty root paths in order", async function () {
+  const api = await loadApp();
+  assert.deepEqual(
+    api.recentFolderPaths([
+      { root_path: "D:/one" },
+      { root_path: "  D:/two  " },
+      { root_path: "D:/one" },
+      { root_path: "" },
+      { root_path: "   " },
+      { name: "no path" },
+      { root_path: "D:/two" },
+      null
+    ]),
+    ["D:/one", "D:/two"]
+  );
+  assert.deepEqual(api.recentFolderPaths([]), []);
+  assert.deepEqual(api.recentFolderPaths(undefined), []);
+});
+
+test("PR3 summarizeGitStatus formats branch, changed, and staged counts", async function () {
+  const api = await loadApp();
+  assert.equal(
+    api.summarizeGitStatus({ branch: "main", changed: [{ path: "a" }, { path: "b" }, { path: "c" }], staged: 1, untracked: 0, clean: false }),
+    "Branch main \u00b7 3 changed \u00b7 1 staged"
+  );
+  assert.equal(
+    api.summarizeGitStatus({ branch: "main", changed: [], staged: [], untracked: [], clean: true }),
+    "Branch main \u00b7 clean"
+  );
+  assert.equal(
+    api.summarizeGitStatus({ branch: "dev", changed: 2, staged: ["a.js"], untracked: 4 }),
+    "Branch dev \u00b7 2 changed \u00b7 1 staged \u00b7 4 untracked"
+  );
+});
+
+test("PR3 git status posts the launch folder and summarises into launch feedback", async function () {
+  const calls = [];
+  const api = await loadApp({
+    fetchImpl: async function (url, options) {
+      calls.push({ url: String(url), options: options });
+      if (String(url).includes("/api/git/status")) {
+        return jsonResponse({ branch: "main", changed: [{ path: "a" }, { path: "b" }], staged: 1, untracked: 0, clean: false });
+      }
+      return jsonResponse({});
+    }
+  });
+  api.elements.launchFeedback = stubElement("p");
+  api.elements.launchProjectInput = stubElement("input");
+  api.elements.launchProjectInput.value = "D:/repo";
+  api.state.conversations = [{ id: 7, title: "Chat", participants: [] }];
+  api.state.selectedConversationId = 7;
+  const ok = await api.requestGitStatus();
+  assert.equal(ok, true);
+  const statusCall = calls.find(function (call) { return call.url.includes("/api/git/status"); });
+  assert.ok(statusCall, "git status endpoint was called");
+  assert.equal(statusCall.options.method, "POST");
+  assert.equal(JSON.parse(statusCall.options.body).project_dir, "D:/repo");
+  assert.equal(api.elements.launchFeedback.textContent, "Branch main \u00b7 2 changed \u00b7 1 staged");
+});
+
+test("PR3 patch card renders title, diff text, copy and route controls", async function () {
+  const api = await loadApp();
+  api.elements.identityInput = { value: "user" };
+  api.state.conversations = [{
+    id: 7,
+    title: "Chat",
+    participants: [
+      { participant_id: "agent:codex-1", name: "codex", display_label: "Codex" },
+      { participant_id: "tab:claude-1", name: "tab:claude-1", display_label: "Claude" }
+    ]
+  }];
+  api.state.selectedConversationId = 7;
+  const card = api.renderPatchCard(
+    { id: 99, kind: "patch", sender: "codex", body: "" },
+    { title: "Fix the thing", diff: "diff --git a/x b/x\n+hello" }
+  );
+  assert.ok(card.className.includes("patch-card"));
+  assert.equal(card.children[0].textContent, "Fix the thing");
+  const pre = card.children[1];
+  assert.equal(pre.tagName, "PRE");
+  assert.ok(pre.className.includes("patch-diff"));
+  assert.equal(pre.textContent, "diff --git a/x b/x\n+hello");
+  const actions = card.children[2];
+  const copyButton = actions.children[0];
+  assert.equal(copyButton.textContent, "Copy Diff");
+  assert.ok(copyButton.className.includes("patch-copy-button"));
+  const routeLabel = actions.children[1];
+  assert.equal(routeSelectOptions(routeLabel).length, 2);
+  function routeSelectOptions(label) {
+    const select = label.children.find(function (child) { return child.tagName === "SELECT"; });
+    assert.ok(select, "route select exists");
+    assert.ok(select.className.includes("patch-route-select"));
+    return select.options && select.options.length ? select.options : select.children;
+  }
+  const routeButton = actions.children[2];
+  assert.equal(routeButton.textContent, "Route");
+  assert.ok(routeButton.className.includes("patch-route-button"));
+  assert.equal(routeButton.id, undefined);
+});
+
+test("PR3 compat list includes an enabled aider row with a manual setup note", async function () {
+  const api = await loadApp();
+  api.elements.compatAgentList = stubElement("div");
+  api.renderCompatAgents();
+  const rows = api.elements.compatAgentList.children;
+  let found = null;
+  for (const row of rows) {
+    for (const child of row.children) {
+      if (child.tagName === "INPUT" && child.value === "aider") found = row;
+    }
+  }
+  assert.ok(found, "aider compat row exists");
+  const input = found.children.find(function (child) { return child.tagName === "INPUT"; });
+  assert.equal(input.value, "aider");
+  assert.notEqual(input.disabled, true);
+  const texts = found.children.map(function (child) { return String(child.textContent || ""); });
+  assert.ok(texts.some(function (text) { return text.includes("Aider"); }), texts.join(" "));
+  assert.ok(texts.some(function (text) { return text.includes("Manual setup only"); }), texts.join(" "));
+});

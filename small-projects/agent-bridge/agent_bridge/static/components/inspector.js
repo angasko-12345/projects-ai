@@ -121,6 +121,10 @@ function metricsLineText(metric, label) {
 let inspectorIsOpen = false;
 let lastRenderKey = "";
 let renderingInspector = false;
+let launchOutputTimerId = null;
+let launchOutputSessionId = null;
+let launchOutputInFlight = false;
+let launchOutputRunning = true;
 const inspectorCache = { conversationId: null, messages: [], fetched: false };
 let metricsCache = { conversationId: null, participants: [] };
 let inspectorForkArmed = false;
@@ -135,6 +139,132 @@ function savedInspectorOpen() {
 
 export function isInspectorOpen() {
   return inspectorIsOpen;
+}
+
+function currentLaunchSessionId() {
+  const state = resolveState();
+  if (state.launchSessionId !== undefined && state.launchSessionId !== null && String(state.launchSessionId) !== "") {
+    return state.launchSessionId;
+  }
+  const session = state.launchSession;
+  if (session && session.session_id !== undefined && session.session_id !== null && String(session.session_id) !== "") {
+    return session.session_id;
+  }
+  return null;
+}
+
+function stopInspectorLaunchOutputPolling() {
+  if (launchOutputTimerId !== null && launchOutputTimerId !== undefined) {
+    try { clearInterval(launchOutputTimerId); } catch { void 0; }
+  }
+  launchOutputTimerId = null;
+}
+
+async function fetchInspectorLaunchOutput() {
+  const section = el("inspectorLaunchOutput");
+  const pre = el("inspectorLaunchOutputText");
+  const statusEl = el("inspectorLaunchStatus");
+  const stopBtn = el("inspectorLaunchStopButton");
+  const sessionId = currentLaunchSessionId();
+  if (!section || !pre || !sessionId || !inspectorIsOpen) return false;
+  if (launchOutputInFlight) return false;
+  launchOutputInFlight = true;
+  try {
+    const data = await api("/api/launch/sessions/" + encodeURIComponent(sessionId) + "/output");
+    if (String(currentLaunchSessionId() || "") !== String(sessionId)) return false;
+    section.hidden = false;
+    pre.textContent = data && data.text ? String(data.text) : "";
+    const statusText = data && data.status ? String(data.status) : "";
+    const normalized = statusText.toLowerCase();
+    launchOutputRunning = !statusText || normalized === "running" || normalized === "active" || normalized === "started";
+    if (statusEl) statusEl.textContent = statusText ? "Session status: " + statusText : "Session running.";
+    if (stopBtn) stopBtn.disabled = !launchOutputRunning;
+    if (!launchOutputRunning) stopInspectorLaunchOutputPolling();
+    return true;
+  } catch (error) {
+    if (statusEl) statusEl.textContent = "Output could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header. Loading will try again.";
+    return false;
+  } finally {
+    launchOutputInFlight = false;
+  }
+}
+
+function updateInspectorLaunchOutput() {
+  const section = el("inspectorLaunchOutput");
+  if (!section) return;
+  const sessionId = currentLaunchSessionId();
+  const conversation = selectedConversation();
+  if (!inspectorIsOpen || !sessionId || !conversation) {
+    section.hidden = true;
+    stopInspectorLaunchOutputPolling();
+    if (!sessionId) launchOutputSessionId = null;
+    return;
+  }
+  section.hidden = false;
+  if (String(launchOutputSessionId || "") !== String(sessionId)) {
+    launchOutputSessionId = sessionId;
+    launchOutputRunning = true;
+    const pre = el("inspectorLaunchOutputText");
+    if (pre) pre.textContent = "";
+    stopInspectorLaunchOutputPolling();
+    fetchInspectorLaunchOutput();
+    launchOutputTimerId = setInterval(function () {
+      if (!inspectorIsOpen || !currentLaunchSessionId()) {
+        updateInspectorLaunchOutput();
+        return;
+      }
+      if (!launchOutputRunning) {
+        stopInspectorLaunchOutputPolling();
+        return;
+      }
+      fetchInspectorLaunchOutput();
+    }, 3000);
+    return;
+  }
+  if (launchOutputTimerId === null && launchOutputRunning) {
+    launchOutputTimerId = setInterval(function () {
+      if (!inspectorIsOpen || !currentLaunchSessionId()) {
+        updateInspectorLaunchOutput();
+        return;
+      }
+      if (!launchOutputRunning) {
+        stopInspectorLaunchOutputPolling();
+        return;
+      }
+      fetchInspectorLaunchOutput();
+    }, 3000);
+    fetchInspectorLaunchOutput();
+  }
+}
+
+async function handleInspectorLaunchStop() {
+  const sessionId = currentLaunchSessionId();
+  const feedback = el("inspectorFeedback");
+  if (!sessionId) {
+    if (feedback) showFeedback(feedback, "No agent session is running here to stop. Launch a session first, then select Stop agent session.", "is-error");
+    updateInspectorLaunchOutput();
+    return false;
+  }
+  const shared = ab("stopLaunchSession");
+  if (shared) {
+    const result = await shared();
+    updateInspectorLaunchOutput();
+    return result !== false;
+  }
+  const stopBtn = el("inspectorLaunchStopButton");
+  if (stopBtn) stopBtn.disabled = true;
+  try {
+    await api("/api/launch/stop", { method: "POST", body: { session_id: sessionId } });
+    patchState({ launchSessionId: null });
+    if (feedback) showFeedback(feedback, "Agent session stopped.", "is-success");
+    return true;
+  } catch (error) {
+    if (feedback) showFeedback(feedback, "Agent session did not stop. Cause: " + error.message + " Next action: check the server connection in the header, then select Stop agent session again.", "is-error");
+    return false;
+  } finally {
+    if (stopBtn) stopBtn.disabled = false;
+    updateInspectorLaunchOutput();
+  }
 }
 
 export function openInspector() {
@@ -153,6 +283,7 @@ export function openInspector() {
 export function closeInspector() {
   const drawer = el("inspectorDrawer");
   inspectorIsOpen = false;
+  stopInspectorLaunchOutputPolling();
   if (drawer) {
     drawer.hidden = true;
     drawer.setAttribute("data-open", "false");
@@ -459,6 +590,7 @@ export async function renderInspector(forceFetch) {
   const contextBox = el("inspectorContext");
   const routingBox = el("inspectorRouting");
   if (!drawer || !participantsBox || !contextBox || !routingBox) return;
+  updateInspectorLaunchOutput();
   if (renderingInspector) return;
   const conversation = selectedConversation();
   const labels = agentLabels();
@@ -529,6 +661,9 @@ export function initInspector(els, deps) {
   if (closeBtn) closeBtn.addEventListener("click", function () { closeInspector(); });
   const forkBtn = el("inspectorForkButton");
   if (forkBtn) forkBtn.addEventListener("click", function () { handleInspectorForkClick(); });
+  const launchStopBtn = el("inspectorLaunchStopButton");
+  if (launchStopBtn) launchStopBtn.addEventListener("click", function () { handleInspectorLaunchStop(); });
+  updateInspectorLaunchOutput();
   updateInspectorForkButton();
   if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
     document.addEventListener("keydown", handleInspectorKeydown);
@@ -551,6 +686,10 @@ export function initInspector(els, deps) {
     isInspectorOpen: isInspectorOpen,
     renderInspector: renderInspector,
     handleInspectorLiveEvent: handleInspectorLiveEvent,
+    updateInspectorLaunchOutput: updateInspectorLaunchOutput,
+    fetchInspectorLaunchOutput: fetchInspectorLaunchOutput,
+    stopInspectorLaunchOutputPolling: stopInspectorLaunchOutputPolling,
+    handleInspectorLaunchStop: handleInspectorLaunchStop,
     loadInspectorMetrics: loadInspectorMetrics,
     relativeTime: relativeTime,
     metricsLineText: metricsLineText,
@@ -561,6 +700,6 @@ export function initInspector(els, deps) {
   return apiObj;
 }
 
-export { relativeTime, metricsLineText, routingModeText, loadInspectorMetrics };
+export { relativeTime, metricsLineText, routingModeText, loadInspectorMetrics, updateInspectorLaunchOutput, fetchInspectorLaunchOutput, stopInspectorLaunchOutputPolling, handleInspectorLaunchStop };
 
 export default initInspector;

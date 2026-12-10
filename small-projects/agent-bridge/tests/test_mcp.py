@@ -101,6 +101,7 @@ class McpTests(unittest.TestCase):
                 "bridge_dashboard",
                 "bridge_create_conversation",
                 "bridge_list_conversations",
+                "bridge_propose_patch",
                 "bridge_wait_for_message",
             ],
         )

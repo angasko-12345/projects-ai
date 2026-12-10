@@ -26,11 +26,13 @@ import {
 import {
   initChatStage, loadThread, renderThreadEmpty, updateThreadChrome, renderAutoControls,
   renderRoutingControls, postConversationAuto, postAutoForConversation,
-  stopConversationAuto, stopAutoForConversation
+  stopConversationAuto, stopAutoForConversation, parsePatchBody, routePatch
 } from "./components/chat-stage.js";
 import {
   initComposer, saveComposerDraft, restoreComposerDraft, updateLaunchControls,
-  setLaunchDecisionVisible, showLaunchSession, resetDeleteChatButton
+  setLaunchDecisionVisible, showLaunchSession, resetDeleteChatButton,
+  recentFolderPaths, populateRecentFolders, summarizeGitStatus,
+  requestGitStatus, requestGitDiff, stopLaunchSession
 } from "./components/composer.js";
 import {
   initWaiting, loadApprovals, loadRelayPending, loadRelaySettings, loadApprovalBadge,
@@ -47,7 +49,9 @@ import {
   buildPaletteCommands, filterCommands, moveSelection
 } from "./components/palette.js";
 import {
-  initInspector, openInspector, closeInspector, toggleInspector, isInspectorOpen, renderInspector
+  initInspector, openInspector, closeInspector, toggleInspector, isInspectorOpen, renderInspector,
+  updateInspectorLaunchOutput, fetchInspectorLaunchOutput, stopInspectorLaunchOutputPolling,
+  handleInspectorLaunchStop
 } from "./components/inspector.js";
 import {
   initTasks, loadTasks, loadProjects, loadContext, setTaskStatus, populateProjectSelects
@@ -107,6 +111,18 @@ function publishAB() {
     resetDeleteChatButton: resetDeleteChatButton,
     setLaunchDecisionVisible: setLaunchDecisionVisible,
     showLaunchSession: showLaunchSession,
+    stopLaunchSession: stopLaunchSession,
+    recentFolderPaths: recentFolderPaths,
+    populateRecentFolders: populateRecentFolders,
+    summarizeGitStatus: summarizeGitStatus,
+    requestGitStatus: requestGitStatus,
+    requestGitDiff: requestGitDiff,
+    parsePatchBody: parsePatchBody,
+    routePatch: routePatch,
+    updateInspectorLaunchOutput: updateInspectorLaunchOutput,
+    fetchInspectorLaunchOutput: fetchInspectorLaunchOutput,
+    stopInspectorLaunchOutputPolling: stopInspectorLaunchOutputPolling,
+    handleInspectorLaunchStop: handleInspectorLaunchStop,
     loadApprovalBadge: loadApprovalBadge,
     loadApprovals: loadApprovals,
     loadRelayPending: loadRelayPending,
@@ -190,6 +206,18 @@ function componentDeps() {
     resetDeleteChatButton: resetDeleteChatButton,
     setLaunchDecisionVisible: setLaunchDecisionVisible,
     showLaunchSession: showLaunchSession,
+    stopLaunchSession: stopLaunchSession,
+    recentFolderPaths: recentFolderPaths,
+    populateRecentFolders: populateRecentFolders,
+    summarizeGitStatus: summarizeGitStatus,
+    requestGitStatus: requestGitStatus,
+    requestGitDiff: requestGitDiff,
+    parsePatchBody: parsePatchBody,
+    routePatch: routePatch,
+    updateInspectorLaunchOutput: updateInspectorLaunchOutput,
+    fetchInspectorLaunchOutput: fetchInspectorLaunchOutput,
+    stopInspectorLaunchOutputPolling: stopInspectorLaunchOutputPolling,
+    handleInspectorLaunchStop: handleInspectorLaunchStop,
     loadApprovalBadge: loadApprovalBadge,
     loadApprovals: loadApprovals,
     loadRelayPending: loadRelayPending,
@@ -501,6 +529,8 @@ async function init() {
     "compatBatchButton", "compatApproveButton", "compatRejectButton", "compatFeedback", "compatResults",
     "launchAgentSelect", "launchProjectInput", "launchAgentButton", "launchApproveButton",
     "launchRejectButton", "launchStopButton", "launchFeedback",
+    "launchRecentFolders", "gitStatusButton", "gitDiffButton",
+    "inspectorLaunchOutput", "inspectorLaunchOutputText", "inspectorLaunchStatus", "inspectorLaunchStopButton",
     "sidebarToggle", "themeToggleButton", "presetNewWebDebate", "presetWebCodingAgent", "presetNWayGroup",
     "extendTurnsButton", "pauseAutoButton", "routingBadge", "turnProgress", "turnProgressFill", "codeCopyFeedback",
     "paletteOverlay", "paletteInput", "paletteList",
@@ -654,7 +684,9 @@ export {
   loadThread, renderThreadEmpty, updateThreadChrome, renderAutoControls, renderRoutingControls,
   postConversationAuto, postAutoForConversation, stopConversationAuto, stopAutoForConversation,
   saveComposerDraft, restoreComposerDraft, updateLaunchControls, resetDeleteChatButton,
-  setLaunchDecisionVisible, showLaunchSession,
+  setLaunchDecisionVisible, showLaunchSession, stopLaunchSession,
+  recentFolderPaths, populateRecentFolders, summarizeGitStatus, requestGitStatus, requestGitDiff,
+  parsePatchBody, routePatch,
   loadApprovals, loadRelayPending, loadRelaySettings, loadApprovalBadge, updateWaitingBadge,
   renderApprovals, renderRelayMessages,
   loadAgents, loadSites, loadRemoteSettings, loadTunnelStatus, loadToken, armPairing, rotateToken,
@@ -663,7 +695,9 @@ export {
   handleRadarLiveEvent,
   initPalette, openPalette, closePalette, togglePalette, isPaletteOpen,
   buildPaletteCommands, filterCommands, moveSelection,
-  initInspector, openInspector, closeInspector, toggleInspector, isInspectorOpen, renderInspector
+  initInspector, openInspector, closeInspector, toggleInspector, isInspectorOpen, renderInspector,
+  updateInspectorLaunchOutput, fetchInspectorLaunchOutput, stopInspectorLaunchOutputPolling,
+  handleInspectorLaunchStop
 };
 
 if (typeof document !== "undefined" && document && typeof document.addEventListener === "function") {
