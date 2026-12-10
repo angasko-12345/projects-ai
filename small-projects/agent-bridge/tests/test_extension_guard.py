@@ -4,7 +4,11 @@ from pathlib import Path
 
 PRODUCT_ROOT = Path(__file__).resolve().parent.parent
 EXTENSION_DIR = PRODUCT_ROOT / "extension"
-FORBIDDEN_PERMISSIONS = {"cookies", "debugger", "scripting", "nativeMessaging"}
+FORBIDDEN_PERMISSIONS = {"cookies", "debugger", "nativeMessaging"}
+# scripting + activeTab are granted deliberately (PR1): the background worker
+# uses scripting.executeScript only to (re)inject content.js into a tab when
+# the user toggles Auto-relay ON there or the tab lost its script after an
+# extension reload. Injection never enables relay by itself.
 CHAT_HOSTS = [
     "https://chatgpt.com/*",
     "https://claude.ai/*",

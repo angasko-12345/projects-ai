@@ -283,7 +283,16 @@
       <p id="tokenFeedback" class="feedback" role="status" aria-live="polite"></p>
       <div class="button-row">
         <button type="button" id="copyTokenButton" class="button primary">Copy token</button>
+        <button type="button" id="allowExtensionButton" class="button secondary">Allow Extension</button>
         <button type="button" id="loadTokenButton" class="button secondary">Load token</button>
+      </div>
+      <div class="field" hidden>
+        <label for="pairingCodeField">Pairing code for the extension</label>
+        <input id="pairingCodeField" type="text" readonly autocomplete="off" spellcheck="false" placeholder="Select Allow Extension to get a code">
+        <p class="field-note">This code expires in 2 minutes.</p>
+        <div class="button-row">
+          <button type="button" id="copyPairingButton" class="button secondary small">Copy code</button>
+        </div>
       </div>
     </div>
 

@@ -7,6 +7,8 @@ import json
 import os
 import sys
 import threading
+import urllib.error
+import urllib.request
 import webbrowser
 from pathlib import Path
 from typing import Any
@@ -87,21 +89,15 @@ def _parse_capabilities(text: str | None) -> list[str] | None:
     return [part.strip() for part in str(text).split(",") if part.strip()]
 
 
-def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="agent-bridge", description="Agent Bridge CLI", allow_abbrev=False)
-    _add_connection_args(parser)
-    sub = parser.add_subparsers(dest="command")
-
-    serve = sub.add_parser("serve", help="Run the loopback bridge server")
-    _add_connection_args(serve, suppress=True)
-    serve.add_argument("--host", default="127.0.0.1")
-    serve.add_argument(
+def _add_serve_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument(
         "--port",
         type=int,
         default=_serve_port_default(),
         help="Port to listen on (env AGENT_BRIDGE_PORT, default 6767)",
     )
-    serve.add_argument(
+    parser.add_argument(
         "--db",
         default=_serve_db_default(),
         help=(
@@ -109,23 +105,40 @@ def _build_parser() -> argparse.ArgumentParser:
             "agent-bridge.db when it exists, else ./agent-bridge.db)"
         ),
     )
-    serve.add_argument(
+    parser.add_argument(
         "--remote-port",
         type=int,
         default=_remote_port_default(),
         help="Remote MCP port to listen on (env AGENT_BRIDGE_REMOTE_PORT, default 6768)",
     )
-    serve.add_argument(
+    parser.add_argument(
         "--no-tunnel",
         action="store_true",
         help="Do not start a cloudflared quick tunnel automatically",
     )
-    serve.add_argument(
+    parser.add_argument(
         "--cloudflared",
         default=None,
         help="Path to the cloudflared executable (env CLOUDFLARED, else auto)",
     )
-    serve.add_argument("--no-browser", action="store_true", help="Do not open a browser")
+    parser.add_argument("--no-browser", action="store_true", help="Do not open a browser")
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="agent-bridge", description="Agent Bridge CLI", allow_abbrev=False)
+    _add_connection_args(parser)
+    sub = parser.add_subparsers(dest="command")
+
+    serve = sub.add_parser("serve", help="Run the loopback bridge server")
+    _add_connection_args(serve, suppress=True)
+    _add_serve_args(serve)
+
+    launch = sub.add_parser(
+        "launch",
+        help="Start the bridge if offline, otherwise open the running GUI",
+    )
+    _add_connection_args(launch, suppress=True)
+    _add_serve_args(launch)
 
     register = sub.add_parser("register", help="Register an agent")
     _add_connection_args(register, suppress=True)
@@ -287,7 +300,7 @@ def _start_tunnel(manager: TunnelManager) -> None:
         print(f"remote MCP (tunnel) failed: {error}", flush=True)
 
 
-def _serve(args: argparse.Namespace) -> int:
+def _run_server(args: argparse.Namespace) -> int:
     host = str(args.host or "127.0.0.1").strip().lower()
     if host not in LOOPBACK_HOSTNAMES:
         print(f"error: --host must be a loopback host, got {args.host!r}", file=sys.stderr)
@@ -340,7 +353,7 @@ def _serve(args: argparse.Namespace) -> int:
             daemon=True,
             name="agent-bridge-tunnel",
         ).start()
-    if not args.no_browser:
+    if not getattr(args, "no_browser", False):
         try:
             webbrowser.open(url)
         except Exception:  # noqa: BLE001 - opening a browser is best effort
@@ -357,6 +370,50 @@ def _serve(args: argparse.Namespace) -> int:
         server.server_close()
         store.close()
     return 0
+
+
+def _serve(args: argparse.Namespace) -> int:
+    return _run_server(args)
+
+
+def _launch(args: argparse.Namespace) -> int:
+    try:
+        port = int(getattr(args, "port", 6767))
+    except (TypeError, ValueError):
+        port = 6767
+    url = f"http://127.0.0.1:{port}/"
+    health_url = f"http://127.0.0.1:{port}/api/health"
+    try:
+        request = urllib.request.Request(health_url, method="GET")
+        with urllib.request.urlopen(request, timeout=2) as response:
+            status = int(getattr(response, "status", 0) or 0)
+    except urllib.error.HTTPError as exc:
+        print(
+            f"error: {health_url} returned HTTP {exc.code}; not starting a second bridge",
+            file=sys.stderr,
+        )
+        try:
+            exc.close()
+        except Exception:  # noqa: BLE001 - cleanup is best effort
+            pass
+        return 1
+    except (OSError, urllib.error.URLError, TimeoutError):
+        return _run_server(args)
+    except Exception:  # noqa: BLE001 - any probe failure starts the server
+        return _run_server(args)
+    if status == 200:
+        print(url)
+        if not getattr(args, "no_browser", False):
+            try:
+                webbrowser.open(url)
+            except Exception:  # noqa: BLE001 - opening a browser is best effort
+                pass
+        return 0
+    print(
+        f"error: {health_url} returned HTTP {status}; not starting a second bridge",
+        file=sys.stderr,
+    )
+    return 1
 
 
 def _run_client_command(args: argparse.Namespace) -> Any:
@@ -608,6 +665,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "serve":
             return _serve(args)
+        if args.command == "launch":
+            return _launch(args)
         if args.command == "compat":
             return _compat(args)
         result = _run_client_command(args)

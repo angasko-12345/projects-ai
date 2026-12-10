@@ -1735,6 +1735,28 @@ async function loadToken() {
   }
 }
 
+async function armPairing() {
+  if (!elements.allowExtensionButton || elements.allowExtensionButton.disabled) return;
+  elements.allowExtensionButton.disabled = true;
+  setFeedback(elements.tokenFeedback, "", "");
+  try {
+    const data = await api("/api/pairing/arm", { method: "POST", body: {} });
+    const code = data && data.code ? String(data.code) : "";
+    if (!code) throw new Error("The server reply did not include a code.");
+    if (elements.pairingCodeField) {
+      elements.pairingCodeField.value = code;
+      const block = elements.pairingCodeField.closest ? elements.pairingCodeField.closest(".field") : null;
+      if (block) block.hidden = false;
+      elements.pairingCodeField.select();
+    }
+    setFeedback(elements.tokenFeedback, "Paste this code into the extension panel within 2 minutes. It expires in 2 minutes.", "is-success");
+  } catch (error) {
+    setFeedback(elements.tokenFeedback, "A pairing code was not created. Cause: " + error.message + " Next action: check the server connection in the header, then select Allow Extension again.", "is-error");
+  } finally {
+    if (elements.allowExtensionButton) elements.allowExtensionButton.disabled = false;
+  }
+}
+
 function requiredValue(input, label) {
   return input.value.trim();
 }
@@ -2017,6 +2039,18 @@ function bindEvents() {
   elements.copyTokenButton.addEventListener("click", function () {
     copyText(elements.tokenField.value, elements.tokenFeedback, "Token copied. Paste it into the companion Settings, then select Save settings there.", elements.tokenField);
   });
+
+  if (elements.allowExtensionButton) {
+    elements.allowExtensionButton.addEventListener("click", function () {
+      armPairing();
+    });
+  }
+
+  if (elements.copyPairingButton) {
+    elements.copyPairingButton.addEventListener("click", function () {
+      copyText(elements.pairingCodeField ? elements.pairingCodeField.value : "", elements.tokenFeedback, "Code copied. Paste it into the extension panel.", elements.pairingCodeField);
+    });
+  }
 
   elements.loadTokenButton.addEventListener("click", function () {
     setFeedback(elements.tokenFeedback, "", "");
@@ -2382,6 +2416,45 @@ async function refreshQuiet() {
   if (state.activeTab !== "waiting") await loadApprovalBadge();
 }
 
+function connectLiveEvents() {
+  if (typeof EventSource === "undefined") return;
+  let source;
+  try {
+    source = new EventSource("/api/events");
+  } catch {
+    return;
+  }
+  source.addEventListener("message", function (event) {
+    let payload;
+    try {
+      payload = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+    if (!payload || typeof payload.type !== "string") return;
+    const kind = payload.type;
+    if (kind === "hello" || kind === "health") {
+      checkHealth();
+    } else if (kind === "message" || kind === "conversation" || kind === "relay" || kind === "approval") {
+      loadTabData(state.activeTab, true);
+    } else if (kind === "remote" || kind === "tunnel") {
+      loadRemoteSettings();
+      loadTunnelStatus();
+    } else if (kind === "agent") {
+      loadAgents({ quiet: true });
+    } else if (kind === "task") {
+      loadTasks({ quiet: true });
+    }
+  });
+  source.addEventListener("error", function () {
+    try {
+      source.close();
+    } catch {
+      void 0;
+    }
+  });
+}
+
 async function bootstrapSession() {
   try {
     await fetch("/api/session-bootstrap", { credentials: "same-origin" });
@@ -2411,6 +2484,7 @@ async function init() {
     "contextProject", "projectsStatus", "contextStatus", "contextList", "contextEmpty",
     "addContextForm", "contextAuthor", "contextKey", "contextBody", "addContextFeedback", "addContextSubmit",
     "tokenStatus", "tokenField", "showTokenCheckbox", "tokenFeedback", "copyTokenButton", "loadTokenButton", "rotateTokenButton", "rotateTokenStatus",
+    "allowExtensionButton", "pairingCodeField", "copyPairingButton",
     "serverPillDot", "tunnelPillDot", "tunnelPillText", "copyGeminiHeaderButton", "headerCopyFeedback", "agentsPillDot", "agentsCount",
     "conversationSearch", "conversationsErrorBanner", "conversationsErrorText", "conversationRetryButton",
     "participantList", "autoToggle", "kickoffFirstToggle", "maxTurnsInput", "turnCounter", "stopAutoButton", "deleteChatButton", "kickoffButton", "kickoffFeedback",
@@ -2466,6 +2540,8 @@ async function init() {
     renderConversations();
     await loadThread({ quiet: false });
   }
+
+  connectLiveEvents();
 
   setInterval(function () {
     refreshQuiet();

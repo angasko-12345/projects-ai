@@ -59,6 +59,16 @@
         <button type="submit" class="button primary">Save settings</button>
         <button type="button" id="checkConnectionButton" class="button secondary">Check connection</button>
         <p id="connectionStatus" class="state-note" role="status">Connection not checked yet.</p>
+        <button type="button" id="pairButton" class="button secondary">Pair with Agent Bridge</button>
+        <div id="pairSection" hidden>
+          <p class="field-note">Open Agent Bridge GUI Connections and select Allow Extension, then paste the code here:</p>
+          <div class="field">
+            <label for="pairCodeInput">Pairing code</label>
+            <input id="pairCodeInput" type="text" autocomplete="off" spellcheck="false" placeholder="Paste the code from Agent Bridge">
+          </div>
+          <button type="button" id="pairSubmitButton" class="button primary">Pair</button>
+          <p id="pairFeedback" class="feedback" role="status" aria-live="polite"></p>
+        </div>
       </form>
     </details>
   </section>
