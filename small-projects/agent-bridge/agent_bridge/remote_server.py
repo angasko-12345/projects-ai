@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
+from .constants import DEFAULT_REMOTE_PORT
 from .mcp_server import DEFAULT_PROTOCOL, SERVER_VERSION, _int_prop, _schema, _str_prop
 from .remote_store import RemoteStore, hash_secret
 from .server import LOOPBACK_HOSTNAMES, _split_host
@@ -899,7 +900,7 @@ class RemoteHandler(BaseHTTPRequestHandler):
 
 
 def make_remote_server(
-    port: int = 6768,
+    port: int = DEFAULT_REMOTE_PORT,
     main_store: BridgeStore | None = None,
     remote_store: RemoteStore | None = None,
     token_provider: Callable[[], str] | None = None,

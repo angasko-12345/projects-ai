@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from . import routing, site_catalog
+from .constants import DEFAULT_MAX_TURNS, MAX_TURNS, MIN_TURNS
 
 logger = logging.getLogger(__name__)
 
@@ -246,8 +247,8 @@ def _effective_max(value: Any) -> int:
     try:
         effective = int(value or 0)
     except (TypeError, ValueError):
-        return 5
-    return effective if effective >= 1 else 5
+        return DEFAULT_MAX_TURNS
+    return effective if effective >= MIN_TURNS else DEFAULT_MAX_TURNS
 
 
 def _clamp_limit(limit: Any) -> int:
@@ -1160,12 +1161,12 @@ class BridgeStore:
         routing_mode: Any = "round_robin",
         judge_participant: Any = None,
         member_roles: Any = None,
-        max_turns: Any = 5,
+        max_turns: Any = DEFAULT_MAX_TURNS,
     ) -> dict[str, Any]:
         title = str(title or "").strip()
         if not title:
             raise ValueError("conversation title is required")
-        if isinstance(max_turns, bool) or not isinstance(max_turns, int) or not 1 <= max_turns <= 50:
+        if isinstance(max_turns, bool) or not isinstance(max_turns, int) or not MIN_TURNS <= max_turns <= MAX_TURNS:
             raise ValueError("max_turns must be an integer between 1 and 50")
         if routing_mode is None:
             routing_mode = routing.DEFAULT_ROUTING_MODE
@@ -1308,7 +1309,7 @@ class BridgeStore:
         if max_turns is not None:
             if isinstance(max_turns, bool) or not isinstance(max_turns, int):
                 raise ValueError("max_turns must be an integer between 1 and 50")
-            if not 1 <= max_turns <= 50:
+            if not MIN_TURNS <= max_turns <= MAX_TURNS:
                 raise ValueError("max_turns must be an integer between 1 and 50")
         with self._lock:
             row = self.connection.execute(

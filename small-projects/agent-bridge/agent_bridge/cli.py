@@ -17,6 +17,7 @@ from .client import BridgeClient, BridgeError
 from .compat import AGENT_SPECS, CompatApplyError, CompatError
 from .compat import apply_snippet, build_snippet, resolve_target
 from .compat import doctor as compat_doctor
+from .constants import DEFAULT_REMOTE_PORT, DEFAULT_SERVER_PORT
 from .remote_server import make_remote_server
 from .remote_store import RemoteStore
 from .server import LOOPBACK_HOSTNAMES, make_server
@@ -35,7 +36,7 @@ def _resolve_url(args: argparse.Namespace) -> str:
     return (
         getattr(args, "url", None)
         or os.environ.get("AGENT_BRIDGE_URL")
-        or "http://127.0.0.1:6767"
+        or f"http://127.0.0.1:{DEFAULT_SERVER_PORT}"
     )
 
 
@@ -44,28 +45,28 @@ _port_warned: set[str] = set()
 
 def _serve_port_default() -> int:
     try:
-        return int(os.environ.get("AGENT_BRIDGE_PORT") or 6767)
+        return int(os.environ.get("AGENT_BRIDGE_PORT") or DEFAULT_SERVER_PORT)
     except ValueError:
         if "serve" not in _port_warned:
             _port_warned.add("serve")
             print(
-                "warning: AGENT_BRIDGE_PORT is not a number; using 6767",
+                f"warning: AGENT_BRIDGE_PORT is not a number; using {DEFAULT_SERVER_PORT}",
                 file=sys.stderr,
             )
-        return 6767
+        return DEFAULT_SERVER_PORT
 
 
 def _remote_port_default() -> int:
     try:
-        return int(os.environ.get("AGENT_BRIDGE_REMOTE_PORT") or 6768)
+        return int(os.environ.get("AGENT_BRIDGE_REMOTE_PORT") or DEFAULT_REMOTE_PORT)
     except ValueError:
         if "remote" not in _port_warned:
             _port_warned.add("remote")
             print(
-                "warning: AGENT_BRIDGE_REMOTE_PORT is not a number; using 6768",
+                f"warning: AGENT_BRIDGE_REMOTE_PORT is not a number; using {DEFAULT_REMOTE_PORT}",
                 file=sys.stderr,
             )
-        return 6768
+        return DEFAULT_REMOTE_PORT
 
 
 def _serve_db_default() -> str:
@@ -110,7 +111,7 @@ def _add_serve_args(parser: argparse.ArgumentParser) -> None:
         "--port",
         type=int,
         default=_serve_port_default(),
-        help="Port to listen on (env AGENT_BRIDGE_PORT, default 6767)",
+        help=f"Port to listen on (env AGENT_BRIDGE_PORT, default {DEFAULT_SERVER_PORT})",
     )
     parser.add_argument(
         "--db",
@@ -124,7 +125,7 @@ def _add_serve_args(parser: argparse.ArgumentParser) -> None:
         "--remote-port",
         type=int,
         default=_remote_port_default(),
-        help="Remote MCP port to listen on (env AGENT_BRIDGE_REMOTE_PORT, default 6768)",
+        help=f"Remote MCP port to listen on (env AGENT_BRIDGE_REMOTE_PORT, default {DEFAULT_REMOTE_PORT})",
     )
     parser.add_argument(
         "--no-tunnel",
@@ -330,7 +331,7 @@ def _run_server(args: argparse.Namespace) -> int:
     if not token_file and db_path != ":memory:":
         token_file = f"{db_path}.token"
     store = BridgeStore(db_path)
-    remote_port = int(getattr(args, "remote_port", 6768))
+    remote_port = int(getattr(args, "remote_port", DEFAULT_REMOTE_PORT))
     tunnel_manager = TunnelManager(
         store,
         remote_port,
@@ -399,9 +400,9 @@ def _serve(args: argparse.Namespace) -> int:
 
 def _launch(args: argparse.Namespace) -> int:
     try:
-        port = int(getattr(args, "port", 6767))
+        port = int(getattr(args, "port", DEFAULT_SERVER_PORT))
     except (TypeError, ValueError):
-        port = 6767
+        port = DEFAULT_SERVER_PORT
     url = f"http://127.0.0.1:{port}/"
     health_url = f"http://127.0.0.1:{port}/api/health"
     try:

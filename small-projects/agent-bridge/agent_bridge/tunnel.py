@@ -21,6 +21,8 @@ import urllib.request
 from collections import deque
 from typing import Any
 
+from .constants import DEFAULT_REMOTE_PORT
+
 logger = logging.getLogger(__name__)
 
 TUNNEL_URL_PATTERN = re.compile(
@@ -96,7 +98,7 @@ class TunnelManager:
     def __init__(
         self,
         store: Any,
-        remote_port: int = 6768,
+        remote_port: int = DEFAULT_REMOTE_PORT,
         cloudflared_cmd: Any = None,
         verifier: Any = None,
     ) -> None:

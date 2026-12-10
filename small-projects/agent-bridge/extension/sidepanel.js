@@ -1,18 +1,5 @@
 "use strict";
 
-const HOST_CHANNELS = [
-  ["chatgpt.com", "consumer:chatgpt", "ChatGPT"],
-  ["claude.ai", "consumer:claude", "Claude"],
-  ["gemini.google.com", "consumer:gemini", "Gemini"],
-  ["aistudio.google.com", "consumer:aistudio", "AI Studio"],
-  ["grok.com", "consumer:grok", "Grok"],
-  ["perplexity.ai", "consumer:perplexity", "Perplexity"],
-  ["chat.deepseek.com", "consumer:deepseek", "DeepSeek"],
-  ["chat.mistral.ai", "consumer:mistral", "Mistral"],
-  ["copilot.microsoft.com", "consumer:copilot", "Copilot"],
-  ["qwen.ai", "consumer:qwen", "Qwen"],
-  ["huggingface.co", "consumer:huggingchat", "HuggingChat"]
-];
 const DEFAULT_SERVER = "http://127.0.0.1:6767";
 const API_TIMEOUT_MS = 20000;
 const UNSUPPORTED_TEXT = "No supported chat in this tab. Open ChatGPT, Claude, AI Studio, or Gemini.";

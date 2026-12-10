@@ -13,6 +13,7 @@ lists below), ``verified`` and ``notes``.
 from __future__ import annotations
 
 import copy
+from typing import TypedDict
 
 SELECTOR_FIELDS: tuple[str, ...] = (
     "assistantMessage",
@@ -22,6 +23,19 @@ SELECTOR_FIELDS: tuple[str, ...] = (
     "loginMarker",
     "captchaMarker",
 )
+
+
+class SiteEntry(TypedDict):
+    """One public catalog entry (see module docstring for the key list)."""
+
+    key: str
+    display_name: str
+    host: str
+    channel: str
+    selectors: dict[str, list[str]]
+    verified: bool
+    notes: str
+
 
 GENERIC_CAPTCHA_MARKERS: list[str] = [
     'iframe[src*="captcha"]',
@@ -36,7 +50,7 @@ GENERIC_LOGIN_MARKERS: list[str] = [
 
 # The first four entries duplicate extension/selectors.json exactly. Keep
 # them byte-identical in selector content and order; a drift test enforces it.
-SITE_CATALOG: list[dict] = [
+SITE_CATALOG: list[SiteEntry] = [
     {
         "key": "chatgpt",
         "display_name": "ChatGPT",
@@ -435,7 +449,7 @@ def _normalize_token(key_or_host: object) -> str:
     return text.strip().rstrip(".")
 
 
-def _public_entry(entry: dict) -> dict:
+def _public_entry(entry: SiteEntry) -> SiteEntry:
     """Return a deep copy holding only the public catalog keys."""
     selectors = entry.get("selectors") if isinstance(entry.get("selectors"), dict) else {}
     return {
@@ -451,7 +465,7 @@ def _public_entry(entry: dict) -> dict:
     }
 
 
-def get_site(key_or_host: object) -> dict | None:
+def get_site(key_or_host: object) -> SiteEntry | None:
     """Look up a catalog entry by key, exact host, or host suffix.
 
     A hostname matches when it equals a catalog host or is a subdomain of
@@ -473,7 +487,7 @@ def get_site(key_or_host: object) -> dict | None:
     return None
 
 
-def public_catalog() -> list[dict]:
+def public_catalog() -> list[SiteEntry]:
     """Return deep copies of every catalog entry with only public keys."""
     return [copy.deepcopy(_public_entry(entry)) for entry in SITE_CATALOG]
 
@@ -483,6 +497,7 @@ __all__ = [
     "GENERIC_LOGIN_MARKERS",
     "SELECTOR_FIELDS",
     "SITE_CATALOG",
+    "SiteEntry",
     "get_site",
     "public_catalog",
 ]
