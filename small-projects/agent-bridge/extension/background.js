@@ -521,6 +521,18 @@ function sendToTabWithAck(tabId, message, timeoutMs) {
   });
 }
 
+// Loading content.js on its own does not turn relay on. The content script
+// still waits for a relay-state message from setAuto or pushState below.
+async function injectContentScript(tabId) {
+  try {
+    if (!chrome.scripting || !chrome.scripting.executeScript) return false;
+    await chrome.scripting.executeScript({ target: { tabId: Number(tabId) }, files: ["content.js"] });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function pushState(tabId, site) {
   const state = stateFor(tabId);
   sendToTab(tabId, {
@@ -811,6 +823,13 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
           state.conversationId = String(message.conversationId);
         }
       }
+      if (stateFor(tabId).autoOn) {
+        const ping = await sendToTabWithAck(tabId, { type: "relay-ping" }, 3000);
+        if (ping && ping.noReceiver) {
+          const injected = await injectContentScript(tabId);
+          if (injected) pushState(tabId, site);
+        }
+      }
       sendResponse(publicState(tabId, site));
     }).catch(function () {
       sendResponse(publicState(tabId, null));
@@ -823,6 +842,12 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
     siteForTab(tabId).then(async function (site) {
       if (Boolean(message.autoOn)) {
         await registerTab(tabId, site).catch(function () { return null; });
+        // Before setAuto, so the relay-state push reaches a fresh content
+        // script. A healthy tab answers the ping and is not injected again.
+        const ping = await sendToTabWithAck(tabId, { type: "relay-ping" }, 2500);
+        if (!ping || ping.noReceiver) {
+          await injectContentScript(tabId);
+        }
       }
       const state = setAuto(tabId, Boolean(message.autoOn), message.conversationId, site);
       sendResponse(state);

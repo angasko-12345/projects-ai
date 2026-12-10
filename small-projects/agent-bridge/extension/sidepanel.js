@@ -211,6 +211,49 @@ async function checkHealth() {
   return state.connected;
 }
 
+async function redeemPairingCode() {
+  if (!elements.pairCodeInput || !elements.pairFeedback) return;
+  const code = elements.pairCodeInput.value.trim();
+  if (!code) {
+    setFeedback(elements.pairFeedback, "Paste the code from Agent Bridge first, then select Pair. Next action: open Agent Bridge GUI Connections, select Allow Extension, then paste that code here.", "is-error");
+    elements.pairCodeInput.focus();
+    return;
+  }
+  if (elements.pairSubmitButton) elements.pairSubmitButton.disabled = true;
+  try {
+    const response = await fetch(serverBase() + "/api/pairing/redeem", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: code })
+    });
+    const data = await parseJson(response);
+    if (!response.ok) {
+      throw new Error(data.error || ("Pairing failed with status " + response.status + "."));
+    }
+    const token = data && data.token ? String(data.token) : "";
+    if (!token) {
+      throw new Error("The server reply did not include a token.");
+    }
+    await new Promise(function (resolve, reject) {
+      storageSet({ serverUrl: serverBase(), token: token }, function (error) {
+        if (error) {
+          reject(error);
+          return;
+        }
+        resolve();
+      });
+    });
+    elements.tokenInput.value = token;
+    elements.pairCodeInput.value = "";
+    await checkHealth();
+    setFeedback(elements.pairFeedback, "Paired. Token saved on this computer.", "is-success");
+  } catch (error) {
+    setFeedback(elements.pairFeedback, "Pairing did not finish. Cause: " + error.message + " Next action: open Agent Bridge GUI Connections, select Allow Extension again, paste the new code here within 2 minutes, then select Pair.", "is-error");
+  } finally {
+    if (elements.pairSubmitButton) elements.pairSubmitButton.disabled = false;
+  }
+}
+
 async function detectTab() {
   let tabs = null;
   try {
@@ -384,6 +427,27 @@ function bindEvents() {
   elements.checkConnectionButton.addEventListener("click", function () {
     checkHealth();
   });
+
+  if (elements.pairButton && elements.pairSection) {
+    elements.pairButton.addEventListener("click", function () {
+      elements.pairSection.hidden = false;
+      if (elements.pairCodeInput) elements.pairCodeInput.focus();
+    });
+  }
+
+  if (elements.pairSubmitButton) {
+    elements.pairSubmitButton.addEventListener("click", function () {
+      redeemPairingCode();
+    });
+  }
+
+  if (elements.pairCodeInput) {
+    elements.pairCodeInput.addEventListener("keydown", function (event) {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      redeemPairingCode();
+    });
+  }
 
   elements.conversationSelect.addEventListener("change", async function () {
     state.conversationId = elements.conversationSelect.value || null;
@@ -567,7 +631,8 @@ function init() {
   const ids = [
     "statusLine", "conversationSelect", "autoToggle", "turnCounter", "relayMessage", "stopButton",
     "settingsForm", "serverUrlInput", "tokenInput", "settingsFeedback", "checkConnectionButton",
-    "connectionStatus", "tabChip", "tabLabelInput", "saveLabelButton", "cooldownInput", "killAllButton"
+    "connectionStatus", "tabChip", "tabLabelInput", "saveLabelButton", "cooldownInput", "killAllButton",
+    "pairButton", "pairSection", "pairCodeInput", "pairSubmitButton", "pairFeedback"
   ];
   for (const id of ids) elements[id] = byId(id);
   setMessage("", false);
