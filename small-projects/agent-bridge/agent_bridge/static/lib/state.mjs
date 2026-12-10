@@ -63,6 +63,7 @@ export function createAppState() {
     conversationSearchQuery: "",
     threadMessages: [],
     hubAutoTitle: "",
+    hubDraft: { routing_mode: null, judge_participant: null, member_roles: {}, kickoff_first: false },
     hubBusy: false,
     compatApprovalId: null,
     compatBusy: false,

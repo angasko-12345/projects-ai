@@ -35,7 +35,7 @@ TASK_TRANSITIONS: dict[str, frozenset[str]] = {
 RELAY_MODES = frozenset({"direct", "pending_approval"})
 DEFAULT_RELAY_MODE = "pending_approval"
 
-ROUTING_MODES = frozenset({"round_robin", "mention", "judge"})
+ROUTING_MODES = frozenset({"round_robin", "mention", "judge", "consensus"})
 DEFAULT_ROUTING_MODE = "round_robin"
 
 ROLES = frozenset({"architect", "critic", "coder", "fact_checker", "judge"})
@@ -59,6 +59,18 @@ def validate_routing_mode(mode: Any) -> str:
             f"invalid routing mode {normalized!r}; allowed modes: {allowed}"
         )
     return normalized
+
+
+def is_done_sentinel(body: Any) -> bool:
+    """True when ``body`` is a consensus done vote.
+
+    Matching is case-sensitive: after stripping whitespace and one
+    leading ``[Label]: `` speaker prefix (the form stored for group
+    broadcasts), the text must start with ``[DONE]``.
+    """
+    text = str(body or "").strip()
+    text = re.sub(r"^\[[^\]\r\n]+\]:[ \t]*", "", text, count=1).strip()
+    return text.startswith("[DONE]")
 
 
 def validate_role(role: Any) -> str | None:
@@ -311,6 +323,7 @@ __all__ = [
     "auto_turn_decision",
     "can_transition",
     "choose_task_assignee",
+    "is_done_sentinel",
     "mention_target",
     "next_hub_target",
     "presence_is_online",

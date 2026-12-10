@@ -22,7 +22,8 @@ const ROLE_OPTIONS = [
 const ROUTING_OPTIONS = [
   { value: "round_robin", label: "Take turns (round-robin)" },
   { value: "mention", label: "Hub: replies go to the first chat" },
-  { value: "judge", label: "Everyone replies, judge combines" }
+  { value: "judge", label: "Everyone replies, judge combines" },
+  { value: "consensus", label: "Consensus: everyone replies, [DONE] ends, judge wraps up" }
 ];
 
 let ctx = { els: {}, deps: {}, store: null, state: null };
@@ -82,6 +83,7 @@ function selectedConversation() {
 function routingBadgeText(mode) {
   if (mode === "mention") return "Hub";
   if (mode === "judge") return "Judge combines";
+  if (mode === "consensus") return "Consensus";
   return "Taking turns";
 }
 function updateRoutingBadge(mode) {
@@ -288,6 +290,8 @@ function renderRolesPanel(conversation) {
 function renderRoutingControls(conversation) {
   const copyBtn = el("copySummaryButton");
   if (copyBtn) copyBtn.disabled = !conversation;
+  const execBtn = el("execSummaryButton");
+  if (execBtn) execBtn.disabled = !conversation;
   const hint = el("composeHint");
   if (hint) hint.hidden = !(conversation && conversationParticipantEntries(conversation).length >= 2);
   const modeSelect = el("routingModeSelect");
@@ -319,7 +323,7 @@ function renderRoutingControls(conversation) {
     judgeSelect.disabled = !has;
   }
   const judgeField = el("chatJudgeField");
-  if (judgeField) judgeField.hidden = !(has && effectiveMode === "judge");
+  if (judgeField) judgeField.hidden = !(has && (effectiveMode === "judge" || effectiveMode === "consensus"));
   renderRolesPanel(conversation);
 }
 async function postRoutingMode() {
@@ -329,15 +333,18 @@ async function postRoutingMode() {
   const mode = modeSelect.value || "round_robin";
   let judgeId = null;
   const judgeSelect = el("chatJudgeSelect");
-  if (mode === "judge") {
+  const needsJudge = mode === "judge" || mode === "consensus";
+  if (needsJudge) {
     judgeId = judgeSelect && judgeSelect.value ? String(judgeSelect.value) : "";
     if (!judgeId) {
-      showFeedback(el("routingFeedback"), "Choose who combines the replies first, then pick Everyone replies, judge combines.", "is-error");
+      showFeedback(el("routingFeedback"), mode === "consensus"
+        ? "Choose who wraps up the replies first, then pick Consensus: everyone replies, [DONE] ends, judge wraps up."
+        : "Choose who combines the replies first, then pick Everyone replies, judge combines.", "is-error");
       return false;
     }
   }
   const body = { routing_mode: mode };
-  if (mode === "judge") body.judge_participant = judgeId;
+  if (needsJudge) body.judge_participant = judgeId;
   modeSelect.disabled = true;
   if (judgeSelect) judgeSelect.disabled = true;
   try {
@@ -349,7 +356,7 @@ async function postRoutingMode() {
       const loadConvs = ab("loadConversations");
       if (loadConvs) await loadConvs({ quiet: true });
     }
-    if (mode === "judge" && judgeId) {
+    if (needsJudge && judgeId) {
       try {
         await api("/api/conversations/" + encodeURIComponent(conversation.id) + "/participants/" + encodeURIComponent(judgeId) + "/role", { method: "POST", body: { role: "judge" } });
         const refreshed = selectedConversation();
@@ -377,18 +384,95 @@ async function postRoutingMode() {
     if (judgeSelect) judgeSelect.disabled = !selectedConversation();
   }
 }
+function buildTranscriptText(messages, labels) {
+  const parts = [];
+  for (const message of (Array.isArray(messages) ? messages : [])) {
+    parts.push("**" + friendlySender(message.sender || "", labels) + ":** " + String(message.body || ""));
+  }
+  return parts.join("\n\n");
+}
 function buildMarkdownSummary(conversation) {
   const state = resolveState();
   const title = conversation && conversation.title ? String(conversation.title) : "Conversation";
   const labels = agentLabels();
   const messages = Array.isArray(state.threadMessages) ? state.threadMessages : [];
-  let out = "# " + title + "\n\n";
+  return "# " + title + "\n\n" + buildTranscriptText(messages, labels);
+}
+function executiveParticipantsLine(conversation, messages, labels) {
+  const entries = conversationParticipantEntries(conversation);
   const parts = [];
-  for (const message of messages) {
-    parts.push("**" + friendlySender(message.sender || "", labels) + ":** " + String(message.body || ""));
+  for (const entry of entries) {
+    const label = participantEntryLabel(entry, labels);
+    if (!label) continue;
+    const role = entry && typeof entry === "object" && entry.role ? String(entry.role) : "";
+    parts.push(role ? label + " (" + role + ")" : label);
   }
-  out += parts.join("\n\n");
+  if (!parts.length) {
+    const seen = new Set();
+    for (const message of (Array.isArray(messages) ? messages : [])) {
+      const label = friendlySender(message.sender || "", labels);
+      if (label && !seen.has(label)) {
+        seen.add(label);
+        parts.push(label);
+      }
+    }
+  }
+  return parts.length ? parts.join(", ") : "No participants listed";
+}
+function executiveTldrMessage(conversation, messages) {
+  const list = Array.isArray(messages) ? messages : [];
+  if (!list.length) return null;
+  const entries = conversationParticipantEntries(conversation);
+  const judgeId = conversation && conversation.judge_participant ? String(conversation.judge_participant) : "";
+  const judgeRoleIds = new Set();
+  for (const entry of entries) {
+    if (entry && typeof entry === "object" && String(entry.role || "") === "judge") {
+      judgeRoleIds.add(participantEntryId(entry));
+    }
+  }
+  const hubId = conversation && String(conversation.routing_mode || "") === "mention" && entries.length
+    ? participantEntryId(entries[0])
+    : "";
+  const wanted = new Set();
+  if (judgeId) wanted.add(judgeId);
+  if (hubId) wanted.add(hubId);
+  for (const id of judgeRoleIds) if (id) wanted.add(id);
+  if (wanted.size) {
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      const sender = String(list[i].sender || "");
+      if (wanted.has(sender) || wanted.has(participantEntryId(list[i].sender))) return list[i];
+      if (judgeId && list[i].role && String(list[i].role) === "judge") return list[i];
+    }
+  }
+  return list[list.length - 1];
+}
+function buildExecutiveSummary(conversation) {
+  const state = resolveState();
+  const title = conversation && conversation.title ? String(conversation.title) : "Conversation";
+  const labels = agentLabels();
+  const messages = Array.isArray(state.threadMessages) ? state.threadMessages : [];
+  const tldr = executiveTldrMessage(conversation, messages);
+  const tldrBody = tldr ? String(tldr.body || "") : "";
+  let out = "# " + title + "\n\n";
+  out += "Participants: " + executiveParticipantsLine(conversation, messages, labels) + "\n\n";
+  out += "TL;DR: " + (tldrBody || "No messages yet.") + "\n\n";
+  out += "## Transcript\n\n";
+  out += messages.length ? buildTranscriptText(messages, labels) : "No messages in this conversation yet.";
   return out;
+}
+async function copyExecutiveSummary() {
+  const state = resolveState();
+  const conversation = selectedConversation();
+  const fb = el("copySummaryFeedback") || el("execSummaryFeedback") || el("routingFeedback");
+  if (!conversation) {
+    if (fb) setFeedback(fb, "Select a conversation first, then copy the executive summary.", "is-error");
+    return false;
+  }
+  if (!Array.isArray(state.threadMessages) || !state.threadMessages.length) {
+    if (fb) setFeedback(fb, "No messages to copy yet. Open a conversation with messages first.", "is-error");
+    return false;
+  }
+  return copyText(buildExecutiveSummary(conversation), fb, "Summary copied.", el("composeBody"));
 }
 async function copyMarkdownSummary() {
   const state = resolveState();
@@ -644,6 +728,89 @@ function renderMessageBody(message) {
   }
   return wrap;
 }
+async function forkFromMessage(uptoMessageId, button, feedbackNode) {
+  const conversation = selectedConversation();
+  const fb = feedbackNode || el("autoFeedback") || el("routingFeedback");
+  if (!conversation) {
+    if (fb) showFeedback(fb, "Select a conversation first, then fork it.", "is-error");
+    return false;
+  }
+  if (uptoMessageId === undefined || uptoMessageId === null || String(uptoMessageId) === "") {
+    if (fb) showFeedback(fb, "This message cannot be used as the fork point. Pick a different message.", "is-error");
+    return false;
+  }
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Forking";
+  }
+  try {
+    const data = await api("/api/conversations/" + encodeURIComponent(conversation.id) + "/fork", {
+      method: "POST",
+      body: { upto_message_id: uptoMessageId }
+    });
+    const created = data && data.conversation ? data.conversation : data;
+    const newId = created && created.id !== undefined ? created.id : null;
+    if (newId === null) throw new Error("The server reply did not include the new chat.");
+    const loadConvs = ab("loadConversations");
+    if (loadConvs) await loadConvs({ quiet: true });
+    patchState({ selectedConversationId: newId });
+    const renderConvs = ab("renderConversations");
+    if (renderConvs) renderConvs();
+    const loadThread = ab("loadThread");
+    if (loadThread) await loadThread({ quiet: false });
+    if (fb) showFeedback(fb, "Fork created and selected.", "is-success");
+    if (button) {
+      button.textContent = "Fork";
+      button.disabled = false;
+      button.classList.remove("is-armed");
+    }
+    return true;
+  } catch (error) {
+    if (fb) showFeedback(fb, "Fork was not created. Cause: " + error.message + " Next action: check the server connection in the header, then select Fork again and confirm.", "is-error");
+    if (button) {
+      button.textContent = "Fork";
+      button.disabled = false;
+      button.classList.remove("is-armed");
+    }
+    return false;
+  }
+}
+function wireForkButton(button, uptoMessageId, feedbackNode) {
+  if (!button) return;
+  let armed = false;
+  let timerId = null;
+  function disarm() {
+    armed = false;
+    if (timerId) {
+      clearTimeout(timerId);
+      timerId = null;
+    }
+    button.textContent = "Fork";
+    button.classList.remove("is-armed");
+    button.setAttribute("aria-pressed", "false");
+  }
+  button.addEventListener("click", function () {
+    const fb = typeof feedbackNode === "function" ? feedbackNode() : (feedbackNode || el("autoFeedback") || el("routingFeedback"));
+    if (!armed) {
+      armed = true;
+      button.textContent = "Click again to fork";
+      button.classList.add("is-armed");
+      button.setAttribute("aria-pressed", "true");
+      if (fb) showFeedback(fb, "Chat not forked yet. Select Fork again within 5 seconds to create a copy up to this message.", "is-approval");
+      timerId = setTimeout(function () {
+        if (armed) disarm();
+      }, 5000);
+      return;
+    }
+    armed = false;
+    if (timerId) {
+      clearTimeout(timerId);
+      timerId = null;
+    }
+    button.classList.remove("is-armed");
+    forkFromMessage(uptoMessageId, button, fb);
+  });
+}
 function renderMessages(messages) {
   const list = Array.isArray(messages) ? messages.slice() : [];
   patchState({ threadMessages: list });
@@ -665,6 +832,17 @@ function renderMessages(messages) {
     head.appendChild(make("span", "sender-pill", friendlySender(senderName, agentLabelsMap)));
     if (message.recipient) head.appendChild(make("span", "bubble-time", "to " + friendlySender(message.recipient, agentLabelsMap)));
     if (message.created_at) head.appendChild(make("span", "bubble-time", formatTime(message.created_at)));
+    if (message.id !== undefined && message.id !== null && String(message.id) !== "" && conversation) {
+      const forkBtn = document.createElement("button");
+      forkBtn.type = "button";
+      forkBtn.className = "button secondary small fork-button";
+      forkBtn.textContent = "Fork";
+      forkBtn.title = "Fork chat from here";
+      forkBtn.setAttribute("aria-label", "Fork chat from here");
+      forkBtn.setAttribute("aria-pressed", "false");
+      wireForkButton(forkBtn, message.id, function () { return el("autoFeedback") || el("routingFeedback"); });
+      head.appendChild(forkBtn);
+    }
     bubble.appendChild(head);
     bubble.appendChild(renderMessageBody(message));
     if (message.approval_state === "pending_approval") {
@@ -779,7 +957,7 @@ export function initChatStage(els, deps) {
     routingSelect.addEventListener("change", function () {
       const conversation = selectedConversation();
       const judgeField = el("chatJudgeField");
-      if (judgeField) judgeField.hidden = !(conversation && routingSelect.value === "judge");
+      if (judgeField) judgeField.hidden = !(conversation && (routingSelect.value === "judge" || routingSelect.value === "consensus"));
       updateRoutingBadge(routingSelect.value);
       postRoutingMode();
     });
@@ -787,11 +965,13 @@ export function initChatStage(els, deps) {
   const judgeSelect = el("chatJudgeSelect");
   if (judgeSelect) {
     judgeSelect.addEventListener("change", function () {
-      if (routingSelect && routingSelect.value === "judge") postRoutingMode();
+      if (routingSelect && (routingSelect.value === "judge" || routingSelect.value === "consensus")) postRoutingMode();
     });
   }
   const copyBtn = el("copySummaryButton");
   if (copyBtn) copyBtn.addEventListener("click", function () { copyMarkdownSummary(); });
+  const execBtn = el("execSummaryButton");
+  if (execBtn) execBtn.addEventListener("click", function () { copyExecutiveSummary(); });
   const extendBtn = el("extendTurnsButton");
   if (extendBtn) extendBtn.addEventListener("click", function () { extendTurnsByTwo(); });
   const pauseBtn = el("pauseAutoButton");
@@ -816,6 +996,10 @@ export function initChatStage(els, deps) {
     postParticipantRole: postParticipantRole,
     copyMarkdownSummary: copyMarkdownSummary,
     buildMarkdownSummary: buildMarkdownSummary,
+    buildExecutiveSummary: buildExecutiveSummary,
+    copyExecutiveSummary: copyExecutiveSummary,
+    forkFromMessage: forkFromMessage,
+    wireForkButton: wireForkButton,
     updateTurnProgress: updateTurnProgress,
     routingBadgeText: routingBadgeText,
     updateRoutingBadge: updateRoutingBadge
@@ -830,5 +1014,6 @@ export {
   applyConversationUpdate, postConversationAuto, postAutoForConversation,
   stopConversationAuto, stopAutoForConversation, extendTurnsByTwo, pauseConversationAuto,
   postRoutingMode, postParticipantRole, copyMarkdownSummary, buildMarkdownSummary,
+  buildExecutiveSummary, copyExecutiveSummary, forkFromMessage, wireForkButton,
   updateTurnProgress, routingBadgeText, updateRoutingBadge, isLongReply
 };

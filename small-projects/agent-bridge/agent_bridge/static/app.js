@@ -435,6 +435,10 @@ function handleLiveEvent(payload) {
     const radarFn = (bridgeTarget.ABComponents && bridgeTarget.ABComponents.handleRadarLiveEvent) || handleRadarLiveEvent;
     if (radarFn) radarFn(payload);
   } catch { void 0; }
+  try {
+    const inspectorFn = bridgeTarget.ABComponents && bridgeTarget.ABComponents.handleInspectorLiveEvent;
+    if (inspectorFn) inspectorFn(payload);
+  } catch { void 0; }
   const kind = payload.type;
   if (kind === "hello" || kind === "health") {
     checkHealth();
@@ -486,7 +490,8 @@ async function init() {
     "participantList", "autoToggle", "kickoffFirstToggle", "maxTurnsInput", "turnCounter", "stopAutoButton", "deleteChatButton", "kickoffButton", "kickoffFeedback",
     "quickPairPanel", "hubParticipantList", "hubPickCount", "hubEmpty", "hubTitle", "hubMaxTurns", "hubRoutingMode", "hubJudgeField", "hubJudgeSelect",
     "hubContextFile", "hubAttachDiff", "hubDiffField", "hubDiffText", "hubFeedback", "hubStartButton",
-    "routingModeSelect", "chatJudgeField", "chatJudgeSelect", "routingFeedback", "copySummaryButton", "copySummaryFeedback",
+    "playbookAdversarialDebate", "playbookParallelCodeReview", "playbookSpecToBuild",
+    "routingModeSelect", "chatJudgeField", "chatJudgeSelect", "routingFeedback", "copySummaryButton", "copySummaryFeedback", "execSummaryButton",
     "rolesPanel", "rolesList", "rolesFeedback", "composeHint",
     "autoFeedback", "pauseBanner", "pauseBannerText", "continueAutoButton", "stopAutoBannerButton",
     "skipLink", "viewTabs", "approvalsBadge", "tab-chats", "tab-waiting", "tab-connections", "tab-tasks",
@@ -500,7 +505,7 @@ async function init() {
     "extendTurnsButton", "pauseAutoButton", "routingBadge", "turnProgress", "turnProgressFill", "codeCopyFeedback",
     "paletteOverlay", "paletteInput", "paletteList",
     "mentionList", "attachmentChips",
-    "inspectorToggle", "inspectorDrawer", "inspectorClose", "inspectorParticipants", "inspectorContext", "inspectorRouting", "inspectorFeedback",
+    "inspectorToggle", "inspectorDrawer", "inspectorClose", "inspectorForkButton", "inspectorParticipants", "inspectorContext", "inspectorRouting", "inspectorFeedback",
     "radar", "radarStatus", "radarFeedback", "radarTabList", "radarTabsEmpty", "radarCodingList", "radarCodingEmpty",
     "radarTunnelText", "radarCopyGeminiButton", "enableAlertsButton", "testAlertButton", "alertChimeToggle", "alertsFeedback"
   ];

@@ -6,6 +6,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { renderMarkdown } from "../../agent_bridge/static/lib/markdown.mjs";
+import { buildPlaybookDraft, PLAYBOOKS } from "../../agent_bridge/static/lib/playbooks.mjs";
 import {
   createStore,
   createAppState,
@@ -406,7 +407,7 @@ function copyStaticTree(workDir) {
   const staticDir = path.dirname(appJsPath);
   mkdirSync(path.join(workDir, "lib"), { recursive: true });
   mkdirSync(path.join(workDir, "components"), { recursive: true });
-  for (const name of ["state.mjs", "dom.mjs", "api.mjs", "markdown.mjs"]) {
+  for (const name of ["state.mjs", "dom.mjs", "api.mjs", "markdown.mjs", "playbooks.mjs"]) {
     writeFileSync(
       path.join(workDir, "lib", name),
       readFileSync(path.join(staticDir, "lib", name), "utf8")
@@ -2283,4 +2284,48 @@ test("v3 PR1 sidepanel html has the resume banner wired", function () {
   assert.ok(html.includes("Auto-relay was on for this tab before the restart."));
   assert.ok(html.includes(">Resume Auto-relay<"));
   assert.ok(html.includes(">Not now<"));
+});
+
+// ---- v3 PR2 orchestration playbooks (pure draft logic) ----
+
+const PLAYBOOK_AGENTS = [
+  { participant_id: "tab:gemini-1", kind: "browser", display_label: "Gemini", name: "tab:gemini-1", channel: "consumer:gemini" },
+  { participant_id: "tab:chatgpt-1", kind: "browser", display_label: "ChatGPT", name: "tab:chatgpt-1", channel: "consumer:chatgpt" },
+  { participant_id: "tab:claude-1", kind: "browser", display_label: "Claude", name: "tab:claude-1", channel: "consumer:claude" },
+  { participant_id: "agent:codex-1", kind: "coding", display_label: "Codex", name: "codex", channel: "coding" }
+];
+
+test("playbooks list has the three named playbooks", function () {
+  assert.deepEqual(
+    PLAYBOOKS.map(function (item) { return item.name; }),
+    ["Adversarial Debate", "Parallel Code Review", "Spec-to-Build"]
+  );
+});
+
+test("playbook debate draft prefers ChatGPT and Claude with critic and architect roles", function () {
+  const draft = buildPlaybookDraft("debate", PLAYBOOK_AGENTS);
+  assert.deepEqual(draft.selectedIds, ["tab:chatgpt-1", "tab:claude-1"]);
+  assert.deepEqual(draft.memberRoles, { "tab:chatgpt-1": "critic", "tab:claude-1": "architect" });
+  assert.equal(draft.routingMode, "round_robin");
+  assert.equal(draft.judgeId, null);
+  assert.equal(draft.title, "Debate: ChatGPT vs Claude");
+  assert.equal(draft.kickoffFirst, true);
+});
+
+test("playbook code review draft puts the judge role on codex in judge mode", function () {
+  const draft = buildPlaybookDraft("code-review", PLAYBOOK_AGENTS);
+  assert.deepEqual(draft.selectedIds, ["tab:gemini-1", "agent:codex-1", "tab:chatgpt-1"]);
+  assert.deepEqual(draft.memberRoles, { "agent:codex-1": "judge" });
+  assert.equal(draft.routingMode, "judge");
+  assert.equal(draft.judgeId, "agent:codex-1");
+  assert.equal(draft.title, "Code review");
+});
+
+test("playbook spec-to-build draft puts the browser tab first as hub architect", function () {
+  const draft = buildPlaybookDraft("spec-to-build", PLAYBOOK_AGENTS);
+  assert.deepEqual(draft.selectedIds, ["tab:gemini-1", "agent:codex-1"]);
+  assert.deepEqual(draft.memberRoles, { "tab:gemini-1": "architect", "agent:codex-1": "coder" });
+  assert.equal(draft.routingMode, "mention");
+  assert.equal(draft.judgeId, null);
+  assert.equal(draft.title, "Spec to Build");
 });

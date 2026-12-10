@@ -1025,6 +1025,26 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(400, "Expected a number for conversation id.")
             body()
             return 200, store.delete_conversation(cid)
+        if len(head) == 3 and head[0] == "conversations" and head[2] == "fork":
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            cid = _opt_int(head[1])
+            if cid is None:
+                raise ApiError(400, "Expected a number for conversation id.")
+            data = body()
+            upto_raw = data.get("upto_message_id")
+            if isinstance(upto_raw, bool) or not isinstance(upto_raw, int):
+                raise ApiError(400, "upto_message_id must be an integer.")
+            return 201, store.fork_conversation(cid, upto_raw)
+        if len(head) == 3 and head[0] == "conversations" and head[2] == "metrics":
+            if method != "GET":
+                raise ApiError(405, "Method not allowed.")
+            cid = _opt_int(head[1])
+            if cid is None:
+                raise ApiError(400, "Expected a number for conversation id.")
+            if store.get_conversation(cid) is None:
+                raise ApiError(404, "Conversation not found.")
+            return 200, {"participants": store.participant_metrics(cid)}
         if len(head) == 3 and head[0] == "conversations" and head[2] == "kickoff":
             if method != "GET":
                 raise ApiError(405, "Method not allowed.")

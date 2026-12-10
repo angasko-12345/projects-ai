@@ -281,6 +281,23 @@ class BridgeClient:
             "GET", f"/api/conversations/{int(conversation_id)}/kickoff"
         )
 
+    def fork_conversation(
+        self, conversation_id: int, upto_message_id: int
+    ) -> Any:
+        return self._request(
+            "POST",
+            f"/api/conversations/{int(conversation_id)}/fork",
+            {"upto_message_id": int(upto_message_id)},
+        )
+
+    def get_conversation_metrics(self, conversation_id: int) -> Any:
+        return self._request(
+            "GET", f"/api/conversations/{int(conversation_id)}/metrics"
+        )
+
+    def participant_metrics(self, conversation_id: int) -> Any:
+        return self.get_conversation_metrics(conversation_id)
+
     def list_messages(self, conversation_id: int, since_id: int = 0, limit: int = 100) -> Any:
         path = (
             f"/api/conversations/{int(conversation_id)}/messages"

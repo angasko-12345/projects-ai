@@ -83,6 +83,14 @@
         <details class="quick-pair" id="quickPairPanel" open>
           <summary>Quick Pair</summary>
           <div class="hub-body">
+            <div class="playbook-block">
+              <p class="field-note playbook-label" id="hubPlaybookLabel">Playbooks</p>
+              <div class="button-row playbook-row" role="group" aria-labelledby="hubPlaybookLabel">
+                <button type="button" id="playbookAdversarialDebate" class="button secondary small">Adversarial Debate</button>
+                <button type="button" id="playbookParallelCodeReview" class="button secondary small">Parallel Code Review</button>
+                <button type="button" id="playbookSpecToBuild" class="button secondary small">Spec-to-Build</button>
+              </div>
+            </div>
             <p class="field-note">Tick 2 to 5 open chats or helpers, then start. Each one you tick will take part.</p>
             <p id="hubPickCount" class="meta-line" role="status">0 of 5 picked</p>
             <div id="hubParticipantList" class="hub-list" role="group" aria-label="Pick chats and helpers"></div>
@@ -101,6 +109,7 @@
                 <option value="round_robin" selected>Take turns (round-robin)</option>
                 <option value="mention">Hub: replies go to the first chat</option>
                 <option value="judge">Everyone replies, judge combines</option>
+                <option value="consensus">Consensus: everyone replies, [DONE] ends, judge wraps up</option>
               </select>
             </div>
             <div class="field" id="hubJudgeField" hidden>
@@ -228,6 +237,7 @@
                 <option value="round_robin" selected>Take turns (round-robin)</option>
                 <option value="mention">Hub: replies go to the first chat</option>
                 <option value="judge">Everyone replies, judge combines</option>
+                <option value="consensus">Consensus: everyone replies, [DONE] ends, judge wraps up</option>
               </select>
             </div>
             <div class="turns-field routing-field" id="chatJudgeField" hidden>
@@ -235,6 +245,7 @@
               <select id="chatJudgeSelect"></select>
             </div>
             <button type="button" id="copySummaryButton" class="button secondary small" disabled>Copy Markdown Summary</button>
+            <button type="button" id="execSummaryButton" class="button secondary small" disabled>Executive Summary</button>
             <button type="button" id="inspectorToggle" class="button secondary small" aria-expanded="false" aria-controls="inspectorDrawer">Details</button>
             <span id="routingFeedback" class="inline-feedback" role="status"></span>
             <span id="copySummaryFeedback" class="inline-feedback" role="status"></span>
@@ -290,6 +301,7 @@
         <aside id="inspectorDrawer" class="inspector-drawer drawer" data-open="false" hidden aria-label="Conversation details">
           <div class="inspector-head">
             <h3>Details</h3>
+            <button type="button" id="inspectorForkButton" class="button secondary small" title="Fork chat from here" disabled>Fork</button>
             <button type="button" id="inspectorClose" class="button secondary small">Close</button>
           </div>
           <p id="inspectorFeedback" class="feedback" role="status" aria-live="polite"></p>

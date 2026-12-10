@@ -4,6 +4,7 @@
 // ES module. Talks only to the locked lib contract and window.AB /
 // window.ABComponents for core actions owned by other lanes.
 import { api } from "../lib/api.mjs";
+import { buildPlaybookDraft, PLAYBOOKS } from "../lib/playbooks.mjs";
 import { nextLoaderSeq, loaderIsCurrent, captureFocusKey, restoreFocusKey } from "../lib/state.mjs";
 import {
   make, clearNode, setNote, setFeedback, showFeedback, rebuildSelect,
@@ -12,6 +13,7 @@ import {
 } from "../lib/dom.mjs";
 
 let ctx = { els: {}, deps: {}, store: null, state: null };
+let hubDraft = { routing_mode: null, judge_participant: null, member_roles: {}, kickoff_first: false };
 
 function byId(id) {
   return typeof document !== "undefined" ? document.getElementById(id) : null;
@@ -59,6 +61,37 @@ function selectedConversation() {
   const state = resolveState();
   const list = Array.isArray(state.conversations) ? state.conversations : [];
   return list.find(function (item) { return String(item.id) === String(state.selectedConversationId); }) || null;
+}
+function copyHubDraft(draft) {
+  const source = draft && typeof draft === "object" ? draft : {};
+  return {
+    routing_mode: source.routing_mode || source.routingMode || null,
+    judge_participant: source.judge_participant || source.judgeId || null,
+    member_roles: Object.assign({}, source.member_roles || source.memberRoles || {}),
+    kickoff_first: Boolean(source.kickoff_first || source.kickoffFirst)
+  };
+}
+function setHubDraft(draft) {
+  hubDraft = copyHubDraft(draft);
+  patchState({ hubDraft: copyHubDraft(hubDraft) });
+  return copyHubDraft(hubDraft);
+}
+function getHubDraft() {
+  return copyHubDraft(hubDraft);
+}
+function pruneHubDraftToPicked(picked) {
+  const ids = new Set((picked || []).map(function (entry) { return String(entry.id); }));
+  const roles = {};
+  for (const id of Object.keys(hubDraft.member_roles || {})) {
+    if (ids.has(String(id))) roles[id] = hubDraft.member_roles[id];
+  }
+  hubDraft = copyHubDraft({
+    routing_mode: hubDraft.routing_mode,
+    judge_participant: hubDraft.judge_participant,
+    member_roles: roles,
+    kickoff_first: hubDraft.kickoff_first
+  });
+  patchState({ hubDraft: copyHubDraft(hubDraft) });
 }
 
 // ---------- Collapsible sidebar ----------
@@ -233,12 +266,13 @@ function rebuildHubJudgeOptions() {
   if (field) {
     const modeEl = el("hubRoutingMode");
     const mode = modeEl ? modeEl.value : "round_robin";
-    field.hidden = mode !== "judge";
+    field.hidden = mode !== "judge" && mode !== "consensus";
   }
 }
 function updateHubPickCount() {
   const state = resolveState();
   const picked = hubCheckedList();
+  if (hubDraft.member_roles && Object.keys(hubDraft.member_roles).length) pruneHubDraftToPicked(picked);
   const countNode = el("hubPickCount");
   if (countNode) countNode.textContent = picked.length + " of 5 picked";
   const list = el("hubParticipantList");
@@ -366,6 +400,55 @@ function applyPresetNWayGroup() {
   }
   setHubSelection(ids, title || "N-Way Group");
 }
+function playbookFeedbackText(name, ready) {
+  const key = String(name || "").trim().toLowerCase();
+  if (key.includes("code") && key.includes("review")) {
+    return ready
+      ? "Parallel Code Review playbook ready - review and Start."
+      : "Parallel Code Review needs a browser tab and a coding helper such as Codex. Connect them, then select the playbook again.";
+  }
+  if (key.includes("spec")) {
+    return ready
+      ? "Spec-to-Build playbook ready - review and Start."
+      : "Spec-to-Build needs a browser tab and a coding helper. Connect them, then select the playbook again.";
+  }
+  return ready
+    ? "Debate playbook ready - review and Start."
+    : "Debate playbook needs at least 2 open browser tabs. Open 2 tabs, then select Adversarial Debate again.";
+}
+function applyPlaybook(name) {
+  const feedback = el("hubFeedback");
+  const draft = buildPlaybookDraft(name, hubAvailableAgents());
+  const key = String(name || "").trim().toLowerCase();
+  const ready = Array.isArray(draft.selectedIds) && draft.selectedIds.length >= 2
+    && (draft.routingMode !== "judge" || Boolean(draft.judgeId));
+  setHubDraft({
+    routing_mode: draft.routingMode,
+    judge_participant: draft.judgeId,
+    member_roles: draft.memberRoles,
+    kickoff_first: Boolean(draft.kickoffFirst)
+  });
+  const routingEl = el("hubRoutingMode");
+  if (routingEl && draft.routingMode) routingEl.value = draft.routingMode;
+  const checked = setHubSelection(draft.selectedIds, draft.title || "");
+  if (routingEl && draft.routingMode) routingEl.value = draft.routingMode;
+  rebuildHubJudgeOptions();
+  if (draft.judgeId) {
+    const judgeSelect = el("hubJudgeSelect");
+    if (judgeSelect) judgeSelect.value = String(draft.judgeId);
+  }
+  // buildPlaybookDraft treats code review as judge mode even when the
+  // coding helper is missing. Keep the picked roles in sync either way.
+  void key;
+  void checked;
+  if (feedback) {
+    if (ready) showFeedback(feedback, playbookFeedbackText(name, true), "is-success");
+    else showFeedback(feedback, playbookFeedbackText(name, false), "is-error");
+  }
+  const panel = el("quickPairPanel");
+  if (panel) panel.open = true;
+  return draft;
+}
 async function postContextMessage(conversationId, body) {
   await api("/api/conversations/" + encodeURIComponent(conversationId) + "/messages", {
     method: "POST",
@@ -390,13 +473,18 @@ async function startHubChat() {
     return;
   }
   const routingEl = el("hubRoutingMode");
-  const mode = routingEl ? routingEl.value || "round_robin" : "round_robin";
+  const draft = copyHubDraft(hubDraft.routing_mode || hubDraft.judge_participant || (hubDraft.member_roles && Object.keys(hubDraft.member_roles).length) || hubDraft.kickoff_first ? hubDraft : (resolveState().hubDraft || {}));
+  const mode = routingEl ? routingEl.value || draft.routing_mode || "round_robin" : draft.routing_mode || "round_robin";
   let judgeId = null;
   const judgeSelect = el("hubJudgeSelect");
-  if (mode === "judge") {
-    judgeId = judgeSelect && judgeSelect.value ? String(judgeSelect.value) : "";
+  if (mode === "judge" || mode === "consensus") {
+    judgeId = judgeSelect && judgeSelect.value ? String(judgeSelect.value) : (draft.judge_participant ? String(draft.judge_participant) : "");
     if (!picked.some(function (entry) { return entry.id === judgeId; })) {
-      judgeId = picked[0].id;
+      if (draft.judge_participant && picked.some(function (entry) { return entry.id === String(draft.judge_participant); })) {
+        judgeId = String(draft.judge_participant);
+      } else {
+        judgeId = picked[0].id;
+      }
       if (judgeSelect) judgeSelect.value = judgeId;
     }
   }
@@ -417,11 +505,17 @@ async function startHubChat() {
     max_turns: maxTurnsRaw,
     created_by: identity()
   };
-  if (mode === "judge" && judgeId) {
-    payload.judge_participant = judgeId;
-    payload.member_roles = {};
-    payload.member_roles[judgeId] = "judge";
+  const draftRoles = draft.member_roles || {};
+  const memberRoles = {};
+  for (const entry of picked) {
+    if (draftRoles[entry.id]) memberRoles[entry.id] = draftRoles[entry.id];
   }
+  if ((mode === "judge" || mode === "consensus") && judgeId) {
+    payload.judge_participant = judgeId;
+    memberRoles[judgeId] = "judge";
+  }
+  if (Object.keys(memberRoles).length) payload.member_roles = memberRoles;
+  if (draft.kickoff_first) payload.kickoff_first = true;
   patchState({ hubBusy: true });
   const startBtn = el("hubStartButton");
   if (startBtn) startBtn.disabled = true;
@@ -468,6 +562,7 @@ async function startHubChat() {
     const diffField = el("hubDiffField");
     if (diffField) diffField.hidden = true;
     if (diffTextEl) diffTextEl.value = "";
+    setHubDraft({ routing_mode: null, judge_participant: null, member_roles: {}, kickoff_first: false });
     let feedbackText = "Chat created. Open both tabs and turn Auto-relay on in each.";
     if (truncated) feedbackText += " Long attached text was shortened to the first 20,000 characters.";
     if (attachFailed) feedbackText += " Attached text could not be added. Add it in the chat below.";
@@ -736,7 +831,24 @@ export function initSidebar(els, deps) {
   const hubList = el("hubParticipantList");
   if (hubList) hubList.addEventListener("change", function () { updateHubPickCount(); });
   const hubRouting = el("hubRoutingMode");
-  if (hubRouting) hubRouting.addEventListener("change", function () { rebuildHubJudgeOptions(); });
+  if (hubRouting) hubRouting.addEventListener("change", function () {
+    setHubDraft({
+      routing_mode: hubRouting.value || null,
+      judge_participant: hubDraft.judge_participant,
+      member_roles: hubDraft.member_roles,
+      kickoff_first: hubDraft.kickoff_first
+    });
+    rebuildHubJudgeOptions();
+  });
+  const hubJudge = el("hubJudgeSelect");
+  if (hubJudge) hubJudge.addEventListener("change", function () {
+    setHubDraft({
+      routing_mode: hubDraft.routing_mode,
+      judge_participant: hubJudge.value ? String(hubJudge.value) : null,
+      member_roles: hubDraft.member_roles,
+      kickoff_first: hubDraft.kickoff_first
+    });
+  });
   const hubDiff = el("hubAttachDiff");
   if (hubDiff) hubDiff.addEventListener("change", function () {
     const field = el("hubDiffField");
@@ -750,6 +862,12 @@ export function initSidebar(els, deps) {
   if (presetCoding) presetCoding.addEventListener("click", function () { applyPresetWebCodingAgent(); });
   const presetGroup = el("presetNWayGroup");
   if (presetGroup) presetGroup.addEventListener("click", function () { applyPresetNWayGroup(); });
+  const playbookDebate = el("playbookAdversarialDebate");
+  if (playbookDebate) playbookDebate.addEventListener("click", function () { applyPlaybook("debate"); });
+  const playbookCodeReview = el("playbookParallelCodeReview");
+  if (playbookCodeReview) playbookCodeReview.addEventListener("click", function () { applyPlaybook("code-review"); });
+  const playbookSpecToBuild = el("playbookSpecToBuild");
+  if (playbookSpecToBuild) playbookSpecToBuild.addEventListener("click", function () { applyPlaybook("spec-to-build"); });
   const pairPresets = [
     ["pairPresetChatGptClaude", "ChatGPT <-> Claude"],
     ["pairPresetGeminiClaude", "Gemini <-> Claude"],
@@ -796,6 +914,10 @@ export function initSidebar(els, deps) {
     applyPresetNewWebDebate: applyPresetNewWebDebate,
     applyPresetWebCodingAgent: applyPresetWebCodingAgent,
     applyPresetNWayGroup: applyPresetNWayGroup,
+    applyPlaybook: applyPlaybook,
+    playbooks: PLAYBOOKS,
+    getHubDraft: getHubDraft,
+    setHubDraft: setHubDraft,
     validatePairSelection: validatePairSelection,
     pairSelectionValues: pairSelectionValues,
     pairDefaultTitle: pairDefaultTitle,
@@ -816,7 +938,8 @@ export {
   renderConversations, loadConversations, populateConversationSelects, populatePairSelects,
   selectedConversation, selectConversation, renderHubParticipants, updateHubPickCount,
   rebuildHubJudgeOptions, startHubChat, hubCheckedList, setHubSelection,
-  applyPresetNewWebDebate, applyPresetWebCodingAgent, applyPresetNWayGroup,
+  applyPresetNewWebDebate, applyPresetWebCodingAgent, applyPresetNWayGroup, applyPlaybook,
+  getHubDraft, setHubDraft,
   validatePairSelection, pairSelectionValues, pairDefaultTitle, autoStatusOf,
   toggleSidebar, applySidebarCollapsed, isSidebarCollapsed, submitNewConversation,
   applyTheme, toggleTheme, initTheme

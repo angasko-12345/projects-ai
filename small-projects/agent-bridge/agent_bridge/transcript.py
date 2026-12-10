@@ -46,9 +46,9 @@ def build_kickoff_prompt(conversation: dict[str, Any]) -> str:
         f"Title: {title}",
         f"Max turns: {max_turns}",
     ]
+    routing_mode = str(conversation.get("routing_mode") or "round_robin")
     participants = conversation.get("participants") or []
     if participants:
-        routing_mode = str(conversation.get("routing_mode") or "round_robin")
         lines.append(f"Routing mode: {routing_mode}")
         judge_participant = conversation.get("judge_participant")
         if judge_participant:
@@ -71,6 +71,11 @@ def build_kickoff_prompt(conversation: dict[str, Any]) -> str:
                 member_parts.append(label)
         if member_parts:
             lines.append(f"Members: {', '.join(member_parts)}")
+    if routing_mode == "consensus":
+        lines.append(
+            "Reply normally; end your message with [DONE] when you "
+            "have nothing more to add."
+        )
     return "\n".join(lines)
 
 

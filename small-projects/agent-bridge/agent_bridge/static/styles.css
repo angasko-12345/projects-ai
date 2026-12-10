@@ -1954,3 +1954,35 @@ body.gui-collapsed .chat-sidebar {
 .radar-block h3 {
   margin-top: 18px;
 }
+
+/* Playbooks, fork, and inspector metrics */
+.playbook-block {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.playbook-label {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.playbook-row .button {
+  flex: 1 1 auto;
+}
+
+.bubble-head .fork-button {
+  margin-left: auto;
+}
+
+.inspector-head {
+  gap: var(--space-2);
+}
+
+.inspector-head h3 {
+  margin-right: auto;
+}
+
+.inspector-metric-line {
+  margin: var(--space-1) 0 var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
