@@ -552,6 +552,7 @@ async function refresh() {
   updateRelayControls();
   if (state.autoOn) startCounter();
   else stopCounter();
+  loadRadarTabs();
 }
 
 async function refreshOpenTabs() {
@@ -695,6 +696,104 @@ async function pairWithOpenTab(otherTabId, otherLabel, button) {
     }
   } finally {
     state.pairBusy = false;
+    if (button) button.disabled = false;
+  }
+}
+
+async function loadRadarTabs() {
+  if (!elements.radarList) return;
+  if (elements.radarFeedback) setFeedback(elements.radarFeedback, "", "");
+  const response = await sendToBackground({ type: "panel-radar-tabs" });
+  const tabs = response && Array.isArray(response.tabs) ? response.tabs : [];
+  clearNode(elements.radarList);
+  if (elements.radarEmpty) elements.radarEmpty.hidden = tabs.length !== 0;
+  if (!tabs.length) {
+    if (elements.radarFeedback) {
+      setFeedback(elements.radarFeedback, response && response.ok === false ? "Radar tabs could not be listed. Reload this chat tab, then select Refresh radar again." : "No open chat tabs found.", "is-error");
+    }
+    return;
+  }
+  for (const entry of tabs) {
+    if (!entry || entry.tabId === undefined || entry.tabId === null) continue;
+    const item = document.createElement("li");
+    item.className = "open-tab-row";
+    const labelBox = document.createElement("span");
+    labelBox.className = "open-tab-label";
+    const labelText = String(entry.label || entry.host || "Chat tab");
+    labelBox.textContent = Number(entry.tabId) === Number(state.tabId) ? labelText + " (this tab)" : labelText;
+    const metaParts = [];
+    if (entry.host) metaParts.push(String(entry.host));
+    if (entry.title) metaParts.push(String(entry.title).slice(0, 80));
+    if (entry.tabKey) metaParts.push(String(entry.tabKey));
+    metaParts.push(entry.autoOn ? "Auto-relay on" : "Auto-relay off");
+    const metaLine = document.createElement("span");
+    metaLine.className = "open-tab-title";
+    metaLine.textContent = metaParts.join(" - ");
+    labelBox.appendChild(metaLine);
+    item.appendChild(labelBox);
+    const actions = document.createElement("span");
+    actions.className = "radar-actions";
+    const testButton = document.createElement("button");
+    testButton.type = "button";
+    testButton.className = "button secondary";
+    testButton.textContent = "Test";
+    testButton.dataset.radarAction = "test";
+    testButton.dataset.tabId = String(entry.tabId);
+    testButton.dataset.label = labelText;
+    testButton.setAttribute("aria-label", "Test " + labelText);
+    actions.appendChild(testButton);
+    const teachButton = document.createElement("button");
+    teachButton.type = "button";
+    teachButton.className = "button secondary";
+    teachButton.textContent = "Teach";
+    teachButton.dataset.radarAction = "teach";
+    teachButton.dataset.tabId = String(entry.tabId);
+    teachButton.dataset.label = labelText;
+    teachButton.setAttribute("aria-label", "Teach " + labelText);
+    actions.appendChild(teachButton);
+    item.appendChild(actions);
+    elements.radarList.appendChild(item);
+  }
+  if (elements.radarFeedback) {
+    setFeedback(elements.radarFeedback, tabs.length + " open chat tab(s) listed.", "is-success");
+  }
+}
+
+async function testRadarTab(tabId, label, button) {
+  if (button) button.disabled = true;
+  if (elements.radarFeedback) setFeedback(elements.radarFeedback, "", "");
+  try {
+    const response = await sendToBackground({ type: "panel-test-tab", tabId: Number(tabId) });
+    renderTestResult(response);
+    if (elements.radarFeedback) {
+      if (response && response.ok === false) {
+        setFeedback(elements.radarFeedback, "Test for " + label + " did not finish: " + (response.error || "that tab did not answer. Reload it, then try Test again."), "is-error");
+      } else {
+        setFeedback(elements.radarFeedback, "Test finished for " + label + ". See the details in Relay above.", "is-success");
+      }
+    }
+  } catch {
+    if (elements.radarFeedback) setFeedback(elements.radarFeedback, "Test for " + label + " did not finish. Reload that tab, then try Test again.", "is-error");
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+async function teachRadarTab(tabId, label, button) {
+  if (button) button.disabled = true;
+  if (elements.radarFeedback) setFeedback(elements.radarFeedback, "", "");
+  try {
+    const response = await sendToBackground({ type: "panel-teach-start", tabId: Number(tabId) });
+    if (!response || response.ok === false) {
+      setTeachResult(response && response.error ? String(response.error) : "Click-to-Teach could not start in the " + label + " tab. Reload that tab, then try Teach again.", "is-error");
+      if (elements.radarFeedback) setFeedback(elements.radarFeedback, "Teach did not start for " + label + ".", "is-error");
+      return;
+    }
+    setTeachResult("Click-to-Teach is on in the " + label + " tab. Click the message box there, then follow the steps. Press Escape to stop.", "");
+    if (elements.radarFeedback) setFeedback(elements.radarFeedback, "Teach is on in the " + label + " tab.", "is-success");
+  } catch {
+    setTeachResult("Click-to-Teach could not start in the " + label + " tab. Reload that tab, then try Teach again.", "is-error");
+  } finally {
     if (button) button.disabled = false;
   }
 }
@@ -916,6 +1015,24 @@ function bindEvents() {
     });
   }
 
+  if (elements.refreshRadarButton) {
+    elements.refreshRadarButton.addEventListener("click", function () {
+      loadRadarTabs();
+    });
+  }
+
+  if (elements.radarList) {
+    elements.radarList.addEventListener("click", function (event) {
+      const target = event.target && event.target.closest ? event.target.closest("button[data-radar-action]") : null;
+      if (!target) return;
+      if (target.dataset.radarAction === "test") {
+        testRadarTab(target.dataset.tabId, target.dataset.label || "that tab", target);
+      } else if (target.dataset.radarAction === "teach") {
+        teachRadarTab(target.dataset.tabId, target.dataset.label || "that tab", target);
+      }
+    });
+  }
+
   if (elements.openTabsList) {
     elements.openTabsList.addEventListener("click", function (event) {
       const target = event.target && event.target.closest ? event.target.closest("button[data-tab-id]") : null;
@@ -975,7 +1092,8 @@ function init() {
     "connectionStatus", "tabChip", "tabLabelInput", "saveLabelButton", "cooldownInput", "killAllButton",
     "pairButton", "pairSection", "pairCodeInput", "pairSubmitButton", "pairFeedback",
     "pairTabsPanel", "refreshTabsButton", "openTabsList", "openTabsEmpty", "pairTabsFeedback",
-    "testTabButton", "testTabResult", "teachButton", "teachResult"
+    "testTabButton", "testTabResult", "teachButton", "teachResult",
+    "radarList", "radarEmpty", "radarFeedback", "refreshRadarButton"
   ];
   for (const id of ids) elements[id] = byId(id);
   setMessage("", false);

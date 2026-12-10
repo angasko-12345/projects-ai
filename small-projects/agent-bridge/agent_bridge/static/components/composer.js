@@ -3,7 +3,7 @@
 // delete chat, and the launch agent session block.
 // ES module. Talks only to the locked lib contract plus window registries.
 import { api, copyText } from "../lib/api.mjs";
-import { setNote, setFeedback, showFeedback } from "../lib/dom.mjs";
+import { setNote, setFeedback, showFeedback, buildAgentLabelMap, participantLabel } from "../lib/dom.mjs";
 
 let ctx = { els: {}, deps: {}, store: null, state: null };
 
@@ -59,6 +59,319 @@ function shortId(value) {
   return text.length > 8 ? text.slice(0, 8) : text;
 }
 
+// ---------- Pure helpers: mentions, slash commands, attachments (PR2) ----------
+const ATTACHMENT_EXTENSIONS = new Set([
+  ".md", ".txt", ".json", ".js", ".py", ".html", ".css", ".csv", ".log", ".toml", ".yml", ".yaml"
+]);
+const ATTACHMENT_MAX_CHARS = 20000;
+const ATTACHMENT_MAX_FILES = 3;
+
+export function findMentionQuery(text, caret) {
+  const value = String(text || "");
+  let end = Number(caret);
+  if (!Number.isFinite(end)) end = value.length;
+  end = Math.max(0, Math.min(value.length, Math.floor(end)));
+  const before = value.slice(0, end);
+  let start = before.length;
+  while (start > 0 && !/\s/.test(before[start - 1])) start -= 1;
+  const token = before.slice(start);
+  if (!token || token[0] !== "@") return null;
+  return { start: start, query: token.slice(1), end: end };
+}
+
+export function parseSlashCommand(text) {
+  const trimmed = String(text || "").trim();
+  if (!trimmed.startsWith("/")) return null;
+  const parts = trimmed.slice(1).split(/\s+/).filter(Boolean);
+  const name = (parts[0] || "").toLowerCase();
+  const args = parts.slice(1);
+  if (name === "turns") {
+    if (args.length !== 1) {
+      return { name: "turns", turns: null, error: "Use /turns followed by one number from 1 to 50, for example /turns 10." };
+    }
+    const value = Number(args[0]);
+    if (!Number.isInteger(value) || value < 1 || value > 50) {
+      return { name: "turns", turns: null, error: "Turns must be a whole number from 1 to 50. Nothing was sent." };
+    }
+    return { name: "turns", turns: value, error: null };
+  }
+  if (name === "pause") return { name: "pause", error: null };
+  if (name === "export") return { name: "export", error: null };
+  return {
+    name: "unknown",
+    command: name,
+    error: "Unknown command /" + name + ". Nothing was sent. Try /turns 10, /pause, or /export."
+  };
+}
+
+function attachmentExtension(name) {
+  const text = String(name || "").toLowerCase();
+  const dot = text.lastIndexOf(".");
+  return dot >= 0 ? text.slice(dot) : "";
+}
+
+export function validateAttachmentFile(name, type, text) {
+  const value = String(text || "");
+  const mime = String(type || "").toLowerCase();
+  const ext = attachmentExtension(name);
+  const allowedByType = mime.startsWith("text/");
+  const allowedByExt = ATTACHMENT_EXTENSIONS.has(ext);
+  if (!allowedByType && !allowedByExt) {
+    return { ok: false, error: "that file type is not a text file", truncated: false, text: value };
+  }
+  if (value.slice(0, 1024).indexOf("\u0000") !== -1) {
+    return { ok: false, error: "that file looks like binary data, not text", truncated: false, text: value };
+  }
+  const truncated = value.length > ATTACHMENT_MAX_CHARS;
+  return { ok: true, error: "", truncated: truncated, text: truncated ? value.slice(0, ATTACHMENT_MAX_CHARS) : value };
+}
+
+function agentLabels() {
+  const state = resolveState();
+  try { return buildAgentLabelMap(state.agents); } catch { return buildAgentLabelMap(); }
+}
+function mentionLabelsFor(conversation) {
+  const entries = conversation && Array.isArray(conversation.participants) ? conversation.participants : [];
+  const labels = agentLabels();
+  const seen = new Set();
+  const out = [];
+  for (const entry of entries) {
+    let label = participantLabel(entry, labels);
+    const rawId = typeof entry === "string" ? entry : entry && (entry.participant_id || entry.id || entry.name || "");
+    if (!label) label = "Chat tab";
+    if (label === String(rawId || "") && label.indexOf("tab:") === 0) label = "Chat tab";
+    if (label.indexOf("tab:") === 0 && labels.has(label)) label = labels.get(label);
+    if (!label || seen.has(label)) continue;
+    seen.add(label);
+    out.push(label);
+  }
+  return out;
+}
+function wrapIndex(sel, delta, count) {
+  if (!count || count < 1) return -1;
+  const current = Number.isInteger(sel) && sel >= 0 && sel < count ? sel : (delta < 0 ? 0 : -1);
+  return ((current + delta) % count + count) % count;
+}
+
+// ---------- Mentions popup ----------
+const mentionState = { open: false, items: [], labels: [], selected: 0, start: -1, query: "" };
+
+function hideMentionPopup() {
+  mentionState.open = false;
+  mentionState.items = [];
+  mentionState.selected = 0;
+  const list = el("mentionList");
+  if (list) {
+    list.hidden = true;
+    try { while (list.firstChild) list.removeChild(list.firstChild); } catch { list.textContent = ""; }
+  }
+}
+
+function renderMentionPopup() {
+  const list = el("mentionList");
+  if (!list) return;
+  try { while (list.firstChild) list.removeChild(list.firstChild); } catch { list.textContent = ""; }
+  if (!mentionState.open || !mentionState.items.length) {
+    list.hidden = true;
+    return;
+  }
+  list.hidden = false;
+  mentionState.items.forEach(function (label, index) {
+    const item = document.createElement("li");
+    item.setAttribute("role", "option");
+    item.setAttribute("aria-selected", index === mentionState.selected ? "true" : "false");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "mention-item" + (index === mentionState.selected ? " is-selected" : "");
+    button.dataset.index = String(index);
+    button.textContent = "@" + label;
+    item.appendChild(button);
+    list.appendChild(item);
+  });
+}
+
+function updateMentionPopup() {
+  const bodyEl = el("composeBody");
+  if (!bodyEl) return;
+  const caret = typeof bodyEl.selectionStart === "number" ? bodyEl.selectionStart : bodyEl.value.length;
+  const found = findMentionQuery(bodyEl.value || "", caret);
+  if (!found) {
+    hideMentionPopup();
+    return;
+  }
+  const conversation = selectedConversation();
+  mentionState.labels = mentionLabelsFor(conversation);
+  mentionState.start = found.start;
+  mentionState.query = found.query;
+  const needle = found.query.toLowerCase();
+  mentionState.items = mentionState.labels.filter(function (label) {
+    return label.toLowerCase().includes(needle);
+  });
+  if (!mentionState.items.length) {
+    hideMentionPopup();
+    return;
+  }
+  if (mentionState.selected >= mentionState.items.length) mentionState.selected = 0;
+  if (mentionState.selected < 0) mentionState.selected = 0;
+  mentionState.open = true;
+  renderMentionPopup();
+}
+
+function insertMention(label) {
+  const bodyEl = el("composeBody");
+  if (!bodyEl || !label) return;
+  const caret = typeof bodyEl.selectionStart === "number" ? bodyEl.selectionStart : bodyEl.value.length;
+  const found = findMentionQuery(bodyEl.value || "", caret) || { start: mentionState.start >= 0 ? mentionState.start : caret, end: caret };
+  const value = bodyEl.value || "";
+  let tokenEnd = caret;
+  while (tokenEnd < value.length && !/\s/.test(value[tokenEnd])) tokenEnd += 1;
+  const before = value.slice(0, found.start);
+  const after = value.slice(tokenEnd);
+  const insertion = "@" + label + " ";
+  bodyEl.value = before + insertion + after;
+  const nextCaret = before.length + insertion.length;
+  try { bodyEl.setSelectionRange(nextCaret, nextCaret); } catch { void 0; }
+  hideMentionPopup();
+  saveComposerDraft();
+  if (typeof bodyEl.focus === "function") bodyEl.focus();
+}
+
+function handleMentionKeydown(event) {
+  if (!mentionState.open || !mentionState.items.length) return false;
+  const key = String(event.key || "");
+  if (key === "ArrowDown") {
+    event.preventDefault();
+    mentionState.selected = wrapIndex(mentionState.selected, 1, mentionState.items.length);
+    renderMentionPopup();
+    return true;
+  }
+  if (key === "ArrowUp") {
+    event.preventDefault();
+    mentionState.selected = wrapIndex(mentionState.selected, -1, mentionState.items.length);
+    renderMentionPopup();
+    return true;
+  }
+  if (key === "Tab" || key === "Enter") {
+    event.preventDefault();
+    insertMention(mentionState.items[mentionState.selected]);
+    return true;
+  }
+  if (key === "Escape") {
+    event.preventDefault();
+    hideMentionPopup();
+    return true;
+  }
+  return false;
+}
+
+// ---------- Attachments (drag and drop) ----------
+let attachments = [];
+let attachmentConversationId = null;
+
+function renderAttachmentChips() {
+  const container = el("attachmentChips");
+  if (!container) return;
+  try { while (container.firstChild) container.removeChild(container.firstChild); } catch { container.textContent = ""; }
+  container.hidden = attachments.length === 0;
+  attachments.forEach(function (attachment, index) {
+    const chip = document.createElement("span");
+    chip.className = "attachment-chip";
+    const nameNode = document.createElement("span");
+    nameNode.textContent = attachment.name + (attachment.truncated ? " (shortened)" : "");
+    chip.appendChild(nameNode);
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "button secondary small attachment-remove";
+    removeBtn.textContent = "Remove";
+    removeBtn.setAttribute("aria-label", "Remove attached file " + attachment.name);
+    removeBtn.addEventListener("click", function () {
+      attachments.splice(index, 1);
+      if (!attachments.length) attachmentConversationId = null;
+      renderAttachmentChips();
+    });
+    chip.appendChild(removeBtn);
+    container.appendChild(chip);
+  });
+}
+
+function clearAttachments() {
+  attachments = [];
+  attachmentConversationId = null;
+  renderAttachmentChips();
+}
+
+function readDroppedFile(file) {
+  if (file && typeof file.text === "function") return file.text().then(function (text) { return String(text || ""); });
+  if (file && typeof file.arrayBuffer === "function" && typeof TextDecoder !== "undefined") {
+    return file.arrayBuffer().then(function (buffer) { return new TextDecoder().decode(buffer); });
+  }
+  return Promise.resolve("");
+}
+
+async function addDroppedFiles(fileList) {
+  const files = Array.from(fileList || []);
+  const fb = el("composeFeedback");
+  if (!files.length) return;
+  const conversation = selectedConversation();
+  const convId = conversation ? conversation.id : null;
+  if (attachments.length && String(attachmentConversationId) !== String(convId)) clearAttachments();
+  attachmentConversationId = convId;
+  const notes = [];
+  let added = 0;
+  let tooMany = false;
+  for (const file of files) {
+    if (attachments.length >= ATTACHMENT_MAX_FILES) {
+      tooMany = true;
+      continue;
+    }
+    const name = String((file && file.name) || "file");
+    let text = "";
+    try {
+      text = await readDroppedFile(file);
+    } catch {
+      notes.push(name + " was not attached because it could not be read.");
+      continue;
+    }
+    const verdict = validateAttachmentFile(name, file && file.type ? file.type : "", text);
+    if (!verdict.ok) {
+      notes.push(name + " was not attached: " + verdict.error + ".");
+      continue;
+    }
+    attachments.push({ name: name, text: verdict.text, truncated: verdict.truncated });
+    added += 1;
+    if (verdict.truncated) notes.push(name + " was shortened to the first 20,000 characters.");
+  }
+  if (tooMany) notes.push("Only 3 files can be attached at a time. Extra files were skipped.");
+  renderAttachmentChips();
+  if (fb) {
+    if (added > 0) {
+      setFeedback(fb, added + " file(s) attached. They will be added to your next message." + (notes.length ? " " + notes.join(" ") : ""), "is-success");
+    } else if (notes.length) {
+      setFeedback(fb, notes.join(" "), "is-error");
+    }
+  }
+}
+
+function attachmentPrefix() {
+  return attachments.map(function (attachment) {
+    return "Attached context (" + attachment.name + "):\n" + attachment.text + "\n\n";
+  }).join("");
+}
+
+async function postAutoSlash(patch, successText, fb) {
+  const post = ab("postConversationAuto");
+  if (post) {
+    const ok = await post(patch, successText);
+    if (ok && fb) setFeedback(fb, successText + " This was a composer command, so no message was sent.", "is-success");
+    return ok;
+  }
+  const conversation = selectedConversation();
+  if (!conversation) return false;
+  await api("/api/conversations/" + encodeURIComponent(conversation.id) + "/auto", { method: "POST", body: patch });
+  if (fb) setFeedback(fb, successText + " This was a composer command, so no message was sent.", "is-success");
+  return true;
+}
+
 // ---------- Drafts ----------
 function composerDraftKey(id) {
   return id === null || id === undefined || id === "" ? "" : String(id);
@@ -76,6 +389,9 @@ function restoreComposerDraft() {
   const bodyEl = el("composeBody");
   if (!bodyEl) return;
   const state = resolveState();
+  if (attachments.length && String(attachmentConversationId) !== String(state.selectedConversationId)) {
+    clearAttachments();
+  }
   if (!state.composerDrafts) patchState({ composerDrafts: {} });
   const fresh = resolveState();
   bodyEl.value = (fresh.composerDrafts && fresh.composerDrafts[composerDraftKey(fresh.selectedConversationId)]) || "";
@@ -92,17 +408,50 @@ async function submitComposer(event) {
     return;
   }
   const body = bodyEl ? bodyEl.value.trim() : "";
-  if (!body) {
+  const slash = parseSlashCommand(bodyEl ? bodyEl.value : "");
+  if (slash) {
+    if (slash.error) {
+      if (fb) setFeedback(fb, slash.error, "is-error");
+      if (bodyEl) bodyEl.focus();
+      return;
+    }
+    const submitSlash = el("composeSubmit");
+    if (submitSlash) submitSlash.disabled = true;
+    try {
+      if (slash.name === "turns") {
+        const ok = await postAutoSlash({ max_turns: slash.turns }, "Max turns set to " + slash.turns + ".", fb);
+        if (ok && bodyEl) bodyEl.value = "";
+      } else if (slash.name === "pause") {
+        const ok = await postAutoSlash({ auto_relay: false }, "Auto-Talk paused. The turn counter is kept.", fb);
+        if (ok && bodyEl) bodyEl.value = "";
+      } else if (slash.name === "export") {
+        const copySummary = ab("copyMarkdownSummary");
+        if (!copySummary) throw new Error("The summary copy action is not available.");
+        await copySummary();
+        if (bodyEl) bodyEl.value = "";
+        if (fb) setFeedback(fb, "Markdown summary copied. This was a composer command, so no message was sent.", "is-success");
+      }
+      saveComposerDraft();
+      hideMentionPopup();
+    } catch (error) {
+      if (fb) setFeedback(fb, "That command did not run. Cause: " + error.message + " Next action: check the server connection in the header, then try again.", "is-error");
+    } finally {
+      if (submitSlash) submitSlash.disabled = !selectedConversation();
+    }
+    return;
+  }
+  if (!body && !attachments.length) {
     if (fb) setFeedback(fb, "Write a message body first, then select Send message.", "is-error");
     if (bodyEl) bodyEl.focus();
     return;
   }
+  hideMentionPopup();
   const kindEl = el("composeKind");
   const recipientEl = el("composeRecipient");
   const payload = {
     sender: identity(),
     kind: kindEl ? kindEl.value || "message" : "message",
-    body: bodyEl ? bodyEl.value : body
+    body: attachmentPrefix() + (bodyEl ? bodyEl.value : body)
   };
   if (recipientEl && recipientEl.value) payload.recipient = recipientEl.value;
   const submit = el("composeSubmit");
@@ -114,6 +463,7 @@ async function submitComposer(event) {
     });
     if (fb) setFeedback(fb, "Message sent to this conversation.", "is-success");
     if (bodyEl) bodyEl.value = "";
+    clearAttachments();
     saveComposerDraft();
     const loadThread = ab("loadThread");
     if (loadThread) await loadThread({ quiet: true });
@@ -372,7 +722,47 @@ export function initComposer(els, deps) {
   const form = el("composeForm");
   if (form) form.addEventListener("submit", function (event) { submitComposer(event); });
   const bodyEl = el("composeBody");
-  if (bodyEl) bodyEl.addEventListener("input", function () { saveComposerDraft(); });
+  if (bodyEl) {
+    bodyEl.addEventListener("input", function () { saveComposerDraft(); updateMentionPopup(); });
+    bodyEl.addEventListener("keydown", function (event) { handleMentionKeydown(event); });
+    bodyEl.addEventListener("keyup", function () { updateMentionPopup(); });
+    bodyEl.addEventListener("click", function () { updateMentionPopup(); });
+    bodyEl.addEventListener("blur", function () {
+      setTimeout(function () { hideMentionPopup(); }, 150);
+    });
+  }
+  const mentionList = el("mentionList");
+  if (mentionList) {
+    mentionList.addEventListener("mousedown", function (event) {
+      const target = event.target && event.target.closest ? event.target.closest("button[data-index]") : null;
+      if (target) event.preventDefault();
+    });
+    mentionList.addEventListener("click", function (event) {
+      const target = event.target && event.target.closest ? event.target.closest("button[data-index]") : null;
+      if (!target) return;
+      insertMention(mentionState.items[Number(target.dataset.index)]);
+    });
+  }
+  if (form) {
+    form.addEventListener("dragover", function (event) {
+      event.preventDefault();
+      form.classList.add("composer-drop-active");
+    });
+    form.addEventListener("dragenter", function (event) {
+      event.preventDefault();
+      form.classList.add("composer-drop-active");
+    });
+    form.addEventListener("dragleave", function () {
+      form.classList.remove("composer-drop-active");
+    });
+    form.addEventListener("drop", function (event) {
+      event.preventDefault();
+      form.classList.remove("composer-drop-active");
+      const files = event.dataTransfer && event.dataTransfer.files ? event.dataTransfer.files : [];
+      addDroppedFiles(files);
+    });
+  }
+  renderAttachmentChips();
   const kickBtn = el("kickoffButton");
   if (kickBtn) kickBtn.addEventListener("click", function () { copyKickoffPrompt(); });
   const deleteBtn = el("deleteChatButton");
@@ -399,7 +789,14 @@ export function initComposer(els, deps) {
     showLaunchSession: showLaunchSession,
     proposeLaunch: proposeLaunch,
     decideLaunch: decideLaunch,
-    stopLaunchSession: stopLaunchSession
+    stopLaunchSession: stopLaunchSession,
+    findMentionQuery: findMentionQuery,
+    parseSlashCommand: parseSlashCommand,
+    validateAttachmentFile: validateAttachmentFile,
+    addDroppedFiles: addDroppedFiles,
+    clearAttachments: clearAttachments,
+    updateMentionPopup: updateMentionPopup,
+    insertMention: insertMention
   };
   register(apiObj);
   return apiObj;
@@ -409,5 +806,7 @@ export {
   saveComposerDraft, restoreComposerDraft, composerDraftKey, submitComposer,
   copyKickoffPrompt, deleteSelectedChat, resetDeleteChatButton,
   updateLaunchControls, setLaunchDecisionVisible, showLaunchSession,
-  proposeLaunch, decideLaunch, stopLaunchSession
+  proposeLaunch, decideLaunch, stopLaunchSession,
+  addDroppedFiles, clearAttachments, renderAttachmentChips,
+  updateMentionPopup, insertMention, hideMentionPopup
 };

@@ -98,7 +98,8 @@ const PANEL_MESSAGE_TYPES = new Set([
   "panel-kill-all",
   "panel-set-conversation",
   "panel-stop",
-  "panel-teach-cancel"
+  "panel-teach-cancel",
+  "panel-radar-tabs"
 ]);
 
 
@@ -194,6 +195,45 @@ async function ensureTabIdentity(tabId, site) {
   persistedTabLabelSources[idStr] = state.labelSource;
   persistIdentity();
   return state;
+}
+
+async function handlePanelRadarTabs() {
+  if (!chrome.tabs || typeof chrome.tabs.query !== "function") {
+    return { ok: true, tabs: [] };
+  }
+  const patterns = [];
+  for (const domain of Object.keys(SITE_CHANNELS)) {
+    patterns.push("*://" + domain + "/*");
+    patterns.push("*://*." + domain + "/*");
+  }
+  let tabs = [];
+  try {
+    tabs = await chrome.tabs.query({ url: patterns });
+  } catch {
+    return { ok: true, tabs: [] };
+  }
+  const out = [];
+  for (const tab of tabs || []) {
+    if (!tab || tab.id === undefined || tab.id === null || !tab.url) continue;
+    const site = siteForHostname(hostnameOf(tab.url));
+    if (!site) continue;
+    try {
+      await ensureTabIdentity(tab.id, site);
+    } catch {
+      // Identity is best effort here; the row still lists the tab.
+    }
+    const entry = tabStates.get(Number(tab.id)) || stateFor(tab.id);
+    out.push({
+      tabId: Number(tab.id),
+      label: entry.label || site.label,
+      host: hostnameOf(tab.url),
+      title: String(tab.title || "").slice(0, 80),
+      autoOn: Boolean(entry.autoOn),
+      tabKey: entry.tabKey || "",
+      conversationId: entry.conversationId || null
+    });
+  }
+  return { ok: true, tabs: out };
 }
 
 function publicState(tabId, site) {
@@ -476,6 +516,13 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
     }
     sendResponse({ ok: true });
     return false;
+  }
+
+  if (type === "panel-radar-tabs") {
+    handlePanelRadarTabs().then(sendResponse).catch(function (error) {
+      sendResponse({ ok: false, tabs: [], error: error && error.message ? error.message : "Open chat tabs could not be listed." });
+    });
+    return true;
   }
 
   if (type === "panel-open-tab") {

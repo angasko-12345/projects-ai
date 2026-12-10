@@ -267,6 +267,7 @@ function renderAgents() {
     if (meta.textContent) item.appendChild(meta);
     container.appendChild(item);
   }
+  renderRadar();
 }
 function populateAgentSelects() {
   const state = resolveState();
@@ -349,6 +350,269 @@ async function loadAgents(options) {
     if (!loaderIsCurrent("agents", seq)) return;
     if (status) {
       setNote(status, "Agents could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then wait for the next automatic refresh or reload the page.", true);
+    }
+  }
+}
+
+// ---------- System Radar (PR2) ----------
+let radarAlertsEnabled = false;
+let radarAudioContext = null;
+const radarLastSeenAuto = {};
+const radarChecking = new Set();
+
+function setRadarFeedback(text, kind) {
+  const node = el("radarFeedback");
+  if (node) setFeedback(node, text, kind);
+}
+
+function radarAgentLabel(agent) {
+  return agent.display_label || agent.name || String(agent.participant_id || "Unnamed agent");
+}
+
+function radarConversationsFor(agent) {
+  const state = resolveState();
+  const keys = [agent.participant_id, agent.name].filter(Boolean).map(String);
+  const titles = [];
+  for (const conversation of Array.isArray(state.conversations) ? state.conversations : []) {
+    const entries = Array.isArray(conversation.participants) ? conversation.participants : [];
+    const hit = entries.some(function (entry) {
+      const id = typeof entry === "string" ? entry : entry && (entry.participant_id || entry.id || entry.name || "");
+      return keys.includes(String(id));
+    });
+    if (hit) titles.push(conversation.title || ("Conversation " + conversation.id));
+  }
+  return titles;
+}
+
+function radarAgentMeta(agent) {
+  const parts = [];
+  if (agent.kind) parts.push("Kind: " + agent.kind);
+  if (agent.channel) parts.push(friendlyChannel(agent.channel));
+  if (agent.participant_id) parts.push(String(agent.participant_id));
+  if (Array.isArray(agent.capabilities) && agent.capabilities.length) parts.push("Capabilities: " + agent.capabilities.join(", "));
+  if (agent.last_seen_at) parts.push("Last seen: " + formatTime(agent.last_seen_at));
+  return parts.join(". ");
+}
+
+function prepareLaunchForAgent(agent) {
+  const label = radarAgentLabel(agent);
+  const select = el("launchAgentSelect");
+  const haystack = [agent.name, agent.participant_id, agent.display_label, agent.kind].filter(Boolean).join(" ").toLowerCase();
+  let wanted = "";
+  if (haystack.includes("opencode")) wanted = "opencode";
+  else if (haystack.includes("codex")) wanted = "codex";
+  else if (select && agent.name && Array.from(select.options || []).some(function (option) { return option.value === String(agent.name); })) {
+    wanted = String(agent.name);
+  }
+  if (!select || !wanted) {
+    setRadarFeedback(label + " is registered, but the launch block only offers Codex and OpenCode right now. Nothing was filled in.", "is-error");
+    return false;
+  }
+  select.value = wanted;
+  const activate = ab("activateTab");
+  if (activate) activate("chats", { focusTab: false, load: false });
+  if (typeof select.focus === "function") select.focus();
+  const conversation = selectedConversation();
+  setRadarFeedback(
+    "Launch block filled with " + label + ". " + (conversation ? "Pick the project folder, then select Launch agent session." : "Select a conversation first, then pick the project folder and select Launch agent session."),
+    "is-success"
+  );
+  return true;
+}
+
+function renderRadarList(container, emptyNode, agents, kindLabel, withLaunch) {
+  if (!container) return;
+  clearNode(container);
+  if (emptyNode) emptyNode.hidden = agents.length !== 0;
+  for (const agent of agents) {
+    const item = make("li");
+    item.appendChild(make("p", "entry-title", radarAgentLabel(agent)));
+    const meta = radarAgentMeta(agent);
+    if (meta) item.appendChild(make("p", "entry-meta", meta));
+    if (typeof agent.online === "boolean") {
+      const stateLine = make("p", "entry-meta");
+      const dot = make("span", "status-dot" + (agent.online ? " is-online" : ""));
+      dot.setAttribute("aria-hidden", "true");
+      stateLine.appendChild(dot);
+      stateLine.appendChild(document.createTextNode(agent.online ? "Online" : "Offline"));
+      item.appendChild(stateLine);
+    }
+    const conversations = radarConversationsFor(agent);
+    if (conversations.length) {
+      item.appendChild(make("p", "entry-meta", "In conversation: " + conversations.join(", ")));
+    }
+    if (kindLabel === "tab") {
+      item.appendChild(make("p", "entry-meta", "Live tab controls (Test and Teach) live in that tab panel in Brave."));
+      const controlsBtn = make("button", "button secondary small", "Tab controls");
+      controlsBtn.type = "button";
+      controlsBtn.setAttribute("aria-label", "Where are the controls for " + radarAgentLabel(agent));
+      controlsBtn.addEventListener("click", function () {
+        setRadarFeedback("Open the " + radarAgentLabel(agent) + " tab, then use Test and Teach in its Agent Bridge panel. Only that panel can reach the page, so the live buttons stay there.", "is-approval");
+      });
+      item.appendChild(controlsBtn);
+    }
+    if (withLaunch) {
+      const launchBtn = make("button", "button secondary small", "Launch");
+      launchBtn.type = "button";
+      launchBtn.dataset.radarLaunch = "1";
+      launchBtn.setAttribute("aria-label", "Fill the launch block with " + radarAgentLabel(agent));
+      launchBtn.addEventListener("click", function () { prepareLaunchForAgent(agent); });
+      item.appendChild(launchBtn);
+    }
+    container.appendChild(item);
+  }
+}
+
+function renderRadar() {
+  const state = resolveState();
+  const agents = Array.isArray(state.agents) ? state.agents : [];
+  const tabs = agents.filter(function (agent) { return agent.kind === "browser"; });
+  const coding = agents.filter(function (agent) { return agent.kind === "coding" || agent.kind === "api"; });
+  renderRadarList(el("radarTabList"), el("radarTabsEmpty"), tabs, "tab", false);
+  renderRadarList(el("radarCodingList"), el("radarCodingEmpty"), coding, "coding", true);
+  const status = el("radarStatus");
+  if (status) {
+    setNote(status, tabs.length + " chat tab(s) and " + coding.length + " coding helper(s) are known to this server right now.", false);
+  }
+  const url = tunnelMcpUrl({
+    url: state.tunnel ? state.tunnel.url : "",
+    tunnel_host: (state.tunnel && state.tunnel.tunnel_host) || (state.remoteSettings && state.remoteSettings.tunnel_host)
+  });
+  const tunnelText = el("radarTunnelText");
+  if (tunnelText) tunnelText.textContent = url ? "Gemini tunnel URL is ready: " + url : "Gemini tunnel URL is not ready yet.";
+  const copyBtn = el("radarCopyGeminiButton");
+  if (copyBtn) copyBtn.disabled = !url;
+}
+
+function radarAutoSnapshot(conversation) {
+  return {
+    state: String((conversation && conversation.auto_state) || "off").toLowerCase(),
+    used: Number((conversation && conversation.auto_turns_used) || 0),
+    max: Number((conversation && conversation.max_turns) || 5)
+  };
+}
+
+function radarChimeEnabled() {
+  const toggle = el("alertChimeToggle");
+  if (toggle && typeof toggle.checked === "boolean") return toggle.checked;
+  try { return localStorage.getItem("agentBridgeAlertChime") !== "0"; } catch { return true; }
+}
+
+function playRadarChime() {
+  if (!radarChimeEnabled()) return;
+  try {
+    const AudioCtor = typeof window !== "undefined" ? (window.AudioContext || window.webkitAudioContext) : null;
+    if (!AudioCtor) return;
+    if (!radarAudioContext) radarAudioContext = new AudioCtor();
+    const now = radarAudioContext.currentTime || 0;
+    const osc = radarAudioContext.createOscillator();
+    const gain = radarAudioContext.createGain();
+    osc.type = "sine";
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(gain);
+    gain.connect(radarAudioContext.destination);
+    osc.start(now);
+    osc.stop(now + 0.2);
+  } catch { void 0; }
+}
+
+function notifyRadar(title, body) {
+  let sent = false;
+  if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+    try {
+      new Notification(title, { body: body });
+      sent = true;
+    } catch { sent = false; }
+  }
+  if (sent) playRadarChime();
+  return sent;
+}
+
+async function enableDesktopAlerts() {
+  const fb = el("alertsFeedback");
+  const button = el("enableAlertsButton");
+  if (typeof Notification === "undefined") {
+    if (fb) setFeedback(fb, "Desktop alerts are not available in this browser.", "is-error");
+    return false;
+  }
+  let permission = Notification.permission;
+  if (permission !== "granted") {
+    // This click handler is the only place permission is ever requested.
+    try { permission = await Notification.requestPermission(); } catch { permission = "denied"; }
+  }
+  if (permission !== "granted") {
+    if (fb) setFeedback(fb, "Desktop alerts were not turned on. Allow notifications for this site in the browser, then select Enable Desktop Alerts again.", "is-error");
+    return false;
+  }
+  radarAlertsEnabled = true;
+  const state = resolveState();
+  for (const conversation of Array.isArray(state.conversations) ? state.conversations : []) {
+    radarLastSeenAuto[String(conversation.id)] = radarAutoSnapshot(conversation);
+  }
+  if (button) {
+    button.textContent = "Desktop Alerts On";
+    button.disabled = true;
+  }
+  if (fb) setFeedback(fb, "Desktop alerts on. You will be notified here when Auto-Talk pauses at the turn limit.", "is-success");
+  return true;
+}
+
+function sendTestAlert() {
+  const fb = el("alertsFeedback");
+  if (typeof Notification === "undefined") {
+    if (fb) setFeedback(fb, "Desktop alerts are not available in this browser.", "is-error");
+    return false;
+  }
+  if (Notification.permission !== "granted") {
+    if (fb) setFeedback(fb, "Desktop alerts are not on yet. Use Enable Desktop Alerts above first, then send a test alert. This does not ask for permission again.", "is-error");
+    return false;
+  }
+  const sent = notifyRadar("Agent Bridge test alert", "Test alert from System Radar. If you can read this, desktop alerts are working.");
+  if (fb) setFeedback(fb, sent ? "Test alert sent." : "Test alert could not be shown. Check notification permission for this site, then try again.", sent ? "is-success" : "is-error");
+  return sent;
+}
+
+async function checkRadarConversation(id) {
+  const key = String(id);
+  if (radarChecking.has(key)) return;
+  radarChecking.add(key);
+  try {
+    const data = await api("/api/conversations/" + encodeURIComponent(id));
+    const conversation = data && data.conversation ? data.conversation : data;
+    if (!conversation || conversation.id === undefined) return;
+    const next = radarAutoSnapshot(conversation);
+    const previous = radarLastSeenAuto[key];
+    radarLastSeenAuto[key] = next;
+    if (!previous) return;
+    const hitLimit = next.max > 0 && next.used >= next.max && previous.used < next.max;
+    const becamePaused = next.state === "paused" && previous.state !== "paused";
+    if (hitLimit || becamePaused) {
+      const title = conversation.title || ("Conversation " + conversation.id);
+      notifyRadar("Auto-Talk paused", title + " paused at the turn limit (" + next.used + "/" + next.max + "). Open Agent Bridge to continue or stop it.");
+    }
+  } catch { void 0; } finally {
+    radarChecking.delete(key);
+  }
+}
+
+async function handleRadarLiveEvent(payload) {
+  if (!radarAlertsEnabled) return;
+  if (!payload || (payload.type !== "message" && payload.type !== "conversation")) return;
+  let directId = payload.conversation_id;
+  if (directId === undefined || directId === null) directId = payload.conversationId;
+  if ((directId === undefined || directId === null) && payload.data && typeof payload.data === "object") {
+    directId = payload.data.conversation_id !== undefined ? payload.data.conversation_id : payload.data.conversationId;
+  }
+  if (directId !== undefined && directId !== null && directId !== "") {
+    await checkRadarConversation(directId);
+    return;
+  }
+  const state = resolveState();
+  for (const conversation of Array.isArray(state.conversations) ? state.conversations : []) {
+    if (radarLastSeenAuto[String(conversation.id)] || conversation.auto_relay || conversation.auto_state) {
+      await checkRadarConversation(conversation.id);
     }
   }
 }
@@ -645,6 +909,7 @@ function renderTunnelStatus(data) {
   if (urlField && document.activeElement !== urlField) urlField.value = url;
   if (previousUrl !== url) setFeedback(el("copyMcpFeedback"), "", "");
   updateTunnelPill();
+  renderRadar();
 }
 async function loadTunnelStatus() {
   const seq = nextLoaderSeq("tunnelStatus");
@@ -1086,8 +1351,31 @@ export function initConnections(els, deps) {
   if (rotateBtn) rotateBtn.addEventListener("click", function () { rotateToken(); });
   const apiForm = el("apiSendForm");
   if (apiForm) apiForm.addEventListener("submit", function (event) { event.preventDefault(); submitApiSend(event); });
+  const enableAlertsBtn = el("enableAlertsButton");
+  if (enableAlertsBtn) enableAlertsBtn.addEventListener("click", function () { enableDesktopAlerts(); });
+  const testAlertBtn = el("testAlertButton");
+  if (testAlertBtn) testAlertBtn.addEventListener("click", function () { sendTestAlert(); });
+  const chimeToggle = el("alertChimeToggle");
+  if (chimeToggle) {
+    try { chimeToggle.checked = localStorage.getItem("agentBridgeAlertChime") !== "0"; } catch { chimeToggle.checked = true; }
+    chimeToggle.addEventListener("change", function () {
+      try { localStorage.setItem("agentBridgeAlertChime", chimeToggle.checked ? "1" : "0"); } catch { void 0; }
+    });
+  }
+  const radarCopyBtn = el("radarCopyGeminiButton");
+  if (radarCopyBtn) {
+    radarCopyBtn.addEventListener("click", function () {
+      const state = resolveState();
+      const url = tunnelMcpUrl({
+        url: state.tunnel ? state.tunnel.url : "",
+        tunnel_host: (state.tunnel && state.tunnel.tunnel_host) || (state.remoteSettings && state.remoteSettings.tunnel_host)
+      });
+      copyText(url, el("radarFeedback"), "Gemini URL copied.", el("mcpUrlField"));
+    });
+  }
   renderCompatAgents();
   updateCompatScope();
+  renderRadar();
   const apiObj = {
     loadAgents: loadAgents,
     renderAgents: renderAgents,
@@ -1117,7 +1405,13 @@ export function initConnections(els, deps) {
     rotateToken: rotateToken,
     resetRotateButton: resetRotateButton,
     submitRegisterAgent: submitRegisterAgent,
-    submitApiSend: submitApiSend
+    submitApiSend: submitApiSend,
+    renderRadar: renderRadar,
+    handleRadarLiveEvent: handleRadarLiveEvent,
+    enableDesktopAlerts: enableDesktopAlerts,
+    sendTestAlert: sendTestAlert,
+    notifyRadar: notifyRadar,
+    prepareLaunchForAgent: prepareLaunchForAgent
   };
   register(apiObj);
   return apiObj;
@@ -1131,5 +1425,7 @@ export {
   renderTunnelStatus, loadTunnelStatus, startTunnel, stopTunnel,
   updateTunnelPill, tunnelMcpUrl, isValidTunnelHost,
   loadToken, armPairing, rotateToken, resetRotateButton,
-  submitRegisterAgent, submitApiSend
+  submitRegisterAgent, submitApiSend,
+  renderRadar, handleRadarLiveEvent, enableDesktopAlerts, sendTestAlert,
+  notifyRadar, prepareLaunchForAgent
 };
