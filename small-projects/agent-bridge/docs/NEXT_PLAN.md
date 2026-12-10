@@ -137,6 +137,84 @@ Gate: each new site either passes a live selector check in a real tab or
 stays documented as unverified; picker saves a profile that then relays
 one full turn; suite green.
 
+## Agent Bridge v3 (PR sequence)
+
+Refinement notes vs the original v3 brief (safety deltas kept from v2):
+pairing stays token-free of page JS (externally_connectable is NOT needed:
+the extension redeems a GUI-armed code over loopback HTTP, and page
+origins get nothing); auto-inject already shipped with ping-first
+guarding; FTS5 and memory packs are additive migrations only.
+
+### v3 PR 1: Zero-friction OS launch, auto-recovery, auto-injection
+
+Status of brief items: `launch` command + `start-bridge.cmd` shipped in
+v2 PR1; zero-paste pairing shipped (GUI Allow Extension code flow);
+ping-then-inject auto-recovery shipped (no manual F5). New in this PR:
+1. `python -m agent_bridge launch --shortcut` creates a Desktop
+   "Agent Bridge" shortcut via stdlib-only .lnk creation through
+   PowerShell WScript.Shell (approval-free local file write to Desktop),
+   pointing at start-bridge.cmd; `--tray` starts an optional stdlib
+   Windows tray icon (win32api via ctypes, menu: Open GUI, Tunnel status,
+   Quit with clean process-tree termination of cloudflared child).
+2. Auto-resume prompt: on GUI load and on extension wake, compare
+   server-started-at (new /api/health field) + persisted relay state;
+   if relay was on for tabs that still exist after a restart, the panel
+   shows "Resume Auto-relay on this tab?" one-click re-enable (never
+   silent auto-enable).
+Gate: launch idempotent; shortcut launches GUI; tray Quit leaves no
+cloudflared orphan; resume prompt appears only after a real restart
+with relay state present; suite green.
+
+### v3 PR 2: Intelligent N-way orchestration, playbooks, forking
+
+1. Routing modes gain Consensus: members reply in parallel; when a
+   reply body is exactly the `[DONE]` sentinel (or every member
+   replied), the judge (or hub) posts the final synthesis and the chat
+   pauses. Existing round_robin/mention/judge unchanged.
+2. Playbooks (GUI one-click templates): Adversarial Debate (2 members,
+   critic+architect roles, kickoff set), Parallel Code Review
+   (coder+coder+judge with diff context slot), Spec-to-Build (architect
+   spec message -> coder). Templates only prefill create-chat forms.
+3. Fork conversation from any turn: POST fork copies messages up to N
+   into a new conversation (same members/settings, fresh turn counter).
+4. Executive Summary export button (Markdown with TL;DR placeholder
+   section filled from last judge/hub message) already have Copy
+   Markdown Summary; add per-participant latency/health in Inspector
+   (last reply gaps from message timestamps).
+Gate: consensus terminates with exactly one synthesis and pauses;
+fork contains messages 1..N only; playbooks create expected members;
+suite green.
+
+### v3 PR 3: Universal coding-agent fleet, llama.cpp swarm, patch board
+
+1. Compat catalog adds Aider (binary aider, config candidates, manual
+   format note if unsafe) and multi-slot llama.cpp endpoints as
+   doctor-only entries (nothing to install; env-driven channels).
+2. Workspace folder picker in launch block (native folder dialog is
+   impossible from browser: use server-side recent project folders from
+   projects table + free-text path with existence validation) and
+   1-click git status/diff attach via approval-free read-only subprocess
+   in that folder (timeout-bounded, output size-capped, as context msg).
+3. `bridge_propose_patch` MCP tool (remote + stdio surfaces): structured
+   {title, diff} artifact stored as message kind "patch" with JSON body;
+   GUI renders diff block with Copy Diff and approval-gated
+   "Route to Agent" (sends as targeted message to chosen participant).
+Gate: doctor lists 15+ entries; git attach works in this repo; patch
+round-trips MCP->GUI->route; suite green.
+
+### v3 PR 4: Expanded web AI pack, teach highlighter, FTS5 memory
+
+1. Test Tab gains live DOM highlighter: briefly outlines matched
+   composer/send/reply elements in the page (removed after 4s).
+2. FTS5: migration v8 creates messages_fts (external content) with
+   triggers or backfill; GET /api/search?q= full-text across messages;
+   Ctrl+K palette gains message-search results section.
+3. Pin to Memory: any message can be pinned (message_pins table);
+   Memory Packs: named bundles of pinned messages creatable in GUI,
+   insertable into composer as context.
+Gate: search finds seeded messages across chats; legacy DB upgrades
+preserve FTS index; pin/unpin + pack insert round-trip; suite green.
+
 ## Global bounds (all steps)
 
 1. Work only in `small-projects/agent-bridge/`; the one outside write allowed later is the user's own coding-agent config file in Step 2, approval-gated with backup.
