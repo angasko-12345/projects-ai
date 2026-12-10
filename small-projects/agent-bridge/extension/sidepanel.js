@@ -401,6 +401,148 @@ async function refresh() {
   else stopCounter();
 }
 
+async function refreshOpenTabs() {
+  if (!elements.openTabsList) return;
+  clearNode(elements.openTabsList);
+  if (elements.openTabsEmpty) elements.openTabsEmpty.hidden = true;
+  if (elements.pairTabsFeedback) setFeedback(elements.pairTabsFeedback, "", "");
+  if (!state.site) {
+    if (elements.pairTabsFeedback) {
+      setFeedback(elements.pairTabsFeedback, "Open this panel from a supported chat tab first, then select Refresh open chats.", "is-error");
+    }
+    return;
+  }
+  let tabs = null;
+  try {
+    if (!chrome.tabs || !chrome.tabs.query) throw new Error("Tab access is not available here.");
+    const urlPatterns = [];
+    for (const entry of HOST_CHANNELS) {
+      urlPatterns.push("*://" + entry[0] + "/*");
+      urlPatterns.push("*://*." + entry[0] + "/*");
+    }
+    tabs = await chrome.tabs.query({ url: urlPatterns });
+  } catch (error) {
+    if (elements.pairTabsFeedback) {
+      setFeedback(elements.pairTabsFeedback, "Open chats could not be listed. Cause: " + error.message + " Next action: reload this chat tab, then select Refresh open chats again.", "is-error");
+    }
+    return;
+  }
+  const others = [];
+  for (const tab of tabs || []) {
+    if (!tab || !tab.url || tab.id === state.tabId) continue;
+    let hostname = "";
+    try {
+      hostname = new URL(tab.url).hostname;
+    } catch {
+      continue;
+    }
+    const site = siteForHostname(hostname);
+    if (!site) continue;
+    others.push({ tab: tab, site: site });
+  }
+  if (!others.length) {
+    if (elements.openTabsEmpty) elements.openTabsEmpty.hidden = false;
+    return;
+  }
+  for (const entry of others) {
+    const item = document.createElement("li");
+    item.className = "open-tab-row";
+    const labelBox = document.createElement("span");
+    labelBox.className = "open-tab-label";
+    labelBox.textContent = entry.site.label;
+    if (entry.tab.title && entry.tab.title !== entry.site.label) {
+      const titleLine = document.createElement("span");
+      titleLine.className = "open-tab-title";
+      titleLine.textContent = String(entry.tab.title).slice(0, 80);
+      labelBox.appendChild(titleLine);
+    }
+    item.appendChild(labelBox);
+    const addButton = document.createElement("button");
+    addButton.type = "button";
+    addButton.className = "button secondary";
+    addButton.textContent = "Add";
+    addButton.dataset.tabId = String(entry.tab.id);
+    addButton.dataset.label = entry.site.label;
+    addButton.setAttribute("aria-label", "Add " + entry.site.label);
+    item.appendChild(addButton);
+    elements.openTabsList.appendChild(item);
+  }
+}
+
+async function pairWithOpenTab(otherTabId, otherLabel, button) {
+  if (elements.pairTabsFeedback) setFeedback(elements.pairTabsFeedback, "", "");
+  if (!state.site || state.tabId === null || state.tabId === undefined) {
+    if (elements.pairTabsFeedback) {
+      setFeedback(elements.pairTabsFeedback, "Open this panel from a supported chat tab first, then pick Add next to another chat.", "is-error");
+    }
+    return;
+  }
+  if (button) button.disabled = true;
+  try {
+    let thisResponse = await sendToBackground({ type: "panel-ensure-tabkey", tabId: state.tabId });
+    if (thisResponse && thisResponse.tabKey !== undefined) {
+      state.tabKey = String(thisResponse.tabKey || "");
+      if (thisResponse.label !== undefined) state.label = String(thisResponse.label || "");
+      updateTabChip();
+    }
+    if (!state.tabKey) {
+      await syncBackgroundState();
+    }
+    const thisKey = state.tabKey;
+    if (!thisKey) throw new Error("This tab could not be registered yet. Reload this chat tab, then try Add again.");
+    thisResponse = thisResponse || {};
+    const otherResponse = await sendToBackground({ type: "panel-ensure-tabkey", tabId: Number(otherTabId) });
+    const otherKey = otherResponse && otherResponse.tabKey ? String(otherResponse.tabKey) : "";
+    if (!otherKey) throw new Error("That tab could not be registered yet. Open that tab once, then select Refresh open chats and try Add again.");
+    const thisLabel = String(thisResponse.label || state.label || state.site.label || "This chat");
+    const otherResolvedLabel = String((otherResponse && otherResponse.label) || otherLabel || "Other chat");
+    const title = thisLabel + " + " + otherResolvedLabel;
+    const data = await api("/api/conversations", {
+      method: "POST",
+      body: { title: title, channel: "shared", pair_participants: [thisKey, otherKey] }
+    });
+    const created = data && data.conversation ? data.conversation : data;
+    const newId = created && created.id !== undefined ? created.id : null;
+    if (newId === null || newId === undefined) throw new Error("The server reply did not include the new chat.");
+    const newIdText = String(newId);
+    await sendToBackground({ type: "panel-set-conversation", tabId: state.tabId, conversationId: newIdText });
+    state.conversationId = newIdText;
+    try {
+      await api("/api/conversations/" + encodeURIComponent(newIdText) + "/auto", { method: "POST", body: { auto_relay: true } });
+    } catch {
+      // The panel switch below still turns auto-relay on for this tab.
+    }
+    const autoResponse = await sendToBackground({
+      type: "panel-set-auto",
+      tabId: state.tabId,
+      autoOn: true,
+      conversationId: newIdText
+    });
+    state.autoOn = autoResponse && autoResponse.autoOn !== undefined ? Boolean(autoResponse.autoOn) : true;
+    if (elements.conversationSelect) {
+      const exists = Array.from(elements.conversationSelect.options).some(function (item) { return item.value === newIdText; });
+      if (!exists) elements.conversationSelect.appendChild(makeOption(newIdText, title));
+      elements.conversationSelect.value = newIdText;
+      elements.conversationSelect.disabled = false;
+    }
+    if (!state.conversations.some(function (item) { return String(item.id) === newIdText; })) {
+      state.conversations.push({ id: newId, title: title, channel: "shared" });
+    }
+    if (elements.autoToggle) elements.autoToggle.checked = state.autoOn;
+    updateRelayControls();
+    if (state.autoOn) startCounter();
+    const doneText = "Paired. Turn Auto-relay on in the other tab too.";
+    if (elements.pairTabsFeedback) setFeedback(elements.pairTabsFeedback, doneText, "is-success");
+    setMessage(doneText, false);
+  } catch (error) {
+    if (elements.pairTabsFeedback) {
+      setFeedback(elements.pairTabsFeedback, "Pairing did not finish. Cause: " + error.message + " Next action: check the server and token in Settings, open the other tab once, then select Refresh open chats and try Add again.", "is-error");
+    }
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
 function bindEvents() {
   elements.settingsForm.addEventListener("submit", function (event) {
     event.preventDefault();
@@ -595,6 +737,20 @@ function bindEvents() {
     });
   }
 
+  if (elements.refreshTabsButton) {
+    elements.refreshTabsButton.addEventListener("click", function () {
+      refreshOpenTabs();
+    });
+  }
+
+  if (elements.openTabsList) {
+    elements.openTabsList.addEventListener("click", function (event) {
+      const target = event.target && event.target.closest ? event.target.closest("button[data-tab-id]") : null;
+      if (!target) return;
+      pairWithOpenTab(target.dataset.tabId, target.dataset.label || "", target);
+    });
+  }
+
   if (chrome.runtime && chrome.runtime.onMessage) {
     chrome.runtime.onMessage.addListener(function (message) {
       if (!message || message.tabId !== state.tabId) return;
@@ -632,7 +788,8 @@ function init() {
     "statusLine", "conversationSelect", "autoToggle", "turnCounter", "relayMessage", "stopButton",
     "settingsForm", "serverUrlInput", "tokenInput", "settingsFeedback", "checkConnectionButton",
     "connectionStatus", "tabChip", "tabLabelInput", "saveLabelButton", "cooldownInput", "killAllButton",
-    "pairButton", "pairSection", "pairCodeInput", "pairSubmitButton", "pairFeedback"
+    "pairButton", "pairSection", "pairCodeInput", "pairSubmitButton", "pairFeedback",
+    "pairTabsPanel", "refreshTabsButton", "openTabsList", "openTabsEmpty", "pairTabsFeedback"
   ];
   for (const id of ids) elements[id] = byId(id);
   setMessage("", false);

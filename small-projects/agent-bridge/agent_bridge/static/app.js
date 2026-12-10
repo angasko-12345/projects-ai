@@ -50,8 +50,26 @@ const state = {
   remoteSettings: { enabled: false, tunnel_host: null, auto_approve: false },
   tunnel: { state: "off", url: "", tunnel_host: null, error: null, verified: false },
   tunnelBusy: false,
-  conversationSearchQuery: ""
+  conversationSearchQuery: "",
+  threadMessages: [],
+  hubAutoTitle: "",
+  hubBusy: false
 };
+
+const ROUTING_OPTIONS = [
+  { value: "round_robin", label: "Take turns (round-robin)" },
+  { value: "mention", label: "Hub: replies go to the first chat" },
+  { value: "judge", label: "Everyone replies, judge combines" }
+];
+
+const ROLE_OPTIONS = [
+  { value: "", label: "None" },
+  { value: "architect", label: "Architect" },
+  { value: "critic", label: "Critic" },
+  { value: "coder", label: "Coder" },
+  { value: "fact_checker", label: "Fact-Checker" },
+  { value: "judge", label: "Judge" }
+];
 
 const CHANNEL_LABELS = {
   "shared": "Shared",
@@ -108,8 +126,9 @@ function participantLabel(participant, labelMap) {
   if (participant.display_label) return String(participant.display_label);
   const tabId = participant.participant_id ? String(participant.participant_id) : "";
   if (tabId && labelMap instanceof Map && labelMap.has(tabId)) return labelMap.get(tabId);
-  if (tabId) return tabId;
   if (participant.name) return String(participant.name);
+  if (participant.kind === "coding" || participant.kind === "api") return "Helper";
+  if (participant.kind === "browser") return "Chat tab";
   return "";
 }
 
@@ -548,7 +567,7 @@ function populatePairSelects() {
   const options = [{ value: "", label: "Choose a tab" }].concat(tabs.map(function (agent) {
     return {
       value: String(agent.participant_id),
-      label: agent.display_label ? String(agent.display_label) : String(agent.participant_id)
+      label: agent.display_label ? String(agent.display_label) : (agent.name ? String(agent.name) : "Chat tab")
     };
   }));
   rebuildSelect(elements.pairLeft, options, true);
@@ -568,11 +587,11 @@ function pairLabelForValue(value) {
   const agents = Array.isArray(state.agents) ? state.agents : [];
   for (const agent of agents) {
     if (agent.participant_id && String(agent.participant_id) === tabId) {
-      return agent.display_label ? String(agent.display_label) : tabId;
+      return agent.display_label ? String(agent.display_label) : (agent.name ? String(agent.name) : "Chat tab");
     }
   }
   const labels = buildAgentLabelMap();
-  return labels.has(tabId) ? labels.get(tabId) : tabId;
+  return labels.has(tabId) ? labels.get(tabId) : "Chat tab";
 }
 
 function pairDefaultTitle(left, right) {
@@ -600,6 +619,432 @@ function validatePairSelection() {
   }
   clearPairFeedback();
   return true;
+}
+
+function hubAgentLabel(agent) {
+  if (agent.display_label) return String(agent.display_label);
+  if (agent.name) return String(agent.name);
+  return agent.kind === "browser" ? "Chat tab" : "Helper";
+}
+
+function hubKindText(agent) {
+  return agent.kind === "browser" ? "Chat tab" : "Helper";
+}
+
+function hubAvailableAgents() {
+  const agents = Array.isArray(state.agents) ? state.agents : [];
+  return agents.filter(function (agent) {
+    if (!agent.participant_id) return false;
+    if (!agent.kind) return true;
+    return agent.kind === "browser" || agent.kind === "coding" || agent.kind === "api";
+  });
+}
+
+function hubCheckedList() {
+  if (!elements.hubParticipantList) return [];
+  const inputs = elements.hubParticipantList.querySelectorAll("input[data-participant-id]");
+  const picked = [];
+  for (const input of inputs) {
+    if (!input.checked) continue;
+    picked.push({
+      id: String(input.value || input.dataset.participantId || ""),
+      label: String(input.dataset.label || "")
+    });
+  }
+  return picked.filter(function (entry) { return entry.id; });
+}
+
+function hubDefaultTitle(picked) {
+  const labels = picked.map(function (entry) { return entry.label; }).filter(Boolean);
+  if (labels.length < 2) return "";
+  return labels.length === 2 ? labels.join(" <-> ") : labels.join(" + ");
+}
+
+function rebuildHubJudgeOptions() {
+  if (!elements.hubJudgeSelect) return;
+  const picked = hubCheckedList();
+  const source = picked.length ? picked : hubAvailableAgents().map(function (agent) {
+    return { id: String(agent.participant_id), label: hubAgentLabel(agent) };
+  });
+  rebuildSelect(elements.hubJudgeSelect, source.map(function (entry) {
+    return { value: entry.id, label: entry.label || "Chat tab" };
+  }), true);
+  if (source.length && !elements.hubJudgeSelect.value) {
+    elements.hubJudgeSelect.value = source[0].id;
+  }
+  if (elements.hubJudgeField) {
+    const mode = elements.hubRoutingMode ? elements.hubRoutingMode.value : "round_robin";
+    elements.hubJudgeField.hidden = mode !== "judge";
+  }
+}
+
+function updateHubPickCount() {
+  const picked = hubCheckedList();
+  if (elements.hubPickCount) {
+    elements.hubPickCount.textContent = picked.length + " of 5 picked";
+  }
+  if (elements.hubParticipantList) {
+    const inputs = elements.hubParticipantList.querySelectorAll("input[data-participant-id]");
+    for (const input of inputs) {
+      input.disabled = picked.length >= 5 && !input.checked;
+    }
+  }
+  if (elements.hubTitle) {
+    const autoTitle = hubDefaultTitle(picked);
+    const current = elements.hubTitle.value.trim();
+    if (autoTitle && (!current || current === state.hubAutoTitle)) {
+      elements.hubTitle.value = autoTitle;
+    }
+    state.hubAutoTitle = autoTitle;
+  }
+  rebuildHubJudgeOptions();
+}
+
+function renderHubParticipants() {
+  if (!elements.hubParticipantList) return;
+  const previouslyChecked = new Set(hubCheckedList().map(function (entry) { return entry.id; }));
+  clearNode(elements.hubParticipantList);
+  const agents = hubAvailableAgents();
+  if (elements.hubEmpty) elements.hubEmpty.hidden = agents.length !== 0;
+  for (const agent of agents) {
+    const id = String(agent.participant_id);
+    const label = hubAgentLabel(agent);
+    const row = make("label", "hub-row");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.value = id;
+    input.dataset.participantId = id;
+    input.dataset.label = label;
+    input.checked = previouslyChecked.has(id);
+    input.setAttribute("aria-label", label);
+    row.appendChild(input);
+    row.appendChild(make("span", "", label));
+    row.appendChild(make("span", "hub-kind", hubKindText(agent)));
+    elements.hubParticipantList.appendChild(row);
+  }
+  updateHubPickCount();
+}
+
+function participantEntryId(entry) {
+  if (typeof entry === "string") return entry;
+  if (!entry) return "";
+  return String(entry.participant_id || entry.id || entry.name || "");
+}
+
+function participantEntryLabel(entry, labelMap) {
+  const labels = labelMap instanceof Map ? labelMap : buildAgentLabelMap();
+  const label = participantLabel(entry, labels);
+  const id = participantEntryId(entry);
+  if (!label) return "Chat tab";
+  if (label === id && label.indexOf("tab:") === 0) return "Chat tab";
+  if (label.indexOf("tab:") === 0 && labels.has(label)) return labels.get(label);
+  return label;
+}
+
+function conversationParticipantEntries(conversation) {
+  return conversation && Array.isArray(conversation.participants) ? conversation.participants : [];
+}
+
+async function postParticipantRole(participantId, select) {
+  const conversation = selectedConversation();
+  if (!conversation || !select) return false;
+  const previous = select.dataset.previousRole || "";
+  const roleValue = select.value ? select.value : null;
+  const label = select.dataset.label || "";
+  select.disabled = true;
+  if (elements.rolesFeedback) setFeedback(elements.rolesFeedback, "", "");
+  try {
+    const data = await api("/api/conversations/" + encodeURIComponent(conversation.id) + "/participants/" + encodeURIComponent(participantId) + "/role", {
+      method: "POST",
+      body: { role: roleValue }
+    });
+    const list = Array.isArray(data) ? data : (data && Array.isArray(data.participants) ? data.participants : null);
+    if (list) {
+      conversation.participants = list;
+      renderConversations();
+      if (Array.isArray(conversation.participants) && conversation.participants.length) {
+        renderParticipantPills(conversation, null, buildAgentLabelMap());
+      }
+    }
+    select.dataset.previousRole = select.value;
+    if (elements.rolesFeedback) {
+      setFeedback(elements.rolesFeedback, label ? "Role saved for " + label + "." : "Role saved.", "is-success");
+    }
+    return true;
+  } catch (error) {
+    select.value = previous;
+    if (elements.rolesFeedback) {
+      setFeedback(elements.rolesFeedback, "Role was not saved. Cause: " + error.message + " Next action: check the server connection in the header, then pick the role again.", "is-error");
+    }
+    return false;
+  } finally {
+    select.disabled = false;
+  }
+}
+
+function renderRolesPanel(conversation) {
+  if (!elements.rolesPanel || !elements.rolesList) return;
+  const entries = conversationParticipantEntries(conversation);
+  if (!conversation || !entries.length) {
+    elements.rolesPanel.hidden = true;
+    clearNode(elements.rolesList);
+    return;
+  }
+  elements.rolesPanel.hidden = false;
+  if (elements.rolesList.contains(document.activeElement)) return;
+  clearNode(elements.rolesList);
+  const labels = buildAgentLabelMap();
+  for (const entry of entries) {
+    const participantId = participantEntryId(entry);
+    if (!participantId) continue;
+    const label = participantEntryLabel(entry, labels);
+    const row = make("div", "role-row");
+    row.appendChild(make("span", "role-name", label));
+    const select = document.createElement("select");
+    const safeId = "role-for-" + participantId.replace(/[^A-Za-z0-9_-]/g, "-");
+    select.id = safeId;
+    select.setAttribute("aria-label", "Role for " + label);
+    select.dataset.participantId = participantId;
+    select.dataset.label = label;
+    rebuildSelect(select, ROLE_OPTIONS, false);
+    const roleValue = entry && typeof entry === "object" && entry.role ? String(entry.role) : "";
+    select.value = ROLE_OPTIONS.some(function (item) { return item.value === roleValue; }) ? roleValue : "";
+    select.dataset.previousRole = select.value;
+    select.addEventListener("change", function () {
+      postParticipantRole(participantId, select);
+    });
+    row.appendChild(select);
+    elements.rolesList.appendChild(row);
+  }
+  elements.rolesPanel.hidden = elements.rolesList.children.length === 0;
+}
+
+function renderRoutingControls(conversation) {
+  if (elements.copySummaryButton) elements.copySummaryButton.disabled = !conversation;
+  if (elements.composeHint) {
+    elements.composeHint.hidden = !(conversation && conversationParticipantEntries(conversation).length >= 2);
+  }
+  if (!elements.routingModeSelect) {
+    renderRolesPanel(conversation);
+    return;
+  }
+  const has = Boolean(conversation);
+  const mode = conversation && conversation.routing_mode ? String(conversation.routing_mode) : "round_robin";
+  elements.routingModeSelect.disabled = !has;
+  if (document.activeElement !== elements.routingModeSelect && ROUTING_OPTIONS.some(function (item) { return item.value === mode; })) {
+    elements.routingModeSelect.value = mode;
+  }
+  const effectiveMode = elements.routingModeSelect.value || mode;
+  if (elements.chatJudgeSelect && document.activeElement !== elements.chatJudgeSelect) {
+    const entries = conversationParticipantEntries(conversation);
+    const labels = buildAgentLabelMap();
+    const preferred = conversation && conversation.judge_participant ? String(conversation.judge_participant) : elements.chatJudgeSelect.value;
+    rebuildSelect(elements.chatJudgeSelect, entries.map(function (entry) {
+      return { value: participantEntryId(entry), label: participantEntryLabel(entry, labels) };
+    }).filter(function (item) { return item.value; }), false);
+    if (preferred && Array.from(elements.chatJudgeSelect.options).some(function (item) { return item.value === preferred; })) {
+      elements.chatJudgeSelect.value = preferred;
+    } else if (entries.length) {
+      elements.chatJudgeSelect.value = elements.chatJudgeSelect.options[0] ? elements.chatJudgeSelect.options[0].value : "";
+    }
+    elements.chatJudgeSelect.disabled = !has;
+  }
+  if (elements.chatJudgeField) {
+    elements.chatJudgeField.hidden = !(has && effectiveMode === "judge");
+  }
+  renderRolesPanel(conversation);
+}
+
+async function postRoutingMode() {
+  const conversation = selectedConversation();
+  if (!conversation || !elements.routingModeSelect) return false;
+  const mode = elements.routingModeSelect.value || "round_robin";
+  let judgeId = null;
+  if (mode === "judge") {
+    judgeId = elements.chatJudgeSelect && elements.chatJudgeSelect.value ? String(elements.chatJudgeSelect.value) : "";
+    if (!judgeId) {
+      showFeedback(elements.routingFeedback, "Choose who combines the replies first, then pick Everyone replies, judge combines.", "is-error");
+      return false;
+    }
+  }
+  const body = { routing_mode: mode };
+  if (mode === "judge") body.judge_participant = judgeId;
+  if (elements.routingModeSelect) elements.routingModeSelect.disabled = true;
+  if (elements.chatJudgeSelect) elements.chatJudgeSelect.disabled = true;
+  try {
+    const data = await api("/api/conversations/" + encodeURIComponent(conversation.id) + "/routing", { method: "POST", body: body });
+    const updated = data && data.conversation ? data.conversation : data;
+    if (updated && updated.id !== undefined) {
+      applyConversationUpdate(updated);
+    } else {
+      await loadConversations({ quiet: true });
+    }
+    if (mode === "judge" && judgeId) {
+      try {
+        await api("/api/conversations/" + encodeURIComponent(conversation.id) + "/participants/" + encodeURIComponent(judgeId) + "/role", { method: "POST", body: { role: "judge" } });
+        const refreshed = selectedConversation();
+        if (refreshed && Array.isArray(refreshed.participants)) {
+          for (const entry of refreshed.participants) {
+            if (entry && typeof entry === "object" && participantEntryId(entry) === judgeId) entry.role = "judge";
+          }
+          renderRolesPanel(refreshed);
+        }
+      } catch (roleError) {
+        showFeedback(elements.routingFeedback, "How replies work saved, but the Judge role could not be set. Cause: " + roleError.message + " Next action: open Roles below and set that chat to Judge.", "is-error");
+        renderRoutingControls(selectedConversation());
+        return true;
+      }
+    }
+    showFeedback(elements.routingFeedback, "How replies work saved.", "is-success");
+    renderRoutingControls(selectedConversation());
+    return true;
+  } catch (error) {
+    showFeedback(elements.routingFeedback, "How replies work was not saved. Cause: " + error.message + " Next action: check the server connection in the header, then pick the setting again.", "is-error");
+    renderRoutingControls(selectedConversation());
+    return false;
+  } finally {
+    if (elements.routingModeSelect) elements.routingModeSelect.disabled = !selectedConversation();
+    if (elements.chatJudgeSelect) elements.chatJudgeSelect.disabled = !selectedConversation();
+  }
+}
+
+async function postContextMessage(conversationId, body) {
+  await api("/api/conversations/" + encodeURIComponent(conversationId) + "/messages", {
+    method: "POST",
+    body: { sender: "user", kind: "context", body: body }
+  });
+}
+
+async function readAttachedFile(file) {
+  if (!file) return "";
+  if (typeof file.text === "function") return String(await file.text());
+  if (typeof file.arrayBuffer === "function" && typeof TextDecoder !== "undefined") {
+    return new TextDecoder().decode(await file.arrayBuffer());
+  }
+  return "";
+}
+
+async function startHubChat() {
+  if (state.hubBusy) return;
+  const picked = hubCheckedList();
+  if (picked.length < 2) {
+    showFeedback(elements.hubFeedback, "Pick at least 2 chats or helpers first.", "is-error");
+    return;
+  }
+  const mode = elements.hubRoutingMode ? elements.hubRoutingMode.value || "round_robin" : "round_robin";
+  let judgeId = null;
+  if (mode === "judge") {
+    judgeId = elements.hubJudgeSelect && elements.hubJudgeSelect.value ? String(elements.hubJudgeSelect.value) : "";
+    if (!picked.some(function (entry) { return entry.id === judgeId; })) {
+      judgeId = picked[0].id;
+      if (elements.hubJudgeSelect) elements.hubJudgeSelect.value = judgeId;
+    }
+  }
+  const maxTurnsRaw = elements.hubMaxTurns ? Number.parseInt(elements.hubMaxTurns.value, 10) : 5;
+  if (!Number.isInteger(maxTurnsRaw) || maxTurnsRaw < 1 || maxTurnsRaw > 50) {
+    showFeedback(elements.hubFeedback, "Max turns must be a whole number from 1 to 50. Fix that field, then select Start Auto-Talk chat again.", "is-error");
+    if (elements.hubMaxTurns) elements.hubMaxTurns.focus();
+    return;
+  }
+  const title = elements.hubTitle && elements.hubTitle.value.trim() ? elements.hubTitle.value.trim() : hubDefaultTitle(picked);
+  const payload = {
+    title: title,
+    channel: "shared",
+    pair_participants: picked.map(function (entry) { return entry.id; }),
+    routing_mode: mode,
+    max_turns: maxTurnsRaw,
+    created_by: identity()
+  };
+  if (mode === "judge" && judgeId) {
+    payload.judge_participant = judgeId;
+    payload.member_roles = {};
+    payload.member_roles[judgeId] = "judge";
+  }
+  state.hubBusy = true;
+  if (elements.hubStartButton) elements.hubStartButton.disabled = true;
+  if (elements.hubFeedback) setFeedback(elements.hubFeedback, "", "");
+  let truncated = false;
+  let attachFailed = false;
+  try {
+    const data = await api("/api/conversations", { method: "POST", body: payload });
+    const created = data && data.conversation ? data.conversation : data;
+    const newId = created && created.id !== undefined ? created.id : null;
+    if (newId === null) throw new Error("The server reply did not include the new chat.");
+    const file = elements.hubContextFile && elements.hubContextFile.files && elements.hubContextFile.files[0] ? elements.hubContextFile.files[0] : null;
+    if (file) {
+      try {
+        let text = await readAttachedFile(file);
+        if (text.length > 20000) {
+          truncated = true;
+          text = text.slice(0, 20000);
+        }
+        await postContextMessage(newId, "Attached context (" + String(file.name || "file") + "):\n" + text);
+      } catch {
+        attachFailed = true;
+      }
+    }
+    if (elements.hubAttachDiff && elements.hubAttachDiff.checked && elements.hubDiffText && elements.hubDiffText.value.trim()) {
+      try {
+        let diffText = elements.hubDiffText.value;
+        if (diffText.length > 20000) {
+          truncated = true;
+          diffText = diffText.slice(0, 20000);
+        }
+        await postContextMessage(newId, "Attached context (git diff):\n" + diffText);
+      } catch {
+        attachFailed = true;
+      }
+    }
+    await loadConversations({ quiet: true });
+    state.selectedConversationId = newId;
+    renderConversations();
+    await loadThread({ quiet: false });
+    if (elements.hubContextFile) elements.hubContextFile.value = "";
+    if (elements.hubAttachDiff) elements.hubAttachDiff.checked = false;
+    if (elements.hubDiffField) elements.hubDiffField.hidden = true;
+    if (elements.hubDiffText) elements.hubDiffText.value = "";
+    let feedbackText = "Chat created. Open both tabs and turn Auto-relay on in each.";
+    if (truncated) feedbackText += " Long attached text was shortened to the first 20,000 characters.";
+    if (attachFailed) feedbackText += " Attached text could not be added. Add it in the chat below.";
+    showFeedback(elements.hubFeedback, feedbackText, "is-success");
+  } catch (error) {
+    showFeedback(elements.hubFeedback, "Chat was not started. Cause: " + error.message + " Next action: pick at least 2 chats or helpers, check the server connection in the header, then select Start Auto-Talk chat again.", "is-error");
+  } finally {
+    state.hubBusy = false;
+    if (elements.hubStartButton) elements.hubStartButton.disabled = false;
+  }
+}
+
+function buildMarkdownSummary(conversation) {
+  const title = conversation && conversation.title ? String(conversation.title) : "Conversation";
+  const labels = buildAgentLabelMap();
+  const lines = messagesToMarkdown(title, labels);
+  return lines;
+}
+
+function messagesToMarkdown(title, labels) {
+  const messages = Array.isArray(state.threadMessages) ? state.threadMessages : [];
+  let out = "# " + title + "\n\n";
+  const parts = [];
+  for (const message of messages) {
+    parts.push("**" + friendlySender(message.sender || "", labels) + ":** " + String(message.body || ""));
+  }
+  out += parts.join("\n\n");
+  return out;
+}
+
+async function copyMarkdownSummary() {
+  const conversation = selectedConversation();
+  if (!conversation) {
+    setFeedback(elements.copySummaryFeedback, "Select a conversation first, then copy the summary.", "is-error");
+    return;
+  }
+  if (!Array.isArray(state.threadMessages) || !state.threadMessages.length) {
+    setFeedback(elements.copySummaryFeedback, "No messages to copy yet. Open a conversation with messages first.", "is-error");
+    return;
+  }
+  const markdown = buildMarkdownSummary(conversation);
+  await copyText(markdown, elements.copySummaryFeedback, "Summary copied.", elements.composeBody);
 }
 
 function populateAgentSelects() {
@@ -639,6 +1084,8 @@ function populateAgentSelects() {
   }
 
   populatePairSelects();
+  renderHubParticipants();
+  if (selectedConversation()) renderRoutingControls(selectedConversation());
 
   clearNode(elements.agentNameList);
   for (const agent of state.agents) {
@@ -800,6 +1247,7 @@ function selectedConversation() {
 }
 
 function renderThreadEmpty(message) {
+  state.threadMessages = [];
   elements.threadTitle.textContent = "No conversation selected";
   elements.threadMeta.textContent = "Select a conversation from the list to read its messages.";
   clearNode(elements.threadMessages);
@@ -808,6 +1256,7 @@ function renderThreadEmpty(message) {
     elements.participantList.hidden = true;
   }
   renderAutoControls(null);
+  renderRoutingControls(null);
   setNote(elements.threadStatus, message || "No thread loaded yet.", false);
   elements.composeSubmit.disabled = true;
   elements.composeNote.textContent = "Select a conversation before sending.";
@@ -827,13 +1276,14 @@ function updateThreadChrome(conversation) {
   elements.composeSubmit.disabled = false;
   elements.composeNote.textContent = "Sending as " + identity() + " in the selected conversation."
     + (conversation.kickoff_first && Array.isArray(conversation.participants) && conversation.participants.length
-      ? " Your messages go to " + (conversation.participants[0].display_label || conversation.participants[0].participant_id) + " first, then they take turns."
+      ? " Your messages go to " + participantEntryLabel(conversation.participants[0], buildAgentLabelMap()) + " first, then they take turns."
       : "");
   elements.apiSendContext.textContent = "Selected conversation: " + (conversation.title || conversation.id) + ". The API reply will be attached to this thread if the server returns one.";
   if (Array.isArray(conversation.participants) && conversation.participants.length) {
     renderParticipantPills(conversation, null, buildAgentLabelMap());
   }
   renderAutoControls(conversation);
+  renderRoutingControls(conversation);
 }
 
 function renderAutoControls(conversation) {
@@ -1029,12 +1479,14 @@ async function loadThread(options) {
       setNote(elements.threadStatus, messages.length ? messages.length + " messages loaded." : "No messages in this conversation yet. Send the first message with the form below.", false);
     }
   } catch (error) {
+    state.threadMessages = [];
     clearNode(elements.threadMessages);
     setNote(elements.threadStatus, "Messages could not be loaded. Cause: " + error.message + " Next action: check the server connection, then select this conversation again or wait for the next automatic refresh.", true);
   }
 }
 
 function renderMessages(messages) {
+  state.threadMessages = Array.isArray(messages) ? messages.slice() : [];
   clearNode(elements.threadMessages);
   const agentLabels = buildAgentLabelMap();
   const conversation = selectedConversation();
@@ -1810,6 +2262,15 @@ async function rotateToken() {
 }
 
 function bindEvents() {
+  if (elements.quickPairPanel) {
+    try {
+      if (window.matchMedia && window.matchMedia("(max-width: 900px)").matches) {
+        elements.quickPairPanel.removeAttribute("open");
+      }
+    } catch {
+      void 0;
+    }
+  }
   elements.viewTabs.addEventListener("keydown", handleTabKeydown);
   for (const tab of TAB_IDS) {
     const button = byId("tab-" + tab);
@@ -1924,6 +2385,47 @@ function bindEvents() {
   if (elements.kickoffButton) {
     elements.kickoffButton.addEventListener("click", function () {
       copyKickoffPrompt();
+    });
+  }
+  if (elements.hubParticipantList) {
+    elements.hubParticipantList.addEventListener("change", function () {
+      updateHubPickCount();
+    });
+  }
+  if (elements.hubRoutingMode) {
+    elements.hubRoutingMode.addEventListener("change", function () {
+      rebuildHubJudgeOptions();
+    });
+  }
+  if (elements.hubAttachDiff) {
+    elements.hubAttachDiff.addEventListener("change", function () {
+      if (elements.hubDiffField) elements.hubDiffField.hidden = !elements.hubAttachDiff.checked;
+    });
+  }
+  if (elements.hubStartButton) {
+    elements.hubStartButton.addEventListener("click", function () {
+      startHubChat();
+    });
+  }
+  if (elements.routingModeSelect) {
+    elements.routingModeSelect.addEventListener("change", function () {
+      const conversation = selectedConversation();
+      if (elements.chatJudgeField) {
+        elements.chatJudgeField.hidden = !(conversation && elements.routingModeSelect.value === "judge");
+      }
+      postRoutingMode();
+    });
+  }
+  if (elements.chatJudgeSelect) {
+    elements.chatJudgeSelect.addEventListener("change", function () {
+      if (elements.routingModeSelect && elements.routingModeSelect.value === "judge") {
+        postRoutingMode();
+      }
+    });
+  }
+  if (elements.copySummaryButton) {
+    elements.copySummaryButton.addEventListener("click", function () {
+      copyMarkdownSummary();
     });
   }
 
@@ -2488,6 +2990,10 @@ async function init() {
     "serverPillDot", "tunnelPillDot", "tunnelPillText", "copyGeminiHeaderButton", "headerCopyFeedback", "agentsPillDot", "agentsCount",
     "conversationSearch", "conversationsErrorBanner", "conversationsErrorText", "conversationRetryButton",
     "participantList", "autoToggle", "kickoffFirstToggle", "maxTurnsInput", "turnCounter", "stopAutoButton", "deleteChatButton", "kickoffButton", "kickoffFeedback",
+    "quickPairPanel", "hubParticipantList", "hubPickCount", "hubEmpty", "hubTitle", "hubMaxTurns", "hubRoutingMode", "hubJudgeField", "hubJudgeSelect",
+    "hubContextFile", "hubAttachDiff", "hubDiffField", "hubDiffText", "hubFeedback", "hubStartButton",
+    "routingModeSelect", "chatJudgeField", "chatJudgeSelect", "routingFeedback", "copySummaryButton", "copySummaryFeedback",
+    "rolesPanel", "rolesList", "rolesFeedback", "composeHint",
     "autoFeedback", "pauseBanner", "pauseBannerText", "continueAutoButton", "stopAutoBannerButton",
     "skipLink", "viewTabs", "approvalsBadge", "tab-chats", "tab-waiting", "tab-connections", "tab-tasks",
     "panel-chats", "panel-waiting", "panel-connections", "panel-tasks",

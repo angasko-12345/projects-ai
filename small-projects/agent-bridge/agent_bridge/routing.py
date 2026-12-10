@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -36,6 +37,11 @@ DEFAULT_PRESENCE_TTL_SECONDS = 90
 RELAY_MODES = frozenset({"direct", "pending_approval"})
 DEFAULT_RELAY_MODE = "pending_approval"
 
+ROUTING_MODES = frozenset({"round_robin", "mention", "judge"})
+DEFAULT_ROUTING_MODE = "round_robin"
+
+ROLES = frozenset({"architect", "critic", "coder", "fact_checker", "judge"})
+
 
 def validate_relay_mode(mode: Any) -> str:
     """Return the normalized relay mode, or raise ValueError."""
@@ -43,6 +49,28 @@ def validate_relay_mode(mode: Any) -> str:
     if normalized not in RELAY_MODES:
         allowed = ", ".join(sorted(RELAY_MODES))
         raise ValueError(f"invalid relay mode {normalized!r}; allowed modes: {allowed}")
+    return normalized
+
+
+def validate_routing_mode(mode: Any) -> str:
+    """Return the normalized routing mode, or raise ValueError."""
+    normalized = str(mode or "").strip().lower()
+    if normalized not in ROUTING_MODES:
+        allowed = ", ".join(sorted(ROUTING_MODES))
+        raise ValueError(
+            f"invalid routing mode {normalized!r}; allowed modes: {allowed}"
+        )
+    return normalized
+
+
+def validate_role(role: Any) -> str | None:
+    """Return the normalized role, or None to clear, or raise ValueError."""
+    if role is None:
+        return None
+    normalized = str(role).strip().lower()
+    if normalized not in ROLES:
+        allowed = ", ".join(sorted(ROLES))
+        raise ValueError(f"invalid role {normalized!r}; allowed roles: {allowed}")
     return normalized
 
 
@@ -94,6 +122,54 @@ def auto_target(members: list[str], sender_participant: str) -> str | None:
         return None
     index = roster.index(sender)
     return roster[(index + 1) % len(roster)]
+
+
+def next_hub_target(members: list[str], sender_participant: str) -> str | None:
+    """Return the mention-mode hub target for a plain message.
+
+    Every sender targets the first member (the hub), except the hub
+    itself, which targets the second member when one exists.
+    """
+    roster = [str(member).strip() for member in (members or []) if str(member).strip()]
+    if not roster:
+        return None
+    sender = str(sender_participant or "").strip()
+    if sender == roster[0]:
+        return roster[1] if len(roster) > 1 else None
+    return roster[0]
+
+
+def mention_target(
+    body: Any, members_with_labels: list[tuple[str, str]]
+) -> str | None:
+    """Return the participant id of the first @label mention in ``body``.
+
+    Matching is case-insensitive and requires a word-boundary-ish end:
+    the character after the label must not be alphanumeric or underscore.
+    The earliest mention in the body wins; ties prefer the longer label,
+    then roster order. Returns None when no label is mentioned.
+    """
+    text = str(body or "")
+    if not text:
+        return None
+    best: tuple[int, int, int, str] | None = None
+    for order, entry in enumerate(members_with_labels or []):
+        try:
+            participant_id, label = entry
+        except (TypeError, ValueError):
+            continue
+        participant = str(participant_id or "").strip()
+        label_text = str(label or "").strip()
+        if not participant or not label_text:
+            continue
+        pattern = r"@" + re.escape(label_text) + r"(?![A-Za-z0-9_])"
+        match = re.search(pattern, text, flags=re.IGNORECASE)
+        if match is None:
+            continue
+        candidate = (match.start(), -len(label_text), order, participant)
+        if best is None or candidate[:3] < best[:3]:
+            best = candidate
+    return best[3] if best is not None else None
 
 
 def _parse_time(value: Any) -> datetime | None:
@@ -226,17 +302,24 @@ def choose_task_assignee(
 
 __all__ = [
     "DEFAULT_RELAY_MODE",
+    "DEFAULT_ROUTING_MODE",
     "MESSAGE_KINDS",
     "RELAY_MODES",
+    "ROLES",
+    "ROUTING_MODES",
     "TASK_STATUSES",
     "TASK_TRANSITIONS",
     "auto_target",
     "auto_turn_decision",
     "can_transition",
     "choose_task_assignee",
+    "mention_target",
+    "next_hub_target",
     "presence_is_online",
     "relay_gate",
     "validate_message_kind",
     "validate_relay_mode",
+    "validate_role",
+    "validate_routing_mode",
     "validate_task_transition",
 ]

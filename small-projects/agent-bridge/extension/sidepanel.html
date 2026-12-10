@@ -39,6 +39,14 @@
     <p id="relayMessage" class="feedback" role="status" aria-live="polite"></p>
     <button type="button" id="stopButton" class="kill-button">STOP auto-relay</button>
     <button type="button" id="killAllButton" class="kill-button">KILL ALL AUTO-RELAY</button>
+    <details class="pair-tabs-details" id="pairTabsPanel">
+      <summary>Pair tabs from here</summary>
+      <p class="field-note">Pick another open chat tab below, then select Add next to it. This starts a chat with both tabs.</p>
+      <button type="button" id="refreshTabsButton" class="button secondary">Refresh open chats</button>
+      <ul id="openTabsList" class="open-tabs-list"></ul>
+      <p id="openTabsEmpty" class="field-note" hidden>No other open chats found. Open ChatGPT, Claude, Gemini, or AI Studio in another tab, then select Refresh open chats.</p>
+      <p id="pairTabsFeedback" class="feedback" role="status" aria-live="polite"></p>
+    </details>
   </section>
 
   <section class="panel" aria-labelledby="settingsHeading">

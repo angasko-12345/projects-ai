@@ -584,6 +584,134 @@ a {
   flex: 1 1 auto;
 }
 
+.quick-pair {
+  padding: 10px;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--panel-3);
+}
+
+.quick-pair summary {
+  min-height: 36px;
+  padding: 6px 0;
+  color: var(--accent-bright);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.quick-pair summary:hover {
+  color: var(--text);
+}
+
+.hub-body {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.hub-list {
+  display: grid;
+  gap: 6px;
+}
+
+.hub-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hub-row input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.hub-row .hub-kind {
+  margin-left: auto;
+  padding: 1px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.quick-pair input[type="file"] {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+}
+
+.routing-field select {
+  width: auto;
+  max-width: 100%;
+  min-height: 38px;
+}
+
+.roles-panel {
+  flex: 0 0 auto;
+  padding: 8px 16px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.roles-panel summary {
+  min-height: 32px;
+  padding: 4px 0;
+  color: var(--accent-bright);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.roles-panel summary:hover {
+  color: var(--text);
+}
+
+.roles-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.role-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.role-row .role-name {
+  flex: 0 1 10rem;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.role-row select {
+  flex: 1 1 12rem;
+  width: auto;
+  min-height: 38px;
+}
+
+.compose-hint {
+  margin: 0;
+}
+
 .chat-stage {
   display: flex;
   flex-direction: column;

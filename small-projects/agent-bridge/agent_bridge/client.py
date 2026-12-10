@@ -173,6 +173,9 @@ class BridgeClient:
         channel: str = "shared",
         created_by: str | None = None,
         pair_participants: Any = None,
+        routing_mode: str | None = None,
+        judge_participant: str | None = None,
+        member_roles: Any = None,
     ) -> Any:
         return self._request(
             "POST",
@@ -184,6 +187,9 @@ class BridgeClient:
                     "channel": channel,
                     "created_by": created_by,
                     "pair_participants": pair_participants,
+                    "routing_mode": routing_mode,
+                    "judge_participant": judge_participant,
+                    "member_roles": member_roles,
                 }
             ),
         )
@@ -214,6 +220,37 @@ class BridgeClient:
                     "kickoff_first": kickoff_first,
                 }
             ),
+        )
+
+    def set_conversation_routing(
+        self,
+        conversation_id: int,
+        routing_mode: Any = _UNSET,
+        judge_participant: Any = _UNSET,
+    ) -> Any:
+        payload: dict[str, Any] = {}
+        if routing_mode is not _UNSET:
+            payload["routing_mode"] = routing_mode
+        if judge_participant is not _UNSET:
+            payload["judge_participant"] = judge_participant
+        return self._request(
+            "POST",
+            f"/api/conversations/{int(conversation_id)}/routing",
+            payload,
+        )
+
+    def set_participant_role(
+        self,
+        conversation_id: int,
+        participant_id: str,
+        role: Any = None,
+    ) -> Any:
+        quoted = urllib.parse.quote(str(participant_id), safe="")
+        return self._request(
+            "POST",
+            f"/api/conversations/{int(conversation_id)}/participants/"
+            f"{quoted}/role",
+            {"role": role},
         )
 
     def stop_conversation(self, conversation_id: int) -> Any:
