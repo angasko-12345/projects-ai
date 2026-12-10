@@ -17,10 +17,7 @@
       "#composer-background [contenteditable=\"true\"]",
       "[data-testid=\"composer\"] [contenteditable=\"true\"]",
       "div.ProseMirror[contenteditable=\"true\"]",
-      "form div[contenteditable=\"true\"]",
-      "div[contenteditable=\"true\"][data-placeholder]",
-      "textarea[placeholder*=\"Ask\" i]",
-      "textarea[data-id=\"root\"]"
+      "form div[contenteditable=\"true\"]"
     ],
     "sendButton": [
       "button[data-testid=\"send-button\"]",

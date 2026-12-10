@@ -101,9 +101,35 @@
     return Boolean(firstVisible(name));
   }
 
+  function isCodeEditor(node) {
+    if (!node) return true;
+    const lang = String(node.getAttribute("data-language") || "").toLowerCase();
+    if (lang === "python" || lang === "javascript" || lang === "typescript" || lang === "java" || lang === "cpp" || lang === "c" || lang === "go" || lang === "rust" || lang === "ruby" || lang === "php" || lang === "sql" || lang === "bash" || lang === "json" || lang === "html" || lang === "css") return true;
+    let el = node;
+    for (let depth = 0; el && depth < 6; depth += 1) {
+      const cls = String(el.className || "");
+      if (/(^|\s)(cm-editor|CodeMirror|monaco-editor|ace_editor|highlight|code-block|codeblock)(\s|$)/.test(cls)) return true;
+      if (el.getAttribute && el.getAttribute("data-testid") === "code-block") return true;
+      el = el.parentElement;
+    }
+    return false;
+  }
+
+  function lowestComposer(candidates) {
+    let best = null;
+    let bestTop = -1;
+    for (const node of candidates) {
+      const rect = node.getBoundingClientRect();
+      if (rect.top > bestTop) {
+        bestTop = rect.top;
+        best = node;
+      }
+    }
+    return best;
+  }
+
   function composerElement() {
-    const visible = firstVisible("composer");
-    if (visible) return visible;
+    const usable = [];
     for (const selector of candidateList("composer")) {
       let nodes;
       try {
@@ -112,14 +138,14 @@
         continue;
       }
       for (const node of nodes) {
-        if (!node.isConnected) continue;
+        if (!node.isConnected || isCodeEditor(node)) continue;
         const style = window.getComputedStyle(node);
         if (style.display === "none" || style.visibility === "hidden") continue;
         const rect = node.getBoundingClientRect();
-        if (rect.width > 0) return node;
+        if (rect.width > 0) usable.push(node);
       }
     }
-    return null;
+    return lowestComposer(usable);
   }
 
   function readText(element) {
