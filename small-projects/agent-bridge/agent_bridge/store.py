@@ -242,6 +242,28 @@ def _parse_json(text: Any, fallback: Any) -> Any:
         return fallback
 
 
+def _parse_timestamp(value: Any) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        parsed = value
+    elif isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError:
+            return None
+    else:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
 def _effective_max(value: Any) -> int:
     """Legacy rows may carry max_turns 0 or NULL; treat those as 5."""
     try:
@@ -692,6 +714,181 @@ class BridgeStore:
             )
         return normalized
 
+    # -- tiny meta get/set helpers over the existing meta table ---------
+
+    def _get_meta(self, key: str) -> str | None:
+        with self._lock:
+            row = self.connection.execute(
+                "SELECT value FROM meta WHERE key = ?", (key,)
+            ).fetchone()
+        return str(row["value"]) if row is not None else None
+
+    def _set_meta(self, key: str, value: str) -> None:
+        with self._lock:
+            self.connection.execute(
+                "INSERT INTO meta(key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (key, str(value)),
+            )
+
+    def _delete_meta(self, key: str) -> None:
+        with self._lock:
+            self.connection.execute("DELETE FROM meta WHERE key = ?", (key,))
+
+    @staticmethod
+    def _consensus_reset_key(conversation_id: int) -> str:
+        return f"consensus_reset:{int(conversation_id)}"
+
+    @staticmethod
+    def _consensus_synthesized_key(conversation_id: int) -> str:
+        return f"consensus_synthesized:{int(conversation_id)}"
+
+    def _consensus_reset_after_id_locked(self, conversation_id: int) -> int:
+        raw = self._get_meta(self._consensus_reset_key(conversation_id))
+        try:
+            return int(raw or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    def _consensus_synthesized_after_id_locked(self, conversation_id: int) -> int:
+        raw = self._get_meta(self._consensus_synthesized_key(conversation_id))
+        try:
+            return int(raw or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    def _set_consensus_state_locked(
+        self,
+        conversation_id: int,
+        reset_after_id: int | None = None,
+        synthesized_after_id: int | None = None,
+    ) -> None:
+        if reset_after_id is not None:
+            if int(reset_after_id) > 0:
+                self._set_meta(
+                    self._consensus_reset_key(conversation_id),
+                    str(int(reset_after_id)),
+                )
+            else:
+                self._delete_meta(self._consensus_reset_key(conversation_id))
+        if synthesized_after_id is not None:
+            if int(synthesized_after_id) > 0:
+                self._set_meta(
+                    self._consensus_synthesized_key(conversation_id),
+                    str(int(synthesized_after_id)),
+                )
+            else:
+                self._delete_meta(
+                    self._consensus_synthesized_key(conversation_id)
+                )
+
+    def _max_message_id_locked(self, conversation_id: int) -> int:
+        row = self.connection.execute(
+            "SELECT COALESCE(MAX(id), 0) AS max_id FROM messages "
+            "WHERE conversation_id = ?",
+            (int(conversation_id),),
+        ).fetchone()
+        return int(row["max_id"] or 0)
+
+    def consensus_votes_reset(self, conversation_id: int) -> dict[str, Any]:
+        """Reset consensus votes for a conversation.
+
+        Only sentinel messages with an id greater than the current
+        maximum message id count from now on, and any delivered
+        synthesis marker is cleared. Returns the conversation dict.
+        Raises KeyError for an unknown conversation.
+        """
+        cid = int(conversation_id)
+        with self._lock:
+            row = self.connection.execute(
+                "SELECT id FROM conversations WHERE id = ?", (cid,)
+            ).fetchone()
+            if row is None:
+                raise KeyError(f"unknown conversation {conversation_id}")
+            self._set_consensus_state_locked(
+                cid,
+                reset_after_id=self._max_message_id_locked(cid),
+                synthesized_after_id=0,
+            )
+        conversation = self.get_conversation(cid)
+        assert conversation is not None
+        return conversation
+
+    def _is_consensus_complete_locked(
+        self,
+        conversation_id: int,
+        members: list[str],
+        judge_participant: str | None,
+    ) -> bool:
+        voters = [
+            member
+            for member in members
+            if member != "user" and member != judge_participant
+        ]
+        if not voters:
+            return False
+        voter_set = set(voters)
+        reset_after = self._consensus_reset_after_id_locked(
+            int(conversation_id)
+        )
+        rows = self.connection.execute(
+            "SELECT id, sender, body FROM messages "
+            "WHERE conversation_id = ? AND id > ? ORDER BY id ASC",
+            (int(conversation_id), reset_after),
+        ).fetchall()
+        voted: set[str] = set()
+        for row in rows:
+            if voted >= voter_set:
+                break
+            if not routing.is_done_sentinel(row["body"]):
+                continue
+            sender_text = str(row["sender"] or "")
+            voter: str | None = None
+            if sender_text in voter_set:
+                voter = sender_text
+            else:
+                resolved = self._resolve_sender_participant_locked(sender_text)
+                if resolved in voter_set:
+                    voter = resolved
+            if voter is not None:
+                voted.add(voter)
+        return voted >= voter_set
+
+    def consensus_complete(self, conversation_id: int) -> bool:
+        """True when every current non-judge member has voted [DONE].
+
+        Votes are sentinel messages stored after the last reset point
+        (see ``consensus_votes_reset``). Returns False for conversations
+        that are not in consensus mode. Raises KeyError for an unknown
+        conversation.
+        """
+        cid = int(conversation_id)
+        with self._lock:
+            row = self.connection.execute(
+                "SELECT routing_mode, judge_participant FROM conversations "
+                "WHERE id = ?",
+                (cid,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(f"unknown conversation {conversation_id}")
+            try:
+                mode = routing.validate_routing_mode(
+                    row["routing_mode"] or routing.DEFAULT_ROUTING_MODE
+                )
+            except ValueError:
+                mode = routing.DEFAULT_ROUTING_MODE
+            if mode != "consensus":
+                return False
+            members = [
+                entry["participant_id"]
+                for entry in self._list_participants_locked(cid)
+            ]
+            judge_value = row["judge_participant"]
+            judge_text = (
+                str(judge_value).strip() if judge_value else None
+            ) or None
+            return self._is_consensus_complete_locked(cid, members, judge_text)
+
     # -- remote MCP settings ----------------------------------------------------
 
     def get_remote_settings(self) -> dict[str, Any]:
@@ -1073,9 +1270,10 @@ class BridgeStore:
 
         Omitting ``routing_mode`` (or passing None) keeps the current
         mode. Omitting ``judge_participant`` keeps the stored judge;
-        passing None explicitly clears it. Judge mode requires a
-        non-null judge who is a registered participant and a member
-        of the conversation.
+        passing None explicitly clears it. Judge and consensus modes
+        require a non-null judge who is a registered participant and
+        a member of the conversation. Switching into consensus resets
+        its done votes to messages stored afterwards.
         """
         with self._lock:
             row = self.connection.execute(
@@ -1116,15 +1314,36 @@ class BridgeStore:
                         f"judge participant {next_judge!r} is not a member "
                         f"of conversation {conversation_id}"
                     )
-            if next_mode == "judge" and next_judge is None:
+            if next_mode in ("judge", "consensus") and next_judge is None:
                 raise ValueError(
-                    "judge_participant is required for judge routing mode"
+                    "judge_participant is required for "
+                    f"{next_mode} routing mode"
                 )
+            try:
+                previous_mode = routing.validate_routing_mode(
+                    row["routing_mode"] or routing.DEFAULT_ROUTING_MODE
+                )
+            except ValueError:
+                previous_mode = routing.DEFAULT_ROUTING_MODE
+            stored_judge = row["judge_participant"]
+            previous_judge = (
+                str(stored_judge).strip() if stored_judge else None
+            ) or None
             self.connection.execute(
                 "UPDATE conversations SET routing_mode = ?, "
                 "judge_participant = ?, updated_at = ? WHERE id = ?",
                 (next_mode, next_judge, _utc_now(), int(conversation_id)),
             )
+            if next_mode == "consensus" and (
+                previous_mode != "consensus" or previous_judge != next_judge
+            ):
+                self._set_consensus_state_locked(
+                    int(conversation_id),
+                    reset_after_id=self._max_message_id_locked(
+                        int(conversation_id)
+                    ),
+                    synthesized_after_id=0,
+                )
         conversation = self.get_conversation(int(conversation_id))
         assert conversation is not None
         return conversation
@@ -1215,9 +1434,10 @@ class BridgeStore:
                     raise ValueError(
                         f"unknown participant {pid_text!r} in member_roles"
                     )
-            if normalized_routing == "judge" and judge_text is None:
+            if normalized_routing in ("judge", "consensus") and judge_text is None:
                 raise ValueError(
-                    "judge_participant is required for judge routing mode"
+                    "judge_participant is required for "
+                    f"{normalized_routing} routing mode"
                 )
             if judge_text is not None:
                 agent_row = self.connection.execute(
@@ -1279,6 +1499,281 @@ class BridgeStore:
                 conversations.append(conversation)
         return conversations
 
+    def fork_conversation(
+        self, conversation_id: int, upto_message_id: int
+    ) -> dict[str, Any]:
+        """Fork a conversation at ``upto_message_id`` and return the copy.
+
+        Copies title (with `` (fork)`` appended unless already present),
+        channel, project, status, routing mode, judge, kickoff flag,
+        max turns, members with roles and positions, and messages with
+        id up to the fork point. Copied messages keep sender, recipient,
+        kind, status, body, timestamps, and to_participant; approval
+        state resets to None and reply_to is remapped into the fork.
+        The fork starts with auto_relay off and zero turns used, and a
+        consensus fork starts a fresh vote round. An upto id beyond the
+        last message clamps to the last message.
+
+        Raises KeyError for an unknown conversation and ValueError when
+        upto_message_id is not an integer, the conversation has no
+        messages, or it precedes the first message.
+        """
+        if isinstance(upto_message_id, bool) or not isinstance(
+            upto_message_id, int
+        ):
+            raise ValueError("upto_message_id must be an integer")
+        cid = int(conversation_id)
+        with self._lock:
+            conv = self.connection.execute(
+                f"SELECT {_CONVERSATION_COLUMNS} FROM conversations WHERE id = ?",
+                (cid,),
+            ).fetchone()
+            if conv is None:
+                raise KeyError(f"unknown conversation {conversation_id}")
+            message_rows = self.connection.execute(
+                f"SELECT {_MESSAGE_COLUMNS} FROM messages "
+                "WHERE conversation_id = ? ORDER BY id ASC",
+                (cid,),
+            ).fetchall()
+            if not message_rows:
+                raise ValueError(
+                    "conversation has no messages to fork from "
+                    f"(upto_message_id {upto_message_id})"
+                )
+            first_id = int(message_rows[0]["id"])
+            last_id = int(message_rows[-1]["id"])
+            if upto_message_id < first_id:
+                raise ValueError(
+                    f"upto_message_id {upto_message_id} precedes the first "
+                    f"message {first_id} of conversation {cid}"
+                )
+            effective_upto = min(int(upto_message_id), last_id)
+            copied_rows = [
+                row for row in message_rows if int(row["id"]) <= effective_upto
+            ]
+            member_rows = self.connection.execute(
+                "SELECT participant_id, position, joined_at, role "
+                "FROM conversation_participants WHERE conversation_id = ? "
+                "ORDER BY position ASC, joined_at ASC, participant_id ASC",
+                (cid,),
+            ).fetchall()
+            title_text = str(conv["title"] or "")
+            if not title_text.endswith(" (fork)"):
+                title_text = f"{title_text} (fork)"
+            try:
+                routing_mode_value = routing.validate_routing_mode(
+                    conv["routing_mode"] or routing.DEFAULT_ROUTING_MODE
+                )
+            except ValueError:
+                routing_mode_value = routing.DEFAULT_ROUTING_MODE
+            judge_value = conv["judge_participant"]
+            judge_text = (
+                str(judge_value).strip() if judge_value else None
+            ) or None
+            status_text = str(conv["status"] or "open")
+            if status_text == "deleted":
+                status_text = "open"
+            now = _utc_now()
+            self.connection.execute("BEGIN IMMEDIATE")
+            try:
+                cursor = self.connection.execute(
+                    "INSERT INTO conversations(project_id, title, channel, "
+                    "status, created_by, created_at, updated_at, auto_relay, "
+                    "max_turns, auto_turns_used, kickoff_first, routing_mode, "
+                    "judge_participant) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?, ?, ?)",
+                    (
+                        conv["project_id"],
+                        title_text,
+                        str(conv["channel"] or "shared"),
+                        status_text,
+                        conv["created_by"],
+                        now,
+                        now,
+                        _effective_max(conv["max_turns"]),
+                        1 if conv["kickoff_first"] else 0,
+                        routing_mode_value,
+                        judge_text,
+                    ),
+                )
+                new_id = int(cursor.lastrowid)
+                for member in member_rows:
+                    self.connection.execute(
+                        "INSERT INTO conversation_participants("
+                        "conversation_id, participant_id, position, "
+                        "joined_at, role) VALUES (?, ?, ?, ?, ?)",
+                        (
+                            new_id,
+                            str(member["participant_id"]),
+                            int(member["position"]),
+                            str(member["joined_at"] or now),
+                            member["role"],
+                        ),
+                    )
+                id_map: dict[int, int] = {}
+                for row in copied_rows:
+                    old_id = int(row["id"])
+                    old_reply = row["reply_to"]
+                    new_reply = (
+                        id_map.get(int(old_reply))
+                        if old_reply is not None
+                        else None
+                    )
+                    message_cursor = self.connection.execute(
+                        "INSERT INTO messages(conversation_id, sender, "
+                        "recipient, kind, body, reply_to, status, "
+                        "created_at, to_participant, approval_state) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
+                        (
+                            new_id,
+                            row["sender"],
+                            row["recipient"],
+                            row["kind"],
+                            row["body"],
+                            new_reply,
+                            row["status"],
+                            row["created_at"],
+                            row["to_participant"],
+                        ),
+                    )
+                    id_map[old_id] = int(message_cursor.lastrowid)
+                if routing_mode_value == "consensus" and copied_rows:
+                    self._set_consensus_state_locked(
+                        new_id,
+                        reset_after_id=id_map[int(copied_rows[-1]["id"])],
+                        synthesized_after_id=0,
+                    )
+                self.connection.execute("COMMIT")
+            except BaseException:
+                try:
+                    self.connection.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+                raise
+        fork = self.get_conversation(new_id)
+        assert fork is not None
+        return fork
+
+    def participant_metrics(self, conversation_id: int) -> list[dict[str, Any]]:
+        """Return per-member message metrics in join order.
+
+        Each entry has participant_id, display_label, role,
+        message_count, last_reply_at, avg_reply_gap_seconds, and
+        last_gap_seconds. A reply gap pairs a message addressed to the
+        participant (to_participant or recipient naming them) with
+        their next message in the conversation; both gaps are None
+        when there is no such pair. Raises KeyError for an unknown
+        conversation.
+        """
+        cid = int(conversation_id)
+        with self._lock:
+            conv = self.connection.execute(
+                "SELECT id FROM conversations WHERE id = ?", (cid,)
+            ).fetchone()
+            if conv is None:
+                raise KeyError(f"unknown conversation {conversation_id}")
+            participants = self._list_participants_locked(cid)
+            member_ids = [
+                entry["participant_id"] for entry in participants
+            ]
+            member_set = set(member_ids)
+            rows = self.connection.execute(
+                "SELECT id, sender, recipient, created_at, to_participant "
+                "FROM messages WHERE conversation_id = ? ORDER BY id ASC",
+                (cid,),
+            ).fetchall()
+            own: dict[str, list[tuple[int, str]]] = {
+                pid: [] for pid in member_ids
+            }
+            incoming: dict[str, list[tuple[int, Any]]] = {
+                pid: [] for pid in member_ids
+            }
+            for row in rows:
+                message_id = int(row["id"])
+                sender_text = str(row["sender"] or "")
+                sender_pid: str | None = None
+                if sender_text in member_set:
+                    sender_pid = sender_text
+                else:
+                    resolved = self._resolve_sender_participant_locked(
+                        sender_text
+                    )
+                    if resolved in member_set:
+                        sender_pid = resolved
+                if sender_pid is not None:
+                    own[sender_pid].append(
+                        (message_id, str(row["created_at"]))
+                    )
+                targets: set[str] = set()
+                to_value = row["to_participant"]
+                to_text = str(to_value).strip() if to_value else ""
+                if to_text in member_set:
+                    targets.add(to_text)
+                recipient_value = row["recipient"]
+                recipient_text = (
+                    str(recipient_value).strip() if recipient_value else ""
+                )
+                if recipient_text and recipient_text != "*":
+                    if recipient_text in member_set:
+                        targets.add(recipient_text)
+                    else:
+                        resolved_recipient = (
+                            self._resolve_sender_participant_locked(
+                                recipient_text
+                            )
+                        )
+                        if resolved_recipient in member_set:
+                            targets.add(resolved_recipient)
+                for target in targets:
+                    incoming[target].append(
+                        (message_id, row["created_at"])
+                    )
+            metrics: list[dict[str, Any]] = []
+            for entry in participants:
+                pid = entry["participant_id"]
+                own_rows = own.get(pid, [])
+                pairs: list[tuple[int, int, float]] = []
+                for incoming_id, incoming_at in incoming.get(pid, []):
+                    incoming_time = _parse_timestamp(incoming_at)
+                    if incoming_time is None:
+                        continue
+                    for own_id, own_at in own_rows:
+                        if own_id <= incoming_id:
+                            continue
+                        own_time = _parse_timestamp(own_at)
+                        if own_time is not None:
+                            pairs.append(
+                                (
+                                    own_id,
+                                    incoming_id,
+                                    (own_time - incoming_time).total_seconds(),
+                                )
+                            )
+                        break
+                pairs_sorted = sorted(pairs, key=lambda p: (p[0], p[1]))
+                if pairs_sorted:
+                    avg_gap: float | None = sum(
+                        gap for _, _, gap in pairs_sorted
+                    ) / len(pairs_sorted)
+                    last_gap: float | None = pairs_sorted[-1][2]
+                else:
+                    avg_gap = None
+                    last_gap = None
+                metrics.append(
+                    {
+                        "participant_id": pid,
+                        "display_label": entry["display_label"],
+                        "role": entry["role"],
+                        "message_count": len(own_rows),
+                        "last_reply_at": (
+                            own_rows[-1][1] if own_rows else None
+                        ),
+                        "avg_reply_gap_seconds": avg_gap,
+                        "last_gap_seconds": last_gap,
+                    }
+                )
+            return metrics
+
     def delete_conversation(self, conversation_id: int) -> dict | None:
         """Soft-delete a conversation, keeping its rows for recovery."""
         with self._lock:
@@ -1313,8 +1808,8 @@ class BridgeStore:
                 raise ValueError("max_turns must be an integer between 1 and 50")
         with self._lock:
             row = self.connection.execute(
-                "SELECT auto_relay, max_turns, auto_turns_used, kickoff_first "
-                "FROM conversations WHERE id = ?",
+                "SELECT auto_relay, max_turns, auto_turns_used, kickoff_first, "
+                "routing_mode FROM conversations WHERE id = ?",
                 (int(conversation_id),),
             ).fetchone()
             if row is None:
@@ -1335,6 +1830,23 @@ class BridgeStore:
                 (1 if next_relay else 0, next_max, next_used,
                  1 if next_kickoff else 0, _utc_now(), int(conversation_id)),
             )
+            if reset_turns and next_relay:
+                try:
+                    current_mode = routing.validate_routing_mode(
+                        row["routing_mode"] or routing.DEFAULT_ROUTING_MODE
+                    )
+                except ValueError:
+                    current_mode = routing.DEFAULT_ROUTING_MODE
+                if current_mode == "consensus":
+                    # A Continue that restarts Auto-Talk with a fresh
+                    # turn counter also starts a fresh consensus round.
+                    self._set_consensus_state_locked(
+                        int(conversation_id),
+                        reset_after_id=self._max_message_id_locked(
+                            int(conversation_id)
+                        ),
+                        synthesized_after_id=0,
+                    )
         conversation = self.get_conversation(int(conversation_id))
         assert conversation is not None
         return conversation
@@ -1476,10 +1988,33 @@ class BridgeStore:
                     sender_member = sender_resolvable
                 elif sender_text in members_before:
                     sender_member = sender_text
+            is_consensus = routing_mode_value == "consensus"
+            consensus_synthesizer = judge_participant_value
+            if is_consensus and consensus_synthesizer is None and members_before:
+                consensus_synthesizer = members_before[0]
             is_judge_sender = bool(
-                routing_mode_value == "judge"
+                routing_mode_value in ("judge", "consensus")
                 and judge_participant_value
                 and sender_member == judge_participant_value
+            ) or bool(
+                is_consensus
+                and judge_participant_value is None
+                and consensus_synthesizer
+                and sender_member == consensus_synthesizer
+            )
+            is_done_sentinel = bool(
+                is_consensus
+                and not is_user
+                and sender_member is not None
+                and routing.is_done_sentinel(body)
+            )
+            consensus_complete_before = bool(
+                is_consensus
+                and self._is_consensus_complete_locked(
+                    int(conversation_id),
+                    members_before,
+                    judge_participant_value,
+                )
             )
             recipient_participant: str | None = None
             recipient_text = (
@@ -1488,7 +2023,7 @@ class BridgeStore:
                 else ""
             )
             if (
-                routing_mode_value == "judge"
+                routing_mode_value in ("judge", "consensus")
                 and not participant_text
                 and recipient_text
                 and recipient_text != "*"
@@ -1508,7 +2043,7 @@ class BridgeStore:
                 >= _effective_max(conv["max_turns"])
             )
             is_judge_nonmember_plain = bool(
-                routing_mode_value == "judge"
+                routing_mode_value in ("judge", "consensus")
                 and not is_user
                 and not participant_text
                 and sender_member is None
@@ -1517,7 +2052,7 @@ class BridgeStore:
                 and not sender_text.startswith("remote-mcp")
             )
             is_judge_member_broadcast = bool(
-                routing_mode_value == "judge"
+                routing_mode_value in ("judge", "consensus")
                 and not is_user
                 and not participant_text
                 and sender_member is not None
@@ -1525,12 +2060,23 @@ class BridgeStore:
                 and recipient_participant is None
             )
             is_judge_plain = bool(
-                routing_mode_value == "judge"
+                routing_mode_value in ("judge", "consensus")
                 and not is_user
                 and not participant_text
                 and recipient_participant is None
                 and (is_judge_sender or is_judge_nonmember_plain)
             )
+            is_consensus_late_member = bool(
+                is_consensus
+                and not is_user
+                and not participant_text
+                and sender_member is not None
+                and not is_judge_sender
+                and recipient_participant is None
+                and not is_done_sentinel
+                and consensus_complete_before
+            )
+            consensus_synthesis_delivered = False
             effective_target = recipient_participant or participant_text
             if (
                 not effective_target
@@ -1591,7 +2137,18 @@ class BridgeStore:
             ):
                 effective_target = members_before[0]
                 is_kickoff = True
-            if is_judge_member_broadcast:
+            if is_consensus_late_member:
+                # A non-sentinel member reply after consensus completed
+                # is a late reply: hold it for approval, spend no turn.
+                stored_to_participant = None
+                approval_state = "pending_approval"
+                recipient_empty = effective_recipient is None or (
+                    isinstance(effective_recipient, str)
+                    and not effective_recipient.strip()
+                )
+                if recipient_empty:
+                    effective_recipient = "*"
+            elif is_judge_member_broadcast:
                 stored_to_participant = None
                 approval_state = None
                 recipient_empty = effective_recipient is None or (
@@ -1617,6 +2174,12 @@ class BridgeStore:
                     approval_state = (
                         "pending_approval" if needs_approval else None
                     )
+                if (
+                    is_consensus
+                    and consensus_complete_before
+                    and approval_state is None
+                ):
+                    consensus_synthesis_delivered = True
                 stored_to_participant = None
                 recipient_empty = effective_recipient is None or (
                     isinstance(effective_recipient, str)
@@ -1734,6 +2297,14 @@ class BridgeStore:
                 "UPDATE conversations SET updated_at = ? WHERE id = ?",
                 (now, int(conversation_id)),
             )
+            if consensus_synthesis_delivered:
+                self.connection.execute(
+                    "UPDATE conversations SET auto_relay = 0 WHERE id = ?",
+                    (int(conversation_id),),
+                )
+                self._set_consensus_state_locked(
+                    int(conversation_id), synthesized_after_id=mid
+                )
             row = self.connection.execute(
                 f"SELECT {_MESSAGE_COLUMNS} FROM messages WHERE id = ?",
                 (mid,),

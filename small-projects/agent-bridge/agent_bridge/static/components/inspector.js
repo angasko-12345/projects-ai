@@ -79,7 +79,42 @@ function firstWords(text, count) {
 function routingModeText(mode) {
   if (mode === "mention") return "Hub: replies go to the first chat";
   if (mode === "judge") return "Everyone replies, judge combines";
+  if (mode === "consensus") return "Consensus: everyone replies, [DONE] ends, judge wraps up";
   return "Take turns (round-robin)";
+}
+function patchState(patch) {
+  const state = resolveState();
+  const store = ctx.store || (typeof window !== "undefined" && window.AB && window.AB.store);
+  if (store && typeof store.set === "function" && store.state === state) store.set(patch);
+  else Object.assign(state, patch);
+}
+function relativeTime(value, nowMs) {
+  if (!value) return "never";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  const now = typeof nowMs === "number" ? nowMs : Date.now();
+  let seconds = Math.floor((now - date.getTime()) / 1000);
+  if (seconds < 0) seconds = 0;
+  if (seconds < 5) return "just now";
+  if (seconds < 60) return seconds + "s ago";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return minutes + "m ago";
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours + "h ago";
+  const days = Math.floor(hours / 24);
+  return days + "d ago";
+}
+function formatGapSeconds(value) {
+  if (value === null || value === undefined || value === "") return "n/a";
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "n/a";
+  return String(Math.round(n * 10) / 10) + "s";
+}
+function metricsLineText(metric, label) {
+  const name = label || metric.display_label || metric.participant_id || "Chat tab";
+  const count = metric.message_count !== undefined && metric.message_count !== null ? Number(metric.message_count) : 0;
+  const last = metric.last_reply_at ? relativeTime(metric.last_reply_at) : "never";
+  return String(name) + " \u00b7 " + count + " replies \u00b7 last " + last + " \u00b7 avg gap " + formatGapSeconds(metric.avg_reply_gap_seconds);
 }
 
 // ---------- Drawer state ----------
@@ -87,6 +122,9 @@ let inspectorIsOpen = false;
 let lastRenderKey = "";
 let renderingInspector = false;
 const inspectorCache = { conversationId: null, messages: [], fetched: false };
+let metricsCache = { conversationId: null, participants: [] };
+let inspectorForkArmed = false;
+let inspectorForkTimerId = null;
 
 function persistInspectorOpen(open) {
   try { localStorage.setItem(INSPECTOR_STORAGE_KEY, open ? "1" : "0"); } catch { void 0; }
@@ -159,6 +197,121 @@ async function inspectorMessages(conversation, forceFetch) {
   }
 }
 
+async function loadInspectorMetrics(conversation) {
+  if (!conversation || conversation.id === undefined || conversation.id === null) return [];
+  try {
+    const data = await api("/api/conversations/" + encodeURIComponent(conversation.id) + "/metrics");
+    const participants = Array.isArray(data) ? data : (data && Array.isArray(data.participants) ? data.participants : []);
+    metricsCache = { conversationId: conversation.id, participants: participants };
+    return participants;
+  } catch {
+    metricsCache = { conversationId: conversation.id, participants: [] };
+    return [];
+  }
+}
+function lastInspectorMessage(conversation) {
+  const state = resolveState();
+  if (Array.isArray(state.threadMessages) && state.threadMessages.length) return state.threadMessages[state.threadMessages.length - 1];
+  if (conversation && String(inspectorCache.conversationId) === String(conversation.id) && inspectorCache.messages.length) {
+    return inspectorCache.messages[inspectorCache.messages.length - 1];
+  }
+  return null;
+}
+function updateInspectorForkButton() {
+  const button = el("inspectorForkButton");
+  if (!button) return;
+  const conversation = selectedConversation();
+  const last = conversation ? lastInspectorMessage(conversation) : null;
+  const ready = Boolean(conversation && last && last.id !== undefined && last.id !== null && String(last.id) !== "");
+  button.disabled = !ready;
+  if (ready) button.title = "Fork chat from here";
+}
+function resetInspectorForkButton() {
+  inspectorForkArmed = false;
+  if (inspectorForkTimerId) {
+    clearTimeout(inspectorForkTimerId);
+    inspectorForkTimerId = null;
+  }
+  const button = el("inspectorForkButton");
+  if (button) {
+    button.textContent = "Fork";
+    button.classList.remove("is-armed");
+  }
+}
+async function forkFromLastInspectorMessage(button) {
+  const conversation = selectedConversation();
+  const feedback = el("inspectorFeedback");
+  const last = conversation ? lastInspectorMessage(conversation) : null;
+  if (!conversation || !last || last.id === undefined || last.id === null || String(last.id) === "") {
+    if (feedback) showFeedback(feedback, "Open a conversation with messages first, then fork it.", "is-error");
+    return false;
+  }
+  const shared = ab("forkFromMessage");
+  if (shared) return shared(last.id, button, feedback);
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Forking";
+  }
+  try {
+    const data = await api("/api/conversations/" + encodeURIComponent(conversation.id) + "/fork", {
+      method: "POST",
+      body: { upto_message_id: last.id }
+    });
+    const created = data && data.conversation ? data.conversation : data;
+    const newId = created && created.id !== undefined ? created.id : null;
+    if (newId === null) throw new Error("The server reply did not include the new chat.");
+    const loadConvs = ab("loadConversations");
+    if (loadConvs) await loadConvs({ quiet: true });
+    patchState({ selectedConversationId: newId });
+    const loadThread = ab("loadThread");
+    if (loadThread) await loadThread({ quiet: false });
+    if (feedback) showFeedback(feedback, "Fork created and selected.", "is-success");
+    return true;
+  } catch (error) {
+    if (feedback) showFeedback(feedback, "Fork was not created. Cause: " + error.message + " Next action: check the server connection in the header, then select Fork again and confirm.", "is-error");
+    return false;
+  } finally {
+    if (button) {
+      button.textContent = "Fork";
+      button.disabled = false;
+      button.classList.remove("is-armed");
+    }
+  }
+}
+async function handleInspectorForkClick() {
+  const button = el("inspectorForkButton");
+  const feedback = el("inspectorFeedback");
+  if (!button || button.disabled) return false;
+  if (!inspectorForkArmed) {
+    inspectorForkArmed = true;
+    button.textContent = "Click again to fork";
+    button.classList.add("is-armed");
+    if (feedback) showFeedback(feedback, "Chat not forked yet. Select Fork again within 5 seconds to create a copy up to the last message.", "is-approval");
+    inspectorForkTimerId = setTimeout(function () { resetInspectorForkButton(); }, 5000);
+    return false;
+  }
+  if (inspectorForkTimerId) {
+    clearTimeout(inspectorForkTimerId);
+    inspectorForkTimerId = null;
+  }
+  inspectorForkArmed = false;
+  button.classList.remove("is-armed");
+  return forkFromLastInspectorMessage(button);
+}
+export function handleInspectorLiveEvent(payload) {
+  if (!inspectorIsOpen) return false;
+  if (!payload || typeof payload.type !== "string") return false;
+  if (payload.type !== "conversation" && payload.type !== "message" && payload.type !== "relay") return false;
+  const conversation = selectedConversation();
+  if (!conversation) return false;
+  const targetId = payload.conversation_id !== undefined ? payload.conversation_id
+    : payload.conversationId !== undefined ? payload.conversationId
+    : payload.conversation && payload.conversation.id !== undefined ? payload.conversation.id
+    : null;
+  if (targetId !== null && targetId !== undefined && String(targetId) !== String(conversation.id)) return false;
+  renderInspector(true);
+  return true;
+}
 async function postInspectorRole(participantId, label, select) {
   const feedback = el("inspectorFeedback");
   const shared = ab("postParticipantRole");
@@ -195,7 +348,7 @@ async function postInspectorRole(participantId, label, select) {
 }
 
 // ---------- Rendering ----------
-function renderInspectorParticipants(conversation, container, labels) {
+function renderInspectorParticipants(conversation, container, labels, metrics) {
   const entries = conversation && Array.isArray(conversation.participants) ? conversation.participants : [];
   if (!entries.length) {
     clearNode(container);
@@ -224,6 +377,12 @@ function renderInspectorParticipants(conversation, container, labels) {
     select.addEventListener("change", function () { postInspectorRole(participantId, label, select); });
     row.appendChild(select);
     container.appendChild(row);
+    const metric = (Array.isArray(metrics) ? metrics : []).find(function (item) {
+      return String(item.participant_id || item.id || "") === String(participantId);
+    });
+    if (metric) {
+      container.appendChild(make("p", "entry-meta inspector-metric-line", metricsLineText(metric, metric.display_label || label)));
+    }
   }
   if (!container.children.length) {
     container.appendChild(make("p", "empty-note", "No participants in this conversation yet."));
@@ -310,6 +469,8 @@ export async function renderInspector(forceFetch) {
     contextBox.appendChild(make("p", "empty-note", "No attached context yet."));
     clearNode(routingBox);
     routingBox.appendChild(make("p", "empty-note", "No routing information yet."));
+    metricsCache = { conversationId: null, participants: [] };
+    updateInspectorForkButton();
     lastRenderKey = "none";
     return;
   }
@@ -334,9 +495,12 @@ export async function renderInspector(forceFetch) {
   try {
     const messages = await inspectorMessages(conversation, Boolean(forceFetch));
     if (String((selectedConversation() || {}).id || "") !== String(conversation.id)) return;
-    renderInspectorParticipants(conversation, participantsBox, labels);
+    const metrics = await loadInspectorMetrics(conversation);
+    if (String((selectedConversation() || {}).id || "") !== String(conversation.id)) return;
+    renderInspectorParticipants(conversation, participantsBox, labels, metrics);
     renderInspectorContext(messages, contextBox, labels);
     renderInspectorRouting(conversation, messages, routingBox, labels);
+    updateInspectorForkButton();
   } finally {
     renderingInspector = false;
   }
@@ -363,6 +527,9 @@ export function initInspector(els, deps) {
   if (toggle) toggle.addEventListener("click", function () { toggleInspector(); });
   const closeBtn = el("inspectorClose");
   if (closeBtn) closeBtn.addEventListener("click", function () { closeInspector(); });
+  const forkBtn = el("inspectorForkButton");
+  if (forkBtn) forkBtn.addEventListener("click", function () { handleInspectorForkClick(); });
+  updateInspectorForkButton();
   if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
     document.addEventListener("keydown", handleInspectorKeydown);
   }
@@ -382,11 +549,18 @@ export function initInspector(els, deps) {
     closeInspector: closeInspector,
     toggleInspector: toggleInspector,
     isInspectorOpen: isInspectorOpen,
-    renderInspector: renderInspector
+    renderInspector: renderInspector,
+    handleInspectorLiveEvent: handleInspectorLiveEvent,
+    loadInspectorMetrics: loadInspectorMetrics,
+    relativeTime: relativeTime,
+    metricsLineText: metricsLineText,
+    routingModeText: routingModeText
   };
   register(apiObj);
   void showFeedback;
   return apiObj;
 }
+
+export { relativeTime, metricsLineText, routingModeText, loadInspectorMetrics };
 
 export default initInspector;
