@@ -1,9 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { renderMarkdown } from "../../agent_bridge/static/lib/markdown.mjs";
+import {
+  createStore,
+  createAppState,
+  nextLoaderSeq as directNextLoaderSeq,
+  loaderIsCurrent as directLoaderIsCurrent
+} from "../../agent_bridge/static/lib/state.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const extensionDir = path.resolve(here, "..");
@@ -362,50 +370,91 @@ class FakeEventSource {
   }
 }
 
-function loadApp(options) {
+// The app entry, lib files, and components are native ES modules. The
+// browser loads them as type="module" scripts, where a .js file may
+// contain ESM syntax. Node treats .js as CommonJS unless the nearest
+// package says otherwise, so this harness copies the static tree into a
+// fresh temp directory with .mjs extensions (rewriting only the app
+// copy's component import specifiers) and dynamically imports that copy.
+// A fresh directory per loadApp call gives every test a fresh module
+// graph (fresh state, loader sequences, and live-events client), exactly
+// like the old vm sandbox. Fake globals are installed before import so
+// top-level component and app code sees the same document, timers,
+// storage, EventSource, and fetch the vm sandbox used to provide.
+// Assertions below are unchanged; only the load path moved.
+function copyStaticTree(workDir) {
+  const staticDir = path.dirname(appJsPath);
+  mkdirSync(path.join(workDir, "lib"), { recursive: true });
+  mkdirSync(path.join(workDir, "components"), { recursive: true });
+  for (const name of ["state.mjs", "dom.mjs", "api.mjs", "markdown.mjs"]) {
+    writeFileSync(
+      path.join(workDir, "lib", name),
+      readFileSync(path.join(staticDir, "lib", name), "utf8")
+    );
+  }
+  for (const name of ["sidebar.js", "chat-stage.js", "composer.js", "waiting.js", "connections.js", "tasks.js"]) {
+    const target = name.replace(/\.js$/, ".mjs");
+    writeFileSync(
+      path.join(workDir, "components", target),
+      readFileSync(path.join(staticDir, "components", name), "utf8")
+    );
+  }
+  const appSource = readFileSync(appJsPath, "utf8").replace(
+    /from(\s+)(["'])\.\/(components\/[^"']+)\.js\2/g,
+    "from$1$2./$3.mjs$2"
+  );
+  writeFileSync(path.join(workDir, "app.mjs"), appSource);
+}
+
+async function loadApp(options) {
   const opts = options || {};
   FakeEventSource.instances = [];
   const timers = fakeTimers();
   const fetchCalls = [];
-  const source = readFileSync(appJsPath, "utf8")
-    + "\n" + readFileSync(path.join(path.dirname(appJsPath), "app-chats.js"), "utf8")
-    + "\n" + readFileSync(path.join(path.dirname(appJsPath), "app-connections.js"), "utf8");
-  const sandbox = Object.assign(timers, {
-    console: console,
-    URL: URL,
-    AbortController: AbortController,
-    document: {
-      addEventListener: function () {},
-      activeElement: null,
-      hidden: false,
-      createElement: function (tag) { return stubElement(tag); },
-      createTextNode: function (text) { return { textContent: String(text) }; },
-      getElementById: function () { return null; },
-      execCommand: function () { return false; }
-    },
-    EventSource: FakeEventSource,
-    fetch: async function (url, fetchOptions) {
-      fetchCalls.push({ url: String(url), options: fetchOptions });
-      if (opts.fetchImpl) return opts.fetchImpl(url, fetchOptions);
-      return jsonResponse({});
-    }
-  });
-  const api = loadScript(
-    source,
-    sandbox,
-    [
-      "isValidTunnelHost", "tunnelMcpUrl", "updateTunnelPill", "connectLiveEvents",
-      "state", "elements", "api", "loadTabData", "loadConversations", "loadThread",
-      "loadRelayPending", "loadTasks", "loadToken", "armPairing", "armTokenRemask",
-      "rebuildSelect", "saveComposerDraft", "restoreComposerDraft", "setTaskStatus",
-      "nextLoaderSeq", "loaderIsCurrent"
-    ],
-    "app.js"
-  );
-  api.__timers = timers;
-  api.__fetchCalls = fetchCalls;
-  api.__document = sandbox.document;
-  return api;
+  const storageData = {};
+  const documentStub = {
+    addEventListener: function () {},
+    activeElement: null,
+    hidden: false,
+    createElement: function (tag) { return stubElement(tag); },
+    createTextNode: function (text) { return { textContent: String(text) }; },
+    createDocumentFragment: function () { return stubElement("#document-fragment"); },
+    getElementById: function () { return null; },
+    execCommand: function () { return false; }
+  };
+  globalThis.document = documentStub;
+  globalThis.window = globalThis;
+  delete globalThis.AB;
+  delete globalThis.ABComponents;
+  globalThis.localStorage = {
+    getItem: function (key) { return key in storageData ? storageData[key] : null; },
+    setItem: function (key, value) { storageData[key] = String(value); },
+    removeItem: function (key) { delete storageData[key]; }
+  };
+  globalThis.EventSource = FakeEventSource;
+  globalThis.fetch = async function (url, fetchOptions) {
+    fetchCalls.push({ url: String(url), options: fetchOptions });
+    if (opts.fetchImpl) return opts.fetchImpl(url, fetchOptions);
+    return jsonResponse({});
+  };
+  globalThis.setTimeout = timers.setTimeout;
+  globalThis.clearTimeout = timers.clearTimeout;
+  globalThis.setInterval = timers.setInterval;
+  globalThis.clearInterval = timers.clearInterval;
+  const tmpBase = existsSync("D:\\tmp") ? "D:\\tmp" : os.tmpdir();
+  const workDir = mkdtempSync(path.join(tmpBase, "ab-esm-"));
+  try {
+    copyStaticTree(workDir);
+    const ns = await import(pathToFileURL(path.join(workDir, "app.mjs")).href);
+    if (typeof ns.wireComponents === "function") ns.wireComponents();
+    const api = Object.assign({}, globalThis.ABComponents || {}, globalThis.AB || {}, ns);
+    api.__timers = timers;
+    api.__fetchCalls = fetchCalls;
+    api.__document = documentStub;
+    return api;
+  } finally {
+    try { rmSync(workDir, { recursive: true, force: true }); } catch { void 0; }
+  }
 }
 
 function loadContent() {
@@ -722,8 +771,8 @@ test("background handleRelayApi allows only the reply report call", async functi
   }
 });
 
-test("app isValidTunnelHost mirrors the server bare hostname rule", function () {
-  const api = loadApp();
+test("app isValidTunnelHost mirrors the server bare hostname rule", async function () {
+  const api = await loadApp();
   const valid = ["abc.trycloudflare.com", "abc.trycloudflare.com:443", "tunnel.example.co.uk", "localhost"];
   const invalid = [
     "",
@@ -745,8 +794,8 @@ test("app isValidTunnelHost mirrors the server bare hostname rule", function () 
   for (const value of invalid) assert.equal(api.isValidTunnelHost(value), false, value);
 });
 
-test("app tunnelMcpUrl accepts only plain https /mcp URLs or a validated host", function () {
-  const api = loadApp();
+test("app tunnelMcpUrl accepts only plain https /mcp URLs or a validated host", async function () {
+  const api = await loadApp();
   assert.equal(
     api.tunnelMcpUrl({ url: "https://abc.trycloudflare.com/mcp", tunnel_host: null }),
     "https://abc.trycloudflare.com/mcp"
@@ -769,8 +818,8 @@ test("app tunnelMcpUrl accepts only plain https /mcp URLs or a validated host", 
   assert.equal(api.tunnelMcpUrl({ url: null, tunnel_host: "https://example.com" }), "");
 });
 
-test("app updateTunnelPill hides the copy button for an invalid tunnel URL", function () {
-  const api = loadApp();
+test("app updateTunnelPill hides the copy button for an invalid tunnel URL", async function () {
+  const api = await loadApp();
   api.elements.tunnelPillText = { textContent: "" };
   api.elements.tunnelPillDot = { className: "" };
   api.elements.copyGeminiHeaderButton = { hidden: false };
@@ -796,8 +845,8 @@ test("app updateTunnelPill hides the copy button for an invalid tunnel URL", fun
   assert.equal(api.elements.copyGeminiHeaderButton.hidden, false);
 });
 
-test("app live events reconnects with backoff after an error and resets on message", function () {
-  const api = loadApp();
+test("app live events reconnects with backoff after an error and resets on message", async function () {
+  const api = await loadApp();
   api.connectLiveEvents();
   api.connectLiveEvents();
   assert.equal(FakeEventSource.instances.length, 1);
@@ -1311,7 +1360,7 @@ test("G3 sidepanel api uses a 20s abort-signal timeout", async function () {
 test("G1 app loadTabData is single-flight and reruns when dirtied", async function () {
   let conversationCalls = 0;
   let releaseFirst = null;
-  const api = loadApp({
+  const api = await loadApp({
     fetchImpl: async function (url) {
       if (String(url).includes("/api/conversations")) {
         conversationCalls += 1;
@@ -1342,8 +1391,8 @@ test("G1 app loadTabData is single-flight and reruns when dirtied", async functi
   assert.equal(api.state.tabLoadInFlight, false);
 });
 
-test("G1 app loader seq counters reject stale results", function () {
-  const api = loadApp();
+test("G1 app loader seq counters reject stale results", async function () {
+  const api = await loadApp();
   const first = api.nextLoaderSeq("conversations");
   const second = api.nextLoaderSeq("conversations");
   assert.equal(api.loaderIsCurrent("conversations", first), false);
@@ -1351,7 +1400,7 @@ test("G1 app loader seq counters reject stale results", function () {
 });
 
 test("G4 app relay loader keeps existing DOM on error", async function () {
-  const api = loadApp({
+  const api = await loadApp({
     fetchImpl: async function () { return jsonResponse({ error: "down" }, false, 500); }
   });
   api.elements.relayStatus = stubElement("p");
@@ -1364,8 +1413,8 @@ test("G4 app relay loader keeps existing DOM on error", async function () {
   assert.equal(api.elements.relayEmpty.hidden, false);
 });
 
-test("G5 app rebuildSelect skips a focused select", function () {
-  const api = loadApp();
+test("G5 app rebuildSelect skips a focused select", async function () {
+  const api = await loadApp();
   const select = stubElement("select");
   const initial = stubElement("option");
   initial.value = "a";
@@ -1382,8 +1431,8 @@ test("G5 app rebuildSelect skips a focused select", function () {
   assert.equal(select.options[0].textContent, "X");
 });
 
-test("G5 app composer drafts are kept per conversation", function () {
-  const api = loadApp();
+test("G5 app composer drafts are kept per conversation", async function () {
+  const api = await loadApp();
   api.elements.composeBody = { value: "draft one" };
   api.state.selectedConversationId = "1";
   api.saveComposerDraft();
@@ -1397,7 +1446,7 @@ test("G5 app composer drafts are kept per conversation", function () {
 });
 
 test("G3 app api defaults to a 20s timeout and tunnel start uses 90s", async function () {
-  const api = loadApp();
+  const api = await loadApp();
   await api.api("/api/health");
   assert.ok(api.__fetchCalls[0].options.signal);
   assert.equal(api.__fetchCalls[0].options.signal.aborted, false);
@@ -1407,7 +1456,7 @@ test("G3 app api defaults to a 20s timeout and tunnel start uses 90s", async fun
 });
 
 test("G6 app loadToken keeps the old value on error", async function () {
-  const api = loadApp({
+  const api = await loadApp({
     fetchImpl: async function () { return jsonResponse({ error: "down" }, false, 500); }
   });
   api.elements.tokenField = { value: "old-token", type: "password" };
@@ -1418,7 +1467,7 @@ test("G6 app loadToken keeps the old value on error", async function () {
 });
 
 test("G6 app token remasks after 30s when shown", async function () {
-  const api = loadApp({
+  const api = await loadApp({
     fetchImpl: async function () { return jsonResponse({ token: "new-token" }); }
   });
   api.elements.tokenField = { value: "", type: "text" };
@@ -1434,7 +1483,7 @@ test("G6 app token remasks after 30s when shown", async function () {
 });
 
 test("G6 app pairing code clears after 120s", async function () {
-  const api = loadApp({
+  const api = await loadApp({
     fetchImpl: async function () { return jsonResponse({ code: "123456" }); }
   });
   api.elements.allowExtensionButton = { disabled: false };
@@ -1450,7 +1499,7 @@ test("G6 app pairing code clears after 120s", async function () {
 
 test("G7 app task status disables the whole row while saving", async function () {
   let releaseStatus = null;
-  const api = loadApp({
+  const api = await loadApp({
     fetchImpl: async function (url) {
       if (String(url).includes("/status")) {
         return new Promise(function (resolve) {
@@ -1476,10 +1525,349 @@ test("G7 app task status disables the whole row while saving", async function ()
 });
 
 test("G7 app submit busy guards are wired in the form handlers", function () {
-  const source = readFileSync(appJsPath, "utf8");
+  const staticDir = path.dirname(appJsPath);
+  const componentNames = ["sidebar.js", "chat-stage.js", "composer.js", "waiting.js", "connections.js", "tasks.js"];
+  const source = readFileSync(appJsPath, "utf8")
+    + "\n" + componentNames.map(function (name) {
+      return readFileSync(path.join(staticDir, "components", name), "utf8");
+    }).join("\n");
   for (const flag of ["newConversationBusy", "registerAgentBusy", "createTaskBusy", "addContextBusy", "apiSendBusy"]) {
     assert.ok(source.includes(flag), flag);
-    assert.ok(source.includes("state." + flag + " = true"), flag + " set");
-    assert.ok(source.includes("state." + flag + " = false"), flag + " reset");
+    assert.ok(
+      source.includes("state." + flag + " = true") || source.includes(flag + ": true"),
+      flag + " set"
+    );
+    assert.ok(
+      source.includes("state." + flag + " = false") || source.includes(flag + ": false"),
+      flag + " reset"
+    );
   }
+});
+
+// ---- ES module lib series (markdown, state store, api paths) ----
+
+class FakeTextNode {
+  constructor(text) {
+    this.nodeType = 3;
+    this.textContent = String(text);
+    this.children = [];
+  }
+}
+
+class FakeElementNode {
+  constructor(tag) {
+    this.tagName = String(tag).toUpperCase();
+    this.nodeType = 1;
+    this.children = [];
+    this.attributes = {};
+    this.dataset = {};
+    this.style = {};
+    this.className = "";
+    this.listeners = {};
+    this.parentNode = null;
+    this.ownText = "";
+  }
+
+  get textContent() {
+    if (this.children.length) {
+      return this.children.map(function (child) { return child.textContent; }).join("");
+    }
+    return this.ownText;
+  }
+
+  set textContent(value) {
+    this.ownText = String(value);
+    this.children = [];
+  }
+
+  appendChild(child) {
+    this.children.push(child);
+    if (child) child.parentNode = this;
+    return child;
+  }
+
+  setAttribute(name, value) {
+    this.attributes[String(name)] = String(value);
+  }
+
+  getAttribute(name) {
+    const key = String(name);
+    return key in this.attributes ? this.attributes[key] : null;
+  }
+
+  addEventListener(type, fn) {
+    if (!this.listeners[type]) this.listeners[type] = [];
+    this.listeners[type].push(fn);
+  }
+
+  click() {
+    for (const fn of this.listeners.click || []) fn({ target: this });
+  }
+}
+
+class FakeFragmentNode {
+  constructor() {
+    this.nodeType = 11;
+    this.children = [];
+  }
+
+  appendChild(child) {
+    this.children.push(child);
+    return child;
+  }
+
+  get textContent() {
+    return this.children.map(function (child) { return child.textContent; }).join("");
+  }
+}
+
+function makeFakeDocument() {
+  return {
+    createElement: function (tag) { return new FakeElementNode(tag); },
+    createTextNode: function (text) { return new FakeTextNode(text); },
+    createDocumentFragment: function () { return new FakeFragmentNode(); }
+  };
+}
+
+function withFakeDocument(fn) {
+  const previous = globalThis.document;
+  globalThis.document = makeFakeDocument();
+  try {
+    return fn();
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
+}
+
+function collectByTag(node, tagName, found) {
+  const out = found || [];
+  const children = node && node.children ? node.children : [];
+  for (const child of children) {
+    if (child.tagName === tagName) out.push(child);
+    collectByTag(child, tagName, out);
+  }
+  return out;
+}
+
+function collectAllElements(node, found) {
+  const out = found || [];
+  const children = node && node.children ? node.children : [];
+  for (const child of children) {
+    out.push(child);
+    collectAllElements(child, out);
+  }
+  return out;
+}
+
+test("markdown renders a script tag as plain text", function () {
+  withFakeDocument(function () {
+    const fragment = renderMarkdown("<script>alert(1)</script>");
+    assert.equal(collectByTag(fragment, "SCRIPT").length, 0);
+    assert.ok(fragment.textContent.includes("<script>alert(1)</script>"));
+  });
+});
+
+test("markdown renders an img onerror payload as plain text with no handler attributes", function () {
+  withFakeDocument(function () {
+    const fragment = renderMarkdown('<img src="x" onerror="alert(1)">');
+    assert.equal(collectByTag(fragment, "IMG").length, 0);
+    for (const node of collectAllElements(fragment)) {
+      if (node.attributes) assert.equal("onerror" in node.attributes, false);
+    }
+    assert.ok(fragment.textContent.includes('<img src="x" onerror="alert(1)">'));
+  });
+});
+
+test("markdown links with unsafe schemes become plain text", function () {
+  withFakeDocument(function () {
+    const payloads = [
+      "[click](javascript:alert(1))",
+      "[click](JAVASCRIPT:alert(1))",
+      "[click]( javascript:alert(1) )",
+      "[click](data:text/html;base64,PHNjcmlwdD4=)",
+      "[click](vbscript:msgbox)",
+      "[click](ftp://example.com/file)",
+      "[click](/local/path)"
+    ];
+    for (const payload of payloads) {
+      const fragment = renderMarkdown(payload);
+      assert.equal(collectByTag(fragment, "A").length, 0, payload);
+      assert.ok(fragment.textContent.includes("click"), payload);
+      assert.equal(fragment.textContent.includes("javascript:"), false, payload);
+    }
+  });
+});
+
+test("markdown allows http, https, and mailto links", function () {
+  withFakeDocument(function () {
+    const cases = [
+      ["[site](https://example.com/page)", "https://example.com/page", "site"],
+      ["[site](http://example.com/page)", "http://example.com/page", "site"],
+      ["[mail](mailto:someone@example.com)", "mailto:someone@example.com", "mail"]
+    ];
+    for (const [input, expected, label] of cases) {
+      const fragment = renderMarkdown(input);
+      const anchors = collectByTag(fragment, "A");
+      assert.equal(anchors.length, 1, input);
+      assert.equal(anchors[0].href, expected, input);
+      assert.equal(anchors[0].getAttribute("href"), expected, input);
+      assert.equal(anchors[0].textContent, label, input);
+    }
+  });
+});
+
+test("markdown keeps html entities as literal text", function () {
+  withFakeDocument(function () {
+    const fragment = renderMarkdown("&lt;script&gt;alert(1)&lt;/script&gt; and &amp; more");
+    assert.equal(collectByTag(fragment, "SCRIPT").length, 0);
+    assert.ok(fragment.textContent.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+    assert.ok(fragment.textContent.includes("&amp; more"));
+  });
+});
+
+test("markdown fenced code keeps markup as code text", function () {
+  withFakeDocument(function () {
+    const fragment = renderMarkdown(["```html", "<script>alert(1)</script>", "<b>bold</b>", "```"].join("\n"));
+    assert.equal(collectByTag(fragment, "SCRIPT").length, 0);
+    assert.equal(collectByTag(fragment, "B").length, 0);
+    const codeNodes = collectByTag(fragment, "CODE");
+    assert.equal(codeNodes.length, 1);
+    assert.equal(codeNodes[0].textContent, "<script>alert(1)</script>\n<b>bold</b>");
+    const labels = collectByTag(fragment, "SPAN");
+    assert.ok(labels.some(function (node) { return node.textContent === "html"; }));
+  });
+});
+
+test("markdown unclosed fence still renders the code block", function () {
+  withFakeDocument(function () {
+    const fragment = renderMarkdown("```js\nlet x = 1;\nlet y = 2;");
+    const codeNodes = collectByTag(fragment, "CODE");
+    assert.equal(codeNodes.length, 1);
+    assert.equal(codeNodes[0].textContent, "let x = 1;\nlet y = 2;");
+  });
+});
+
+test("markdown repeated fences render separate blocks and the following paragraph", function () {
+  withFakeDocument(function () {
+    const input = ["```txt", "first", "```", "", "between", "", "```py", "second", "```"].join("\n");
+    const fragment = renderMarkdown(input);
+    const codeNodes = collectByTag(fragment, "CODE");
+    assert.equal(codeNodes.length, 2);
+    assert.equal(codeNodes[0].textContent, "first");
+    assert.equal(codeNodes[1].textContent, "second");
+    assert.ok(fragment.textContent.includes("between"));
+    assert.equal(collectByTag(fragment, "BUTTON").length, 2);
+  });
+});
+
+test("markdown code copy button calls onCopy with the code text and the button", function () {
+  withFakeDocument(function () {
+    const calls = [];
+    const fragment = renderMarkdown("```python\nprint('hi')\n```", {
+      onCopy: function (codeText, button) { calls.push({ codeText: codeText, button: button }); }
+    });
+    const buttons = collectByTag(fragment, "BUTTON");
+    assert.equal(buttons.length, 1);
+    buttons[0].click();
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].codeText, "print('hi')");
+    assert.equal(calls[0].button, buttons[0]);
+  });
+});
+
+test("markdown source has no html injection sinks", function () {
+  const source = readFileSync(
+    path.resolve(here, "..", "..", "agent_bridge", "static", "lib", "markdown.mjs"),
+    "utf8"
+  );
+  for (const sink of ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("]) {
+    assert.equal(source.includes(sink), false, sink);
+  }
+});
+
+test("markdown renders headings lists quotes and inline marks", function () {
+  withFakeDocument(function () {
+    const input = [
+      "# Title",
+      "",
+      "Some **bold** and *italic* and `code` text.",
+      "",
+      "- one",
+      "- two",
+      "",
+      "1. first",
+      "2. second",
+      "",
+      "> quoted line"
+    ].join("\n");
+    const fragment = renderMarkdown(input);
+    assert.equal(collectByTag(fragment, "H1")[0].textContent, "Title");
+    assert.equal(collectByTag(fragment, "STRONG")[0].textContent, "bold");
+    assert.equal(collectByTag(fragment, "EM")[0].textContent, "italic");
+    assert.equal(collectByTag(fragment, "CODE")[0].textContent, "code");
+    assert.equal(collectByTag(fragment, "LI").length, 4);
+    assert.equal(collectByTag(fragment, "BLOCKQUOTE").length, 1);
+    assert.ok(collectByTag(fragment, "BLOCKQUOTE")[0].textContent.includes("quoted line"));
+  });
+});
+
+test("markdown huge input renders quickly", function () {
+  withFakeDocument(function () {
+    const chunk = "Hello **world** this is `code` and a [link](https://example.com). ";
+    const input = chunk.repeat(Math.ceil((110 * 1024) / chunk.length));
+    assert.ok(input.length > 100 * 1024);
+    const started = Date.now();
+    const fragment = renderMarkdown(input);
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed < 2000, "render took " + elapsed + "ms");
+    assert.ok(fragment.textContent.includes("Hello"));
+    assert.ok(collectByTag(fragment, "STRONG").length > 100);
+  });
+});
+
+test("state createStore merges patches notifies and unsubscribes", function () {
+  const store = createStore({ count: 1, label: "a" });
+  const seen = [];
+  const unsubscribe = store.subscribe(function (value) { seen.push(Object.assign({}, value)); });
+  store.set({ count: 2 });
+  assert.equal(store.get().count, 2);
+  assert.equal(store.get().label, "a");
+  assert.equal(store.select("count"), 2);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].count, 2);
+  unsubscribe();
+  store.set({ count: 3 });
+  assert.equal(seen.length, 1);
+});
+
+test("state createAppState keeps one live plain object reference", function () {
+  const store = createAppState();
+  const before = store.state;
+  assert.equal(store.get(), before);
+  before.selectedConversationId = "42";
+  assert.equal(store.get().selectedConversationId, "42");
+  store.set({ taskFilter: "open" });
+  assert.equal(store.state, before);
+  assert.equal(store.get(), before);
+  assert.equal(store.select("taskFilter"), "open");
+  assert.equal(store.state.activeTab, "chats");
+});
+
+test("state loader seq helpers count per name", function () {
+  const first = directNextLoaderSeq("direct-harness-loader");
+  const second = directNextLoaderSeq("direct-harness-loader");
+  assert.equal(second, first + 1);
+  assert.equal(directLoaderIsCurrent("direct-harness-loader", first), false);
+  assert.equal(directLoaderIsCurrent("direct-harness-loader", second), true);
+});
+
+test("app tunnel start and stop paths use a 90s timeout by path rule", async function () {
+  const api = await loadApp();
+  await api.api("/api/remote/tunnel/start", { method: "POST", body: {} });
+  assert.ok(api.__timers.scheduled.some(function (entry) { return entry.ms === 90000; }));
+  await api.api("/api/remote/tunnel/stop", { method: "POST", body: {} });
+  assert.ok(api.__timers.scheduled.some(function (entry) { return entry.ms === 90000; }));
+  await api.api("/api/health");
+  assert.ok(api.__timers.scheduled.some(function (entry) { return entry.ms === 20000; }));
 });

@@ -1,0 +1,834 @@
+// Agent Bridge chat stage component.
+// Owns: thread chrome, markdown message rendering, auto controls,
+// turn progress, routing and roles controls.
+// ES module. Talks only to the locked lib contract plus window registries.
+import { api, copyText } from "../lib/api.mjs";
+import { nextLoaderSeq, loaderIsCurrent } from "../lib/state.mjs";
+import { renderMarkdown } from "../lib/markdown.mjs";
+import {
+  make, clearNode, setNote, setFeedback, showFeedback, rebuildSelect,
+  formatTime, friendlyChannel, friendlySender, buildAgentLabelMap,
+  participantLabel, renderParticipantPills as libRenderParticipantPills
+} from "../lib/dom.mjs";
+
+const ROLE_OPTIONS = [
+  { value: "", label: "None" },
+  { value: "architect", label: "Architect" },
+  { value: "critic", label: "Critic" },
+  { value: "coder", label: "Coder" },
+  { value: "fact_checker", label: "Fact-Checker" },
+  { value: "judge", label: "Judge" }
+];
+const ROUTING_OPTIONS = [
+  { value: "round_robin", label: "Take turns (round-robin)" },
+  { value: "mention", label: "Hub: replies go to the first chat" },
+  { value: "judge", label: "Everyone replies, judge combines" }
+];
+
+let ctx = { els: {}, deps: {}, store: null, state: null };
+
+function byId(id) {
+  return typeof document !== "undefined" ? document.getElementById(id) : null;
+}
+
+function resolveState() {
+  if (ctx.state) return ctx.state;
+  if (ctx.store && ctx.store.state) return ctx.store.state;
+  if (typeof window !== "undefined" && window.AB) {
+    if (window.AB.state) return window.AB.state;
+    if (window.AB.store && window.AB.store.state) return window.AB.store.state;
+  }
+  return {};
+}
+function patchState(patch) {
+  const state = resolveState();
+  const store = ctx.store || (typeof window !== "undefined" && window.AB && window.AB.store);
+  if (store && typeof store.set === "function" && store.state === state) store.set(patch);
+  else Object.assign(state, patch);
+}
+function el(id) {
+  if (ctx.els && ctx.els[id]) return ctx.els[id];
+  return byId(id);
+}
+function identity() {
+  if (ctx.deps && typeof ctx.deps.identity === "function") return ctx.deps.identity();
+  const input = el("identityInput");
+  const value = input ? String(input.value || "").trim() : "";
+  return value || "user";
+}
+function ab(name) {
+  if (typeof window !== "undefined" && window.ABComponents && typeof window.ABComponents[name] === "function") return window.ABComponents[name];
+  if (ctx.deps && typeof ctx.deps[name] === "function") return ctx.deps[name];
+  if (typeof window !== "undefined" && window.AB && typeof window.AB[name] === "function") return window.AB[name];
+  return null;
+}
+function register(apiObj) {
+  if (typeof window !== "undefined") window.ABComponents = Object.assign({}, window.ABComponents || {}, apiObj);
+}
+function agentLabels() {
+  const state = resolveState();
+  try { return buildAgentLabelMap(state.agents); } catch { return buildAgentLabelMap(); }
+}
+function selectedConversation() {
+  const fn = ab("selectedConversation");
+  // Prefer the sidebar registry copy; it reads the same live state.
+  const state = resolveState();
+  const list = Array.isArray(state.conversations) ? state.conversations : [];
+  const found = list.find(function (item) { return String(item.id) === String(state.selectedConversationId); }) || null;
+  if (found) return found;
+  void fn;
+  return null;
+}
+function routingBadgeText(mode) {
+  if (mode === "mention") return "Hub";
+  if (mode === "judge") return "Judge combines";
+  return "Taking turns";
+}
+function updateRoutingBadge(mode) {
+  const node = el("routingBadge");
+  if (!node) return;
+  node.textContent = routingBadgeText(mode);
+}
+function updateTurnProgress(conversation) {
+  const bar = el("turnProgress");
+  const fill = el("turnProgressFill");
+  const has = Boolean(conversation);
+  if (bar) bar.hidden = !has;
+  if (!has) return;
+  const max = Number(conversation.max_turns || 5);
+  const used = Number(conversation.auto_turns_used || 0);
+  const pct = max > 0 ? Math.max(0, Math.min(100, Math.round((used / max) * 100))) : 0;
+  if (fill) fill.style.width = pct + "%";
+  if (bar) {
+    bar.setAttribute("aria-valuenow", String(used));
+    bar.setAttribute("aria-valuemax", String(max));
+    bar.setAttribute("aria-label", "Turn " + used + " of " + max);
+  }
+}
+function participantEntryId(entry) {
+  if (typeof entry === "string") return entry;
+  if (!entry) return "";
+  return String(entry.participant_id || entry.id || entry.name || "");
+}
+function participantEntryLabel(entry, labelMap) {
+  const labels = labelMap instanceof Map ? labelMap : agentLabels();
+  const label = participantLabel(entry, labels);
+  const id = participantEntryId(entry);
+  if (!label) return "Chat tab";
+  if (label === id && label.indexOf("tab:") === 0) return "Chat tab";
+  if (label.indexOf("tab:") === 0 && labels.has(label)) return labels.get(label);
+  return label;
+}
+function conversationParticipantEntries(conversation) {
+  return conversation && Array.isArray(conversation.participants) ? conversation.participants : [];
+}
+function agentOnlineForText(text) {
+  const state = resolveState();
+  const agents = Array.isArray(state.agents) ? state.agents : [];
+  const wanted = String(text || "").trim().toLowerCase();
+  if (!wanted) return null;
+  for (const agent of agents) {
+    const candidates = [
+      agent.display_label, agent.name, agent.participant_id
+    ].filter(Boolean).map(function (v) { return String(v).toLowerCase(); });
+    if (candidates.includes(wanted)) {
+      if (typeof agent.online === "boolean") return agent.online;
+      return null;
+    }
+  }
+  return null;
+}
+function augmentPillsWithPresence(container) {
+  if (!container || !container.children) return;
+  for (const pill of Array.from(container.children)) {
+    const text = String(pill.textContent || "").trim();
+    const online = agentOnlineForText(text);
+    if (online === null) continue;
+    if (pill.querySelector && pill.querySelector(".participant-dot")) continue;
+    const dot = make("span", "dot participant-dot " + (online ? "dot-green" : "dot-gray"));
+    dot.setAttribute("aria-hidden", "true");
+    pill.appendChild(document.createTextNode(" "));
+    pill.appendChild(dot);
+    pill.appendChild(document.createTextNode(" " + (online ? "Online" : "Offline")));
+    pill.title = online ? "Online" : "Offline";
+  }
+}
+function renderParticipantPillsLocal(conversation, fallbackLabels, labelMap) {
+  const container = el("participantList");
+  if (!container) return;
+  const labelsByTab = labelMap instanceof Map ? labelMap : agentLabels();
+  let labels = [];
+  if (conversation && Array.isArray(conversation.participants) && conversation.participants.length) {
+    labels = conversation.participants.map(function (entry) {
+      return participantLabel(entry, labelsByTab);
+    });
+  } else if (Array.isArray(fallbackLabels) && fallbackLabels.length) {
+    labels = fallbackLabels.slice();
+  }
+  const seen = new Set();
+  const unique = [];
+  for (const label of labels) {
+    const text = String(label || "");
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    unique.push(text);
+  }
+  clearNode(container);
+  for (const text of unique) {
+    const pill = make("span", "participant");
+    pill.appendChild(document.createTextNode(text));
+    const online = agentOnlineForText(text);
+    if (online !== null) {
+      const dot = make("span", "dot participant-dot " + (online ? "dot-green" : "dot-gray"));
+      dot.setAttribute("aria-hidden", "true");
+      pill.appendChild(document.createTextNode(" "));
+      pill.appendChild(dot);
+      pill.appendChild(document.createTextNode(" " + (online ? "Online" : "Offline")));
+      pill.title = online ? "Online" : "Offline";
+    }
+    container.appendChild(pill);
+  }
+  container.hidden = unique.length === 0;
+}
+function renderParticipantPills(conversation, fallbackLabels, labelMap) {
+  const container = el("participantList");
+  if (!container) return;
+  if (typeof libRenderParticipantPills === "function") {
+    try {
+      libRenderParticipantPills(conversation, fallbackLabels, labelMap);
+      const labelsByTab = labelMap instanceof Map ? labelMap : agentLabels();
+      let expected = [];
+      if (conversation && Array.isArray(conversation.participants) && conversation.participants.length) {
+        expected = conversation.participants.map(function (e) { return participantLabel(e, labelsByTab); }).filter(Boolean);
+      } else if (Array.isArray(fallbackLabels) && fallbackLabels.length) {
+        expected = fallbackLabels.slice();
+      }
+      const gotText = container.textContent || "";
+      const first = expected[0] ? String(expected[0]) : "";
+      if (container.children && container.children.length && (!first || gotText.includes(first))) {
+        augmentPillsWithPresence(container);
+        return;
+      }
+    } catch { void 0; }
+  }
+  renderParticipantPillsLocal(conversation, fallbackLabels, labelMap);
+}
+async function postParticipantRole(participantId, select) {
+  const conversation = selectedConversation();
+  if (!conversation || !select) return false;
+  const previous = select.dataset.previousRole || "";
+  const roleValue = select.value ? select.value : null;
+  const label = select.dataset.label || "";
+  select.disabled = true;
+  const fb = el("rolesFeedback");
+  if (fb) setFeedback(fb, "", "");
+  try {
+    const data = await api("/api/conversations/" + encodeURIComponent(conversation.id) + "/participants/" + encodeURIComponent(participantId) + "/role", {
+      method: "POST",
+      body: { role: roleValue }
+    });
+    const list = Array.isArray(data) ? data : (data && Array.isArray(data.participants) ? data.participants : null);
+    if (list) {
+      conversation.participants = list;
+      const renderConvs = ab("renderConversations");
+      if (renderConvs) renderConvs();
+      if (Array.isArray(conversation.participants) && conversation.participants.length) {
+        renderParticipantPills(conversation, null, agentLabels());
+      }
+    }
+    select.dataset.previousRole = select.value;
+    if (fb) setFeedback(fb, label ? "Role saved for " + label + "." : "Role saved.", "is-success");
+    return true;
+  } catch (error) {
+    select.value = previous;
+    if (fb) {
+      setFeedback(fb, "Role was not saved. Cause: " + error.message + " Next action: check the server connection in the header, then pick the role again.", "is-error");
+    }
+    return false;
+  } finally {
+    select.disabled = false;
+  }
+}
+function renderRolesPanel(conversation) {
+  const panel = el("rolesPanel");
+  const list = el("rolesList");
+  if (!panel || !list) return;
+  const entries = conversationParticipantEntries(conversation);
+  if (!conversation || !entries.length) {
+    panel.hidden = true;
+    clearNode(list);
+    return;
+  }
+  panel.hidden = false;
+  if (list.contains(document.activeElement)) return;
+  clearNode(list);
+  const labels = agentLabels();
+  for (const entry of entries) {
+    const participantId = participantEntryId(entry);
+    if (!participantId) continue;
+    const label = participantEntryLabel(entry, labels);
+    const row = make("div", "role-row");
+    row.appendChild(make("span", "role-name", label));
+    const select = document.createElement("select");
+    const safeId = "role-for-" + participantId.replace(/[^A-Za-z0-9_-]/g, "-");
+    select.id = safeId;
+    select.setAttribute("aria-label", "Role for " + label);
+    select.dataset.participantId = participantId;
+    select.dataset.label = label;
+    rebuildSelect(select, ROLE_OPTIONS, false);
+    const roleValue = entry && typeof entry === "object" && entry.role ? String(entry.role) : "";
+    select.value = ROLE_OPTIONS.some(function (item) { return item.value === roleValue; }) ? roleValue : "";
+    select.dataset.previousRole = select.value;
+    select.addEventListener("change", function () { postParticipantRole(participantId, select); });
+    row.appendChild(select);
+    list.appendChild(row);
+  }
+  panel.hidden = list.children.length === 0;
+}
+function renderRoutingControls(conversation) {
+  const copyBtn = el("copySummaryButton");
+  if (copyBtn) copyBtn.disabled = !conversation;
+  const hint = el("composeHint");
+  if (hint) hint.hidden = !(conversation && conversationParticipantEntries(conversation).length >= 2);
+  const modeSelect = el("routingModeSelect");
+  if (!modeSelect) {
+    renderRolesPanel(conversation);
+    return;
+  }
+  const has = Boolean(conversation);
+  const mode = conversation && conversation.routing_mode ? String(conversation.routing_mode) : "round_robin";
+  modeSelect.disabled = !has;
+  if (document.activeElement !== modeSelect && ROUTING_OPTIONS.some(function (item) { return item.value === mode; })) {
+    modeSelect.value = mode;
+  }
+  const effectiveMode = modeSelect.value || mode;
+  updateRoutingBadge(effectiveMode);
+  const judgeSelect = el("chatJudgeSelect");
+  if (judgeSelect && document.activeElement !== judgeSelect) {
+    const entries = conversationParticipantEntries(conversation);
+    const labels = agentLabels();
+    const preferred = conversation && conversation.judge_participant ? String(conversation.judge_participant) : judgeSelect.value;
+    rebuildSelect(judgeSelect, entries.map(function (entry) {
+      return { value: participantEntryId(entry), label: participantEntryLabel(entry, labels) };
+    }).filter(function (item) { return item.value; }), false);
+    if (preferred && Array.from(judgeSelect.options).some(function (item) { return item.value === preferred; })) {
+      judgeSelect.value = preferred;
+    } else if (entries.length) {
+      judgeSelect.value = judgeSelect.options[0] ? judgeSelect.options[0].value : "";
+    }
+    judgeSelect.disabled = !has;
+  }
+  const judgeField = el("chatJudgeField");
+  if (judgeField) judgeField.hidden = !(has && effectiveMode === "judge");
+  renderRolesPanel(conversation);
+}
+async function postRoutingMode() {
+  const conversation = selectedConversation();
+  const modeSelect = el("routingModeSelect");
+  if (!conversation || !modeSelect) return false;
+  const mode = modeSelect.value || "round_robin";
+  let judgeId = null;
+  const judgeSelect = el("chatJudgeSelect");
+  if (mode === "judge") {
+    judgeId = judgeSelect && judgeSelect.value ? String(judgeSelect.value) : "";
+    if (!judgeId) {
+      showFeedback(el("routingFeedback"), "Choose who combines the replies first, then pick Everyone replies, judge combines.", "is-error");
+      return false;
+    }
+  }
+  const body = { routing_mode: mode };
+  if (mode === "judge") body.judge_participant = judgeId;
+  modeSelect.disabled = true;
+  if (judgeSelect) judgeSelect.disabled = true;
+  try {
+    const data = await api("/api/conversations/" + encodeURIComponent(conversation.id) + "/routing", { method: "POST", body: body });
+    const updated = data && data.conversation ? data.conversation : data;
+    if (updated && updated.id !== undefined) {
+      applyConversationUpdate(updated);
+    } else {
+      const loadConvs = ab("loadConversations");
+      if (loadConvs) await loadConvs({ quiet: true });
+    }
+    if (mode === "judge" && judgeId) {
+      try {
+        await api("/api/conversations/" + encodeURIComponent(conversation.id) + "/participants/" + encodeURIComponent(judgeId) + "/role", { method: "POST", body: { role: "judge" } });
+        const refreshed = selectedConversation();
+        if (refreshed && Array.isArray(refreshed.participants)) {
+          for (const entry of refreshed.participants) {
+            if (entry && typeof entry === "object" && participantEntryId(entry) === judgeId) entry.role = "judge";
+          }
+          renderRolesPanel(refreshed);
+        }
+      } catch (roleError) {
+        showFeedback(el("routingFeedback"), "How replies work saved, but the Judge role could not be set. Cause: " + roleError.message + " Next action: open Roles below and set that chat to Judge.", "is-error");
+        renderRoutingControls(selectedConversation());
+        return true;
+      }
+    }
+    showFeedback(el("routingFeedback"), "How replies work saved.", "is-success");
+    renderRoutingControls(selectedConversation());
+    return true;
+  } catch (error) {
+    showFeedback(el("routingFeedback"), "How replies work was not saved. Cause: " + error.message + " Next action: check the server connection in the header, then pick the setting again.", "is-error");
+    renderRoutingControls(selectedConversation());
+    return false;
+  } finally {
+    if (modeSelect) modeSelect.disabled = !selectedConversation();
+    if (judgeSelect) judgeSelect.disabled = !selectedConversation();
+  }
+}
+function buildMarkdownSummary(conversation) {
+  const state = resolveState();
+  const title = conversation && conversation.title ? String(conversation.title) : "Conversation";
+  const labels = agentLabels();
+  const messages = Array.isArray(state.threadMessages) ? state.threadMessages : [];
+  let out = "# " + title + "\n\n";
+  const parts = [];
+  for (const message of messages) {
+    parts.push("**" + friendlySender(message.sender || "", labels) + ":** " + String(message.body || ""));
+  }
+  out += parts.join("\n\n");
+  return out;
+}
+async function copyMarkdownSummary() {
+  const state = resolveState();
+  const conversation = selectedConversation();
+  const fb = el("copySummaryFeedback");
+  if (!conversation) {
+    if (fb) setFeedback(fb, "Select a conversation first, then copy the summary.", "is-error");
+    return;
+  }
+  if (!Array.isArray(state.threadMessages) || !state.threadMessages.length) {
+    if (fb) setFeedback(fb, "No messages to copy yet. Open a conversation with messages first.", "is-error");
+    return;
+  }
+  const markdown = buildMarkdownSummary(conversation);
+  await copyText(markdown, fb, "Summary copied.", el("composeBody"));
+}
+function renderThreadEmpty(message) {
+  patchState({ threadMessages: [] });
+  const titleEl = el("threadTitle");
+  if (titleEl) titleEl.textContent = "No conversation selected";
+  const metaEl = el("threadMeta");
+  if (metaEl) metaEl.textContent = "Select a conversation from the list to read its messages.";
+  const list = el("threadMessages");
+  if (list) clearNode(list);
+  const participants = el("participantList");
+  if (participants) {
+    clearNode(participants);
+    participants.hidden = true;
+  }
+  renderAutoControls(null);
+  renderRoutingControls(null);
+  const updateLaunch = ab("updateLaunchControls");
+  if (updateLaunch) updateLaunch();
+  const status = el("threadStatus");
+  if (status) setNote(status, message || "No thread loaded yet.", false);
+  const submit = el("composeSubmit");
+  if (submit) submit.disabled = true;
+  const note = el("composeNote");
+  if (note) note.textContent = "Select a conversation before sending.";
+  const apiCtx = el("apiSendContext");
+  if (apiCtx) apiCtx.textContent = "No conversation selected, so this send will not be attached to a thread.";
+}
+function updateThreadChrome(conversation) {
+  if (!conversation) return;
+  const titleEl = el("threadTitle");
+  if (titleEl) titleEl.textContent = conversation.title || ("Conversation " + conversation.id);
+  const parts = [];
+  if (conversation.channel) parts.push(friendlyChannel(conversation.channel));
+  if (conversation.project_id !== undefined && conversation.project_id !== null && conversation.project_id !== "") {
+    parts.push("Project: " + conversation.project_id);
+  }
+  const updated = conversation.updated_at || conversation.created_at;
+  if (updated) parts.push("Updated: " + formatTime(updated));
+  const metaEl = el("threadMeta");
+  if (metaEl) metaEl.textContent = parts.join(". ");
+  const submit = el("composeSubmit");
+  if (submit) submit.disabled = false;
+  const note = el("composeNote");
+  if (note) {
+    note.textContent = "Sending as " + identity() + " in the selected conversation."
+      + (conversation.kickoff_first && Array.isArray(conversation.participants) && conversation.participants.length
+        ? " Your messages go to " + participantEntryLabel(conversation.participants[0], agentLabels()) + " first, then they take turns."
+        : "");
+  }
+  const apiCtx = el("apiSendContext");
+  if (apiCtx) apiCtx.textContent = "Selected conversation: " + (conversation.title || conversation.id) + ". The API reply will be attached to this thread if the server returns one.";
+  if (Array.isArray(conversation.participants) && conversation.participants.length) {
+    renderParticipantPills(conversation, null, agentLabels());
+  }
+  renderAutoControls(conversation);
+  renderRoutingControls(conversation);
+  const updateLaunch = ab("updateLaunchControls");
+  if (updateLaunch) updateLaunch();
+}
+function renderAutoControls(conversation) {
+  const state = resolveState();
+  const has = Boolean(conversation);
+  const autoState = conversation ? String(conversation.auto_state || "off").toLowerCase() : "off";
+  const maxTurns = conversation ? Number(conversation.max_turns || 5) : 5;
+  const used = conversation ? Number(conversation.auto_turns_used || 0) : 0;
+  const autoToggle = el("autoToggle");
+  if (autoToggle) {
+    autoToggle.checked = Boolean(conversation && conversation.auto_relay);
+    autoToggle.disabled = !has;
+  }
+  const kickFirst = el("kickoffFirstToggle");
+  if (kickFirst) {
+    kickFirst.checked = Boolean(conversation && conversation.kickoff_first);
+    kickFirst.disabled = !has;
+  }
+  const maxInput = el("maxTurnsInput");
+  if (maxInput) {
+    maxInput.disabled = !has;
+    if (document.activeElement !== maxInput) maxInput.value = String(maxTurns);
+  }
+  const counter = el("turnCounter");
+  if (counter) counter.textContent = "Turn " + used + "/" + maxTurns;
+  const stopBtn = el("stopAutoButton");
+  if (stopBtn) {
+    stopBtn.hidden = !(has && (autoState === "on" || autoState === "paused"));
+    stopBtn.disabled = !has;
+  }
+  const deleteBtn = el("deleteChatButton");
+  if (deleteBtn) {
+    const armedForThis = has && state.deleteArmed && String(state.deleteConversationId) === String(conversation.id);
+    if ((!has || (state.deleteArmed && !armedForThis)) && typeof ab("resetDeleteChatButton") === "function") {
+      ab("resetDeleteChatButton")();
+    }
+    deleteBtn.disabled = !has || Boolean(state.deleteBusy);
+  }
+  const kickBtn = el("kickoffButton");
+  if (kickBtn) kickBtn.disabled = !has;
+  const pauseBanner = el("pauseBanner");
+  if (pauseBanner) pauseBanner.hidden = !(has && autoState === "paused");
+  const pauseText = el("pauseBannerText");
+  if (pauseText) pauseText.textContent = "Auto-Talk paused at the turn limit (" + used + "/" + maxTurns + "). Continue to restart the counter, or Stop to end it.";
+  updateTurnProgress(conversation);
+  const extendBtn = el("extendTurnsButton");
+  if (extendBtn) {
+    extendBtn.hidden = !has;
+    extendBtn.disabled = !has || maxTurns >= 50;
+    extendBtn.textContent = "+2 Turns";
+  }
+  const pauseBtn = el("pauseAutoButton");
+  if (pauseBtn) {
+    pauseBtn.hidden = !(has && autoState === "on");
+    pauseBtn.disabled = !has;
+    pauseBtn.textContent = "Pause";
+  }
+  const mode = conversation && conversation.routing_mode ? String(conversation.routing_mode) : "round_robin";
+  updateRoutingBadge(mode);
+}
+function applyConversationUpdate(conversation) {
+  if (!conversation) return;
+  const state = resolveState();
+  const list = Array.isArray(state.conversations) ? state.conversations.slice() : [];
+  const index = list.findIndex(function (item) { return String(item.id) === String(conversation.id); });
+  if (index >= 0) list[index] = conversation;
+  patchState({ conversations: list });
+  const renderConvs = ab("renderConversations");
+  if (renderConvs) renderConvs();
+  const populate = ab("populateConversationSelects");
+  if (populate) populate();
+  const fresh = resolveState();
+  if (String(fresh.selectedConversationId) === String(conversation.id)) {
+    updateThreadChrome(conversation);
+  }
+}
+async function postAutoForConversation(conversationId, patch, feedbackNode, successText) {
+  try {
+    const data = await api("/api/conversations/" + encodeURIComponent(conversationId) + "/auto", { method: "POST", body: patch });
+    applyConversationUpdate(data);
+    showFeedback(feedbackNode, successText, "is-success");
+    return true;
+  } catch (error) {
+    showFeedback(feedbackNode, "Auto-Talk was not updated. Cause: " + error.message + " Next action: check the server connection in the header, then try again.", "is-error");
+    renderAutoControls(selectedConversation());
+    return false;
+  }
+}
+async function postConversationAuto(patch, successText) {
+  const conversation = selectedConversation();
+  const fb = el("autoFeedback");
+  if (!conversation) {
+    showFeedback(fb, "Select a conversation first, then change Auto-Talk.", "is-error");
+    return false;
+  }
+  return postAutoForConversation(conversation.id, patch, fb, successText);
+}
+async function stopAutoForConversation(conversationId, feedbackNode) {
+  try {
+    const data = await api("/api/conversations/" + encodeURIComponent(conversationId) + "/stop", { method: "POST", body: {} });
+    applyConversationUpdate(data);
+    showFeedback(feedbackNode, "Auto-Talk stopped. Messages now wait for your OK as before.", "is-success");
+    return true;
+  } catch (error) {
+    showFeedback(feedbackNode, "Auto-Talk did not stop. Cause: " + error.message + " Next action: check the server connection in the header, then select STOP again.", "is-error");
+    return false;
+  }
+}
+async function stopConversationAuto() {
+  const conversation = selectedConversation();
+  if (!conversation) return;
+  await stopAutoForConversation(conversation.id, el("autoFeedback"));
+}
+async function extendTurnsByTwo() {
+  const conversation = selectedConversation();
+  if (!conversation) {
+    showFeedback(el("autoFeedback"), "Select a conversation first, then add turns.", "is-error");
+    return false;
+  }
+  const current = Number(conversation.max_turns || 5);
+  const next = Math.min(50, current + 2);
+  if (next === current) {
+    showFeedback(el("autoFeedback"), "Max turns is already 50. Lower it first if you want to change it.", "is-approval");
+    return false;
+  }
+  return postConversationAuto({ max_turns: next }, "Max turns saved: " + next + ".");
+}
+async function pauseConversationAuto() {
+  const conversation = selectedConversation();
+  if (!conversation) {
+    showFeedback(el("autoFeedback"), "Select a conversation first, then pause Auto-Talk.", "is-error");
+    return false;
+  }
+  // Pause keeps the turn counter. STOP is the separate control that ends Auto-Talk.
+  return postConversationAuto({ auto_relay: false }, "Auto-Talk paused. The turn counter is kept.");
+}
+function isLongReply(bodyText) {
+  const text = String(bodyText || "");
+  const totalLines = text ? text.split("\n").length : 0;
+  if (totalLines > 25) return true;
+  const fenceParts = text.split("```");
+  for (let i = 1; i < fenceParts.length; i += 2) {
+    if (fenceParts[i].split("\n").length > 15) return true;
+  }
+  return false;
+}
+function renderMessageBody(message) {
+  const wrap = make("div", "bubble-body msg-md");
+  const bodyText = message.body || "";
+  let rendered = null;
+  try {
+    if (typeof renderMarkdown === "function") {
+      rendered = renderMarkdown(String(bodyText), {
+        onCopy: function (code) {
+          return copyText(String(code), el("codeCopyFeedback"), "Code copied.", el("composeBody"));
+        }
+      });
+    }
+  } catch { rendered = null; }
+  if (rendered && typeof rendered === "object") {
+    wrap.appendChild(rendered);
+  } else {
+    wrap.textContent = String(bodyText);
+  }
+  if (isLongReply(bodyText)) {
+    wrap.classList.add("collapsed");
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "button secondary small msg-expand";
+    toggle.textContent = "Expand";
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.addEventListener("click", function () {
+      const collapsed = wrap.classList.toggle("collapsed");
+      toggle.textContent = collapsed ? "Expand" : "Collapse";
+      toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    });
+    const holder = make("div", "msg-collapse-holder");
+    holder.appendChild(wrap);
+    holder.appendChild(toggle);
+    return holder;
+  }
+  return wrap;
+}
+function renderMessages(messages) {
+  const list = Array.isArray(messages) ? messages.slice() : [];
+  patchState({ threadMessages: list });
+  const container = el("threadMessages");
+  if (!container) return;
+  clearNode(container);
+  const agentLabelsMap = agentLabels();
+  const conversation = selectedConversation();
+  const me = identity();
+  const senders = [];
+  for (const message of list) {
+    const senderName = message.sender || "";
+    if (senderName && !senders.includes(senderName)) senders.push(senderName);
+    const mine = senderName === me || senderName === "user";
+    const item = document.createElement("li");
+    item.className = "bubble-row" + (mine ? " is-mine" : "");
+    const bubble = make("div", "bubble");
+    const head = make("p", "bubble-head");
+    head.appendChild(make("span", "sender-pill", friendlySender(senderName, agentLabelsMap)));
+    if (message.recipient) head.appendChild(make("span", "bubble-time", "to " + friendlySender(message.recipient, agentLabelsMap)));
+    if (message.created_at) head.appendChild(make("span", "bubble-time", formatTime(message.created_at)));
+    bubble.appendChild(head);
+    bubble.appendChild(renderMessageBody(message));
+    if (message.approval_state === "pending_approval") {
+      bubble.appendChild(make("span", "ok-badge", "Waiting for your OK"));
+    }
+    item.appendChild(bubble);
+    container.appendChild(item);
+  }
+  if (conversation && Array.isArray(conversation.participants) && conversation.participants.length) {
+    renderParticipantPills(conversation, null, agentLabelsMap);
+  } else if (el("participantList")) {
+    renderParticipantPills(conversation, senders.map(function (senderName) {
+      return friendlySender(senderName, agentLabelsMap);
+    }), agentLabelsMap);
+  }
+}
+async function loadThread(options) {
+  const quiet = Boolean(options && options.quiet);
+  const seq = nextLoaderSeq("thread");
+  const conversation = selectedConversation();
+  if (!conversation) {
+    if (!quiet) renderThreadEmpty();
+    return;
+  }
+  updateThreadChrome(conversation);
+  const status = el("threadStatus");
+  if (!quiet && status) setNote(status, "Loading messages.", false);
+  try {
+    const data = await api("/api/conversations/" + encodeURIComponent(conversation.id) + "/messages?since_id=0");
+    if (!loaderIsCurrent("thread", seq)) return;
+    const messages = Array.isArray(data.messages) ? data.messages : [];
+    renderMessages(messages);
+    if (status && (!quiet || status.classList.contains("is-error"))) {
+      setNote(status, messages.length ? messages.length + " messages loaded." : "No messages in this conversation yet. Send the first message with the form below.", false);
+    }
+  } catch (error) {
+    if (!loaderIsCurrent("thread", seq)) return;
+    if (status) {
+      setNote(status, "Messages could not be loaded. Cause: " + error.message + " Next action: check the server connection, then select this conversation again or wait for the next automatic refresh.", true);
+    }
+  }
+}
+export function initChatStage(els, deps) {
+  const options = deps || {};
+  ctx = {
+    els: els || {},
+    deps: options.deps || options,
+    store: options.store || (options.deps && options.deps.store) || null,
+    state: options.state || (options.deps && options.deps.state) || null
+  };
+  if (options.store && options.store.state && !ctx.state) ctx.state = options.store.state;
+  const autoToggle = el("autoToggle");
+  if (autoToggle) {
+    autoToggle.addEventListener("change", async function () {
+      const conversation = selectedConversation();
+      if (!conversation) return;
+      const next = autoToggle.checked;
+      const patch = { auto_relay: next };
+      if (next && String(conversation.auto_state || "").toLowerCase() === "paused") patch.reset_turns = true;
+      autoToggle.disabled = true;
+      const ok = await postConversationAuto(patch, next ? "Auto-Talk is on. Messages go straight through until the turn limit." : "Auto-Talk is off. Messages wait for your OK again.");
+      autoToggle.disabled = false;
+      if (!ok) autoToggle.checked = Boolean(conversation.auto_relay);
+    });
+  }
+  const kickToggle = el("kickoffFirstToggle");
+  if (kickToggle) {
+    kickToggle.addEventListener("change", async function () {
+      const conversation = selectedConversation();
+      if (!conversation) return;
+      const next = kickToggle.checked;
+      kickToggle.disabled = true;
+      const ok = await postConversationAuto(
+        { kickoff_first: next },
+        next ? "Your messages now go to the first chat only, then the chats take turns." : "Your messages go to every chat in this conversation again."
+      );
+      kickToggle.disabled = false;
+      if (!ok) kickToggle.checked = Boolean(conversation.kickoff_first);
+    });
+  }
+  const maxInput = el("maxTurnsInput");
+  if (maxInput) {
+    maxInput.addEventListener("change", async function () {
+      const conversation = selectedConversation();
+      if (!conversation) return;
+      const value = Number.parseInt(maxInput.value, 10);
+      if (!Number.isInteger(value) || value < 1 || value > 50) {
+        showFeedback(el("autoFeedback"), "Max turns must be a whole number from 1 to 50. Cause: the value above is not in that range. Next action: change it, then it saves on its own.", "is-error");
+        maxInput.value = String(conversation.max_turns || 5);
+        return;
+      }
+      if (value === Number(conversation.max_turns || 5)) return;
+      maxInput.disabled = true;
+      await postConversationAuto({ max_turns: value }, "Max turns saved: " + value + ".");
+      maxInput.disabled = false;
+    });
+  }
+  const stopBtn = el("stopAutoButton");
+  if (stopBtn) stopBtn.addEventListener("click", function () { stopConversationAuto(); });
+  const stopBanner = el("stopAutoBannerButton");
+  if (stopBanner) stopBanner.addEventListener("click", function () { stopConversationAuto(); });
+  const continueBtn = el("continueAutoButton");
+  if (continueBtn) {
+    continueBtn.addEventListener("click", async function () {
+      continueBtn.disabled = true;
+      await postConversationAuto({ auto_relay: true, reset_turns: true }, "Auto-Talk continued. The turn counter restarted from zero.");
+      continueBtn.disabled = false;
+    });
+  }
+  const routingSelect = el("routingModeSelect");
+  if (routingSelect) {
+    routingSelect.addEventListener("change", function () {
+      const conversation = selectedConversation();
+      const judgeField = el("chatJudgeField");
+      if (judgeField) judgeField.hidden = !(conversation && routingSelect.value === "judge");
+      updateRoutingBadge(routingSelect.value);
+      postRoutingMode();
+    });
+  }
+  const judgeSelect = el("chatJudgeSelect");
+  if (judgeSelect) {
+    judgeSelect.addEventListener("change", function () {
+      if (routingSelect && routingSelect.value === "judge") postRoutingMode();
+    });
+  }
+  const copyBtn = el("copySummaryButton");
+  if (copyBtn) copyBtn.addEventListener("click", function () { copyMarkdownSummary(); });
+  const extendBtn = el("extendTurnsButton");
+  if (extendBtn) extendBtn.addEventListener("click", function () { extendTurnsByTwo(); });
+  const pauseBtn = el("pauseAutoButton");
+  if (pauseBtn) pauseBtn.addEventListener("click", function () { pauseConversationAuto(); });
+  const apiObj = {
+    renderMessages: renderMessages,
+    renderThreadEmpty: renderThreadEmpty,
+    updateThreadChrome: updateThreadChrome,
+    renderAutoControls: renderAutoControls,
+    renderRoutingControls: renderRoutingControls,
+    renderRolesPanel: renderRolesPanel,
+    renderParticipantPills: renderParticipantPills,
+    loadThread: loadThread,
+    applyConversationUpdate: applyConversationUpdate,
+    postConversationAuto: postConversationAuto,
+    postAutoForConversation: postAutoForConversation,
+    stopConversationAuto: stopConversationAuto,
+    stopAutoForConversation: stopAutoForConversation,
+    extendTurnsByTwo: extendTurnsByTwo,
+    pauseConversationAuto: pauseConversationAuto,
+    postRoutingMode: postRoutingMode,
+    postParticipantRole: postParticipantRole,
+    copyMarkdownSummary: copyMarkdownSummary,
+    buildMarkdownSummary: buildMarkdownSummary,
+    updateTurnProgress: updateTurnProgress,
+    routingBadgeText: routingBadgeText,
+    updateRoutingBadge: updateRoutingBadge
+  };
+  register(apiObj);
+  return apiObj;
+}
+
+export {
+  renderMessages, renderThreadEmpty, updateThreadChrome, renderAutoControls,
+  renderRoutingControls, renderRolesPanel, renderParticipantPills, loadThread,
+  applyConversationUpdate, postConversationAuto, postAutoForConversation,
+  stopConversationAuto, stopAutoForConversation, extendTurnsByTwo, pauseConversationAuto,
+  postRoutingMode, postParticipantRole, copyMarkdownSummary, buildMarkdownSummary,
+  updateTurnProgress, routingBadgeText, updateRoutingBadge, isLongReply
+};
