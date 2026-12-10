@@ -18,6 +18,7 @@ const state = {
   teachActive: false,
   pairingInFlight: false,
   pairBusy: false,
+  resumeMarker: null,
   refreshGenerations: {}
 };
 
@@ -431,6 +432,113 @@ async function syncBackgroundState() {
   if (response.stoppedReason && !state.autoOn) setMessage(response.stoppedReason, true);
 }
 
+function hideResumeBanner() {
+  state.resumeMarker = null;
+  if (elements.resumeBanner) elements.resumeBanner.hidden = true;
+}
+
+async function checkResumePrompt() {
+  if (!elements.resumeBanner) return null;
+  if (!state.site || state.tabId === null || state.tabId === undefined || state.autoOn) {
+    hideResumeBanner();
+    return null;
+  }
+  let response = null;
+  try {
+    response = await sendToBackground({
+      type: "panel-resume-check",
+      tabId: state.tabId,
+      tabKey: state.tabKey || "",
+      host: state.site && state.site.key ? String(state.site.key) : ""
+    });
+  } catch {
+    response = null;
+  }
+  const marker = response && response.marker ? response.marker : null;
+  if (!marker || state.autoOn) {
+    hideResumeBanner();
+    return null;
+  }
+  if (marker.tabKey && state.tabKey && String(marker.tabKey) !== String(state.tabKey)) {
+    hideResumeBanner();
+    return null;
+  }
+  if (!marker.conversationId) {
+    hideResumeBanner();
+    return null;
+  }
+  state.resumeMarker = marker;
+  elements.resumeBanner.hidden = false;
+  return marker;
+}
+
+async function resumeAutoRelay() {
+  const marker = state.resumeMarker;
+  if (!marker || !marker.conversationId || !state.site || state.tabId === null || state.tabId === undefined) {
+    hideResumeBanner();
+    return;
+  }
+  const conversationId = String(marker.conversationId);
+  if (elements.resumeYesButton) elements.resumeYesButton.disabled = true;
+  try {
+    try {
+      const current = await api("/api/conversations/" + encodeURIComponent(conversationId));
+      const payload = { auto_relay: true };
+      if (current && String(current.auto_state || "").toLowerCase() === "paused") payload.reset_turns = true;
+      await api("/api/conversations/" + encodeURIComponent(conversationId) + "/auto", { method: "POST", body: payload });
+    } catch (error) {
+      setMessage("Auto-relay did not start on the server. Check the connection in Settings, then try again. " + error.message, true);
+      return;
+    }
+    const response = await sendToBackground({
+      type: "panel-set-auto",
+      tabId: state.tabId,
+      autoOn: true,
+      conversationId: conversationId
+    });
+    if (!response || response.autoOn !== true) {
+      const detail = response && response.error ? String(response.error) : "Auto-relay did not start. Reload this chat tab, then try again.";
+      setMessage(detail, true);
+      return;
+    }
+    state.autoOn = true;
+    state.conversationId = conversationId;
+    if (response.tabKey !== undefined) state.tabKey = String(response.tabKey || state.tabKey);
+    if (elements.autoToggle) elements.autoToggle.checked = true;
+    hideResumeBanner();
+    if (elements.conversationSelect) {
+      const exists = Array.from(elements.conversationSelect.options || []).some(function (item) { return String(item.value) === conversationId; });
+      if (!exists && elements.conversationSelect.appendChild) {
+        elements.conversationSelect.appendChild(makeOption(conversationId, "Conversation " + conversationId));
+      }
+      try { elements.conversationSelect.value = conversationId; } catch { /* select is best effort here */ }
+    }
+    setMessage("Auto-relay is on for this tab.", false);
+    updateRelayControls();
+    if (state.autoOn) startCounter();
+  } finally {
+    if (elements.resumeYesButton) elements.resumeYesButton.disabled = false;
+  }
+}
+
+async function dismissResumePrompt() {
+  const marker = state.resumeMarker;
+  try {
+    if (state.tabId !== null && state.tabId !== undefined) {
+      await sendToBackground({
+        type: "panel-resume-dismiss",
+        tabId: state.tabId,
+        tabKey: (marker && marker.tabKey) || state.tabKey || "",
+        host: (marker && marker.host) || (state.site && state.site.key ? String(state.site.key) : "")
+      });
+    }
+  } catch {
+    // Hiding below still applies for this panel session.
+  } finally {
+    hideResumeBanner();
+  }
+}
+
 async function loadConversations() {
   const previous = elements.conversationSelect.value;
   if (!state.site) {
@@ -552,6 +660,8 @@ async function refresh() {
   updateRelayControls();
   if (state.autoOn) startCounter();
   else stopCounter();
+  await checkResumePrompt();
+  if (!isCurrent()) return;
   loadRadarTabs();
 }
 
@@ -994,6 +1104,18 @@ function bindEvents() {
     });
   }
 
+  if (elements.resumeYesButton) {
+    elements.resumeYesButton.addEventListener("click", function () {
+      resumeAutoRelay();
+    });
+  }
+
+  if (elements.resumeDismissButton) {
+    elements.resumeDismissButton.addEventListener("click", function () {
+      dismissResumePrompt();
+    });
+  }
+
   if (elements.killAllButton) {
     elements.killAllButton.addEventListener("click", async function () {
       elements.killAllButton.disabled = true;
@@ -1048,6 +1170,7 @@ function bindEvents() {
         state.autoOn = false;
         elements.autoToggle.checked = false;
         stopCounter();
+        hideResumeBanner();
         setMessage(String(message.reason || "Auto-relay stopped for safety."), true);
         updateRelayControls();
       } else if (message.type === "relay-state-changed") {
@@ -1059,6 +1182,7 @@ function bindEvents() {
         if (state.autoOn) startCounter();
         else stopCounter();
         updateRelayControls();
+        checkResumePrompt();
       } else if (message.type === "teach-saved") {
         state.teachActive = false;
         if (elements.teachButton) elements.teachButton.disabled = !state.site;
@@ -1093,7 +1217,8 @@ function init() {
     "pairButton", "pairSection", "pairCodeInput", "pairSubmitButton", "pairFeedback",
     "pairTabsPanel", "refreshTabsButton", "openTabsList", "openTabsEmpty", "pairTabsFeedback",
     "testTabButton", "testTabResult", "teachButton", "teachResult",
-    "radarList", "radarEmpty", "radarFeedback", "refreshRadarButton"
+    "radarList", "radarEmpty", "radarFeedback", "refreshRadarButton",
+    "resumeBanner", "resumeYesButton", "resumeDismissButton"
   ];
   for (const id of ids) elements[id] = byId(id);
   setMessage("", false);

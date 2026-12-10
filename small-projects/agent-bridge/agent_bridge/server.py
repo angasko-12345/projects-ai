@@ -108,6 +108,7 @@ class BridgeHTTPServer(ThreadingHTTPServer):
         tunnel_manager: object | None = None,
         remote_store: object | None = None,
     ) -> None:
+        self.started_at_epoch = time.time()
         super().__init__(address, handler)
         self.store = store
         self.tunnel_manager = tunnel_manager
@@ -481,12 +482,30 @@ class Handler(BaseHTTPRequestHandler):
 
         if method == "HEAD":
             if path == "/api/health":
-                self._json(200, {"ok": True, "service": "agent-bridge"})
+                self._json(
+                    200,
+                    {
+                        "ok": True,
+                        "service": "agent-bridge",
+                        "started_at": int(
+                            getattr(self.server, "started_at_epoch", 0) or 0
+                        ),
+                    },
+                )
             else:
                 self._json(405, {"error": "Method not allowed."})
             return
         if method == "GET" and path == "/api/health":
-            self._json(200, {"ok": True, "service": "agent-bridge"})
+            self._json(
+                200,
+                {
+                    "ok": True,
+                    "service": "agent-bridge",
+                    "started_at": int(
+                        getattr(self.server, "started_at_epoch", 0) or 0
+                    ),
+                },
+            )
             return
         if method == "GET" and path == "/api/session-bootstrap":
             if not self.headers.get("Origin"):

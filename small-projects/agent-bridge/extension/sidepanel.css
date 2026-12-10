@@ -79,6 +79,27 @@ body {
   margin-top: 0.7rem;
 }
 
+.resume-banner {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0 0 0.85rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent-tint);
+  color: var(--ink);
+}
+
+.resume-banner p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.resume-actions {
+  display: grid;
+  gap: 0.5rem;
+}
+
 .stack {
   display: grid;
   gap: 0.85rem;
