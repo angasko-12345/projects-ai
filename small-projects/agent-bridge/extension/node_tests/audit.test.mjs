@@ -134,6 +134,7 @@ function loadSidepanel(optionsOrFetch) {
   const timers = fakeTimers();
   const storageData = {};
   const windowListeners = {};
+  const runtimeListeners = [];
   const sentMessages = [];
   const source = readFileSync(path.join(extensionDir, "channels.js"), "utf8")
     + "\n" + readFileSync(path.join(extensionDir, "sidepanel.js"), "utf8");
@@ -155,7 +156,7 @@ function loadSidepanel(optionsOrFetch) {
         if (cb) cb(null);
         return undefined;
       },
-      onMessage: { addListener: function () {} }
+      onMessage: { addListener: function (fn) { runtimeListeners.push(fn); } }
     },
     tabs: {
       query: opts.tabsQueryImpl || (async function () { return []; }),
@@ -189,13 +190,14 @@ function loadSidepanel(optionsOrFetch) {
       "normalizeServerUrl", "serverBase", "api", "fetchWithTimeout", "clampCooldown",
       "siteForHostname", "migrateLegacyServerUrl", "elements", "state",
       "redeemPairingCode", "refresh", "pairWithOpenTab", "bindEvents",
-      "loadRadarTabs", "testRadarTab", "teachRadarTab",
+      "loadRadarTabs", "testRadarTab", "teachRadarTab", "removeRadarTabRow",
       "checkResumePrompt", "resumeAutoRelay", "dismissResumePrompt", "hideResumeBanner"
     ],
     "sidepanel.js"
   );
   api.__timers = timers;
   api.__windowListeners = windowListeners;
+  api.__runtimeListeners = runtimeListeners;
   api.__sentMessages = sentMessages;
   api.__document = sandbox.document;
   return api;
@@ -212,6 +214,7 @@ function loadBackground(options) {
   const localSets = [];
   const localRemoves = [];
   const tabSentMessages = [];
+  const runtimeSentMessages = [];
   const injections = [];
   let heldRelayGetCb = null;
   const fetchImpl = opts.fetchImpl || (async function () {
@@ -222,7 +225,7 @@ function loadBackground(options) {
       id: "test-extension-id",
       lastError: null,
       getURL: function (p) { return "chrome-extension://test-extension-id/" + p; },
-      sendMessage: function () {},
+      sendMessage: function (message) { runtimeSentMessages.push(message); },
       onMessage: { addListener: function (fn) { listeners.message = fn; } },
       onInstalled: { addListener: function () {} }
     },
@@ -357,6 +360,7 @@ function loadBackground(options) {
     localSets: localSets,
     localRemoves: localRemoves,
     tabSentMessages: tabSentMessages,
+    runtimeSentMessages: runtimeSentMessages,
     injections: injections,
     timers: timers,
     releaseRelayGet: function (items) {
@@ -483,6 +487,8 @@ function loadContent(options) {
   const timers = fakeTimers();
   const runtimeMessages = [];
   const messageListeners = [];
+  const windowListeners = {};
+  const documentListeners = {};
   const observers = [];
   const createdElements = [];
   function makeElement(tag) {
@@ -495,7 +501,10 @@ function loadContent(options) {
     body: body,
     documentElement: makeElement("html"),
     activeElement: null,
-    addEventListener: function () {},
+    addEventListener: function (type, fn) {
+      if (!documentListeners[type]) documentListeners[type] = [];
+      documentListeners[type].push(fn);
+    },
     removeEventListener: function () {},
     createElement: function (tag) { return makeElement(tag); },
     createRange: function () { return { selectNodeContents: function () {} }; },
@@ -508,6 +517,11 @@ function loadContent(options) {
     URL: URL,
     document: documentStub,
     window: {
+      addEventListener: function (type, fn) {
+        if (!windowListeners[type]) windowListeners[type] = [];
+        windowListeners[type].push(fn);
+      },
+      removeEventListener: function () {},
       location: { hostname: "chatgpt.com" },
       scrollX: opts.scrollX || 0,
       scrollY: opts.scrollY || 0,
@@ -555,6 +569,8 @@ function loadContent(options) {
     timers: timers,
     runtimeMessages: runtimeMessages,
     messageListeners: messageListeners,
+    windowListeners: windowListeners,
+    documentListeners: documentListeners,
     observers: observers,
     createdElements: createdElements,
     document: documentStub,
@@ -2739,4 +2755,211 @@ test("PR3 compat list includes an enabled aider row with a manual setup note", a
   const texts = found.children.map(function (child) { return String(child.textContent || ""); });
   assert.ok(texts.some(function (text) { return text.includes("Aider"); }), texts.join(" "));
   assert.ok(texts.some(function (text) { return text.includes("Manual setup only"); }), texts.join(" "));
+});
+
+// ---- Audit v3 frontend fixes ----
+
+function selectorTestElements() {
+  const composerEl = stubElement("textarea");
+  composerEl.getBoundingClientRect = function () { return { left: 10, top: 20, width: 100, height: 40 }; };
+  const sendEl = stubElement("button");
+  sendEl.getBoundingClientRect = function () { return { left: 120, top: 20, width: 30, height: 30 }; };
+  const assistantEl = stubElement("div");
+  assistantEl.getBoundingClientRect = function () { return { left: 0, top: 60, width: 200, height: 50 }; };
+  return {
+    composerEl: composerEl,
+    sendEl: sendEl,
+    assistantEl: assistantEl,
+    bySelector: {
+      "#composer": [composerEl],
+      "#send": [sendEl],
+      ".reply": [assistantEl],
+      "#streaming": [],
+      "#login": [],
+      "#captcha": []
+    }
+  };
+}
+
+async function loadContentWithTestSelectors() {
+  const fixture = selectorTestElements();
+  let loaded = null;
+  loaded = loadContent({
+    querySelectorAllImpl: function (selector) {
+      if (selector === ".ab-test-flash") {
+        return loaded.body.children.filter(function (element) { return element.className === "ab-test-flash"; });
+      }
+      return (fixture.bySelector[selector] || []).slice();
+    },
+    runtimeMessageImpl: function (message, cb) {
+      if (message && message.type === "relay-get-config") {
+        cb({
+          ok: true,
+          serverUrl: "http://127.0.0.1:6767",
+          channel: "consumer:chatgpt",
+          label: "ChatGPT",
+          tabKey: "tab:chatgpt-1",
+          selectors: {
+            composer: ["#composer"],
+            sendButton: ["#send"],
+            assistantMessage: [".reply"],
+            streamingIndicator: ["#streaming"],
+            loginMarker: ["#login"],
+            captchaMarker: ["#captcha"]
+          },
+          autoOn: false,
+          conversationId: null
+        });
+        return;
+      }
+      if (cb) cb(null);
+    }
+  });
+  loaded.run();
+  await flushMicrotasks();
+  return loaded;
+}
+
+function flashesInBody(loaded) {
+  return loaded.body.children.filter(function (element) { return element.className === "ab-test-flash"; });
+}
+
+test("v3 content test flashes are capped at three, oldest removed first", async function () {
+  const loaded = await loadContentWithTestSelectors();
+  const firstResponses = [];
+  loaded.messageListeners[0]({ type: "test-selectors" }, {}, function (value) { firstResponses.push(value); });
+  await flushMicrotasks();
+  assert.equal(firstResponses.length, 1);
+  assert.equal(flashesInBody(loaded).length, 3);
+  const firstBatch = flashesInBody(loaded).slice();
+  const secondResponses = [];
+  loaded.messageListeners[0]({ type: "test-selectors" }, {}, function (value) { secondResponses.push(value); });
+  await flushMicrotasks();
+  assert.equal(secondResponses.length, 1);
+  assert.equal(flashesInBody(loaded).length, 3, "a second test keeps at most three flashes in the document");
+  for (const overlay of firstBatch) {
+    assert.equal(flashesInBody(loaded).includes(overlay), false, "the oldest flashes are pruned first");
+  }
+  const source = readFileSync(path.join(extensionDir, "content.js"), "utf8");
+  assert.ok(source.includes('querySelectorAll(".ab-test-flash")'), "cap counts flashes through the document query");
+  assert.ok(source.includes("TEST_FLASH_MAX = 3"), "flash cap is three");
+});
+
+test("v3 content test flashes are removed on pagehide and beforeunload", async function () {
+  const loaded = await loadContentWithTestSelectors();
+  loaded.run();
+  assert.equal((loaded.windowListeners.pagehide || []).length, 1, "double load does not double-register pagehide cleanup");
+  const responses = [];
+  loaded.messageListeners[0]({ type: "test-selectors" }, {}, function (value) { responses.push(value); });
+  await flushMicrotasks();
+  assert.equal(responses.length, 1);
+  assert.equal(flashesInBody(loaded).length, 3);
+  const pagehideHandlers = (loaded.windowListeners.pagehide || []).concat(loaded.documentListeners.pagehide || []);
+  assert.ok(pagehideHandlers.length >= 1, "a pagehide handler is registered");
+  for (const handler of pagehideHandlers) handler();
+  assert.equal(flashesInBody(loaded).length, 0, "pagehide removes every test flash");
+  const beforeunloadHandlers = (loaded.windowListeners.beforeunload || []).concat(loaded.documentListeners.beforeunload || []);
+  assert.ok(beforeunloadHandlers.length >= 1, "a beforeunload handler is registered");
+  const source = readFileSync(path.join(extensionDir, "content.js"), "utf8");
+  assert.ok(source.includes('addTestFlashCleanupListener("pagehide")'), "content registers pagehide flash cleanup");
+  assert.ok(source.includes('addTestFlashCleanupListener("beforeunload")'), "content registers beforeunload flash cleanup");
+});
+
+test("v3 background broadcasts radar-tab-closed when a tab is removed", async function () {
+  const loaded = loadBackground();
+  loaded.listeners.tabRemoved(42);
+  assert.ok(
+    loaded.runtimeSentMessages.some(function (message) { return message && message.type === "radar-tab-closed" && message.tabId === 42; }),
+    "tab removal broadcasts radar-tab-closed with the tab id"
+  );
+  const backgroundSource = readFileSync(path.join(extensionDir, "background.js"), "utf8");
+  assert.ok(backgroundSource.includes('type: "radar-tab-closed"'), "background names the radar close broadcast");
+});
+
+test("v3 sidepanel prunes the radar row for a closed tab", async function () {
+  const api = loadSidepanel({
+    onSendMessage: function (message, cb) {
+      if (message && message.type === "panel-radar-tabs") {
+        cb({
+          ok: true,
+          tabs: [
+            { tabId: 5, label: "ChatGPT", host: "chatgpt.com", title: "Chat", autoOn: false, tabKey: "tab:chatgpt-1", conversationId: null },
+            { tabId: 6, label: "Claude", host: "claude.ai", title: "Chat", autoOn: true, tabKey: "tab:claude-1", conversationId: "9" }
+          ]
+        });
+        return;
+      }
+      if (cb) cb(null);
+    }
+  });
+  api.elements.radarList = stubElement("ul");
+  api.elements.radarEmpty = stubElement("p");
+  api.elements.radarEmpty.hidden = true;
+  api.elements.radarFeedback = stubElement("p");
+  await api.loadRadarTabs();
+  assert.equal(api.elements.radarList.children.length, 2);
+  assert.equal(api.elements.radarList.children[0].dataset.tabId, "5", "radar rows carry their tab id");
+  assert.equal(api.removeRadarTabRow(999), false, "an unknown closed tab prunes nothing");
+  assert.equal(api.elements.radarList.children.length, 2);
+  assert.equal(api.removeRadarTabRow(5), true, "the closed tab row is removed");
+  assert.equal(api.elements.radarList.children.length, 1);
+  assert.equal(api.elements.radarList.children[0].dataset.tabId, "6");
+  const ids = [
+    "settingsForm", "serverUrlInput", "tokenInput", "settingsFeedback", "checkConnectionButton",
+    "connectionStatus", "conversationSelect", "autoToggle", "turnCounter", "relayMessage",
+    "stopButton", "statusLine", "tabChip", "tabLabelInput", "saveLabelButton", "cooldownInput",
+    "killAllButton", "pairButton", "pairSection", "pairCodeInput", "pairSubmitButton", "pairFeedback",
+    "pairTabsPanel", "refreshTabsButton", "openTabsList", "openTabsEmpty", "pairTabsFeedback",
+    "testTabButton", "testTabResult", "teachButton", "teachResult"
+  ];
+  for (const id of ids) api.elements[id] = stubElement("div");
+  api.elements.conversationSelect = stubElement("select");
+  api.elements.autoToggle = stubElement("input");
+  api.bindEvents();
+  assert.equal(api.__runtimeListeners.length, 1, "sidepanel registers one runtime listener");
+  api.__runtimeListeners[0]({ type: "radar-tab-closed", tabId: 6 });
+  assert.equal(api.elements.radarList.children.length, 0, "the broadcast removes the stale row even for another tab");
+  assert.equal(api.elements.radarEmpty.hidden, false, "the empty note returns when the last row is pruned");
+  const source = readFileSync(path.join(extensionDir, "sidepanel.js"), "utf8");
+  assert.ok(source.indexOf('"radar-tab-closed"') < source.indexOf("message.tabId !== state.tabId"), "radar close handling runs before the own-tab guard");
+});
+
+test("v3 restore clears autoOn when aborted after inject", async function () {
+  let loaded;
+  loaded = loadBackground({
+    sessionData: {
+      relayStates: {
+        "5": { autoOn: true, conversationId: "9", cursor: 0, autoStartedAt: 1, tabKey: "tab:chatgpt-1", label: "ChatGPT" }
+      }
+    },
+    tabMessageImpl: function (tabId, message) {
+      if (message && message.type === "relay-ping") {
+        return { lastError: { message: "Receiving end does not exist" } };
+      }
+      return { response: { ok: true } };
+    },
+    injectImpl: async function () {
+      loaded.api.deletePersistedRelayState(5);
+    }
+  });
+  await loaded.api.restoreRelayStates();
+  assert.equal(loaded.injections.length, 1);
+  assert.equal(loaded.api.stateFor(5).autoOn, false, "an aborted post-inject restore does not leave relay on");
+  assert.equal(loaded.fetchCalls.filter(function (call) { return call.url.includes("/api/tabs/register"); }).length, 0);
+});
+
+test("S9 panel sender must be the sidepanel page itself", async function () {
+  const loaded = loadBackground();
+  const sidepanelSender = { id: "test-extension-id", url: "chrome-extension://test-extension-id/sidepanel.html" };
+  const popupSender = { id: "test-extension-id", url: "chrome-extension://test-extension-id/popup.html" };
+  const urlLessSender = { id: "test-extension-id" };
+  const otherExtensionSender = { id: "test-extension-id", url: "chrome-extension://some-other-extension/sidepanel.html" };
+  assert.equal(loaded.api.isOwnExtensionPage(sidepanelSender), true);
+  assert.equal(loaded.api.isOwnExtensionPage(popupSender), false, "another extension page is not the panel");
+  assert.equal(loaded.api.isOwnExtensionPage(urlLessSender), false, "a sender with no page url is not the panel");
+  assert.equal(loaded.api.isOwnExtensionPage(otherExtensionSender), false, "the sidepanel path on another extension is not the panel");
+  const responses = [];
+  loaded.listeners.message({ type: "panel-kill-all" }, popupSender, function (value) { responses.push(value); });
+  assert.equal(responses.length, 1);
+  assert.equal(responses[0].ok, false);
 });

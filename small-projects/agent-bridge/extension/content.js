@@ -632,6 +632,65 @@
 
   const SELECTOR_FIELDS = ["assistantMessage", "composer", "sendButton", "streamingIndicator", "loginMarker", "captchaMarker"];
 
+  const TEST_FLASH_MAX = 3;
+  const testFlashOverlays = [];
+
+  function removeTestFlash(overlay) {
+    const at = testFlashOverlays.indexOf(overlay);
+    if (at !== -1) testFlashOverlays.splice(at, 1);
+    try {
+      if (overlay.parentNode && typeof overlay.parentNode.removeChild === "function") {
+        overlay.parentNode.removeChild(overlay);
+      } else if (typeof overlay.remove === "function") {
+        overlay.remove();
+      }
+    } catch { /* overlay is already gone */ }
+  }
+
+  function collectTestFlashes() {
+    const ordered = [];
+    try {
+      const nodes = document.querySelectorAll(".ab-test-flash");
+      if (nodes) {
+        for (const node of nodes) {
+          if (ordered.indexOf(node) === -1) ordered.push(node);
+        }
+      }
+    } catch { /* fall back to the tracked overlays below */ }
+    for (const overlay of testFlashOverlays) {
+      if (ordered.indexOf(overlay) === -1) ordered.push(overlay);
+    }
+    return ordered;
+  }
+
+  function pruneTestFlashes() {
+    const ordered = collectTestFlashes();
+    while (ordered.length > TEST_FLASH_MAX) {
+      removeTestFlash(ordered.shift());
+    }
+  }
+
+  function removeAllTestFlashes() {
+    for (const overlay of collectTestFlashes()) removeTestFlash(overlay);
+    testFlashOverlays.length = 0;
+  }
+
+  function addTestFlashCleanupListener(type) {
+    try {
+      if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
+        window.addEventListener(type, removeAllTestFlashes);
+      }
+    } catch { /* navigation cleanup is best effort */ }
+    try {
+      if (typeof document !== "undefined" && document && typeof document.addEventListener === "function") {
+        document.addEventListener(type, removeAllTestFlashes);
+      }
+    } catch { /* navigation cleanup is best effort */ }
+  }
+
+  addTestFlashCleanupListener("pagehide");
+  addTestFlashCleanupListener("beforeunload");
+
   function flashTestElement(element, ok) {
     if (!element || typeof element.getBoundingClientRect !== "function") return false;
     let rect;
@@ -670,14 +729,10 @@
     } catch {
       return false;
     }
+    testFlashOverlays.push(overlay);
+    pruneTestFlashes();
     setTimeout(function () {
-      try {
-        if (overlay.parentNode && typeof overlay.parentNode.removeChild === "function") {
-          overlay.parentNode.removeChild(overlay);
-        } else if (typeof overlay.remove === "function") {
-          overlay.remove();
-        }
-      } catch { /* overlay is already gone */ }
+      removeTestFlash(overlay);
     }, TEST_FLASH_MS);
     return true;
   }

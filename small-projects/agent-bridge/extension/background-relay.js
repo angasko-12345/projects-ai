@@ -553,6 +553,7 @@ function restoreRelayStates() {
             const injected = await injectContentScript(tabId);
             if (injected) {
               if (restoreAborted(tabId, tabIdStr, entry, state) || await restoreTabMoved(tabId, site)) {
+                state.autoOn = false;
                 delete persistedRelayStates[tabIdStr];
                 continue;
               }

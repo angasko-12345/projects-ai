@@ -47,7 +47,10 @@ def _default_transport(
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return int(response.status), response.read(_MAX_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as error:
-        return int(error.code), error.read(_MAX_RESPONSE_BYTES + 1)
+        try:
+            return int(error.code), error.read(_MAX_RESPONSE_BYTES + 1)
+        finally:
+            error.close()
     except urllib.error.URLError as error:
         raise ChannelError(f"network error calling provider: {error.reason}") from error
 

@@ -189,8 +189,25 @@ def _rpc_error(req_id: Any, code: int, message: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
 
 
-def handle_remote_message(obj: Any, main_store: BridgeStore) -> dict[str, Any] | None:
+def _scope_allows_write(scope: Any) -> bool:
+    """Null/empty scope is legacy full access; otherwise write is required."""
+    text = str(scope or "").strip().lower()
+    if not text:
+        return True
+    if "readonly" in text:
+        return False
+    return "write" in text
+
+
+def handle_remote_message(
+    obj: Any,
+    main_store: BridgeStore,
+    token_scope: Any = None,
+    scope: Any = None,
+) -> dict[str, Any] | None:
     """Restricted JSON-RPC surface for remote MCP. Does not widen the stdio shim."""
+    if token_scope is None and scope is not None:
+        token_scope = scope
     if not isinstance(obj, dict):
         return _rpc_error(None, -32600, "Invalid Request: expected an object.")
     method = obj.get("method")
@@ -228,6 +245,21 @@ def handle_remote_message(obj: Any, main_store: BridgeStore) -> dict[str, Any] |
             arguments = {}
         if tool_name not in {tool["name"] for tool in REMOTE_TOOLS}:
             return _rpc_error(req_id, -32602, f"Unknown tool {tool_name!r}.")
+        if tool_name in ("bridge_propose_message", "bridge_propose_patch") and (
+            not _scope_allows_write(token_scope)
+        ):
+            return _rpc_result(
+                req_id,
+                {
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": json.dumps({"error": "scope readonly"}),
+                        }
+                    ],
+                    "isError": True,
+                },
+            )
         try:
             result = _call_remote_tool(tool_name, arguments, main_store)
             payload: dict[str, Any] = {
@@ -247,7 +279,19 @@ def handle_remote_message(obj: Any, main_store: BridgeStore) -> dict[str, Any] |
     return _rpc_error(req_id, -32601, f"Method not found: {method}.")
 
 
-def _call_remote_tool(name: str, arguments: dict[str, Any], store: BridgeStore) -> Any:
+def _call_remote_tool(
+    name: str,
+    arguments: dict[str, Any],
+    store: BridgeStore,
+    token_scope: Any = None,
+    scope: Any = None,
+) -> Any:
+    if token_scope is None and scope is not None:
+        token_scope = scope
+    if name in ("bridge_propose_message", "bridge_propose_patch") and (
+        not _scope_allows_write(token_scope)
+    ):
+        raise PermissionError("scope readonly")
     if name == "bridge_list_conversations":
         return {"conversations": store.list_conversations(status=arguments.get("status"))}
     if name == "bridge_read_messages":
@@ -864,7 +908,9 @@ class RemoteHandler(BaseHTTPRequestHandler):
             self._json(400, invalid)
             return
         access_token = self.server.remote_store.create_token(
-            client_id, ttl_seconds=TOKEN_TTL_SECONDS
+            client_id,
+            ttl_seconds=TOKEN_TTL_SECONDS,
+            scope=str(row.get("scope") or "") or None,
         )
         self._json(
             200,
@@ -881,7 +927,18 @@ class RemoteHandler(BaseHTTPRequestHandler):
         auth = self.headers.get("Authorization") or ""
         parts = auth.split(None, 1)
         presented = parts[1].strip() if len(parts) == 2 and parts[0].lower() == "bearer" else ""
-        client_id = self.server.remote_store.validate_token(presented) if presented else None
+        token_scope: Any = None
+        client_id = None
+        if presented:
+            validate_full = getattr(
+                self.server.remote_store, "validate_token_full", None
+            )
+            if callable(validate_full):
+                validated = validate_full(presented)
+                if validated is not None:
+                    client_id, token_scope = validated
+            else:
+                client_id = self.server.remote_store.validate_token(presented)
         if client_id is None:
             base = self._base_url()
             header = f'Bearer resource_metadata="{base}/.well-known/oauth-protected-resource"'
@@ -897,7 +954,9 @@ class RemoteHandler(BaseHTTPRequestHandler):
         except (ValueError, UnicodeDecodeError):
             self._json(400, _rpc_error(None, -32700, "Parse error."))
             return
-        response = handle_remote_message(obj, self.server.main_store)
+        response = handle_remote_message(
+            obj, self.server.main_store, token_scope=token_scope
+        )
         if response is None:
             self._send(202, b"", "application/json; charset=utf-8")
             return

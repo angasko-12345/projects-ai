@@ -84,13 +84,14 @@ function siteForSenderTab(sender) {
 }
 
 function isOwnExtensionPage(sender) {
-  return Boolean(
-    sender
-    && chrome.runtime
-    && chrome.runtime.id
-    && sender.id === chrome.runtime.id
-    && !sender.tab
-  );
+  if (!sender || !chrome.runtime || !chrome.runtime.id || sender.id !== chrome.runtime.id || sender.tab) return false;
+  const url = String(sender.url || "");
+  if (!url.startsWith("chrome-extension://" + chrome.runtime.id + "/")) return false;
+  try {
+    return new URL(url).pathname === "/sidepanel.html";
+  } catch {
+    return false;
+  }
 }
 
 const PANEL_MESSAGE_TYPES = new Set([
@@ -568,6 +569,7 @@ chrome.tabs.onRemoved.addListener(function (tabId) {
     delete persistedTabLabelSources[String(key)];
     persistIdentity();
   }).catch(function () {});
+  broadcast({ type: "radar-tab-closed", tabId: key });
 });
 
 chrome.tabs.onUpdated.addListener(function (tabId, changeInfo) {

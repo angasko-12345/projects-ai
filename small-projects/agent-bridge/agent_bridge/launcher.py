@@ -35,6 +35,8 @@ class AgentSession(TypedDict):
     project_dir: str
     log_path: str
     error: NotRequired[str]
+    exit_code: NotRequired[Any]
+    returncode: NotRequired[Any]
 
 
 LAUNCHABLE: dict[str, dict[str, Any]] = {
@@ -67,6 +69,53 @@ def _process_dead(process: Any) -> bool:
             logger.warning("could not poll launched process", exc_info=True)
             return False
     return False
+
+
+def _reap_record(record: dict[str, Any]) -> bool:
+    """Reap a naturally exited session. Caller holds ``_SESSIONS_LOCK``.
+
+    Polls the child without blocking (a process that already exited
+    reports its code immediately); on exit it releases the process
+    handle via ``wait()``, closes the log handle, and records
+    status ``exited`` plus the exit code. Returns True when reaped.
+    """
+    session = record.get("session") or {}
+    if session.get("status") != "running":
+        return False
+    process = record.get("process")
+    poll = getattr(process, "poll", None)
+    if not callable(poll):
+        return False
+    try:
+        code = poll()
+    except Exception:  # noqa: BLE001 - a broken poll stays running
+        logger.warning("could not poll launched process", exc_info=True)
+        return False
+    if code is None:
+        return False
+    wait = getattr(process, "wait", None)
+    if callable(wait):
+        try:
+            try:
+                waited = wait(timeout=0)
+            except TypeError:
+                waited = wait()
+            if isinstance(waited, int) and not isinstance(waited, bool):
+                code = waited
+        except Exception:  # noqa: BLE001 - poll already confirmed exit
+            pass
+    session["status"] = "exited"
+    session["exit_code"] = code
+    session["returncode"] = code
+    session.pop("error", None)
+    handle = record.get("log_handle")
+    record["log_handle"] = None
+    if handle is not None:
+        try:
+            handle.close()
+        except Exception:  # noqa: BLE001 - closing a log must not fail a reap
+            logger.warning("closing launch log on reap failed", exc_info=True)
+    return True
 
 
 def _terminate_tree(process: Any) -> bool:
@@ -191,13 +240,16 @@ def launch_agent_session(
     }
     with _SESSIONS_LOCK:
         _SESSIONS[session_id] = record
+        for key, item in list(_SESSIONS.items()):
+            if key != session_id:
+                _reap_record(item)
         while len(_SESSIONS) > 100:
             oldest_stopped = next(
                 (
                     key
                     for key, item in _SESSIONS.items()
                     if key != session_id
-                    and item.get("session", {}).get("status") == "stopped"
+                    and item.get("session", {}).get("status") in ("stopped", "exited")
                 ),
                 None,
             )
@@ -214,6 +266,7 @@ def get_session(session_id: str) -> AgentSession:
         record = _SESSIONS.get(key)
         if record is None:
             raise KeyError(key)
+        _reap_record(record)
         return _public(record)
 
 
@@ -229,7 +282,9 @@ def read_session_output(session_id: str, max_chars: int = 8000) -> dict[str, Any
         record = _SESSIONS.get(key)
         if record is None:
             raise KeyError(key)
+        _reap_record(record)
         status = str(record["session"].get("status") or "")
+        exit_code = record["session"].get("exit_code")
         log_path = record.get("log_path") or record["session"].get("log_path")
     limit = max(0, int(max_chars)) if max_chars is not None else 8000
     text = ""
@@ -244,12 +299,14 @@ def read_session_output(session_id: str, max_chars: int = 8000) -> dict[str, Any
         except OSError:
             logger.warning("could not read launch log for session %s", key, exc_info=True)
             text = ""
-    return {"text": text, "status": status}
+    return {"text": text, "status": status, "exit_code": exit_code}
 
 
 def list_sessions() -> list[AgentSession]:
     """Return copies of all known session dicts."""
     with _SESSIONS_LOCK:
+        for record in list(_SESSIONS.values()):
+            _reap_record(record)
         return [_public(record) for record in _SESSIONS.values()]
 
 
@@ -261,6 +318,8 @@ def stop_session(session_id: str) -> AgentSession:
         if record is None:
             raise KeyError(key)
         if record["session"].get("status") == "stopped":
+            return _public(record)
+        if _reap_record(record) or record["session"].get("status") == "exited":
             return _public(record)
         process = record["process"]
         log_handle = record.get("log_handle")
