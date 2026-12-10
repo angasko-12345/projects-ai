@@ -1,23 +1,26 @@
 /* System fonts only. No web fonts are downloaded. */
+/* Light panel on the shared tokens. sidepanel.html sets
+   data-theme="light" on <html> and links tokens.css and primitives.css
+   before this file, so the panel keeps its light appearance. Legacy
+   variable names below map onto tokens.css. --bg, --accent and --danger
+   come straight from tokens.css. All selectors and layout stay as they
+   were. */
 :root {
-  --bg: #f6f7f6;
-  --surface: #ffffff;
-  --surface-muted: #eef1ef;
-  --ink: #171b1a;
-  --ink-muted: #3d4946;
-  --line: #c3ccc8;
-  --line-strong: #8fa29b;
-  --accent: #0b5f57;
-  --accent-dark: #084a44;
-  --accent-tint: #e3efec;
-  --danger: #b91c1c;
-  --danger-dark: #8f1414;
-  --error-ink: #7f1d1d;
-  --error-bg: #fbf0f0;
-  --error-line: #c98a8a;
-  --ok-ink: #173d2b;
-  --radius: 4px;
-  --radius-panel: 6px;
+  --surface: var(--surface-1);
+  --surface-muted: var(--surface-2);
+  --ink: var(--text-primary);
+  --ink-muted: var(--text-muted);
+  --line: var(--border-subtle);
+  --line-strong: var(--border-strong);
+  --accent-dark: var(--blue-10);
+  --accent-tint: var(--blue-3);
+  --danger-dark: var(--red-10);
+  --error-ink: var(--danger-text);
+  --error-bg: var(--danger-bg);
+  --error-line: var(--danger-border);
+  --ok-ink: var(--success-text);
+  --radius: var(--radius-xs);
+  --radius-panel: var(--radius-sm);
 }
 
 * {
@@ -32,13 +35,13 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-family: var(--font-ui);
   font-size: 15px;
   line-height: 1.5;
 }
 
 :focus-visible {
-  outline: 3px solid var(--accent);
+  outline: var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -105,6 +108,7 @@ body {
 
 .field label {
   font-weight: 700;
+  font-size: inherit;
 }
 
 input,
@@ -113,7 +117,7 @@ select {
   min-height: 44px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
-  background: #ffffff;
+  background: var(--surface-1);
   color: var(--ink);
   font: inherit;
   padding: 0.55rem 0.65rem;
@@ -146,6 +150,7 @@ input[type="checkbox"] {
   margin: 0.6rem 0 0.2rem;
   color: var(--ink-muted);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .tab-tools {
@@ -193,7 +198,7 @@ input[type="checkbox"] {
   border: 1px solid var(--danger-dark);
   border-radius: var(--radius);
   background: var(--danger);
-  color: #ffffff;
+  color: var(--on-danger);
   font: inherit;
   font-size: 1.05rem;
   font-weight: 800;
@@ -265,7 +270,7 @@ input[type="checkbox"] {
 
 .button.primary {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .button.primary:hover:not(:disabled) {
@@ -273,7 +278,7 @@ input[type="checkbox"] {
 }
 
 .button.secondary {
-  background: #ffffff;
+  background: var(--surface-1);
   color: var(--accent-dark);
 }
 
@@ -347,4 +352,16 @@ input[type="checkbox"] {
     transition: none;
     animation: none;
   }
+}
+
+/* PR2 radar */
+.radar-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 0.4rem;
+}
+
+.radar-actions .button {
+  width: auto;
+  min-height: 38px;
 }

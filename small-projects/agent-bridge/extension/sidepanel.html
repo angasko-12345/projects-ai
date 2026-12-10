@@ -1,9 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agent Bridge Companion</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="primitives.css">
 <link rel="stylesheet" href="sidepanel.css">
 </head>
 <body>
@@ -53,6 +55,15 @@
       <p id="openTabsEmpty" class="field-note" hidden>No other open chats found. Open ChatGPT, Claude, Gemini, or AI Studio in another tab, then select Refresh open chats.</p>
       <p id="pairTabsFeedback" class="feedback" role="status" aria-live="polite"></p>
     </details>
+  </section>
+
+  <section class="panel" aria-labelledby="radarHeading">
+    <h2 id="radarHeading">System Radar</h2>
+    <p class="field-note">Every open chat tab the companion can reach. Test and Teach here act on that tab, not the tab this panel is open from.</p>
+    <button type="button" id="refreshRadarButton" class="button secondary">Refresh radar</button>
+    <ul id="radarList" class="open-tabs-list"></ul>
+    <p id="radarEmpty" class="field-note" hidden>No open chat tabs found. Open ChatGPT, Claude, Gemini, or another supported chat, then select Refresh radar.</p>
+    <p id="radarFeedback" class="feedback" role="status" aria-live="polite"></p>
   </section>
 
   <section class="panel" aria-labelledby="settingsHeading">

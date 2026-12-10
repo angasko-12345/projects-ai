@@ -1,0 +1,392 @@
+// Agent Bridge inspector drawer component (PR2).
+// Owns: Details drawer for the selected conversation: participant roles,
+// attached context messages, and a short routing history. Reads thread
+// messages from shared state when present, otherwise fetches them once.
+// ES module. Talks only to the locked lib contract plus window registries.
+import { api } from "../lib/api.mjs";
+import {
+  make, clearNode, setFeedback, showFeedback, rebuildSelect,
+  formatTime, friendlySender, buildAgentLabelMap, participantLabel
+} from "../lib/dom.mjs";
+
+const ROLE_OPTIONS = [
+  { value: "", label: "None" },
+  { value: "architect", label: "Architect" },
+  { value: "critic", label: "Critic" },
+  { value: "coder", label: "Coder" },
+  { value: "fact_checker", label: "Fact-Checker" },
+  { value: "judge", label: "Judge" }
+];
+const INSPECTOR_STORAGE_KEY = "agentBridgeInspectorOpen";
+const CONTEXT_PREVIEW_CHARS = 300;
+
+let ctx = { els: {}, deps: {}, store: null, state: null };
+
+function byId(id) {
+  return typeof document !== "undefined" ? document.getElementById(id) : null;
+}
+
+function resolveState() {
+  if (ctx.state) return ctx.state;
+  if (ctx.store && ctx.store.state) return ctx.store.state;
+  if (typeof window !== "undefined" && window.AB) {
+    if (window.AB.state) return window.AB.state;
+    if (window.AB.store && window.AB.store.state) return window.AB.store.state;
+  }
+  return {};
+}
+function el(id) {
+  if (ctx.els && ctx.els[id]) return ctx.els[id];
+  return byId(id);
+}
+function ab(name) {
+  if (typeof window !== "undefined" && window.ABComponents && typeof window.ABComponents[name] === "function") return window.ABComponents[name];
+  if (ctx.deps && typeof ctx.deps[name] === "function") return ctx.deps[name];
+  if (typeof window !== "undefined" && window.AB && typeof window.AB[name] === "function") return window.AB[name];
+  return null;
+}
+function register(apiObj) {
+  if (typeof window !== "undefined") window.ABComponents = Object.assign({}, window.ABComponents || {}, apiObj);
+}
+function agentLabels() {
+  const state = resolveState();
+  try { return buildAgentLabelMap(state.agents); } catch { return buildAgentLabelMap(); }
+}
+function selectedConversation() {
+  const state = resolveState();
+  const list = Array.isArray(state.conversations) ? state.conversations : [];
+  return list.find(function (item) { return String(item.id) === String(state.selectedConversationId); }) || null;
+}
+function participantEntryId(entry) {
+  if (typeof entry === "string") return entry;
+  if (!entry) return "";
+  return String(entry.participant_id || entry.id || entry.name || "");
+}
+function participantEntryLabel(entry, labelMap) {
+  const labels = labelMap instanceof Map ? labelMap : agentLabels();
+  const label = participantLabel(entry, labels);
+  const id = participantEntryId(entry);
+  if (!label) return "Chat tab";
+  if (label === id && label.indexOf("tab:") === 0) return "Chat tab";
+  if (label.indexOf("tab:") === 0 && labels.has(label)) return labels.get(label);
+  return label;
+}
+function firstWords(text, count) {
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean).slice(0, count || 6);
+  const joined = words.join(" ");
+  return joined.length > 80 ? joined.slice(0, 80) : joined;
+}
+function routingModeText(mode) {
+  if (mode === "mention") return "Hub: replies go to the first chat";
+  if (mode === "judge") return "Everyone replies, judge combines";
+  return "Take turns (round-robin)";
+}
+
+// ---------- Drawer state ----------
+let inspectorIsOpen = false;
+let lastRenderKey = "";
+let renderingInspector = false;
+const inspectorCache = { conversationId: null, messages: [], fetched: false };
+
+function persistInspectorOpen(open) {
+  try { localStorage.setItem(INSPECTOR_STORAGE_KEY, open ? "1" : "0"); } catch { void 0; }
+}
+function savedInspectorOpen() {
+  try { return localStorage.getItem(INSPECTOR_STORAGE_KEY) === "1"; } catch { return false; }
+}
+
+export function isInspectorOpen() {
+  return inspectorIsOpen;
+}
+
+export function openInspector() {
+  const drawer = el("inspectorDrawer");
+  if (!drawer) return false;
+  inspectorIsOpen = true;
+  drawer.hidden = false;
+  drawer.setAttribute("data-open", "true");
+  const toggle = el("inspectorToggle");
+  if (toggle) toggle.setAttribute("aria-expanded", "true");
+  persistInspectorOpen(true);
+  renderInspector(false);
+  return true;
+}
+
+export function closeInspector() {
+  const drawer = el("inspectorDrawer");
+  inspectorIsOpen = false;
+  if (drawer) {
+    drawer.hidden = true;
+    drawer.setAttribute("data-open", "false");
+  }
+  const toggle = el("inspectorToggle");
+  if (toggle) toggle.setAttribute("aria-expanded", "false");
+  persistInspectorOpen(false);
+  return true;
+}
+
+export function toggleInspector() {
+  return inspectorIsOpen ? closeInspector() : openInspector();
+}
+
+// ---------- Data ----------
+async function inspectorMessages(conversation, forceFetch) {
+  const state = resolveState();
+  const fromState = Array.isArray(state.threadMessages) ? state.threadMessages : null;
+  if (!forceFetch && fromState && fromState.length && String(inspectorCache.conversationId) !== String(conversation.id)) {
+    inspectorCache.conversationId = conversation.id;
+    inspectorCache.messages = fromState;
+    inspectorCache.fetched = false;
+    return fromState;
+  }
+  if (!forceFetch && fromState && fromState.length) {
+    inspectorCache.conversationId = conversation.id;
+    inspectorCache.messages = fromState;
+    return fromState;
+  }
+  if (!forceFetch && inspectorCache.fetched && String(inspectorCache.conversationId) === String(conversation.id)) {
+    return inspectorCache.messages;
+  }
+  try {
+    const data = await api("/api/conversations/" + encodeURIComponent(conversation.id) + "/messages?since_id=0");
+    const messages = data && Array.isArray(data.messages) ? data.messages : [];
+    inspectorCache.conversationId = conversation.id;
+    inspectorCache.messages = messages;
+    inspectorCache.fetched = true;
+    return messages;
+  } catch {
+    return fromState || [];
+  }
+}
+
+async function postInspectorRole(participantId, label, select) {
+  const feedback = el("inspectorFeedback");
+  const shared = ab("postParticipantRole");
+  let ok = false;
+  if (shared) {
+    ok = await shared(participantId, select);
+    if (ok && feedback) setFeedback(feedback, "Role saved for " + label + ".", "is-success");
+    if (!ok && feedback) setFeedback(feedback, "Role was not saved. See the Roles panel message, then pick the role again.", "is-error");
+  } else {
+    const conversation = selectedConversation();
+    if (!conversation) return false;
+    const previous = select.dataset.previousRole || "";
+    select.disabled = true;
+    try {
+      const data = await api("/api/conversations/" + encodeURIComponent(conversation.id) + "/participants/" + encodeURIComponent(participantId) + "/role", {
+        method: "POST",
+        body: { role: select.value ? select.value : null }
+      });
+      const list = Array.isArray(data) ? data : (data && Array.isArray(data.participants) ? data.participants : null);
+      if (list) conversation.participants = list;
+      ok = true;
+      if (feedback) setFeedback(feedback, "Role saved for " + label + ".", "is-success");
+    } catch (error) {
+      select.value = previous;
+      ok = false;
+      if (feedback) setFeedback(feedback, "Role was not saved. Cause: " + error.message + " Next action: check the server connection in the header, then pick the role again.", "is-error");
+    } finally {
+      select.disabled = false;
+    }
+  }
+  lastRenderKey = "";
+  if (ok) renderInspector(false);
+  return ok;
+}
+
+// ---------- Rendering ----------
+function renderInspectorParticipants(conversation, container, labels) {
+  const entries = conversation && Array.isArray(conversation.participants) ? conversation.participants : [];
+  if (!entries.length) {
+    clearNode(container);
+    container.appendChild(make("p", "empty-note", "No participants in this conversation yet."));
+    return;
+  }
+  // Do not rebuild the selects while the user is choosing a role in here.
+  if (typeof document !== "undefined" && document.activeElement && container.contains(document.activeElement)) return;
+  clearNode(container);
+  for (const entry of entries) {
+    const participantId = participantEntryId(entry);
+    if (!participantId) continue;
+    const label = participantEntryLabel(entry, labels);
+    const row = make("div", "role-row");
+    row.appendChild(make("span", "role-name", label));
+    const select = document.createElement("select");
+    const safeId = "inspector-role-for-" + participantId.replace(/[^A-Za-z0-9_-]/g, "-");
+    select.id = safeId;
+    select.setAttribute("aria-label", "Role for " + label);
+    select.dataset.participantId = participantId;
+    select.dataset.label = label;
+    rebuildSelect(select, ROLE_OPTIONS, false);
+    const roleValue = entry && typeof entry === "object" && entry.role ? String(entry.role) : "";
+    select.value = ROLE_OPTIONS.some(function (item) { return item.value === roleValue; }) ? roleValue : "";
+    select.dataset.previousRole = select.value;
+    select.addEventListener("change", function () { postInspectorRole(participantId, label, select); });
+    row.appendChild(select);
+    container.appendChild(row);
+  }
+  if (!container.children.length) {
+    container.appendChild(make("p", "empty-note", "No participants in this conversation yet."));
+  }
+}
+
+function renderInspectorContext(messages, container, labels) {
+  clearNode(container);
+  const contextMessages = (Array.isArray(messages) ? messages : []).filter(function (message) {
+    return message && message.kind === "context";
+  });
+  if (!contextMessages.length) {
+    container.appendChild(make("p", "empty-note", "No attached context in this conversation yet."));
+    return;
+  }
+  for (const message of contextMessages) {
+    const item = make("div", "inspector-context-item");
+    const headParts = [friendlySender(message.sender || "", labels)];
+    if (message.created_at) headParts.push(formatTime(message.created_at));
+    item.appendChild(make("p", "entry-title", headParts.join(". ")));
+    const fullText = String(message.body || "");
+    const truncated = fullText.length > CONTEXT_PREVIEW_CHARS;
+    const bodyNode = make("p", "entry-body inspector-context-body", truncated ? fullText.slice(0, CONTEXT_PREVIEW_CHARS) : fullText);
+    item.appendChild(bodyNode);
+    if (truncated) {
+      const toggleBtn = make("button", "button secondary small", "Show more");
+      toggleBtn.type = "button";
+      toggleBtn.setAttribute("aria-expanded", "false");
+      let expanded = false;
+      toggleBtn.addEventListener("click", function () {
+        expanded = !expanded;
+        bodyNode.textContent = expanded ? fullText : fullText.slice(0, CONTEXT_PREVIEW_CHARS);
+        toggleBtn.textContent = expanded ? "Show less" : "Show more";
+        toggleBtn.setAttribute("aria-expanded", expanded ? "true" : "false");
+      });
+      item.appendChild(toggleBtn);
+    }
+    container.appendChild(item);
+  }
+}
+
+function renderInspectorRouting(conversation, messages, container, labels) {
+  clearNode(container);
+  const mode = conversation && conversation.routing_mode ? String(conversation.routing_mode) : "round_robin";
+  const summary = make("p", "entry-meta", "How replies work: " + routingModeText(mode) + ".");
+  container.appendChild(summary);
+  const judgeId = conversation && conversation.judge_participant ? String(conversation.judge_participant) : "";
+  const judgeLabel = judgeId ? participantEntryLabel(judgeId, labels) : "None set";
+  container.appendChild(make("p", "entry-meta", "Judge: " + judgeLabel + "."));
+  const routed = (Array.isArray(messages) ? messages : []).filter(function (message) {
+    return message && (message.to_participant || message.recipient);
+  }).slice(-20);
+  if (!routed.length) {
+    container.appendChild(make("p", "empty-note", "No routed messages yet. Messages with a target will be listed here."));
+    return;
+  }
+  const list = make("ul", "simple-list inspector-routing-list");
+  for (const message of routed) {
+    const targetRaw = String(message.to_participant || message.recipient || "");
+    const target = participantLabel(targetRaw, labels) || friendlySender(targetRaw, labels);
+    const sender = friendlySender(message.sender || "", labels);
+    const preview = firstWords(message.body || "", 6);
+    const text = sender + " -> " + target + (preview ? " (" + preview + ")" : "");
+    const item = make("li");
+    item.appendChild(make("p", "entry-body", text));
+    list.appendChild(item);
+  }
+  container.appendChild(list);
+}
+
+export async function renderInspector(forceFetch) {
+  const drawer = el("inspectorDrawer");
+  const participantsBox = el("inspectorParticipants");
+  const contextBox = el("inspectorContext");
+  const routingBox = el("inspectorRouting");
+  if (!drawer || !participantsBox || !contextBox || !routingBox) return;
+  if (renderingInspector) return;
+  const conversation = selectedConversation();
+  const labels = agentLabels();
+  if (!conversation) {
+    clearNode(participantsBox);
+    participantsBox.appendChild(make("p", "empty-note", "Select a conversation to see its details."));
+    clearNode(contextBox);
+    contextBox.appendChild(make("p", "empty-note", "No attached context yet."));
+    clearNode(routingBox);
+    routingBox.appendChild(make("p", "empty-note", "No routing information yet."));
+    lastRenderKey = "none";
+    return;
+  }
+  const state = resolveState();
+  const threadTail = Array.isArray(state.threadMessages) && state.threadMessages.length
+    ? state.threadMessages[state.threadMessages.length - 1]
+    : null;
+  const renderKey = [
+    conversation.id,
+    forceFetch ? "force" : "live",
+    conversation.routing_mode || "",
+    conversation.judge_participant || "",
+    (Array.isArray(conversation.participants) ? conversation.participants : []).map(function (entry) {
+      return participantEntryId(entry) + ":" + (entry && typeof entry === "object" ? String(entry.role || "") : "");
+    }).join(","),
+    Array.isArray(state.threadMessages) ? state.threadMessages.length : 0,
+    threadTail && threadTail.id !== undefined ? threadTail.id : ""
+  ].join("|");
+  if (!forceFetch && renderKey === lastRenderKey) return;
+  lastRenderKey = renderKey;
+  renderingInspector = true;
+  try {
+    const messages = await inspectorMessages(conversation, Boolean(forceFetch));
+    if (String((selectedConversation() || {}).id || "") !== String(conversation.id)) return;
+    renderInspectorParticipants(conversation, participantsBox, labels);
+    renderInspectorContext(messages, contextBox, labels);
+    renderInspectorRouting(conversation, messages, routingBox, labels);
+  } finally {
+    renderingInspector = false;
+  }
+}
+
+function handleInspectorKeydown(event) {
+  if (!inspectorIsOpen) return;
+  if (String(event.key || "") === "Escape") {
+    event.preventDefault();
+    closeInspector();
+  }
+}
+
+export function initInspector(els, deps) {
+  const options = deps || {};
+  ctx = {
+    els: els || {},
+    deps: options.deps || options,
+    store: options.store || (options.deps && options.deps.store) || null,
+    state: options.state || (options.deps && options.deps.state) || null
+  };
+  if (options.store && options.store.state && !ctx.state) ctx.state = options.store.state;
+  const toggle = el("inspectorToggle");
+  if (toggle) toggle.addEventListener("click", function () { toggleInspector(); });
+  const closeBtn = el("inspectorClose");
+  if (closeBtn) closeBtn.addEventListener("click", function () { closeInspector(); });
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("keydown", handleInspectorKeydown);
+  }
+  const store = ctx.store || (typeof window !== "undefined" && window.AB && window.AB.store);
+  if (store && typeof store.subscribe === "function") {
+    store.subscribe(function () {
+      if (inspectorIsOpen) renderInspector(false);
+    });
+  }
+  const drawer = el("inspectorDrawer");
+  if (drawer) drawer.hidden = !savedInspectorOpen();
+  if (toggle) toggle.setAttribute("aria-expanded", savedInspectorOpen() ? "true" : "false");
+  if (savedInspectorOpen()) openInspector();
+  const apiObj = {
+    initInspector: initInspector,
+    openInspector: openInspector,
+    closeInspector: closeInspector,
+    toggleInspector: toggleInspector,
+    isInspectorOpen: isInspectorOpen,
+    renderInspector: renderInspector
+  };
+  register(apiObj);
+  void showFeedback;
+  return apiObj;
+}
+
+export default initInspector;

@@ -40,8 +40,15 @@ import {
   initConnections, loadAgents, loadSites, loadRemoteSettings, loadTunnelStatus,
   loadToken, armPairing, rotateToken, updateTunnelPill, tunnelMcpUrl, isValidTunnelHost,
   compatAgentLabel, renderCompatAgents, updateCompatScope, renderCompatResults,
-  setCompatDecisionVisible
+  setCompatDecisionVisible, handleRadarLiveEvent
 } from "./components/connections.js";
+import {
+  initPalette, openPalette, closePalette, togglePalette, isPaletteOpen,
+  buildPaletteCommands, filterCommands, moveSelection
+} from "./components/palette.js";
+import {
+  initInspector, openInspector, closeInspector, toggleInspector, isInspectorOpen, renderInspector
+} from "./components/inspector.js";
 import {
   initTasks, loadTasks, loadProjects, loadContext, setTaskStatus, populateProjectSelects
 } from "./components/tasks.js";
@@ -122,6 +129,19 @@ function publishAB() {
     updateCompatScope: updateCompatScope,
     renderCompatResults: renderCompatResults,
     setCompatDecisionVisible: setCompatDecisionVisible,
+    handleRadarLiveEvent: handleRadarLiveEvent,
+    openPalette: openPalette,
+    closePalette: closePalette,
+    togglePalette: togglePalette,
+    isPaletteOpen: isPaletteOpen,
+    buildPaletteCommands: buildPaletteCommands,
+    filterCommands: filterCommands,
+    moveSelection: moveSelection,
+    openInspector: openInspector,
+    closeInspector: closeInspector,
+    toggleInspector: toggleInspector,
+    isInspectorOpen: isInspectorOpen,
+    renderInspector: renderInspector,
     loadTasks: loadTasks,
     loadProjects: loadProjects,
     loadContext: loadContext,
@@ -184,7 +204,15 @@ function componentDeps() {
     loadContext: loadContext,
     compatAgentLabel: compatAgentLabel,
     renderCompatResults: renderCompatResults,
-    setCompatDecisionVisible: setCompatDecisionVisible
+    setCompatDecisionVisible: setCompatDecisionVisible,
+    handleRadarLiveEvent: handleRadarLiveEvent,
+    openPalette: openPalette,
+    closePalette: closePalette,
+    togglePalette: togglePalette,
+    openInspector: openInspector,
+    closeInspector: closeInspector,
+    toggleInspector: toggleInspector,
+    renderInspector: renderInspector
   };
 }
 
@@ -205,7 +233,9 @@ function wireComponents() {
     composer: initComposer(elements, deps),
     waiting: initWaiting(elements, deps),
     connections: initConnections(elements, deps),
-    tasks: initTasks(elements, deps)
+    tasks: initTasks(elements, deps),
+    inspector: initInspector(elements, deps),
+    palette: initPalette(elements, deps)
   };
   componentsWired = true;
   publishAB();
@@ -401,6 +431,10 @@ async function refreshQuiet() {
 
 function handleLiveEvent(payload) {
   if (!payload || typeof payload.type !== "string") return;
+  try {
+    const radarFn = (bridgeTarget.ABComponents && bridgeTarget.ABComponents.handleRadarLiveEvent) || handleRadarLiveEvent;
+    if (radarFn) radarFn(payload);
+  } catch { void 0; }
   const kind = payload.type;
   if (kind === "hello" || kind === "health") {
     checkHealth();
@@ -463,7 +497,12 @@ async function init() {
     "launchAgentSelect", "launchProjectInput", "launchAgentButton", "launchApproveButton",
     "launchRejectButton", "launchStopButton", "launchFeedback",
     "sidebarToggle", "themeToggleButton", "presetNewWebDebate", "presetWebCodingAgent", "presetNWayGroup",
-    "extendTurnsButton", "pauseAutoButton", "routingBadge", "turnProgress", "turnProgressFill", "codeCopyFeedback"
+    "extendTurnsButton", "pauseAutoButton", "routingBadge", "turnProgress", "turnProgressFill", "codeCopyFeedback",
+    "paletteOverlay", "paletteInput", "paletteList",
+    "mentionList", "attachmentChips",
+    "inspectorToggle", "inspectorDrawer", "inspectorClose", "inspectorParticipants", "inspectorContext", "inspectorRouting", "inspectorFeedback",
+    "radar", "radarStatus", "radarFeedback", "radarTabList", "radarTabsEmpty", "radarCodingList", "radarCodingEmpty",
+    "radarTunnelText", "radarCopyGeminiButton", "enableAlertsButton", "testAlertButton", "alertChimeToggle", "alertsFeedback"
   ];
   for (const id of ids) elements[id] = byId(id);
 
@@ -615,7 +654,11 @@ export {
   renderApprovals, renderRelayMessages,
   loadAgents, loadSites, loadRemoteSettings, loadTunnelStatus, loadToken, armPairing, rotateToken,
   updateTunnelPill, tunnelMcpUrl, isValidTunnelHost, compatAgentLabel,
-  loadTasks, loadProjects, loadContext, setTaskStatus, populateProjectSelects
+  loadTasks, loadProjects, loadContext, setTaskStatus, populateProjectSelects,
+  handleRadarLiveEvent,
+  initPalette, openPalette, closePalette, togglePalette, isPaletteOpen,
+  buildPaletteCommands, filterCommands, moveSelection,
+  initInspector, openInspector, closeInspector, toggleInspector, isInspectorOpen, renderInspector
 };
 
 if (typeof document !== "undefined" && document && typeof document.addEventListener === "function") {

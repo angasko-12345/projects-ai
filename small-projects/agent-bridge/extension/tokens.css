@@ -1,0 +1,282 @@
+/*
+  SYNC COPY of agent_bridge/static/tokens.css. Edit the static file first,
+  then copy the change here. Only this header comment may differ.
+  Agent Bridge design tokens. Single source of truth for color, space,
+  radius, type, focus, and shadow values.
+  Dark is the default on :root. Light overrides live on
+  :root[data-theme="light"] (the toggle in sidebar.js sets that attribute).
+  This file is the ONLY stylesheet that may contain raw hex values.
+  Component styles (styles.css, sidepanel.css, primitives.css) must use
+  these variables. Extension copy: extension/tokens.css must stay
+  byte-identical to this file except for its sync header comment.
+  See docs/DESIGN_SYSTEM.md.
+*/
+
+:root {
+  color-scheme: dark;
+
+  /* Slate ramp, dark. Anchored to the previous deep slate workspace. */
+  --slate-1: #0b1220;
+  --slate-2: #0f172a;
+  --slate-3: #111827;
+  --slate-4: #1e293b;
+  --slate-5: #243146;
+  --slate-6: #2b3a52;
+  --slate-7: #334155;
+  --slate-8: #475569;
+  --slate-9: #64748b;
+  --slate-10: #94a3b8;
+  --slate-11: #cbd5e1;
+  --slate-12: #f1f5f9;
+
+  /* Blue ramp, dark. Primary. Step 9 is the solid accent. */
+  --blue-1: #0a192f;
+  --blue-2: #0c213c;
+  --blue-3: #0e2d52;
+  --blue-4: #103a6b;
+  --blue-5: #124885;
+  --blue-6: #155aa5;
+  --blue-7: #1968bd;
+  --blue-8: #2476d1;
+  --blue-9: #2f7de1;
+  --blue-10: #3b8bf0;
+  --blue-11: #7db8f5;
+  --blue-12: #dcecfb;
+
+  /* Green ramp, dark. Status: running. */
+  --green-1: #0a1f14;
+  --green-2: #0d2a1a;
+  --green-3: #103823;
+  --green-4: #12462c;
+  --green-5: #155536;
+  --green-6: #186741;
+  --green-7: #1c7a4c;
+  --green-8: #208c57;
+  --green-9: #2da15e;
+  --green-10: #37ad68;
+  --green-11: #7cc79b;
+  --green-12: #d7f2e1;
+
+  /* Amber ramp, dark. Status: waiting. */
+  --amber-1: #1d1505;
+  --amber-2: #271d06;
+  --amber-3: #352708;
+  --amber-4: #453208;
+  --amber-5: #573f0a;
+  --amber-6: #6b4d0e;
+  --amber-7: #856114;
+  --amber-8: #a1761a;
+  --amber-9: #efa315;
+  --amber-10: #f7b73e;
+  --amber-11: #ffcb3d;
+  --amber-12: #ffefc2;
+
+  /* Red ramp, dark. Status: danger. */
+  --red-1: #1d0b0f;
+  --red-2: #281017;
+  --red-3: #37151e;
+  --red-4: #481824;
+  --red-5: #5a1c2a;
+  --red-6: #6e212f;
+  --red-7: #882936;
+  --red-8: #a23340;
+  --red-9: #d93a44;
+  --red-10: #e5535e;
+  --red-11: #f28b95;
+  --red-12: #ffd9de;
+
+  /* Semantic aliases, dark. Components use these, not ramp steps directly. */
+  --bg: var(--slate-2);
+  --surface-1: var(--slate-3);
+  --surface-2: var(--slate-4);
+  --surface-3: var(--slate-5);
+  --surface-inset: var(--slate-1);
+  --surface-hover: var(--slate-4);
+  --border-subtle: var(--slate-6);
+  --border-strong: var(--slate-7);
+  --text-primary: var(--slate-12);
+  --text-secondary: var(--slate-11);
+  --text-muted: var(--slate-10);
+  --text-placeholder: var(--slate-9);
+  --status-idle: var(--slate-9);
+
+  --accent: var(--blue-9);
+  --accent-hover: var(--blue-10);
+  --accent-text: var(--blue-11);
+  --on-accent: #ffffff;
+  --accent-bg-subtle: color-mix(in srgb, var(--blue-9) 14%, transparent);
+  --accent-border-subtle: color-mix(in srgb, var(--blue-9) 45%, transparent);
+  --accent-border-strong: color-mix(in srgb, var(--blue-9) 60%, transparent);
+
+  --success: var(--green-9);
+  --success-hover: var(--green-10);
+  --success-text: var(--green-11);
+  --success-bg: var(--green-3);
+
+  --warning: var(--amber-9);
+  --warning-hover: var(--amber-10);
+  --warning-text: var(--amber-11);
+  --warning-bg: var(--amber-3);
+  --warning-bg-subtle: color-mix(in srgb, var(--amber-9) 14%, transparent);
+  --warning-border-subtle: color-mix(in srgb, var(--amber-9) 50%, transparent);
+  --on-warning: var(--amber-1);
+
+  --danger: var(--red-9);
+  --danger-hover: var(--red-10);
+  --danger-text: var(--red-11);
+  --danger-bg: var(--red-3);
+  --danger-border: var(--red-7);
+  --on-danger: #ffffff;
+
+  /* Shadows use the darkest ramp step at partial alpha. */
+  --shadow-1: 0 1px 2px color-mix(in srgb, var(--slate-1) 60%, transparent);
+  --shadow-2: 0 12px 32px color-mix(in srgb, var(--slate-1) 55%, transparent),
+    0 2px 8px color-mix(in srgb, var(--slate-1) 45%, transparent);
+
+  /* Space on a 4px grid. Use these instead of raw pixel gaps in new rules. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* Radius scale. */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-pill: 999px;
+
+  /* Type. System fonts only, nothing is downloaded. */
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system,
+    "Helvetica Neue", sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+
+  /* Focus ring. Pair with outline-offset: 2px at the use site. */
+  --focus-ring: 2px solid var(--blue-8);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  /* Slate ramp, light. */
+  --slate-1: #f8fafc;
+  --slate-2: #f1f5f9;
+  --slate-3: #e2e8f0;
+  --slate-4: #e8edf3;
+  --slate-5: #dbe3ec;
+  --slate-6: #cbd5e1;
+  --slate-7: #94a3b8;
+  --slate-8: #64748b;
+  --slate-9: #475569;
+  --slate-10: #334155;
+  --slate-11: #1e293b;
+  --slate-12: #0f172a;
+
+  /* Blue ramp, light. Primary. */
+  --blue-1: #f0f8ff;
+  --blue-2: #e6f3ff;
+  --blue-3: #d8ecff;
+  --blue-4: #c8e1ff;
+  --blue-5: #b3d4ff;
+  --blue-6: #95c3fb;
+  --blue-7: #6caef5;
+  --blue-8: #3b96ec;
+  --blue-9: #0090ff;
+  --blue-10: #007de8;
+  --blue-11: #0068d8;
+  --blue-12: #0d3f79;
+
+  /* Green ramp, light. Status: running. */
+  --green-1: #f2fbf4;
+  --green-2: #e8f7ec;
+  --green-3: #d8f1de;
+  --green-4: #c2e8ce;
+  --green-5: #a9dcb9;
+  --green-6: #8cc9a2;
+  --green-7: #68b384;
+  --green-8: #3e9c66;
+  --green-9: #1e9e52;
+  --green-10: #178243;
+  --green-11: #177245;
+  --green-12: #0a3622;
+
+  /* Amber ramp, light. Status: waiting. */
+  --amber-1: #fffbf2;
+  --amber-2: #fff6e6;
+  --amber-3: #ffeec9;
+  --amber-4: #ffe3a8;
+  --amber-5: #ffd27e;
+  --amber-6: #ffbf52;
+  --amber-7: #eaa11f;
+  --amber-8: #d98a0b;
+  --amber-9: #c77806;
+  --amber-10: #ad6603;
+  --amber-11: #8a5200;
+  --amber-12: #462b00;
+
+  /* Red ramp, light. Status: danger. */
+  --red-1: #fff7f7;
+  --red-2: #ffeded;
+  --red-3: #ffdcd9;
+  --red-4: #ffc8c5;
+  --red-5: #ffb3ad;
+  --red-6: #f9938b;
+  --red-7: #f2766b;
+  --red-8: #e64f44;
+  --red-9: #dc3b40;
+  --red-10: #c92a32;
+  --red-11: #a81e26;
+  --red-12: #5c1216;
+
+  /* Semantic aliases, light. Steps differ from dark where contrast flips. */
+  --bg: var(--slate-2);
+  --surface-1: var(--slate-1);
+  --surface-2: var(--slate-2);
+  --surface-3: var(--slate-3);
+  --surface-inset: var(--slate-3);
+  --surface-hover: var(--slate-3);
+  --border-subtle: var(--slate-6);
+  --border-strong: var(--slate-7);
+  --text-primary: var(--slate-12);
+  --text-secondary: var(--slate-11);
+  --text-muted: var(--slate-9);
+  --text-placeholder: var(--slate-8);
+  --status-idle: var(--slate-8);
+
+  --accent: var(--blue-9);
+  --accent-hover: var(--blue-10);
+  --accent-text: var(--blue-11);
+  --on-accent: #ffffff;
+  --accent-bg-subtle: color-mix(in srgb, var(--blue-9) 12%, transparent);
+  --accent-border-subtle: color-mix(in srgb, var(--blue-9) 45%, transparent);
+  --accent-border-strong: color-mix(in srgb, var(--blue-9) 60%, transparent);
+
+  --success: var(--green-9);
+  --success-hover: var(--green-10);
+  --success-text: var(--green-11);
+  --success-bg: var(--green-2);
+
+  --warning: var(--amber-9);
+  --warning-hover: var(--amber-10);
+  --warning-text: var(--amber-11);
+  --warning-bg: var(--amber-2);
+  --warning-bg-subtle: color-mix(in srgb, var(--amber-9) 14%, transparent);
+  --warning-border-subtle: color-mix(in srgb, var(--amber-9) 50%, transparent);
+  --on-warning: #ffffff;
+
+  --danger: var(--red-9);
+  --danger-hover: var(--red-10);
+  --danger-text: var(--red-11);
+  --danger-bg: var(--red-2);
+  --danger-border: var(--red-5);
+  --on-danger: #ffffff;
+
+  --shadow-1: 0 1px 2px color-mix(in srgb, var(--slate-12) 16%, transparent);
+  --shadow-2: 0 12px 32px color-mix(in srgb, var(--slate-12) 18%, transparent),
+    0 2px 8px color-mix(in srgb, var(--slate-12) 12%, transparent);
+
+  --focus-ring: 2px solid var(--blue-8);
+}

@@ -1,0 +1,331 @@
+/*
+  SYNC COPY of agent_bridge/static/primitives.css. Edit the static file
+  first, then copy the change here. Only this header comment may differ.
+  Agent Bridge primitives. Small reusable building blocks on token vars only.
+  Loaded after tokens.css and before styles.css / sidepanel.css.
+  Legacy classes are aliased here on purpose: .button and .pill already in
+  markup and JS keep working, and .btn-* plus data-status variants are the
+  names new markup should use. Host stylesheets load later and may refine
+  legacy classes without renaming anything.
+  Extension copy: extension/primitives.css must stay byte-identical to this
+  file except for its sync header comment. See docs/DESIGN_SYSTEM.md.
+*/
+
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* ---------- Buttons ---------- */
+
+.btn,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease,
+    color 120ms ease;
+}
+
+.btn:hover:not(:disabled),
+.button:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.btn:disabled,
+.button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-primary,
+.button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.btn-primary:hover:not(:disabled),
+.button.primary:hover:not(:disabled) {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+  color: var(--on-accent);
+}
+
+.btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--surface-2);
+  color: var(--text-primary);
+}
+
+.btn-danger,
+.button.danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--on-danger);
+  font-weight: 700;
+}
+
+.btn-danger:hover:not(:disabled),
+.button.danger:hover:not(:disabled) {
+  border-color: var(--danger-hover);
+  background: var(--danger-hover);
+  color: var(--on-danger);
+}
+
+.btn-sm,
+.button.small {
+  min-height: 34px;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: 0.9rem;
+}
+
+/* ---------- Pills and badges ---------- */
+
+.pill {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  line-height: 1.25;
+}
+
+.pill[data-status="running"] {
+  border-color: var(--success);
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.pill[data-status="waiting"] {
+  border-color: var(--warning);
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+
+.pill[data-status="danger"] {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.pill[data-status="idle"] {
+  border-color: var(--border-subtle);
+  background: var(--surface-1);
+  color: var(--text-muted);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 1px var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.badge[data-status="running"] {
+  border-color: var(--success);
+  color: var(--success-text);
+}
+
+.badge[data-status="waiting"] {
+  border-color: var(--warning);
+  color: var(--warning-text);
+}
+
+.badge[data-status="danger"] {
+  border-color: var(--danger);
+  color: var(--danger-text);
+}
+
+.badge[data-status="idle"] {
+  color: var(--text-muted);
+}
+
+/* Legacy badge modifiers already emitted by JS next to .conv-badge. */
+.badge-running {
+  border-color: var(--success);
+  color: var(--success-text);
+}
+
+.badge-waiting {
+  border-color: var(--warning);
+  color: var(--warning-text);
+}
+
+.badge-idle {
+  color: var(--text-muted);
+}
+
+/* ---------- Cards ---------- */
+
+.card {
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  box-shadow: var(--shadow-1);
+  min-width: 0;
+}
+
+/* ---------- Drawer ---------- */
+
+.drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 60;
+  width: min(420px, 92vw);
+  height: 100%;
+  padding: var(--space-4);
+  overflow-y: auto;
+  border-left: 1px solid var(--border-strong);
+  background: var(--surface-1);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-2);
+  transform: translateX(105%);
+  transition: transform 180ms ease;
+}
+
+.drawer[data-open="true"] {
+  transform: translateX(0);
+}
+
+/* ---------- Keyboard hint ---------- */
+
+.kbd {
+  display: inline-block;
+  padding: 1px var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* ---------- Toasts ---------- */
+
+.toast-stack {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  z-index: 80;
+  display: grid;
+  gap: var(--space-2);
+  width: min(360px, calc(100vw - var(--space-6)));
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-2);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.toast[data-status="running"] {
+  border-left-color: var(--success);
+}
+
+.toast[data-status="waiting"] {
+  border-left-color: var(--warning);
+}
+
+.toast[data-status="danger"] {
+  border-left-color: var(--danger);
+}
+
+.toast[data-status="idle"] {
+  border-left-color: var(--status-idle);
+}
+
+/* ---------- Form fields ---------- */
+
+.input,
+.select {
+  width: 100%;
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 1rem;
+}
+
+.input::placeholder {
+  color: var(--text-placeholder);
+}
+
+.input:disabled,
+.select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.field label {
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .button,
+  .drawer {
+    transition: none;
+  }
+}

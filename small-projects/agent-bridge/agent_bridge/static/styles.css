@@ -1,28 +1,28 @@
-/* Dark-first workspace. System fonts only, one teal accent, flat surfaces. */
+/* Dark-first workspace. Load order in index.html: tokens.css,
+   primitives.css, then this file. Token ramps and semantic aliases live in
+   tokens.css. The legacy variable names below map onto those tokens so
+   every existing class, including classes emitted by JS, keeps working.
+   --bg, --accent, --danger, --radius-sm, --radius-lg and the --space
+   scale come straight from tokens.css. */
 :root {
   color-scheme: dark;
-  --bg: #0f172a;
-  --panel: #111827;
-  --panel-2: #1e293b;
-  --panel-3: #0b1220;
-  --line: #1e293b;
-  --line-strong: #334155;
-  --text: #e2e8f0;
-  --muted: #94a3b8;
-  --accent: #14b8a6;
-  --accent-bright: #2dd4bf;
-  --accent-ink: #04211d;
-  --accent-tint: rgba(20, 184, 166, 0.14);
-  --ok: #22c55e;
-  --warn: #f59e0b;
-  --warn-soft: #fcd34d;
-  --danger: #dc2626;
-  --danger-soft: #fecaca;
-  --radius: 10px;
-  --radius-sm: 8px;
-  --radius-lg: 12px;
-  --space: 8px;
-  --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --panel: var(--surface-1);
+  --panel-2: var(--surface-2);
+  --panel-3: var(--surface-inset);
+  --line: var(--border-subtle);
+  --line-strong: var(--border-strong);
+  --text: var(--text-primary);
+  --muted: var(--text-muted);
+  --accent-bright: var(--accent-text);
+  --accent-ink: var(--on-accent);
+  --accent-tint: var(--accent-bg-subtle);
+  --ok: var(--success);
+  --warn: var(--warning);
+  --warn-soft: var(--warning-text);
+  --danger-soft: var(--danger-text);
+  --radius: var(--radius-md);
+  --space: var(--space-2);
+  --font: var(--font-ui);
 }
 
 * {
@@ -79,7 +79,7 @@ a {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent-bright);
+  outline: var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -187,7 +187,7 @@ a {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #64748b;
+  background: var(--status-idle);
 }
 
 .dot-green {
@@ -199,7 +199,7 @@ a {
 }
 
 .dot-gray {
-  background: #64748b;
+  background: var(--status-idle);
 }
 
 .dot-red {
@@ -378,6 +378,7 @@ a {
   margin: 0;
   color: var(--muted);
   font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .state-note {
@@ -391,8 +392,8 @@ a {
 }
 
 .state-note.is-error {
-  border-color: #7f1d1d;
-  background: #2a1517;
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
   color: var(--danger-soft);
 }
 
@@ -423,7 +424,7 @@ a {
 
 .banner-error {
   border-left-color: var(--danger);
-  background: #241519;
+  background: var(--danger-bg);
 }
 
 .banner-error p {
@@ -494,7 +495,7 @@ a {
 }
 
 .conv-row:hover {
-  background: #16202f;
+  background: var(--surface-hover);
   border-color: var(--line);
 }
 
@@ -522,6 +523,7 @@ a {
   flex: 0 0 auto;
   color: var(--muted);
   font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .conv-preview {
@@ -878,7 +880,7 @@ a {
 
 .bubble-row.is-mine .bubble {
   background: var(--accent-tint);
-  border-color: rgba(45, 212, 191, 0.45);
+  border-color: var(--accent-border-subtle);
 }
 
 .bubble-head {
@@ -900,7 +902,7 @@ a {
 }
 
 .bubble-row.is-mine .sender-pill {
-  border-color: rgba(45, 212, 191, 0.6);
+  border-color: var(--accent-border-strong);
   color: var(--accent-bright);
 }
 
@@ -922,9 +924,9 @@ a {
   align-items: center;
   margin-top: 8px;
   padding: 2px 8px;
-  border: 1px solid rgba(245, 158, 11, 0.5);
+  border: 1px solid var(--warning-border-subtle);
   border-radius: 999px;
-  background: rgba(245, 158, 11, 0.14);
+  background: var(--warning-bg-subtle);
   color: var(--warn-soft);
   font-size: 0.72rem;
 }
@@ -1030,7 +1032,7 @@ textarea {
 
 input::placeholder,
 textarea::placeholder {
-  color: #64748b;
+  color: var(--text-placeholder);
 }
 
 textarea {
@@ -1075,15 +1077,15 @@ button:disabled {
 
 .feedback.is-error {
   padding: 8px 10px;
-  border: 1px solid #7f1d1d;
+  border: 1px solid var(--danger-border);
   border-radius: var(--radius-sm);
-  background: #2a1517;
+  background: var(--danger-bg);
   color: var(--danger-soft);
 }
 
 .feedback.is-success {
   padding: 8px 10px;
-  border: 1px solid rgba(20, 184, 166, 0.55);
+  border: 1px solid var(--accent-border-strong);
   border-radius: var(--radius-sm);
   background: var(--accent-tint);
   color: var(--accent-bright);
@@ -1111,7 +1113,7 @@ button:disabled {
   border: 1px solid var(--line);
   border-left: 3px solid var(--warn);
   border-radius: var(--radius);
-  background: #1a2333;
+  background: var(--warning-bg);
   color: var(--text);
   font-size: 0.9rem;
 }
@@ -1121,7 +1123,7 @@ code {
   border: 1px solid var(--line-strong);
   border-radius: 4px;
   background: var(--panel-3);
-  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-family: var(--font-mono);
   font-size: 0.82rem;
 }
 
@@ -1155,9 +1157,9 @@ code {
 }
 
 .button.primary:hover:not(:disabled) {
-  border-color: var(--accent-bright);
-  background: var(--accent-bright);
-  color: var(--accent-ink);
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+  color: var(--on-accent);
 }
 
 .button.secondary {
@@ -1173,25 +1175,25 @@ code {
 .button.danger {
   border-color: var(--danger);
   background: var(--danger);
-  color: #ffffff;
+  color: var(--on-danger);
   font-weight: 700;
   letter-spacing: 0.04em;
 }
 
 .button.danger:hover:not(:disabled) {
-  border-color: #b91c1c;
-  background: #b91c1c;
+  border-color: var(--danger-hover);
+  background: var(--danger-hover);
 }
 
 .button.is-armed {
   border-color: var(--warn);
   background: var(--warn);
-  color: #1a1206;
+  color: var(--on-warning);
 }
 
 .button.is-armed:hover:not(:disabled) {
-  background: #d97706;
-  border-color: #d97706;
+  background: var(--warning-hover);
+  border-color: var(--warning-hover);
 }
 
 .button.small {
@@ -1254,8 +1256,8 @@ code {
 }
 
 .site-pill-ok {
-  border-color: var(--ok);
-  color: var(--ok);
+  border-color: var(--success);
+  color: var(--success-text);
   font-weight: 700;
 }
 
@@ -1271,7 +1273,7 @@ code {
   height: 8px;
   margin-right: 6px;
   border-radius: 50%;
-  background: #64748b;
+  background: var(--status-idle);
 }
 
 .status-dot.is-online {
@@ -1631,8 +1633,8 @@ body.gui-collapsed .chat-sidebar {
 }
 
 .badge-running {
-  border-color: var(--ok);
-  color: var(--ok);
+  border-color: var(--success);
+  color: var(--success-text);
 }
 
 .badge-waiting {
@@ -1649,7 +1651,7 @@ body.gui-collapsed .chat-sidebar {
   align-items: center;
   margin-top: 4px;
   padding: 2px 9px;
-  border: 1px solid rgba(45, 212, 191, 0.5);
+  border: 1px solid var(--accent-border-subtle);
   border-radius: 999px;
   background: var(--accent-tint);
   color: var(--accent-bright);
@@ -1743,64 +1745,212 @@ body.gui-collapsed .chat-sidebar {
 .msg-md.collapsed {
   max-height: 12rem;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, #000 75%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 75%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, var(--text-primary) 75%, transparent 100%);
+  mask-image: linear-gradient(to bottom, var(--text-primary) 75%, transparent 100%);
 }
 
 .msg-expand {
   justify-self: start;
 }
 
-/* ---------- Light theme ---------- */
 
-:root[data-theme="light"] {
-  color-scheme: light;
-  --bg: #f4f6f8;
-  --panel: #ffffff;
-  --panel-2: #eef2f5;
-  --panel-3: #e6edf2;
-  --line: #d5dee6;
-  --line-strong: #9fb0c0;
-  --text: #17202b;
-  --muted: #46586a;
-  --accent: #0f766e;
-  --accent-bright: #0b5952;
-  --accent-ink: #ffffff;
-  --accent-tint: rgba(15, 118, 110, 0.12);
-  --ok: #15803d;
-  --warn: #b45309;
-  --warn-soft: #92400e;
-  --danger: #b91c1c;
-  --danger-soft: #991b1b;
+/* Light theme values come from tokens.css under :root[data-theme="light"].
+   Component rules above use semantic tokens, so no per-theme hex overrides
+   are needed here any more. */
+
+/* PR2 command palette */
+.palette-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 16px 16px;
+  background: rgba(2, 6, 17, 0.72);
 }
 
-:root[data-theme="light"] .conv-row:hover {
-  background: #e8eef3;
+.palette-dialog {
+  display: grid;
+  gap: 10px;
+  width: min(640px, 100%);
+  padding: 14px;
+  border: 1px solid var(--line-strong);
+  border-top: 3px solid var(--accent);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  animation: pr2-in 0.16s ease-out;
 }
 
-:root[data-theme="light"] .banner-error {
-  background: #fdecec;
+.palette-dialog label {
+  font-weight: 700;
 }
 
-:root[data-theme="light"] .state-note.is-error,
-:root[data-theme="light"] .feedback.is-error {
-  border-color: #f3b8b8;
-  background: #fdecec;
+.palette-list {
+  display: grid;
+  gap: 4px;
+  max-height: 50vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
 }
 
-:root[data-theme="light"] .notice {
-  background: #fff7e6;
+.palette-command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--panel-3);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-:root[data-theme="light"] input::placeholder,
-:root[data-theme="light"] textarea::placeholder {
-  color: #5b6b7d;
+.palette-command.is-selected {
+  border-color: var(--accent);
+  border-left-color: var(--accent);
+  background: var(--accent-tint);
 }
 
-:root[data-theme="light"] .bubble-row.is-mine .bubble {
-  border-color: rgba(15, 118, 110, 0.5);
+.palette-label {
+  font-weight: 600;
 }
 
-:root[data-theme="light"] .button.danger:hover:not(:disabled) {
-  background: #991b1b;
+.palette-hint {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.palette-empty {
+  padding: 10px 12px;
+  color: var(--muted);
+}
+
+@keyframes pr2-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* PR2 mentions and attachments */
+.mention-list {
+  display: grid;
+  gap: 4px;
+  max-height: 11rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.mention-item {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mention-item.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.composer-drop-active {
+  outline: 2px dashed var(--accent-bright);
+  outline-offset: -6px;
+  background: var(--accent-tint);
+}
+
+.attachment-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--panel-3);
+  font-size: 0.85rem;
+}
+
+.attachment-remove {
+  min-height: 30px;
+  padding: 2px 8px;
+}
+
+/* PR2 inspector drawer (complements the .drawer primitive) */
+.inspector-drawer {
+  z-index: 70;
+  width: min(380px, 92vw);
+  transform: translateX(105%);
+  transition: transform 180ms ease;
+}
+
+.inspector-drawer[data-open="true"] {
+  transform: translateX(0);
+}
+
+.inspector-drawer h3,
+.inspector-drawer h4 {
+  margin: 14px 0 8px;
+}
+
+.inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inspector-head h3 {
+  margin: 0;
+}
+
+.inspector-context-item {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.inspector-context-body {
+  font-size: 0.88rem;
+}
+
+.inspector-routing-list {
+  margin-bottom: 0;
+}
+
+/* PR2 system radar */
+.radar-block h3 {
+  margin-top: 18px;
 }

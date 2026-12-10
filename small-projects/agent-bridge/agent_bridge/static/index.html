@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Agent Bridge</title>
+<link rel="stylesheet" href="/static/tokens.css">
+<link rel="stylesheet" href="/static/primitives.css">
 <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
@@ -233,6 +235,7 @@
               <select id="chatJudgeSelect"></select>
             </div>
             <button type="button" id="copySummaryButton" class="button secondary small" disabled>Copy Markdown Summary</button>
+            <button type="button" id="inspectorToggle" class="button secondary small" aria-expanded="false" aria-controls="inspectorDrawer">Details</button>
             <span id="routingFeedback" class="inline-feedback" role="status"></span>
             <span id="copySummaryFeedback" class="inline-feedback" role="status"></span>
             <span id="codeCopyFeedback" class="inline-feedback" role="status"></span>
@@ -284,9 +287,25 @@
 
         <ol id="threadMessages" class="thread-messages"></ol>
 
+        <aside id="inspectorDrawer" class="inspector-drawer drawer" data-open="false" hidden aria-label="Conversation details">
+          <div class="inspector-head">
+            <h3>Details</h3>
+            <button type="button" id="inspectorClose" class="button secondary small">Close</button>
+          </div>
+          <p id="inspectorFeedback" class="feedback" role="status" aria-live="polite"></p>
+          <h4>Participants</h4>
+          <div id="inspectorParticipants"></div>
+          <h4>Attached context</h4>
+          <div id="inspectorContext"><p class="empty-note">No attached context yet.</p></div>
+          <h4>Routing</h4>
+          <div id="inspectorRouting"></div>
+        </aside>
+
         <form id="composeForm" class="composer" novalidate>
           <label class="sr-only" for="composeBody">Message</label>
           <textarea id="composeBody" name="body" rows="3" placeholder="Write a message..." required></textarea>
+          <ul id="mentionList" class="mention-list" role="listbox" aria-label="Mention a participant" hidden></ul>
+          <div id="attachmentChips" class="attachment-chips" hidden></div>
           <div class="composer-row">
             <div class="composer-field">
               <label for="composeRecipient">To</label>
@@ -303,7 +322,7 @@
             </div>
             <button type="submit" id="composeSubmit" class="button primary" disabled>Send</button>
           </div>
-          <p id="composeHint" class="field-note compose-hint" hidden>Tip: type @Claude in your message to send it to that chat.</p>
+          <p id="composeHint" class="field-note compose-hint" hidden>Tip: type @ to pick a chat. Composer commands: /turns 10, /pause, /export. Drop up to 3 text files here to attach them.</p>
           <p id="composeNote" class="field-note">Select a conversation before sending.</p>
           <p id="composeFeedback" class="feedback" role="status" aria-live="polite"></p>
         </form>
@@ -338,7 +357,36 @@
   </section>
 
   <section id="panel-connections" role="tabpanel" aria-labelledby="tab-connections" tabindex="-1" class="panel" hidden>
-    <div id="compat-batch" class="compat-batch">
+    <div id="radar" class="tab-section radar-block">
+      <h2>System Radar</h2>
+      <p class="section-intro">Tabs and helpers this server knows about right now, with when each was last seen. Live tab controls (Test and Teach) live in that tab panel in Brave, because only the panel can reach the page. This list shows the tabs and helpers registered with the server.</p>
+      <p id="radarStatus" class="state-note" role="status">Loading radar.</p>
+      <p id="radarFeedback" class="feedback" role="status" aria-live="polite"></p>
+      <h3>Chat tabs</h3>
+      <ul id="radarTabList" class="simple-list"></ul>
+      <p id="radarTabsEmpty" class="state-note" hidden>No chat tabs are registered with the server yet. Open a supported chat tab and turn on its companion panel.</p>
+      <h3>Coding helpers</h3>
+      <ul id="radarCodingList" class="simple-list"></ul>
+      <p id="radarCodingEmpty" class="state-note" hidden>No coding helpers are registered yet.</p>
+      <h3>Gemini tunnel</h3>
+      <p id="radarTunnelText" class="state-note" role="status">Gemini tunnel URL is not ready yet.</p>
+      <div class="button-row">
+        <button type="button" id="radarCopyGeminiButton" class="button secondary" disabled>Copy Gemini URL</button>
+      </div>
+      <h3>Desktop alerts</h3>
+      <p class="field-note">Alerts are off until you turn them on here. Permission is only asked for when you select Enable Desktop Alerts.</p>
+      <div class="button-row">
+        <button type="button" id="enableAlertsButton" class="button primary">Enable Desktop Alerts</button>
+        <button type="button" id="testAlertButton" class="button secondary">Send test alert</button>
+      </div>
+      <div class="checkbox-row">
+        <input id="alertChimeToggle" type="checkbox" checked>
+        <label for="alertChimeToggle">Play a short chime with alerts</label>
+      </div>
+      <p id="alertsFeedback" class="feedback" role="status" aria-live="polite"></p>
+    </div>
+
+    <div id="compat-batch" class="compat-batch ruled-top">
       <h2>Connect coding agents</h2>
       <p class="section-intro">Pick the coding agents on this machine to connect. Nothing changes until you approve the request.</p>
       <div id="compatAgentList" class="compat-list" role="group" aria-label="Coding agents to connect"></div>
@@ -637,6 +685,15 @@
     </div>
   </section>
 </main>
+
+<div id="paletteOverlay" class="palette-overlay" hidden>
+  <div class="palette-dialog" role="dialog" aria-modal="true" aria-label="Command palette">
+    <label for="paletteInput">Command</label>
+    <input id="paletteInput" type="text" autocomplete="off" spellcheck="false" placeholder="Type a command or conversation name">
+    <ul id="paletteList" class="palette-list" role="listbox" aria-label="Commands"></ul>
+    <p class="field-note">Press Ctrl+K to open. Arrow keys move, Enter runs, Escape closes.</p>
+  </div>
+</div>
 
 <script type="module" src="/static/app.js"></script>
 </body>

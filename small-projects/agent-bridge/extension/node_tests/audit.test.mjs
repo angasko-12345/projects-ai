@@ -187,7 +187,8 @@ function loadSidepanel(optionsOrFetch) {
     [
       "normalizeServerUrl", "serverBase", "api", "fetchWithTimeout", "clampCooldown",
       "siteForHostname", "migrateLegacyServerUrl", "elements", "state",
-      "redeemPairingCode", "refresh", "pairWithOpenTab", "bindEvents"
+      "redeemPairingCode", "refresh", "pairWithOpenTab", "bindEvents",
+      "loadRadarTabs", "testRadarTab", "teachRadarTab"
     ],
     "sidepanel.js"
   );
@@ -252,6 +253,7 @@ function loadBackground(options) {
       }
     },
     tabs: {
+      query: opts.tabsQueryImpl || (async function () { return []; }),
       get: opts.tabsGetImpl || (async function (tabId) { return { id: tabId, url: "https://chatgpt.com/" }; }),
       sendMessage: function (tabId, message, cb) {
         tabSentMessages.push({ tabId: tabId, message: message });
@@ -323,7 +325,8 @@ function loadBackground(options) {
       "ensureContentScript",
       "pollTab",
       "handlePanelTestTab",
-      "handlePanelTeachStart"
+      "handlePanelTeachStart",
+      "handlePanelRadarTabs"
     ],
     "background.js"
   );
@@ -392,7 +395,7 @@ function copyStaticTree(workDir) {
       readFileSync(path.join(staticDir, "lib", name), "utf8")
     );
   }
-  for (const name of ["sidebar.js", "chat-stage.js", "composer.js", "waiting.js", "connections.js", "tasks.js"]) {
+  for (const name of ["sidebar.js", "chat-stage.js", "composer.js", "waiting.js", "connections.js", "tasks.js", "palette.js", "inspector.js"]) {
     const target = name.replace(/\.js$/, ".mjs");
     writeFileSync(
       path.join(workDir, "components", target),
@@ -1870,4 +1873,150 @@ test("app tunnel start and stop paths use a 90s timeout by path rule", async fun
   assert.ok(api.__timers.scheduled.some(function (entry) { return entry.ms === 90000; }));
   await api.api("/api/health");
   assert.ok(api.__timers.scheduled.some(function (entry) { return entry.ms === 20000; }));
+});
+
+// ---- PR2 power UX: palette, composer helpers, radar ----
+
+test("PR2 palette filterCommands is a case-insensitive substring filter", async function () {
+  const api = await loadApp();
+  const cmds = [
+    { label: "Quick pair...", hint: "Pick chats" },
+    { label: "Copy Gemini URL", hint: "Tunnel address" },
+    { label: "My Chat", hint: "Go to conversation" }
+  ];
+  assert.equal(api.filterCommands(cmds, "").length, 3);
+  assert.equal(api.filterCommands(cmds, "gemini")[0].label, "Copy Gemini URL");
+  assert.equal(api.filterCommands(cmds, "CHAT").length, 2);
+  assert.equal(api.filterCommands(cmds, "missing").length, 0);
+  assert.equal(api.filterCommands(null, "x").length, 0);
+});
+
+test("PR2 palette moveSelection wraps and handles empty lists", async function () {
+  const api = await loadApp();
+  assert.equal(api.moveSelection(0, 1, 3), 1);
+  assert.equal(api.moveSelection(2, 1, 3), 0);
+  assert.equal(api.moveSelection(0, -1, 3), 2);
+  assert.equal(api.moveSelection(-1, 1, 3), 0);
+  assert.equal(api.moveSelection(-1, -1, 3), 2);
+  assert.equal(api.moveSelection(0, 1, 0), -1);
+});
+
+test("PR2 composer findMentionQuery finds only a leading @ token", async function () {
+  const api = await loadApp();
+  assert.deepEqual(api.findMentionQuery("@Cl", 3), { start: 0, query: "Cl", end: 3 });
+  assert.deepEqual(api.findMentionQuery("hi @Claude please", 10), { start: 3, query: "Claude", end: 10 });
+  assert.deepEqual(api.findMentionQuery("hi @", 4), { start: 3, query: "", end: 4 });
+  assert.equal(api.findMentionQuery("plain text", 10), null);
+  assert.equal(api.findMentionQuery("email a@b.com", 13), null);
+  assert.equal(api.findMentionQuery("hi @Claude done", 15), null);
+});
+
+test("PR2 composer parseSlashCommand covers turns, pause, export, and errors", async function () {
+  const api = await loadApp();
+  assert.deepEqual(api.parseSlashCommand("hello"), null);
+  assert.deepEqual(api.parseSlashCommand("/turns 10"), { name: "turns", turns: 10, error: null });
+  assert.equal(api.parseSlashCommand("/turns 0").error.includes("1 to 50"), true);
+  assert.equal(api.parseSlashCommand("/turns abc").error.includes("1 to 50"), true);
+  assert.equal(api.parseSlashCommand("/turns").error.includes("/turns"), true);
+  assert.deepEqual(api.parseSlashCommand("/pause"), { name: "pause", error: null });
+  assert.deepEqual(api.parseSlashCommand("/export"), { name: "export", error: null });
+  const unknown = api.parseSlashCommand("/nope now");
+  assert.equal(unknown.name, "unknown");
+  assert.equal(unknown.command, "nope");
+  assert.ok(unknown.error.includes("Unknown command"));
+});
+
+test("PR2 composer validateAttachmentFile rejects binary and truncates long text", async function () {
+  const api = await loadApp();
+  assert.equal(api.validateAttachmentFile("notes.md", "text/markdown", "hello").ok, true);
+  assert.equal(api.validateAttachmentFile("data.json", "application/json", "{}").ok, true);
+  assert.equal(api.validateAttachmentFile("photo.png", "image/png", "hello").ok, false);
+  assert.equal(api.validateAttachmentFile("notes.txt", "text/plain", "a\u0000b").ok, false);
+  const long = api.validateAttachmentFile("big.txt", "text/plain", "x".repeat(25000));
+  assert.equal(long.ok, true);
+  assert.equal(long.truncated, true);
+  assert.equal(long.text.length, 20000);
+});
+
+test("PR2 background radar lists only supported tabs with identity", async function () {
+  let seenQuery = null;
+  const loaded = loadBackground({
+    tabsQueryImpl: async function (query) {
+      seenQuery = query;
+      return [
+        { id: 5, url: "https://claude.ai/chat", title: "Claude chat with a fairly long title that should be kept short by the slice" },
+        { id: 6, url: "https://evil.example/", title: "Nope" },
+        { id: 7, url: "https://chatgpt.com/", title: "ChatGPT" }
+      ];
+    }
+  });
+  const result = await loaded.api.handlePanelRadarTabs();
+  assert.equal(result.ok, true);
+  assert.equal(result.tabs.length, 2);
+  assert.equal(seenQuery.url.length, 22);
+  assert.equal(result.tabs[0].tabId, 5);
+  assert.equal(result.tabs[0].host, "claude.ai");
+  assert.equal(result.tabs[0].label, "Claude");
+  assert.equal(result.tabs[0].tabKey, "tab:claude-1");
+  assert.equal(result.tabs[0].autoOn, false);
+  assert.ok(result.tabs[0].title.length <= 80);
+});
+
+test("PR2 background radar message requires the panel page", async function () {
+  const loaded = loadBackground({
+    tabsQueryImpl: async function () { return [{ id: 5, url: "https://claude.ai/chat", title: "Claude" }]; }
+  });
+  const responses = [];
+  const panelSender = { id: "test-extension-id", url: "chrome-extension://test-extension-id/sidepanel.html" };
+  const panelReturn = loaded.listeners.message({ type: "panel-radar-tabs" }, panelSender, function (value) { responses.push(value); });
+  assert.equal(panelReturn, true);
+  await flushMicrotasks();
+  assert.equal(responses[0].ok, true);
+  assert.equal(responses[0].tabs.length, 1);
+  responses.length = 0;
+  const contentSender = { id: "test-extension-id", tab: { id: 3, url: "https://claude.ai/" } };
+  loaded.listeners.message({ type: "panel-radar-tabs" }, contentSender, function (value) { responses.push(value); });
+  assert.equal(responses[0].ok, false);
+});
+
+test("PR2 sidepanel radar renders rows with Test and Teach buttons", async function () {
+  const api = loadSidepanel({
+    onSendMessage: function (message, cb) {
+      if (message && message.type === "panel-radar-tabs") {
+        cb({ ok: true, tabs: [{ tabId: 9, label: "Claude", host: "claude.ai", title: "Chat", autoOn: true, tabKey: "tab:claude-1" }] });
+      } else if (cb) cb(null);
+    }
+  });
+  api.elements.radarList = stubElement("ul");
+  api.elements.radarEmpty = stubElement("p");
+  api.elements.radarFeedback = stubElement("p");
+  api.state.tabId = 9;
+  await api.loadRadarTabs();
+  assert.equal(api.elements.radarList.children.length, 1);
+  const row = api.elements.radarList.children[0];
+  assert.ok(row.children[0].textContent.includes("Claude"));
+  assert.ok(row.children[0].textContent.includes("(this tab)"));
+  const actions = row.children[1];
+  assert.equal(actions.children.length, 2);
+  assert.equal(actions.children[0].dataset.radarAction, "test");
+  assert.equal(actions.children[0].dataset.tabId, "9");
+  assert.equal(actions.children[1].dataset.radarAction, "teach");
+});
+
+test("PR2 new GUI files have ids wired and no html injection sinks", async function () {
+  const staticDir = path.dirname(appJsPath);
+  const appSource = readFileSync(appJsPath, "utf8");
+  const html = readFileSync(path.join(staticDir, "index.html"), "utf8");
+  for (const id of ["paletteOverlay", "paletteInput", "paletteList", "mentionList", "attachmentChips", "inspectorToggle", "inspectorDrawer", "inspectorClose", "inspectorParticipants", "inspectorContext", "inspectorRouting", "radar", "radarTabList", "radarCodingList", "radarCopyGeminiButton", "enableAlertsButton", "testAlertButton", "alertChimeToggle"]) {
+    assert.ok(html.includes('id="' + id + '"'), "index.html has #" + id);
+    assert.ok(appSource.includes('"' + id + '"') || id === "radar", "app.js lists #" + id);
+  }
+  assert.ok(appSource.includes("initPalette(elements, deps)"));
+  assert.ok(appSource.includes("initInspector(elements, deps)"));
+  const pr2Files = ["palette.js", "inspector.js", "composer.js", "connections.js"].map(function (name) {
+    return readFileSync(path.join(staticDir, "components", name), "utf8");
+  });
+  const joined = pr2Files.join("\n");
+  assert.equal(joined.includes("innerHTML"), false);
+  assert.equal(joined.includes("\u2014"), false);
 });
