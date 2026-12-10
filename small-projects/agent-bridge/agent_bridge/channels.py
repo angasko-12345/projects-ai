@@ -19,6 +19,7 @@ from typing import Any
 Transport = Callable[[str, str, dict[str, str], bytes, float], tuple[int, bytes]]
 
 _MAX_ERROR_BODY = 500
+_MAX_RESPONSE_BYTES = 2_000_000
 
 
 class ChannelError(RuntimeError):
@@ -43,9 +44,9 @@ def _default_transport(
     request = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            return int(response.status), response.read()
+            return int(response.status), response.read(_MAX_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as error:
-        return int(error.code), error.read()
+        return int(error.code), error.read(_MAX_RESPONSE_BYTES + 1)
     except urllib.error.URLError as error:
         raise ChannelError(f"network error calling provider: {error.reason}") from error
 
@@ -233,6 +234,8 @@ def send_via_provider(
     except Exception as error:  # noqa: BLE001 - transport failures become ChannelError
         raise ChannelError(f"{name} request failed: {error}") from error
 
+    if response_bytes and len(response_bytes) > _MAX_RESPONSE_BYTES:
+        raise ChannelError(f"{name} response exceeded the size limit")
     raw_text = response_bytes.decode("utf-8", errors="replace") if response_bytes else ""
     if not 200 <= int(status) < 300:
         # Never include headers or keys here; the provider body is truncated.

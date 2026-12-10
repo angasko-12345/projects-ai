@@ -39,10 +39,19 @@ def _resolve_url(args: argparse.Namespace) -> str:
     )
 
 
+_port_warned: set[str] = set()
+
+
 def _serve_port_default() -> int:
     try:
         return int(os.environ.get("AGENT_BRIDGE_PORT") or 6767)
     except ValueError:
+        if "serve" not in _port_warned:
+            _port_warned.add("serve")
+            print(
+                "warning: AGENT_BRIDGE_PORT is not a number; using 6767",
+                file=sys.stderr,
+            )
         return 6767
 
 
@@ -50,6 +59,12 @@ def _remote_port_default() -> int:
     try:
         return int(os.environ.get("AGENT_BRIDGE_REMOTE_PORT") or 6768)
     except ValueError:
+        if "remote" not in _port_warned:
+            _port_warned.add("remote")
+            print(
+                "warning: AGENT_BRIDGE_REMOTE_PORT is not a number; using 6768",
+                file=sys.stderr,
+            )
         return 6768
 
 
@@ -57,7 +72,7 @@ def _serve_db_default() -> str:
     """Prefer the explicit env path, then the shared bridge database."""
     env_db = os.environ.get("AGENT_BRIDGE_DB")
     if env_db:
-        return env_db
+        return str(Path(env_db).expanduser())
     shared = Path("D:/admin/code/projects/small-projects/agent-bridge/agent-bridge.db")
     if shared.is_file():
         return shared.as_posix()
@@ -124,36 +139,41 @@ def _add_serve_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--no-browser", action="store_true", help="Do not open a browser")
 
 
+def _subparser(subparsers: Any, name: str, **kwargs: Any) -> argparse.ArgumentParser:
+    kwargs.setdefault("allow_abbrev", False)
+    return subparsers.add_parser(name, **kwargs)
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="agent-bridge", description="Agent Bridge CLI", allow_abbrev=False)
     _add_connection_args(parser)
     sub = parser.add_subparsers(dest="command")
 
-    serve = sub.add_parser("serve", help="Run the loopback bridge server")
+    serve = _subparser(sub, "serve", help="Run the loopback bridge server")
     _add_connection_args(serve, suppress=True)
     _add_serve_args(serve)
 
-    launch = sub.add_parser(
+    launch = _subparser(sub,
         "launch",
         help="Start the bridge if offline, otherwise open the running GUI",
     )
     _add_connection_args(launch, suppress=True)
     _add_serve_args(launch)
 
-    register = sub.add_parser("register", help="Register an agent")
+    register = _subparser(sub, "register", help="Register an agent")
     _add_connection_args(register, suppress=True)
     register.add_argument("--name", required=True)
     register.add_argument("--kind", default="agent")
     register.add_argument("--capabilities", default=None, help="Comma-separated capabilities")
 
-    heartbeat = sub.add_parser("heartbeat", help="Send an agent heartbeat")
+    heartbeat = _subparser(sub, "heartbeat", help="Send an agent heartbeat")
     _add_connection_args(heartbeat, suppress=True)
     heartbeat.add_argument("--name", required=True)
 
-    agents = sub.add_parser("agents", help="List agents")
+    agents = _subparser(sub, "agents", help="List agents")
     _add_connection_args(agents, suppress=True)
 
-    send = sub.add_parser("send", help="Send a conversation message", allow_abbrev=False)
+    send = _subparser(sub, "send", help="Send a conversation message")
     _add_connection_args(send, suppress=True)
     send.add_argument("--conversation", type=int, required=True)
     send.add_argument("--sender", required=True)
@@ -161,7 +181,7 @@ def _build_parser() -> argparse.ArgumentParser:
     send.add_argument("--to", dest="recipient", default=None)
     send.add_argument("--kind", default="message")
 
-    poll = sub.add_parser("poll", help="Poll messages for an agent")
+    poll = _subparser(sub, "poll", help="Poll messages for an agent")
     _add_connection_args(poll, suppress=True)
     poll.add_argument("--agent", required=True)
     poll.add_argument("--since-id", type=int, default=0)
@@ -173,23 +193,23 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Wait up to N seconds for a message (server cap 30) instead of polling once",
     )
 
-    conversations = sub.add_parser("conversations", help="List conversations")
+    conversations = _subparser(sub, "conversations", help="List conversations")
     _add_connection_args(conversations, suppress=True)
     conversations.add_argument("--status", default=None)
 
-    new_conversation = sub.add_parser("new-conversation", help="Create a conversation")
+    new_conversation = _subparser(sub, "new-conversation", help="Create a conversation")
     _add_connection_args(new_conversation, suppress=True)
     new_conversation.add_argument("--title", required=True)
     new_conversation.add_argument("--project-id", type=int, default=None)
     new_conversation.add_argument("--channel", default="shared")
     new_conversation.add_argument("--created-by", default=None)
 
-    tasks = sub.add_parser("tasks", help="List tasks")
+    tasks = _subparser(sub, "tasks", help="List tasks")
     _add_connection_args(tasks, suppress=True)
     tasks.add_argument("--status", default=None)
     tasks.add_argument("--assigned-to", default=None)
 
-    new_task = sub.add_parser("new-task", help="Create a task")
+    new_task = _subparser(sub, "new-task", help="Create a task")
     _add_connection_args(new_task, suppress=True)
     new_task.add_argument("--title", required=True)
     new_task.add_argument("--body", default="")
@@ -200,7 +220,7 @@ def _build_parser() -> argparse.ArgumentParser:
     new_task.add_argument("--priority", type=int, default=0)
     new_task.add_argument("--created-by", default=None)
 
-    task_status = sub.add_parser("task-status", help="Set a task status")
+    task_status = _subparser(sub, "task-status", help="Set a task status")
     _add_connection_args(task_status, suppress=True)
     task_status.add_argument("task_id_positional", nargs="?", type=int)
     task_status.add_argument("--task-id", type=int, default=None)
@@ -208,22 +228,22 @@ def _build_parser() -> argparse.ArgumentParser:
     task_status.add_argument("--status", required=True)
     task_status.add_argument("--actor", default=None)
 
-    context_add = sub.add_parser("context-add", help="Add a project context entry")
+    context_add = _subparser(sub, "context-add", help="Add a project context entry")
     _add_connection_args(context_add, suppress=True)
     context_add.add_argument("--project-id", type=int, required=True)
     context_add.add_argument("--author", default=None)
     context_add.add_argument("--key", required=True)
     context_add.add_argument("--body", required=True)
 
-    context_list = sub.add_parser("context-list", help="List project context entries")
+    context_list = _subparser(sub, "context-list", help="List project context entries")
     _add_connection_args(context_list, suppress=True)
     context_list.add_argument("--project-id", type=int, required=True)
 
-    approvals = sub.add_parser("approvals", help="List approvals")
+    approvals = _subparser(sub, "approvals", help="List approvals")
     _add_connection_args(approvals, suppress=True)
     approvals.add_argument("--status", default=None)
 
-    decide = sub.add_parser("decide", help="Decide a pending approval")
+    decide = _subparser(sub, "decide", help="Decide a pending approval")
     _add_connection_args(decide, suppress=True)
     decide.add_argument("approval_id_positional", nargs="?", type=int)
     decide.add_argument("--approval-id", type=int, default=None)
@@ -231,10 +251,10 @@ def _build_parser() -> argparse.ArgumentParser:
     decide.add_argument("--decision", required=True)
     decide.add_argument("--decided-by", default=None)
 
-    dashboard = sub.add_parser("dashboard", help="Show the dashboard summary")
+    dashboard = _subparser(sub, "dashboard", help="Show the dashboard summary")
     _add_connection_args(dashboard, suppress=True)
 
-    channel_send = sub.add_parser("channel-send", help="Send via a provider channel")
+    channel_send = _subparser(sub, "channel-send", help="Send via a provider channel")
     _add_connection_args(channel_send, suppress=True)
     channel_send.add_argument("--provider", required=True)
     channel_send.add_argument("--prompt", required=True)
@@ -243,11 +263,11 @@ def _build_parser() -> argparse.ArgumentParser:
     channel_send.add_argument("--model", default=None)
     channel_send.add_argument("--approval-id", type=int, default=None)
 
-    compat = sub.add_parser(
+    compat = _subparser(sub,
         "compat", help="Read-only installed-CLI compatibility checks"
     )
     compat_sub = compat.add_subparsers(dest="compat_command")
-    compat_doctor_parser = compat_sub.add_parser(
+    compat_doctor_parser = _subparser(compat_sub,
         "doctor", help="Report installed agent CLIs and their config candidates"
     )
     compat_doctor_parser.add_argument(
@@ -257,13 +277,13 @@ def _build_parser() -> argparse.ArgumentParser:
         "--project", default=None, help="Project directory for project config candidates"
     )
 
-    snippet_parser = compat_sub.add_parser(
+    snippet_parser = _subparser(compat_sub,
         "snippet", help="Print the MCP config snippet for an agent (read-only)"
     )
     snippet_parser.add_argument("--agent", required=True, help="Agent spec name")
     snippet_parser.add_argument("--db", default=None, help="Bridge SQLite database path")
 
-    propose_parser = compat_sub.add_parser(
+    propose_parser = _subparser(compat_sub,
         "propose", help="Create an approval for applying an MCP snippet"
     )
     propose_parser.add_argument("--agent", required=True, help="Agent spec name")
@@ -272,7 +292,7 @@ def _build_parser() -> argparse.ArgumentParser:
     propose_parser.add_argument("--project", default=None, help="Project directory")
     propose_parser.add_argument("--config-path", default=None, help="Explicit config path")
 
-    apply_parser = compat_sub.add_parser(
+    apply_parser = _subparser(compat_sub,
         "apply", help="Apply an approved MCP snippet to its config file"
     )
     apply_parser.add_argument("--agent", required=True, help="Agent spec name")
@@ -316,6 +336,8 @@ def _run_server(args: argparse.Namespace) -> int:
         remote_port,
         cloudflared_cmd=getattr(args, "cloudflared", None),
     )
+    remote_db_text = ":memory:" if db_path == ":memory:" else f"{db_path}.remote.db"
+    remote_store = RemoteStore(remote_db_text)
     server, _token = make_server(
         host=host,
         port=int(args.port),
@@ -323,9 +345,8 @@ def _run_server(args: argparse.Namespace) -> int:
         store=store,
         token=getattr(args, "token", None),
         tunnel_manager=tunnel_manager,
+        remote_store=remote_store,
     )
-    remote_db_text = ":memory:" if db_path == ":memory:" else f"{db_path}.remote.db"
-    remote_store = RemoteStore(remote_db_text)
     remote_server = make_remote_server(
         port=remote_port,
         main_store=store,
@@ -387,6 +408,22 @@ def _launch(args: argparse.Namespace) -> int:
         request = urllib.request.Request(health_url, method="GET")
         with urllib.request.urlopen(request, timeout=2) as response:
             status = int(getattr(response, "status", 0) or 0)
+            raw = response.read() if hasattr(response, "read") else b""
+            try:
+                payload = json.loads(raw.decode("utf-8")) if raw else {}
+            except (ValueError, UnicodeDecodeError):
+                payload = {}
+            if status == 200 and (
+                not isinstance(payload, dict)
+                or payload.get("ok") is not True
+                or payload.get("service") != "agent-bridge"
+            ):
+                print(
+                    f"error: {health_url} is occupied by another service "
+                    f"(expected agent-bridge health); not starting a second bridge",
+                    file=sys.stderr,
+                )
+                return 1
     except urllib.error.HTTPError as exc:
         print(
             f"error: {health_url} returned HTTP {exc.code}; not starting a second bridge",
@@ -656,7 +693,18 @@ def _compat(args: argparse.Namespace) -> int:
         store.close()
 
 
+def _reconfigure_stdio() -> None:
+    for stream in (getattr(sys, "stdout", None), getattr(sys, "stderr", None)):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except Exception:  # noqa: BLE001 - captured streams may refuse
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _reconfigure_stdio()
     parser = _build_parser()
     args = parser.parse_args(argv)
     if not getattr(args, "command", None):

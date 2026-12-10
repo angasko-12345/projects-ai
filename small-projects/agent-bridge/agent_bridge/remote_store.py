@@ -83,20 +83,30 @@ class RemoteStore:
     """OAuth client/code/token persistence for the remote MCP server."""
 
     def __init__(self, db_path: str | Path = "agent-bridge-remote.db") -> None:
-        self._path_text = ":memory:" if str(db_path) == ":memory:" else str(db_path)
+        self._path_text = (
+            ":memory:"
+            if str(db_path) == ":memory:"
+            else str(Path(db_path).expanduser())
+        )
         self._lock = threading.RLock()
         if self._path_text != ":memory:":
-            Path(self._path_text).expanduser().parent.mkdir(parents=True, exist_ok=True)
-        self.connection = sqlite3.connect(
-            self._path_text, timeout=30, check_same_thread=False, isolation_level=None
-        )
-        self.connection.row_factory = sqlite3.Row
-        self.connection.execute("PRAGMA foreign_keys = ON")
-        self.connection.execute("PRAGMA busy_timeout = 30000")
-        self.connection.execute("PRAGMA synchronous = NORMAL")
-        if self._path_text != ":memory:":
-            self.connection.execute("PRAGMA journal_mode = WAL")
-        self._migrate()
+            Path(self._path_text).parent.mkdir(parents=True, exist_ok=True)
+        try:
+            self.connection = sqlite3.connect(
+                self._path_text, timeout=30, check_same_thread=False, isolation_level=None
+            )
+            self.connection.row_factory = sqlite3.Row
+            self.connection.execute("PRAGMA foreign_keys = ON")
+            self.connection.execute("PRAGMA busy_timeout = 30000")
+            self.connection.execute("PRAGMA synchronous = NORMAL")
+            if self._path_text != ":memory:":
+                self.connection.execute("PRAGMA journal_mode = WAL")
+            self._migrate()
+        except sqlite3.DatabaseError as error:
+            raise sqlite3.DatabaseError(
+                f"database at {self._path_text} is not readable ({error}); "
+                "back up the file and inspect/restore"
+            ) from error
 
     def _migrate(self) -> None:
         # Separate statements inside BEGIN IMMEDIATE; never executescript,
@@ -225,6 +235,12 @@ class RemoteStore:
                 (hash_secret(plaintext), str(client_id), _expiry(ttl_seconds), _utc_now()),
             )
         return plaintext
+
+    def revoke_all(self) -> None:
+        """Delete every access token and authorization code."""
+        with self._lock:
+            self.connection.execute("DELETE FROM access_tokens")
+            self.connection.execute("DELETE FROM auth_codes")
 
     def validate_token(self, plaintext: str) -> str | None:
         if not plaintext:

@@ -59,7 +59,19 @@ const state = {
   compatBusy: false,
   launchApprovalId: null,
   launchSessionId: null,
-  launchBusy: false
+  launchBusy: false,
+  loaderSeq: {},
+  tabLoadInFlight: false,
+  tabLoadDirty: false,
+  composerDrafts: {},
+  identitySaveFailed: false,
+  pairingCodeTimerId: null,
+  tokenRemaskTimerId: null,
+  newConversationBusy: false,
+  registerAgentBusy: false,
+  createTaskBusy: false,
+  addContextBusy: false,
+  apiSendBusy: false
 };
 
 const ROUTING_OPTIONS = [
@@ -222,7 +234,7 @@ function setDot(node, kind) {
 function updateTunnelPill() {
   const tunnelState = state.tunnel.state || "off";
   const host = state.tunnel.tunnel_host || state.remoteSettings.tunnel_host || "";
-  const url = state.tunnel.url || (host ? "https://" + host + "/mcp" : "");
+  const url = tunnelMcpUrl({ url: state.tunnel.url, tunnel_host: host });
   let text = "Tunnel not set";
   let dot = "amber";
   if (tunnelState === "running" && url) {
@@ -312,12 +324,27 @@ async function parseJson(response) {
 
 async function api(path, options) {
   const settings = options || {};
-  const response = await fetch(path, {
-    method: settings.method || "GET",
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json" },
-    body: settings.body === undefined ? undefined : JSON.stringify(settings.body)
-  });
+  const timeoutMs = settings.timeoutMs !== undefined ? settings.timeoutMs : 20000;
+  let controller = null;
+  let timer = null;
+  if (typeof AbortController !== "undefined" && timeoutMs > 0) {
+    controller = new AbortController();
+    timer = setTimeout(function () {
+      try { controller.abort(); } catch { /* already settled */ }
+    }, timeoutMs);
+  }
+  let response;
+  try {
+    response = await fetch(path, {
+      method: settings.method || "GET",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      signal: controller ? controller.signal : undefined,
+      body: settings.body === undefined ? undefined : JSON.stringify(settings.body)
+    });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
   const data = await parseJson(response);
   if (!response.ok) {
     throw new Error(data.error || "Request failed with status " + response.status + ".");
@@ -346,7 +373,35 @@ function restoreFocusKey(container, key) {
   void target;
 }
 
+function nextLoaderSeq(name) {
+  if (!state.loaderSeq) state.loaderSeq = {};
+  state.loaderSeq[name] = (state.loaderSeq[name] || 0) + 1;
+  return state.loaderSeq[name];
+}
+
+function loaderIsCurrent(name, seq) {
+  return Boolean(state.loaderSeq) && state.loaderSeq[name] === seq;
+}
+
+function composerDraftKey(id) {
+  return id === null || id === undefined || id === "" ? "" : String(id);
+}
+
+function saveComposerDraft() {
+  if (!elements.composeBody) return;
+  if (!state.composerDrafts) state.composerDrafts = {};
+  state.composerDrafts[composerDraftKey(state.selectedConversationId)] = elements.composeBody.value;
+}
+
+function restoreComposerDraft() {
+  if (!elements.composeBody) return;
+  if (!state.composerDrafts) state.composerDrafts = {};
+  elements.composeBody.value = state.composerDrafts[composerDraftKey(state.selectedConversationId)] || "";
+}
+
 function rebuildSelect(select, options, keepValue) {
+  if (!select) return;
+  if (typeof document !== "undefined" && document.activeElement === select) return;
   const previous = keepValue ? select.value : "";
   clearNode(select);
   for (const option of options) {
@@ -426,10 +481,12 @@ function setRelayBadgeUnavailable() {
 }
 
 async function loadApprovalBadge() {
+  const seq = nextLoaderSeq("approvalBadge");
   const results = await Promise.allSettled([
     api("/api/approvals?status=pending"),
     api("/api/relay/pending")
   ]);
+  if (!loaderIsCurrent("approvalBadge", seq)) return;
   if (results[0].status === "fulfilled") {
     const approvals = Array.isArray(results[0].value.approvals) ? results[0].value.approvals : [];
     state.pendingApprovalsCount = approvals.length;
@@ -448,6 +505,24 @@ async function loadApprovalBadge() {
 }
 
 async function loadTabData(tab, quiet) {
+  if (state.tabLoadInFlight) {
+    state.tabLoadDirty = true;
+    return;
+  }
+  state.tabLoadInFlight = true;
+  try {
+    let nextTab = tab;
+    do {
+      state.tabLoadDirty = false;
+      await loadTabDataOnce(nextTab, quiet);
+      nextTab = state.activeTab || nextTab;
+    } while (state.tabLoadDirty);
+  } finally {
+    state.tabLoadInFlight = false;
+  }
+}
+
+async function loadTabDataOnce(tab, quiet) {
   if (tab === "waiting") {
     await Promise.allSettled([
       loadApprovals({ quiet: quiet }),
@@ -534,11 +609,17 @@ async function checkHealth() {
     elements.connectionState.textContent = "Running";
     setDot(elements.serverPillDot, "green");
     elements.connectionService.textContent = data.service ? "Service: " + data.service : "";
+    if (state.identitySaveFailed) {
+      elements.connectionService.textContent += " Identity could not be saved in this browser. Messages will still use the value shown.";
+    }
     return true;
   } catch (error) {
     elements.connectionState.textContent = "Offline";
     setDot(elements.serverPillDot, "red");
     elements.connectionService.textContent = "Cause: " + error.message + " Next action: start the server with python -m agent_bridge serve, then select Retry.";
+    if (state.identitySaveFailed) {
+      elements.connectionService.textContent += " Identity could not be saved in this browser. Messages will still use the value shown.";
+    }
     return false;
   }
 }
@@ -549,9 +630,11 @@ function renderConnectionServiceNote() {
 
 async function loadAgents(options) {
   const quiet = Boolean(options && options.quiet);
+  const seq = nextLoaderSeq("agents");
   if (!quiet) setNote(elements.agentsStatus, "Loading agents.", false);
   try {
     const data = await api("/api/agents");
+    if (!loaderIsCurrent("agents", seq)) return;
     state.agents = Array.isArray(data.agents) ? data.agents : [];
     renderAgents();
     populateAgentSelects();
@@ -559,6 +642,7 @@ async function loadAgents(options) {
       setNote(elements.agentsStatus, state.agents.length + " agents loaded.", false);
     }
   } catch (error) {
+    if (!loaderIsCurrent("agents", seq)) return;
     setNote(elements.agentsStatus, "Agents could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then wait for the next automatic refresh or reload the page.", true);
   }
 }
@@ -585,15 +669,18 @@ function renderSites() {
 
 async function loadSites(options) {
   const quiet = Boolean(options && options.quiet);
+  const seq = nextLoaderSeq("sites");
   if (!quiet && elements.sitesStatus) setNote(elements.sitesStatus, "Loading web chats.", false);
   try {
     const data = await api("/api/sites");
+    if (!loaderIsCurrent("sites", seq)) return;
     state.sites = Array.isArray(data.sites) ? data.sites : [];
     renderSites();
     if (elements.sitesStatus && (!quiet || elements.sitesStatus.classList.contains("is-error"))) {
       setNote(elements.sitesStatus, state.sites.length + " web chats loaded.", false);
     }
   } catch (error) {
+    if (!loaderIsCurrent("sites", seq)) return;
     if (elements.sitesStatus) {
       setNote(elements.sitesStatus, "Web chats could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then reopen the Connections tab or reload the page.", true);
     }
@@ -1212,9 +1299,11 @@ function populateProjectSelects() {
 
 async function loadProjects(options) {
   const quiet = Boolean(options && options.quiet);
+  const seq = nextLoaderSeq("projects");
   if (!quiet) setNote(elements.projectsStatus, "Loading projects.", false);
   try {
     const data = await api("/api/projects");
+    if (!loaderIsCurrent("projects", seq)) return;
     state.projects = Array.isArray(data.projects) ? data.projects : [];
     if (!state.selectedProjectId && state.projects.length && !quiet) {
       state.selectedProjectId = state.projects[0].id;
@@ -1224,16 +1313,19 @@ async function loadProjects(options) {
       setNote(elements.projectsStatus, state.projects.length ? state.projects.length + " projects loaded." : "No projects yet. Create one below, then select it for context entries.", false);
     }
   } catch (error) {
+    if (!loaderIsCurrent("projects", seq)) return;
     setNote(elements.projectsStatus, "Projects could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then wait for the next automatic refresh or reload the page.", true);
   }
 }
 
 async function loadConversations(options) {
   const quiet = Boolean(options && options.quiet);
+  const seq = nextLoaderSeq("conversations");
   if (!quiet) setNote(elements.conversationListStatus, "Loading conversations.", false);
   const focusKey = captureFocusKey(elements.conversationList);
   try {
     const data = await api("/api/conversations?status=open");
+    if (!loaderIsCurrent("conversations", seq)) return;
     state.conversations = Array.isArray(data.conversations) ? data.conversations : [];
     if (elements.conversationsErrorBanner) elements.conversationsErrorBanner.hidden = true;
     renderConversations();
@@ -1250,6 +1342,7 @@ async function loadConversations(options) {
       setNote(elements.conversationListStatus, state.conversations.length + " open conversations loaded.", false);
     }
   } catch (error) {
+    if (!loaderIsCurrent("conversations", seq)) return;
     setNote(elements.conversationListStatus, "Conversations could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then wait for the next automatic refresh or reload the page.", true);
     if (elements.conversationsErrorBanner) {
       elements.conversationsErrorText.textContent = "Conversations could not be loaded. Cause: " + error.message + " Next action: check the server, then select Retry.";
@@ -1552,6 +1645,7 @@ async function copyKickoffPrompt() {
 
 async function loadThread(options) {
   const quiet = Boolean(options && options.quiet);
+  const seq = nextLoaderSeq("thread");
   const conversation = selectedConversation();
   if (!conversation) {
     if (!quiet) renderThreadEmpty();
@@ -1561,14 +1655,14 @@ async function loadThread(options) {
   if (!quiet) setNote(elements.threadStatus, "Loading messages.", false);
   try {
     const data = await api("/api/conversations/" + encodeURIComponent(conversation.id) + "/messages?since_id=0");
+    if (!loaderIsCurrent("thread", seq)) return;
     const messages = Array.isArray(data.messages) ? data.messages : [];
     renderMessages(messages);
     if (!quiet || elements.threadStatus.classList.contains("is-error")) {
       setNote(elements.threadStatus, messages.length ? messages.length + " messages loaded." : "No messages in this conversation yet. Send the first message with the form below.", false);
     }
   } catch (error) {
-    state.threadMessages = [];
-    clearNode(elements.threadMessages);
+    if (!loaderIsCurrent("thread", seq)) return;
     setNote(elements.threadStatus, "Messages could not be loaded. Cause: " + error.message + " Next action: check the server connection, then select this conversation again or wait for the next automatic refresh.", true);
   }
 }
@@ -1609,8 +1703,10 @@ function renderMessages(messages) {
 }
 
 async function selectConversation(id, focusThread) {
+  saveComposerDraft();
   if (state.activeTab !== "chats") activateTab("chats", { focusTab: false, load: false });
   state.selectedConversationId = id;
+  restoreComposerDraft();
   renderConversations();
   populateConversationSelects();
   await loadThread({ quiet: false });
@@ -1619,11 +1715,13 @@ async function selectConversation(id, focusThread) {
 
 async function loadTasks(options) {
   const quiet = Boolean(options && options.quiet);
+  const seq = nextLoaderSeq("tasks");
   if (!quiet) setNote(elements.tasksStatus, "Loading tasks.", false);
   const focusKey = captureFocusKey(elements.taskList);
   try {
     const query = state.taskFilter ? "?status=" + encodeURIComponent(state.taskFilter) : "";
     const data = await api("/api/tasks" + query);
+    if (!loaderIsCurrent("tasks", seq)) return;
     const tasks = Array.isArray(data.tasks) ? data.tasks : [];
     renderTasks(tasks);
     restoreFocusKey(elements.taskList, focusKey);
@@ -1631,6 +1729,7 @@ async function loadTasks(options) {
       setNote(elements.tasksStatus, tasks.length + " tasks loaded.", false);
     }
   } catch (error) {
+    if (!loaderIsCurrent("tasks", seq)) return;
     setNote(elements.tasksStatus, "Tasks could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then wait for the next automatic refresh or reload the page.", true);
   }
 }
@@ -1697,7 +1796,11 @@ function renderTask(task) {
 
 async function setTaskStatus(taskId, status, button) {
   const original = button.textContent;
-  button.disabled = true;
+  const rowButtons = button.parentElement && button.parentElement.querySelectorAll
+    ? Array.from(button.parentElement.querySelectorAll("button"))
+    : [button];
+  const buttons = rowButtons.length ? rowButtons : [button];
+  for (const item of buttons) item.disabled = true;
   button.textContent = "Updating status";
   try {
     await api("/api/tasks/" + encodeURIComponent(taskId) + "/status", {
@@ -1707,7 +1810,7 @@ async function setTaskStatus(taskId, status, button) {
     setNote(elements.tasksStatus, "Task " + taskId + " set to " + status + ".", false);
     await loadTasks({ quiet: true });
   } catch (error) {
-    button.disabled = false;
+    for (const item of buttons) item.disabled = false;
     button.textContent = original;
     setNote(elements.tasksStatus, "Status change failed. Cause: " + error.message + " Next action: check the server connection, then try the status button again.", true);
   }
@@ -2002,10 +2105,12 @@ async function stopLaunchSession() {
 
 async function loadApprovals(options) {
   const quiet = Boolean(options && options.quiet);
+  const seq = nextLoaderSeq("approvals");
   if (!quiet) setNote(elements.approvalsStatus, "Loading pending approvals.", false);
   const focusKey = captureFocusKey(elements.approvalList);
   try {
     const data = await api("/api/approvals?status=pending");
+    if (!loaderIsCurrent("approvals", seq)) return;
     const approvals = Array.isArray(data.approvals) ? data.approvals : [];
     renderApprovals(approvals);
     restoreFocusKey(elements.approvalList, focusKey);
@@ -2013,6 +2118,7 @@ async function loadApprovals(options) {
       setNote(elements.approvalsStatus, approvals.length ? approvals.length + " pending approvals loaded." : "No pending approvals right now.", false);
     }
   } catch (error) {
+    if (!loaderIsCurrent("approvals", seq)) return;
     setApprovalBadgeUnavailable();
     setNote(elements.approvalsStatus, "Approvals could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then wait for the next automatic refresh or reload the page.", true);
   }
@@ -2140,19 +2246,23 @@ async function decideApproval(approvalId, decision, button, action) {
 }
 
 async function loadRelaySettings() {
+  const seq = nextLoaderSeq("relaySettings");
   try {
     const data = await api("/api/relay/settings");
+    if (!loaderIsCurrent("relaySettings", seq)) return;
     const mode = data.mode === "direct" ? "direct" : "pending_approval";
     state.relayMode = mode;
     if (elements.relayMode && document.activeElement !== elements.relayMode) {
       elements.relayMode.value = mode;
     }
   } catch (error) {
+    if (!loaderIsCurrent("relaySettings", seq)) return;
     setFeedback(elements.relaySettingsFeedback, "Relay mode could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then reopen the Waiting on You tab or reload the page.", "is-error");
   }
 }
 
 function renderRemoteSettings(settings) {
+  nextLoaderSeq("remoteSettings");
   state.remoteSettings = {
     enabled: Boolean(settings && settings.enabled),
     tunnel_host: settings && settings.tunnel_host ? String(settings.tunnel_host) : null,
@@ -2176,11 +2286,14 @@ function renderRemoteSettings(settings) {
 }
 
 async function loadRemoteSettings() {
+  const seq = nextLoaderSeq("remoteSettings");
   try {
     const data = await api("/api/remote/settings");
+    if (!loaderIsCurrent("remoteSettings", seq)) return null;
     renderRemoteSettings(data);
     return data;
   } catch (error) {
+    if (!loaderIsCurrent("remoteSettings", seq)) return null;
     if (elements.remoteStatus) {
       setNote(elements.remoteStatus, "Gemini connection status is unavailable until settings load. Check the server connection, then reopen this tab.", true);
     }
@@ -2212,13 +2325,61 @@ async function saveRemoteSettings(patch, successText) {
 
 const TUNNEL_STATES = ["off", "starting", "running", "failed"];
 
+function isValidTunnelHost(value) {
+  const text = String(value || "").trim();
+  if (
+    !text
+    || text.indexOf("://") !== -1
+    || text.indexOf("/") !== -1
+    || text.indexOf("\\") !== -1
+    || text.indexOf("@") !== -1
+    || /\s/.test(text)
+  ) {
+    return false;
+  }
+  let host = text;
+  const colon = text.lastIndexOf(":");
+  if (colon !== -1) {
+    const portText = text.slice(colon + 1);
+    if (!/^\d+$/.test(portText)) return false;
+    const port = Number(portText);
+    if (port < 1 || port > 65535) return false;
+    host = text.slice(0, colon);
+  }
+  if (!host || host.startsWith(".") || host.endsWith(".")) return false;
+  return host.split(".").every(function (label) {
+    return Boolean(label)
+      && !label.startsWith("-")
+      && !label.endsWith("-")
+      && /^[A-Za-z0-9-]+$/.test(label);
+  });
+}
+
 function tunnelMcpUrl(data) {
-  if (data && typeof data.url === "string" && data.url.trim()) return data.url.trim();
+  const rawUrl = data && typeof data.url === "string" ? data.url.trim() : "";
+  if (rawUrl) {
+    try {
+      const parsed = new URL(rawUrl);
+      if (
+        parsed.protocol === "https:"
+        && !parsed.username
+        && !parsed.password
+        && !parsed.search
+        && !parsed.hash
+        && parsed.pathname === "/mcp"
+      ) {
+        return parsed.href;
+      }
+    } catch {
+      // Fall through to the validated host form below.
+    }
+  }
   const host = data && data.tunnel_host ? String(data.tunnel_host).trim() : "";
-  return host ? "https://" + host + "/mcp" : "";
+  return isValidTunnelHost(host) ? "https://" + host + "/mcp" : "";
 }
 
 function renderTunnelStatus(data) {
+  nextLoaderSeq("tunnelStatus");
   const rawState = data && typeof data.state === "string" ? data.state : "off";
   const tunnelState = TUNNEL_STATES.includes(rawState) ? rawState : "off";
   const host = data && data.tunnel_host ? String(data.tunnel_host) : "";
@@ -2278,10 +2439,13 @@ function renderTunnelStatus(data) {
 }
 
 async function loadTunnelStatus() {
+  const seq = nextLoaderSeq("tunnelStatus");
   try {
     const data = await api("/api/remote/tunnel/status");
+    if (!loaderIsCurrent("tunnelStatus", seq)) return;
     renderTunnelStatus(data);
   } catch (error) {
+    if (!loaderIsCurrent("tunnelStatus", seq)) return;
     if (elements.tunnelStatus) {
       setNote(elements.tunnelStatus, "Tunnel status is unavailable. Cause: " + error.message + " Next action: check the server connection in the header, then reopen the Connections tab or reload the page.", true);
     }
@@ -2295,8 +2459,8 @@ async function startTunnel() {
   renderTunnelStatus({ state: "starting", url: null, tunnel_host: previous.tunnel_host, error: null, verified: false });
   setFeedback(elements.remoteFeedback, "", "");
   try {
-    // The server can spend up to 60 seconds publishing and verifying, so no client timeout is set here.
-    const data = await api("/api/remote/tunnel/start", { method: "POST", body: {} });
+    // The server can spend up to 60 seconds publishing and verifying, so this call gets a 90 second timeout.
+    const data = await api("/api/remote/tunnel/start", { method: "POST", body: {}, timeoutMs: 90000 });
     state.tunnelBusy = false;
     renderTunnelStatus(data);
     if (state.tunnel.state !== "running" && state.tunnel.state !== "failed") {
@@ -2357,10 +2521,12 @@ function currentRelayIds() {
 
 async function loadRelayPending(options) {
   const quiet = Boolean(options && options.quiet);
+  const seq = nextLoaderSeq("relayPending");
   if (!quiet) setNote(elements.relayStatus, "Loading relay messages.", false);
   const focusKey = captureFocusKey(elements.relayList);
   try {
     const data = await api("/api/relay/pending");
+    if (!loaderIsCurrent("relayPending", seq)) return;
     const messages = Array.isArray(data.messages) ? data.messages : [];
     state.relayMessages = messages;
     updateRelayBadge(messages.length);
@@ -2373,9 +2539,8 @@ async function loadRelayPending(options) {
       setNote(elements.relayStatus, messages.length ? messages.length + " relay messages waiting for a decision." : "No relay messages are waiting for a decision right now.", false);
     }
   } catch (error) {
+    if (!loaderIsCurrent("relayPending", seq)) return;
     setRelayBadgeUnavailable();
-    clearNode(elements.relayList);
-    elements.relayEmpty.hidden = true;
     setNote(elements.relayStatus, "Relay messages could not be loaded. Cause: " + error.message + " Next action: check the server connection in the header, then wait for the next automatic refresh or reload the page.", true);
   }
 }
@@ -2579,10 +2744,11 @@ async function decideRelay(message, decision, controls) {
 
 async function loadContext(options) {
   const quiet = Boolean(options && options.quiet);
+  const seq = nextLoaderSeq("context");
   const projectId = elements.contextProject.value || state.selectedProjectId || "";
-  clearNode(elements.contextList);
-  elements.contextEmpty.hidden = true;
   if (!projectId) {
+    clearNode(elements.contextList);
+    elements.contextEmpty.hidden = true;
     setNote(elements.contextStatus, "No project selected. Create a project above or select one, then context entries for it will load here.", false);
     elements.addContextSubmit.disabled = true;
     return;
@@ -2591,7 +2757,9 @@ async function loadContext(options) {
   if (!quiet) setNote(elements.contextStatus, "Loading context entries.", false);
   try {
     const data = await api("/api/context?project_id=" + encodeURIComponent(projectId));
+    if (!loaderIsCurrent("context", seq)) return;
     const entries = Array.isArray(data.entries) ? data.entries : [];
+    clearNode(elements.contextList);
     for (const entry of entries) {
       const item = make("li");
       item.appendChild(make("p", "entry-title", entry.key || ("Entry " + entry.id)));
@@ -2607,23 +2775,60 @@ async function loadContext(options) {
       setNote(elements.contextStatus, entries.length + " context entries loaded for the selected project.", false);
     }
   } catch (error) {
+    if (!loaderIsCurrent("context", seq)) return;
     setNote(elements.contextStatus, "Context entries could not be loaded. Cause: " + error.message + " Next action: check the project selection and server connection, then select the project again.", true);
   }
 }
 
+function clearTokenRemaskTimer() {
+  if (state.tokenRemaskTimerId) {
+    clearTimeout(state.tokenRemaskTimerId);
+    state.tokenRemaskTimerId = null;
+  }
+}
+
+function armTokenRemask() {
+  clearTokenRemaskTimer();
+  if (!elements.showTokenCheckbox || !elements.showTokenCheckbox.checked) return;
+  state.tokenRemaskTimerId = setTimeout(function () {
+    state.tokenRemaskTimerId = null;
+    if (elements.showTokenCheckbox) elements.showTokenCheckbox.checked = false;
+    if (elements.tokenField) elements.tokenField.type = "password";
+  }, 30000);
+}
+
+function clearPairingCodeTimer() {
+  if (state.pairingCodeTimerId) {
+    clearTimeout(state.pairingCodeTimerId);
+    state.pairingCodeTimerId = null;
+  }
+}
+
+function armPairingCodeClear(code) {
+  clearPairingCodeTimer();
+  state.pairingCodeTimerId = setTimeout(function () {
+    state.pairingCodeTimerId = null;
+    if (elements.pairingCodeField && elements.pairingCodeField.value === code) {
+      elements.pairingCodeField.value = "";
+    }
+  }, 120000);
+}
+
 async function loadToken() {
+  const seq = nextLoaderSeq("token");
   setNote(elements.tokenStatus, "Loading token.", false);
   try {
     const data = await api("/api/token");
+    if (!loaderIsCurrent("token", seq)) return;
     if (!data.token) {
-      elements.tokenField.value = "";
       setNote(elements.tokenStatus, "The server response did not include a token. Next action: reload this page or select Load token again. If it keeps failing, restart the server.", true);
       return;
     }
     elements.tokenField.value = String(data.token);
+    armTokenRemask();
     setNote(elements.tokenStatus, "Token loaded. Copy it, then paste it into the companion Settings.", false);
   } catch (error) {
-    elements.tokenField.value = "";
+    if (!loaderIsCurrent("token", seq)) return;
     setNote(elements.tokenStatus, "Token could not be loaded. Cause: " + error.message + " Next action: start the server, then select Load token again.", true);
   }
 }
@@ -2638,6 +2843,7 @@ async function armPairing() {
     if (!code) throw new Error("The server reply did not include a code.");
     if (elements.pairingCodeField) {
       elements.pairingCodeField.value = code;
+      armPairingCodeClear(code);
       const block = elements.pairingCodeField.closest ? elements.pairingCodeField.closest(".field") : null;
       if (block) block.hidden = false;
       elements.pairingCodeField.select();
@@ -2691,7 +2897,9 @@ async function rotateToken() {
   try {
     const data = await api("/api/token/rotate", { method: "POST" });
     if (!data.token) throw new Error("The server response did not include a token.");
+    nextLoaderSeq("token");
     elements.tokenField.value = String(data.token);
+    armTokenRemask();
     await bootstrapSession();
     setNote(elements.tokenStatus, "Token rotated. Copy the new token, then paste it into the companion Settings.", false);
     setFeedback(elements.tokenFeedback, "Token rotated. Paste the new token into the extension Settings.", "is-success");
@@ -2727,7 +2935,9 @@ function bindEvents() {
     elements.identityInput.value = value;
     try {
       localStorage.setItem("agentBridgeIdentity", value);
+      state.identitySaveFailed = false;
     } catch {
+      state.identitySaveFailed = true;
       setNote(elements.connectionService, "Identity could not be saved in this browser. Messages will still use the value shown.", true);
     }
     elements.contextAuthor.value = value;
@@ -2752,9 +2962,10 @@ function bindEvents() {
   }
   if (elements.copyGeminiHeaderButton) {
     elements.copyGeminiHeaderButton.addEventListener("click", function () {
-      const url = state.tunnel.url || (state.tunnel.tunnel_host || state.remoteSettings.tunnel_host
-        ? "https://" + (state.tunnel.tunnel_host || state.remoteSettings.tunnel_host) + "/mcp"
-        : "");
+      const url = tunnelMcpUrl({
+        url: state.tunnel.url,
+        tunnel_host: state.tunnel.tunnel_host || state.remoteSettings.tunnel_host
+      });
       copyText(url, elements.headerCopyFeedback, "Gemini URL copied.", elements.mcpUrlField);
     });
   }
@@ -2962,6 +3173,11 @@ function bindEvents() {
     event.preventDefault();
     const previous = state.remoteSettings.tunnel_host;
     const value = elements.remoteTunnelHost.value.trim();
+    if (value && !isValidTunnelHost(value)) {
+      setFeedback(elements.remoteFeedback, "Tunnel host was not saved. Use a bare hostname with an optional port, with no scheme, path, or username. Example: abc.trycloudflare.com.", "is-error");
+      elements.remoteTunnelHost.focus();
+      return;
+    }
     const saved = await saveRemoteSettings({ tunnel_host: value }, value ? "Tunnel host saved: " + value + "." : "Tunnel host cleared.");
     if (!saved) {
       elements.remoteTunnelHost.value = previous || "";
@@ -3017,6 +3233,11 @@ function bindEvents() {
 
   elements.showTokenCheckbox.addEventListener("change", function () {
     elements.tokenField.type = elements.showTokenCheckbox.checked ? "text" : "password";
+    if (elements.showTokenCheckbox.checked) {
+      armTokenRemask();
+    } else {
+      clearTokenRemaskTimer();
+    }
   });
 
   elements.copyTokenButton.addEventListener("click", function () {
@@ -3083,6 +3304,7 @@ function bindEvents() {
       });
       setFeedback(elements.composeFeedback, "Message sent to this conversation.", "is-success");
       elements.composeBody.value = "";
+      saveComposerDraft();
       await loadThread({ quiet: true });
       await loadConversations({ quiet: true });
     } catch (error) {
@@ -3094,6 +3316,7 @@ function bindEvents() {
 
   elements.newConversationForm.addEventListener("submit", async function (event) {
     event.preventDefault();
+    if (state.newConversationBusy) return;
     if (!validatePairSelection()) {
       setFeedback(elements.newConversationFeedback, "Pick two different tabs. You picked the same tab twice. Next action: choose a different second tab, or clear one tab, then select Create conversation again.", "is-error");
       if (elements.pairRight) elements.pairRight.focus();
@@ -3121,6 +3344,9 @@ function bindEvents() {
     };
     if (pairParticipants) payload.pair_participants = pairParticipants;
     if (elements.newConvProject.value) payload.project_id = idValue(elements.newConvProject.value);
+    state.newConversationBusy = true;
+    const newConversationSubmit = event.currentTarget ? event.currentTarget.querySelector('button[type="submit"]') : null;
+    if (newConversationSubmit) newConversationSubmit.disabled = true;
     try {
       const data = await api("/api/conversations", { method: "POST", body: payload });
       const created = data.conversation || data;
@@ -3138,11 +3364,15 @@ function bindEvents() {
       }
     } catch (error) {
       setFeedback(elements.newConversationFeedback, "Conversation was not created. Cause: " + error.message + " Next action: check the server connection and the form fields, then select Create conversation again.", "is-error");
+    } finally {
+      state.newConversationBusy = false;
+      if (newConversationSubmit) newConversationSubmit.disabled = false;
     }
   });
 
   elements.registerAgentForm.addEventListener("submit", async function (event) {
     event.preventDefault();
+    if (state.registerAgentBusy) return;
     const name = elements.agentName.value.trim();
     if (!name) {
       setFeedback(elements.registerAgentFeedback, "Give the agent a name first, then select Register agent.", "is-error");
@@ -3150,6 +3380,9 @@ function bindEvents() {
       return;
     }
     const capabilities = elements.agentCapabilities.value.split(",").map(function (item) { return item.trim(); }).filter(Boolean);
+    state.registerAgentBusy = true;
+    const registerAgentSubmit = event.currentTarget ? event.currentTarget.querySelector('button[type="submit"]') : null;
+    if (registerAgentSubmit) registerAgentSubmit.disabled = true;
     try {
       await api("/api/agents", {
         method: "POST",
@@ -3161,6 +3394,9 @@ function bindEvents() {
       await loadAgents({ quiet: true });
     } catch (error) {
       setFeedback(elements.registerAgentFeedback, "Agent was not registered. Cause: " + error.message + " Next action: check the server connection and the agent name, then select Register agent again.", "is-error");
+    } finally {
+      state.registerAgentBusy = false;
+      if (registerAgentSubmit) registerAgentSubmit.disabled = false;
     }
   });
 
@@ -3204,6 +3440,7 @@ function bindEvents() {
 
   elements.createTaskForm.addEventListener("submit", async function (event) {
     event.preventDefault();
+    if (state.createTaskBusy) return;
     const title = elements.taskTitle.value.trim();
     const body = elements.taskBody.value.trim();
     if (!title || !body) {
@@ -3230,6 +3467,9 @@ function bindEvents() {
     }
     if (elements.taskProject.value) payload.project_id = idValue(elements.taskProject.value);
     if (elements.taskConversation.value) payload.conversation_id = idValue(elements.taskConversation.value);
+    state.createTaskBusy = true;
+    const createTaskSubmit = event.currentTarget ? event.currentTarget.querySelector('button[type="submit"]') : null;
+    if (createTaskSubmit) createTaskSubmit.disabled = true;
     try {
       await api("/api/tasks", { method: "POST", body: payload });
       setFeedback(elements.createTaskFeedback, "Task created.", "is-success");
@@ -3241,6 +3481,9 @@ function bindEvents() {
       await loadTasks({ quiet: true });
     } catch (error) {
       setFeedback(elements.createTaskFeedback, "Task was not created. Cause: " + error.message + " Next action: check the server connection and the form fields, then select Create task again.", "is-error");
+    } finally {
+      state.createTaskBusy = false;
+      if (createTaskSubmit) createTaskSubmit.disabled = false;
     }
   });
 
@@ -3273,6 +3516,7 @@ function bindEvents() {
 
   elements.addContextForm.addEventListener("submit", async function (event) {
     event.preventDefault();
+    if (state.addContextBusy) return;
     const projectId = elements.contextProject.value || state.selectedProjectId || "";
     if (!projectId) {
       setFeedback(elements.addContextFeedback, "Select or create a project first, then add a context entry.", "is-error");
@@ -3287,6 +3531,8 @@ function bindEvents() {
       return;
     }
     const author = elements.contextAuthor.value.trim() || identity();
+    state.addContextBusy = true;
+    if (elements.addContextSubmit) elements.addContextSubmit.disabled = true;
     try {
       await api("/api/context", {
         method: "POST",
@@ -3298,11 +3544,17 @@ function bindEvents() {
       await loadContext({ quiet: true });
     } catch (error) {
       setFeedback(elements.addContextFeedback, "Context entry was not added. Cause: " + error.message + " Next action: check the selected project and server connection, then select Add context entry again.", "is-error");
+    } finally {
+      state.addContextBusy = false;
+      if (elements.addContextSubmit) {
+        elements.addContextSubmit.disabled = !(elements.contextProject.value || state.selectedProjectId);
+      }
     }
   });
 
   elements.apiSendForm.addEventListener("submit", async function (event) {
     event.preventDefault();
+    if (state.apiSendBusy) return;
     const prompt = elements.apiPrompt.value.trim();
     if (!prompt) {
       setFeedback(elements.apiFeedback, "Write a prompt first, then select Send via official API.", "is-error");
@@ -3329,6 +3581,9 @@ function bindEvents() {
     const conversation = selectedConversation();
     if (conversation) payload.conversation_id = conversation.id;
     setFeedback(elements.apiFeedback, "", "");
+    state.apiSendBusy = true;
+    const apiSendSubmit = event.currentTarget ? event.currentTarget.querySelector('button[type="submit"]') : null;
+    if (apiSendSubmit) apiSendSubmit.disabled = true;
     try {
       const response = await fetch("/api/channels/" + encodeURIComponent(provider) + "/send", {
         method: "POST",
@@ -3360,6 +3615,9 @@ function bindEvents() {
       await loadConversations({ quiet: true });
     } catch (error) {
       setFeedback(elements.apiFeedback, "API send failed. Cause: " + error.message + " Next action: check the server connection and the server-side API key setup, then select Send via official API again. Your prompt is still in the box.", "is-error");
+    } finally {
+      state.apiSendBusy = false;
+      if (apiSendSubmit) apiSendSubmit.disabled = false;
     }
   });
 }
@@ -3399,15 +3657,33 @@ async function refreshQuiet() {
   if (state.activeTab !== "waiting") await loadApprovalBadge();
 }
 
+let liveEventSource = null;
+let liveReconnectTimer = null;
+let liveRetryDelayMs = 1000;
+
+function scheduleLiveReconnect() {
+  if (liveReconnectTimer) return;
+  const delay = liveRetryDelayMs;
+  liveRetryDelayMs = Math.min(30000, Math.max(1000, liveRetryDelayMs * 2));
+  liveReconnectTimer = setTimeout(function () {
+    liveReconnectTimer = null;
+    connectLiveEvents();
+  }, delay);
+}
+
 function connectLiveEvents() {
   if (typeof EventSource === "undefined") return;
+  if (liveEventSource) return;
   let source;
   try {
     source = new EventSource("/api/events");
   } catch {
+    scheduleLiveReconnect();
     return;
   }
+  liveEventSource = source;
   source.addEventListener("message", function (event) {
+    liveRetryDelayMs = 1000;
     let payload;
     try {
       payload = JSON.parse(event.data);
@@ -3430,11 +3706,9 @@ function connectLiveEvents() {
     }
   });
   source.addEventListener("error", function () {
-    try {
-      source.close();
-    } catch {
-      void 0;
-    }
+    try { source.close(); } catch { /* already closed */ }
+    if (liveEventSource === source) liveEventSource = null;
+    scheduleLiveReconnect();
   });
 }
 

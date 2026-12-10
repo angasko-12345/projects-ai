@@ -1,11 +1,15 @@
 "use strict";
 
 (function () {
+  if (globalThis.__agentBridgeContentLoaded) return;
+  globalThis.__agentBridgeContentLoaded = true;
   const DEBOUNCE_MS = 1200;
   const STREAM_CHECK_MS = 1500;
   const ASSISTANT_GRACE_MS = 45000;
   const CONFIG_RETRY_MS = 2000;
   const CONFIG_MAX_ATTEMPTS = 8;
+  const RUNTIME_TIMEOUT_MS = 10000;
+  const TEACH_TIMEOUT_MS = 60000;
 
   const state = {
     ready: false,
@@ -17,7 +21,6 @@
     tabKey: "",
     selectors: null,
     serverUrl: "",
-    token: "",
     lastReportedHash: "",
     idleHash: "",
     idleSeenAt: 0,
@@ -31,17 +34,49 @@
     pendingState: null
   };
 
+  let pageObserver = null;
+
   function sendRuntime(message) {
     return new Promise(function (resolve) {
+      let settled = false;
+      const timer = setTimeout(function () {
+        if (!settled) {
+          settled = true;
+          resolve(null);
+        }
+      }, RUNTIME_TIMEOUT_MS);
       try {
         chrome.runtime.sendMessage(message, function (response) {
           void chrome.runtime.lastError;
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
           resolve(response || null);
         });
       } catch {
-        resolve(null);
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(null);
+        }
       }
     });
+  }
+
+  function setPageObserverActive(active) {
+    if (active && !pageObserver && typeof MutationObserver !== "undefined") {
+      pageObserver = new MutationObserver(function () {
+        scheduleResponseCheck();
+      });
+    }
+    if (!pageObserver) return;
+    if (active) {
+      if (document.body) {
+        pageObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+      }
+    } else {
+      pageObserver.disconnect();
+    }
   }
 
   function clearTimers() {
@@ -250,6 +285,7 @@
     state.stopReason = String(reason || "Auto-relay stopped for safety.");
     state.autoOn = false;
     state.pendingState = null;
+    setPageObserverActive(false);
     clearTimers();
     sendRuntime({ type: "relay-stopped", reason: state.stopReason, hostname: window.location.hostname });
   }
@@ -349,7 +385,7 @@
       state.lastReportedHash = "";
       return;
     }
-    const text = readText(element);
+    const text = cleanReplySlice(readText(element));
     state.lastReportedHash = text ? hashText(text) : "";
   }
 
@@ -468,7 +504,7 @@
       runBodyTextFallback();
       return;
     }
-    const text = readText(element);
+    const text = cleanReplySlice(readText(element));
     if (!text) {
       state.idleHash = "";
       return;
@@ -518,12 +554,14 @@
     seenMessageIds.clear();
     if (!verifyPage()) return;
     primeReportBaseline();
+    setPageObserverActive(true);
   }
 
   function disableRelay() {
     state.generation += 1;
     state.autoOn = false;
     state.idleHash = "";
+    setPageObserverActive(false);
     clearTimers();
   }
 
@@ -566,7 +604,6 @@
       return;
     }
     state.serverUrl = String(response.serverUrl || "");
-    state.token = String(response.token || "");
     state.channel = String(response.channel || "");
     state.label = String(response.label || "");
     state.tabKey = String(response.tabKey || "");
@@ -678,6 +715,10 @@
 
   function cleanupTeach() {
     if (!teachState) return;
+    if (teachState.bannerObserver) {
+      try { teachState.bannerObserver.disconnect(); } catch { /* already gone */ }
+    }
+    if (teachState.timeoutTimer) clearTimeout(teachState.timeoutTimer);
     document.removeEventListener("click", teachClickHandler, true);
     document.removeEventListener("keydown", teachKeyHandler, true);
     if (teachState.banner && teachState.banner.parentNode) {
@@ -753,8 +794,25 @@
       stepIndex: 0,
       collected: { composer: [], sendButton: [], assistantMessage: [] },
       banner: banner,
-      bannerTextNode: text
+      bannerTextNode: text,
+      timeoutTimer: null,
+      bannerObserver: null
     };
+    teachState.timeoutTimer = setTimeout(function () {
+      cancelTeach();
+    }, TEACH_TIMEOUT_MS);
+    try {
+      if (typeof MutationObserver !== "undefined") {
+        teachState.bannerObserver = new MutationObserver(function () {
+          if (teachState && teachState.banner && !teachState.banner.isConnected) {
+            cancelTeach();
+          }
+        });
+        teachState.bannerObserver.observe(host, { childList: true });
+      }
+    } catch {
+      teachState.bannerObserver = null;
+    }
     document.addEventListener("click", teachClickHandler, true);
     document.addEventListener("keydown", teachKeyHandler, true);
     return { ok: true };
@@ -774,6 +832,11 @@
         sendResponse(runSelectorTest());
       })();
       return true;
+    }
+    if (message.type === "teach-stop") {
+      cleanupTeach();
+      sendResponse({ ok: true });
+      return false;
     }
     if (message.type === "teach-start") {
       sendResponse(startTeach());
@@ -810,10 +873,6 @@
   }
 
   function start() {
-    const observer = new MutationObserver(function () {
-      scheduleResponseCheck();
-    });
-    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
     loadConfig();
   }
 

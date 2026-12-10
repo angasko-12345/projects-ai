@@ -1,0 +1,1479 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const extensionDir = path.resolve(here, "..");
+const appJsPath = path.resolve(here, "..", "..", "agent_bridge", "static", "app.js");
+
+function fakeTimers() {
+  let nextId = 1;
+  const scheduled = [];
+  return {
+    scheduled: scheduled,
+    setTimeout: function (fn, ms) {
+      const entry = { id: nextId++, fn: fn, ms: ms, cleared: false, fired: false };
+      scheduled.push(entry);
+      return entry.id;
+    },
+    clearTimeout: function (id) {
+      const entry = scheduled.find(function (item) { return item.id === id; });
+      if (entry) entry.cleared = true;
+    },
+    setInterval: function () { return nextId++; },
+    clearInterval: function () {},
+    fire: function (entry) {
+      if (!entry || entry.cleared || entry.fired) return false;
+      entry.fired = true;
+      entry.fn();
+      return true;
+    },
+    findScheduled: function (ms) {
+      return scheduled.find(function (item) { return item.ms === ms && !item.fired; });
+    }
+  };
+}
+
+function stubClassList() {
+  return {
+    toggle: function () {},
+    add: function () {},
+    remove: function () {},
+    contains: function () { return false; }
+  };
+}
+
+function stubElement(tag) {
+  const element = {
+    tagName: String(tag || "div").toUpperCase(),
+    textContent: "",
+    value: "",
+    disabled: false,
+    hidden: false,
+    checked: false,
+    isConnected: true,
+    parentNode: null,
+    parentElement: null,
+    className: "",
+    dataset: {},
+    style: {},
+    children: [],
+    options: [],
+    classList: stubClassList(),
+    appendChild: function (child) {
+      this.children.push(child);
+      if (child && child.tagName === "OPTION") this.options.push(child);
+      if (child) child.parentNode = this;
+      return child;
+    },
+    removeChild: function (child) {
+      const index = this.children.indexOf(child);
+      if (index !== -1) this.children.splice(index, 1);
+      const optionIndex = this.options.indexOf(child);
+      if (optionIndex !== -1) this.options.splice(optionIndex, 1);
+      return child;
+    },
+    setAttribute: function () {},
+    removeAttribute: function () {},
+    getAttribute: function () { return null; },
+    addEventListener: function () {},
+    removeEventListener: function () {},
+    focus: function () {},
+    select: function () {},
+    click: function () {},
+    contains: function () { return false; },
+    closest: function () { return null; },
+    querySelector: function () { return null; },
+    querySelectorAll: function () { return []; }
+  };
+  Object.defineProperty(element, "firstChild", {
+    get: function () { return this.children[0] || null; }
+  });
+  return element;
+}
+
+function jsonResponse(value, ok, status) {
+  return {
+    ok: ok === undefined ? true : ok,
+    status: status === undefined ? 200 : status,
+    text: async function () { return typeof value === "string" ? value : JSON.stringify(value); },
+    json: async function () { return value; }
+  };
+}
+
+async function flushMicrotasks(times) {
+  const count = times || 20;
+  for (let i = 0; i < count; i += 1) {
+    await new Promise(function (resolve) { setImmediate(resolve); });
+  }
+}
+
+function loadScript(source, sandbox, exportNames, filename) {
+  const suffix = "\n;globalThis.__audit = { " + exportNames.join(", ") + " };\n";
+  vm.createContext(sandbox);
+  vm.runInContext(source + suffix, sandbox, { filename: filename });
+  return sandbox.__audit;
+}
+
+function loadSidepanel(optionsOrFetch) {
+  const opts = typeof optionsOrFetch === "function"
+    ? { fetchImpl: optionsOrFetch }
+    : (optionsOrFetch || {});
+  const timers = fakeTimers();
+  const storageData = {};
+  const windowListeners = {};
+  const sentMessages = [];
+  const source = readFileSync(path.join(extensionDir, "sidepanel.js"), "utf8");
+  const chromeStub = opts.chrome || {
+    storage: {
+      local: {
+        get: function (_keys, cb) { cb(Object.assign({}, storageData)); },
+        set: function (values, cb) {
+          Object.assign(storageData, values);
+          if (cb) cb();
+        }
+      }
+    },
+    runtime: {
+      lastError: null,
+      sendMessage: function (message, cb) {
+        sentMessages.push(message);
+        if (opts.onSendMessage) return opts.onSendMessage(message, cb);
+        if (cb) cb(null);
+        return undefined;
+      },
+      onMessage: { addListener: function () {} }
+    },
+    tabs: {
+      query: opts.tabsQueryImpl || (async function () { return []; }),
+      onActivated: { addListener: function () {} },
+      onUpdated: { addListener: function () {} }
+    }
+  };
+  const sandbox = Object.assign(timers, {
+    console: console,
+    URL: URL,
+    AbortController: AbortController,
+    chrome: chromeStub,
+    window: {
+      addEventListener: function (type, fn) {
+        if (!windowListeners[type]) windowListeners[type] = [];
+        windowListeners[type].push(fn);
+      }
+    },
+    document: {
+      addEventListener: function () {},
+      activeElement: null,
+      getElementById: function () { return stubElement("div"); },
+      createElement: function (tag) { return stubElement(tag); }
+    },
+    fetch: opts.fetchImpl || (async function () { throw new Error("fetch not stubbed"); })
+  });
+  const api = loadScript(
+    source,
+    sandbox,
+    [
+      "normalizeServerUrl", "serverBase", "api", "fetchWithTimeout", "clampCooldown",
+      "siteForHostname", "migrateLegacyServerUrl", "elements", "state",
+      "redeemPairingCode", "refresh", "pairWithOpenTab", "bindEvents"
+    ],
+    "sidepanel.js"
+  );
+  api.__timers = timers;
+  api.__windowListeners = windowListeners;
+  api.__sentMessages = sentMessages;
+  api.__document = sandbox.document;
+  return api;
+}
+
+function loadBackground(options) {
+  const opts = options || {};
+  const storageData = opts.storageData || { serverUrl: "http://127.0.0.1:6767", token: "secret-token" };
+  const sessionData = opts.sessionData || {};
+  const fetchCalls = [];
+  const listeners = {};
+  const timers = fakeTimers();
+  const sessionSets = [];
+  const localSets = [];
+  const tabSentMessages = [];
+  const injections = [];
+  let heldRelayGetCb = null;
+  const fetchImpl = opts.fetchImpl || (async function () {
+    return { ok: true, status: 200, text: async function () { return "{}"; } };
+  });
+  const chrome = {
+    runtime: {
+      id: "test-extension-id",
+      lastError: null,
+      getURL: function (p) { return "chrome-extension://test-extension-id/" + p; },
+      sendMessage: function () {},
+      onMessage: { addListener: function (fn) { listeners.message = fn; } },
+      onInstalled: { addListener: function () {} }
+    },
+    storage: {
+      local: {
+        get: function (_keys, cb) { cb(Object.assign({}, storageData)); },
+        set: function (values, cb) {
+          localSets.push(Object.assign({}, values));
+          Object.assign(storageData, values);
+          if (cb) cb();
+        }
+      },
+      session: {
+        get: function (keys, cb) {
+          const wanted = Array.isArray(keys) ? keys : [];
+          if (opts.holdRelayGet && wanted.indexOf("relayStates") !== -1) {
+            heldRelayGetCb = cb;
+            return;
+          }
+          const items = {};
+          for (const key of wanted) {
+            if (key in sessionData) items[key] = sessionData[key];
+          }
+          cb(items);
+        },
+        set: function (values, cb) {
+          sessionSets.push(Object.assign({}, values));
+          Object.assign(sessionData, values);
+          if (cb) cb();
+        }
+      }
+    },
+    tabs: {
+      get: opts.tabsGetImpl || (async function (tabId) { return { id: tabId, url: "https://chatgpt.com/" }; }),
+      sendMessage: function (tabId, message, cb) {
+        tabSentMessages.push({ tabId: tabId, message: message });
+        if (opts.onTabMessage) opts.onTabMessage(tabId, message);
+        const outcome = opts.tabMessageImpl ? opts.tabMessageImpl(tabId, message) : null;
+        if (outcome && outcome.noCallback) return;
+        chrome.runtime.lastError = outcome && outcome.lastError ? outcome.lastError : null;
+        try {
+          if (cb) cb(outcome && "response" in outcome ? outcome.response : { ok: true });
+        } finally {
+          chrome.runtime.lastError = null;
+        }
+      },
+      update: function () {},
+      onRemoved: { addListener: function (fn) { listeners.tabRemoved = fn; } },
+      onUpdated: { addListener: function (fn) { listeners.tabUpdated = fn; } }
+    },
+    notifications: { create: function () {} },
+    action: {
+      setBadgeText: function (_opts, cb) { if (cb) cb(); },
+      setBadgeBackgroundColor: function (_opts, cb) { if (cb) cb(); }
+    },
+    scripting: {
+      executeScript: async function (details) {
+        injections.push(details);
+        if (opts.injectImpl) return opts.injectImpl(details);
+        return undefined;
+      }
+    }
+  };
+  const source = readFileSync(path.join(extensionDir, "background.js"), "utf8");
+  const sandbox = Object.assign(timers, {
+    console: console,
+    URL: URL,
+    AbortController: AbortController,
+    chrome: chrome,
+    document: { addEventListener: function () {} },
+    fetch: async function (url, fetchOptions) {
+      fetchCalls.push({ url: String(url), options: fetchOptions });
+      return fetchImpl(url, fetchOptions);
+    }
+  });
+  const api = loadScript(
+    source,
+    sandbox,
+    [
+      "normalizeServerUrl",
+      "readSettings",
+      "apiRequest",
+      "loadSelectors",
+      "handleGetConfig",
+      "handleRelayApi",
+      "handleTeachDone",
+      "isOwnExtensionPage",
+      "siteForSenderTab",
+      "siteForHostname",
+      "persistRelayStates",
+      "restoreRelayStates",
+      "loadPersistedIdentity",
+      "ensureTabIdentity",
+      "registerTab",
+      "stateFor",
+      "tabStates",
+      "deletePersistedRelayState",
+      "isRelayPersistQueued",
+      "ensureContentScript",
+      "pollTab",
+      "handlePanelTestTab",
+      "handlePanelTeachStart"
+    ],
+    "background.js"
+  );
+  return {
+    api: api,
+    fetchCalls: fetchCalls,
+    listeners: listeners,
+    storageData: storageData,
+    sessionData: sessionData,
+    sessionSets: sessionSets,
+    localSets: localSets,
+    tabSentMessages: tabSentMessages,
+    injections: injections,
+    timers: timers,
+    releaseRelayGet: function (items) {
+      const cb = heldRelayGetCb;
+      heldRelayGetCb = null;
+      if (cb) cb(items || {});
+    }
+  };
+}
+
+class FakeEventSource {
+  static instances = [];
+
+  constructor(url) {
+    this.url = url;
+    this.listeners = {};
+    this.closeCalls = 0;
+    FakeEventSource.instances.push(this);
+  }
+
+  addEventListener(type, fn) {
+    if (!this.listeners[type]) this.listeners[type] = [];
+    this.listeners[type].push(fn);
+  }
+
+  close() {
+    this.closeCalls += 1;
+  }
+
+  emit(type, event) {
+    for (const fn of this.listeners[type] || []) fn(event);
+  }
+}
+
+function loadApp(options) {
+  const opts = options || {};
+  FakeEventSource.instances = [];
+  const timers = fakeTimers();
+  const fetchCalls = [];
+  const source = readFileSync(appJsPath, "utf8");
+  const sandbox = Object.assign(timers, {
+    console: console,
+    URL: URL,
+    AbortController: AbortController,
+    document: {
+      addEventListener: function () {},
+      activeElement: null,
+      hidden: false,
+      createElement: function (tag) { return stubElement(tag); },
+      createTextNode: function (text) { return { textContent: String(text) }; },
+      getElementById: function () { return null; },
+      execCommand: function () { return false; }
+    },
+    EventSource: FakeEventSource,
+    fetch: async function (url, fetchOptions) {
+      fetchCalls.push({ url: String(url), options: fetchOptions });
+      if (opts.fetchImpl) return opts.fetchImpl(url, fetchOptions);
+      return jsonResponse({});
+    }
+  });
+  const api = loadScript(
+    source,
+    sandbox,
+    [
+      "isValidTunnelHost", "tunnelMcpUrl", "updateTunnelPill", "connectLiveEvents",
+      "state", "elements", "api", "loadTabData", "loadConversations", "loadThread",
+      "loadRelayPending", "loadTasks", "loadToken", "armPairing", "armTokenRemask",
+      "rebuildSelect", "saveComposerDraft", "restoreComposerDraft", "setTaskStatus",
+      "nextLoaderSeq", "loaderIsCurrent"
+    ],
+    "app.js"
+  );
+  api.__timers = timers;
+  api.__fetchCalls = fetchCalls;
+  api.__document = sandbox.document;
+  return api;
+}
+
+function loadContent() {
+  const timers = fakeTimers();
+  const runtimeMessages = [];
+  const messageListeners = [];
+  const observers = [];
+  const createdElements = [];
+  function makeElement(tag) {
+    const element = stubElement(tag);
+    createdElements.push(element);
+    return element;
+  }
+  const body = makeElement("body");
+  const documentStub = {
+    body: body,
+    documentElement: makeElement("html"),
+    activeElement: null,
+    addEventListener: function () {},
+    removeEventListener: function () {},
+    createElement: function (tag) { return makeElement(tag); },
+    createRange: function () { return { selectNodeContents: function () {} }; },
+    querySelector: function () { return null; },
+    querySelectorAll: function () { return []; },
+    execCommand: function () { return false; }
+  };
+  const sandbox = Object.assign(timers, {
+    console: console,
+    URL: URL,
+    document: documentStub,
+    window: {
+      location: { hostname: "chatgpt.com" },
+      getComputedStyle: function () { return { visibility: "visible", display: "block", opacity: "1" }; },
+      getSelection: function () { return { removeAllRanges: function () {}, addRange: function () {} }; },
+      HTMLTextAreaElement: function () {},
+      HTMLInputElement: function () {}
+    },
+    chrome: {
+      runtime: {
+        lastError: null,
+        sendMessage: function (message, cb) {
+          runtimeMessages.push(message);
+          if (cb) cb(null);
+        },
+        onMessage: { addListener: function (fn) { messageListeners.push(fn); } }
+      },
+      storage: { onChanged: { addListener: function () {} } }
+    },
+    MutationObserver: class {
+      constructor(cb) {
+        this.cb = cb;
+        this.disconnected = false;
+        observers.push(this);
+      }
+
+      observe() {}
+
+      disconnect() { this.disconnected = true; }
+    },
+    Event: class {
+      constructor(type) { this.type = type; }
+    },
+    InputEvent: class {
+      constructor(type) { this.type = type; }
+    }
+  });
+  sandbox.globalThis = sandbox;
+  const source = readFileSync(path.join(extensionDir, "content.js"), "utf8");
+  vm.createContext(sandbox);
+  return {
+    sandbox: sandbox,
+    timers: timers,
+    runtimeMessages: runtimeMessages,
+    messageListeners: messageListeners,
+    observers: observers,
+    createdElements: createdElements,
+    run: function () { vm.runInContext(source, sandbox, { filename: "content.js" }); }
+  };
+}
+
+const VALID_SERVER_URLS = [
+  ["http://127.0.0.1:6767", "http://127.0.0.1:6767"],
+  ["http://127.0.0.1:6767/", "http://127.0.0.1:6767"],
+  ["http://localhost:6767", "http://localhost:6767"],
+  ["http://[::1]:6767", "http://[::1]:6767"],
+  ["https://tunnel.example.com", "https://tunnel.example.com"],
+  ["https://tunnel.example.com/base/path?q=1#frag", "https://tunnel.example.com"]
+];
+
+const INVALID_SERVER_URLS = [
+  "httpfoo://127.0.0.1:6767",
+  "httpx://evil.example",
+  "javascript:alert(1)",
+  "ftp://127.0.0.1:6767",
+  "http://evil.example",
+  "http://192.168.1.20:6767",
+  "http://user:pass@127.0.0.1:6767",
+  "https://user:pass@tunnel.example.com",
+  "http://127.0.0.1@evil.example:6767",
+  "not a url"
+];
+
+test("sidepanel normalizeServerUrl accepts loopback http and any https", function () {
+  const api = loadSidepanel();
+  for (const [input, expected] of VALID_SERVER_URLS) {
+    assert.equal(api.normalizeServerUrl(input), expected, input);
+  }
+  assert.equal(api.normalizeServerUrl(""), "");
+  assert.equal(api.normalizeServerUrl("   "), "");
+});
+
+test("sidepanel normalizeServerUrl rejects lookalike schemes, credentials, and remote http", function () {
+  const api = loadSidepanel();
+  for (const input of INVALID_SERVER_URLS) {
+    assert.equal(api.normalizeServerUrl(input), null, input);
+  }
+});
+
+test("sidepanel serverBase falls back to the default for a rejected URL", function () {
+  const api = loadSidepanel();
+  api.elements.serverUrlInput = { value: "http://evil.example" };
+  assert.equal(api.serverBase(), "http://127.0.0.1:6767");
+  api.elements.serverUrlInput = { value: "https://tunnel.example.com/" };
+  assert.equal(api.serverBase(), "https://tunnel.example.com");
+  api.elements.serverUrlInput = { value: "" };
+  assert.equal(api.serverBase(), "http://127.0.0.1:6767");
+});
+
+test("sidepanel api sends the token without following redirects", async function () {
+  const calls = [];
+  const api = loadSidepanel(async function (url, options) {
+    calls.push({ url: String(url), options: options });
+    return { ok: true, status: 200, text: async function () { return "{\"ok\":true}"; } };
+  });
+  api.elements.serverUrlInput = { value: "https://tunnel.example.com" };
+  api.elements.tokenInput = { value: "secret-token" };
+  const data = await api.api("/api/health");
+  assert.equal(data.ok, true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "https://tunnel.example.com/api/health");
+  assert.equal(calls[0].options.redirect, "error");
+  assert.equal(calls[0].options.headers["X-Agent-Bridge-Token"], "secret-token");
+});
+
+test("sidepanel helpers keep their existing behavior", function () {
+  const api = loadSidepanel();
+  assert.equal(api.clampCooldown("nope"), 8);
+  assert.equal(api.clampCooldown(3), 5);
+  assert.equal(api.clampCooldown(999), 60);
+  assert.equal(api.clampCooldown(7.6), 8);
+  assert.equal(api.siteForHostname("chatgpt.com").channel, "consumer:chatgpt");
+  assert.equal(api.siteForHostname("x.chatgpt.com").channel, "consumer:chatgpt");
+  assert.equal(api.siteForHostname("chatgpt.com.evil.example"), null);
+  assert.equal(api.siteForHostname("fakechatgpt.com"), null);
+  assert.equal(api.migrateLegacyServerUrl("http://127.0.0.1:8765"), "http://127.0.0.1:6767");
+});
+
+test("background normalizeServerUrl matches the panel rules", function () {
+  const loaded = loadBackground();
+  for (const [input, expected] of VALID_SERVER_URLS) {
+    assert.equal(loaded.api.normalizeServerUrl(input), expected, input);
+  }
+  for (const input of INVALID_SERVER_URLS) {
+    assert.equal(loaded.api.normalizeServerUrl(input), null, input);
+  }
+});
+
+test("background readSettings revalidates the stored URL and keeps the legacy migration", async function () {
+  const cases = [
+    ["https://tunnel.example.com/base/", "https://tunnel.example.com"],
+    ["http://evil.example", "http://127.0.0.1:6767"],
+    ["httpfoo://127.0.0.1:6767", "http://127.0.0.1:6767"],
+    ["http://127.0.0.1:8765", "http://127.0.0.1:6767"],
+    ["https://user:pass@tunnel.example.com", "http://127.0.0.1:6767"],
+    ["", "http://127.0.0.1:6767"]
+  ];
+  for (const [stored, expected] of cases) {
+    const loaded = loadBackground({ storageData: { serverUrl: stored, token: "secret-token" } });
+    const settings = await loaded.api.readSettings();
+    assert.equal(settings.serverUrl, expected, stored);
+    assert.equal(settings.token, "secret-token");
+  }
+});
+
+test("background apiRequest sends the token without following redirects", async function () {
+  const loaded = loadBackground({ storageData: { serverUrl: "https://tunnel.example.com", token: "secret-token" } });
+  const result = await loaded.api.apiRequest("/api/health", "GET");
+  assert.equal(result.ok, true);
+  assert.equal(loaded.fetchCalls.length, 1);
+  assert.equal(loaded.fetchCalls[0].url, "https://tunnel.example.com/api/health");
+  assert.equal(loaded.fetchCalls[0].options.redirect, "error");
+  assert.equal(loaded.fetchCalls[0].options.headers["X-Agent-Bridge-Token"], "secret-token");
+});
+
+test("background loadSelectors retries after a transient fetch failure", async function () {
+  let attempts = 0;
+  const loaded = loadBackground({
+    fetchImpl: async function () {
+      attempts += 1;
+      if (attempts === 1) throw new Error("network down");
+      return {
+        ok: true,
+        status: 200,
+        json: async function () { return { "chatgpt.com": { composer: ["#c"] } }; }
+      };
+    }
+  });
+  const first = await loaded.api.loadSelectors();
+  assert.equal(Object.keys(first).length, 0);
+  const second = await loaded.api.loadSelectors();
+  assert.equal(attempts, 2);
+  assert.deepEqual(second, { "chatgpt.com": { composer: ["#c"] } });
+});
+
+test("background handleGetConfig trusts the tab URL and never returns the token", async function () {
+  const loaded = loadBackground();
+  const claudeSender = { tab: { id: 5, url: "https://claude.ai/chat" } };
+  const result = await loaded.api.handleGetConfig({ hostname: "chatgpt.com" }, claudeSender);
+  assert.equal(result.ok, true);
+  assert.equal(result.channel, "consumer:claude");
+  assert.equal("token" in result, false);
+  assert.equal(result.serverUrl, "http://127.0.0.1:6767");
+
+  const noTab = await loaded.api.handleGetConfig({ hostname: "chatgpt.com" }, { id: "test-extension-id" });
+  assert.equal(noTab.ok, false);
+  assert.equal("token" in noTab, false);
+
+  const evilSender = { tab: { id: 6, url: "https://evil.example/" } };
+  const fetchBefore = loaded.fetchCalls.length;
+  const unsupported = await loaded.api.handleGetConfig({ hostname: "chatgpt.com" }, evilSender);
+  assert.equal(unsupported.ok, false);
+  assert.equal("token" in unsupported, false);
+  assert.equal(loaded.fetchCalls.length, fetchBefore);
+});
+
+test("background handleTeachDone saves only for the site the tab is actually on", async function () {
+  const selectors = { composer: ["#c"], sendButton: ["#s"], assistantMessage: ["#a"] };
+  const loaded = loadBackground();
+  const result = await loaded.api.handleTeachDone(
+    { hostname: "chatgpt.com", selectors: selectors },
+    { tab: { id: 7, url: "https://claude.ai/chat" } }
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.host, "claude.ai");
+  assert.equal(loaded.fetchCalls.length, 1);
+  assert.ok(loaded.fetchCalls[0].url.endsWith("/api/sites/claude.ai/profile"), loaded.fetchCalls[0].url);
+
+  const fresh = loadBackground();
+  const rejected = await fresh.api.handleTeachDone(
+    { hostname: "chatgpt.com", selectors: selectors },
+    { tab: { id: 8, url: "https://evil.example/" } }
+  );
+  assert.equal(rejected.ok, false);
+  assert.equal(fresh.fetchCalls.length, 0);
+});
+
+test("background panel messages must come from the extension panel page", async function () {
+  const loaded = loadBackground();
+  const responses = [];
+  const sendResponse = function (value) { responses.push(value); };
+
+  const contentSender = { id: "test-extension-id", tab: { id: 3, url: "https://chatgpt.com/" } };
+  const contentReturn = loaded.listeners.message({ type: "panel-kill-all" }, contentSender, sendResponse);
+  assert.equal(contentReturn, false);
+  assert.equal(responses.length, 1);
+  assert.equal(responses[0].ok, false);
+  assert.equal(responses[0].error, "This request must come from the extension panel.");
+
+  responses.length = 0;
+  const otherSender = { id: "some-other-extension" };
+  loaded.listeners.message({ type: "panel-set-auto", tabId: 3, autoOn: true }, otherSender, sendResponse);
+  assert.equal(responses[0].ok, false);
+  assert.equal(loaded.fetchCalls.length, 0);
+
+  responses.length = 0;
+  const panelSender = { id: "test-extension-id", url: "chrome-extension://test-extension-id/sidepanel.html" };
+  const panelReturn = loaded.listeners.message({ type: "panel-kill-all" }, panelSender, sendResponse);
+  assert.equal(panelReturn, true);
+  await new Promise(function (resolve) { setImmediate(resolve); });
+  assert.equal(responses.length, 1);
+  assert.equal(responses[0].ok, true);
+  assert.equal(responses[0].stoppedTabs, 0);
+});
+
+test("background handleRelayApi allows only the reply report call", async function () {
+  const loaded = loadBackground();
+  const sender = { tab: { id: 4, url: "https://claude.ai/chat" } };
+  const ok = await loaded.api.handleRelayApi(
+    { method: "POST", path: "/api/conversations/42/messages", body: { sender: "tab", body: "hi" } },
+    sender
+  );
+  assert.equal(ok.ok, true);
+  assert.equal(loaded.fetchCalls.length, 1);
+  assert.ok(loaded.fetchCalls[0].url.endsWith("/api/conversations/42/messages"), loaded.fetchCalls[0].url);
+  assert.equal(loaded.fetchCalls[0].options.redirect, "error");
+
+  const rejected = [
+    [{ method: "GET", path: "/api/conversations/42/messages" }, sender],
+    [{ method: "POST", path: "/api/token/rotate" }, sender],
+    [{ method: "POST", path: "/api/pairing/redeem" }, sender],
+    [{ method: "POST", path: "/api/conversations/%2e%2e/messages" }, sender],
+    [{ method: "POST", path: "/api/conversations/../messages" }, sender],
+    [{ method: "POST", path: "/api/conversations/%2fetc/messages" }, sender],
+    [{ method: "POST", path: "/api/conversations/42/messages?since_id=0" }, sender],
+    [{ method: "POST", path: "/api/conversations/42/messages" }, { id: "test-extension-id" }],
+    [{ method: "POST", path: "/api/conversations/42/messages" }, { tab: { id: 9, url: "https://evil.example/" } }]
+  ];
+  for (const [message, caseSender] of rejected) {
+    const before = loaded.fetchCalls.length;
+    const result = await loaded.api.handleRelayApi(message, caseSender);
+    assert.equal(result.ok, false, JSON.stringify(message));
+    assert.equal(result.status, 0);
+    assert.equal(loaded.fetchCalls.length, before, JSON.stringify(message));
+  }
+});
+
+test("app isValidTunnelHost mirrors the server bare hostname rule", function () {
+  const api = loadApp();
+  const valid = ["abc.trycloudflare.com", "abc.trycloudflare.com:443", "tunnel.example.co.uk", "localhost"];
+  const invalid = [
+    "",
+    "https://abc.example.com",
+    "abc.example.com/path",
+    "user@abc.example.com",
+    "abc..example.com",
+    ".abc.example.com",
+    "abc.example.com.",
+    "-abc.example.com",
+    "abc-.example.com",
+    "abc.example.com:0",
+    "abc.example.com:65536",
+    "abc.example.com:abc",
+    "exa mple.com",
+    "abc_example.com"
+  ];
+  for (const value of valid) assert.equal(api.isValidTunnelHost(value), true, value);
+  for (const value of invalid) assert.equal(api.isValidTunnelHost(value), false, value);
+});
+
+test("app tunnelMcpUrl accepts only plain https /mcp URLs or a validated host", function () {
+  const api = loadApp();
+  assert.equal(
+    api.tunnelMcpUrl({ url: "https://abc.trycloudflare.com/mcp", tunnel_host: null }),
+    "https://abc.trycloudflare.com/mcp"
+  );
+  assert.equal(
+    api.tunnelMcpUrl({ url: null, tunnel_host: "abc.trycloudflare.com" }),
+    "https://abc.trycloudflare.com/mcp"
+  );
+  assert.equal(
+    api.tunnelMcpUrl({ url: "javascript:alert(1)", tunnel_host: "abc.trycloudflare.com" }),
+    "https://abc.trycloudflare.com/mcp"
+  );
+  assert.equal(
+    api.tunnelMcpUrl({ url: "https://user:pass@abc.trycloudflare.com/mcp", tunnel_host: "abc.trycloudflare.com" }),
+    "https://abc.trycloudflare.com/mcp"
+  );
+  assert.equal(api.tunnelMcpUrl({ url: "http://abc.trycloudflare.com/mcp", tunnel_host: null }), "");
+  assert.equal(api.tunnelMcpUrl({ url: "https://abc.trycloudflare.com/evil", tunnel_host: null }), "");
+  assert.equal(api.tunnelMcpUrl({ url: null, tunnel_host: "example.com@attacker.example" }), "");
+  assert.equal(api.tunnelMcpUrl({ url: null, tunnel_host: "https://example.com" }), "");
+});
+
+test("app updateTunnelPill hides the copy button for an invalid tunnel URL", function () {
+  const api = loadApp();
+  api.elements.tunnelPillText = { textContent: "" };
+  api.elements.tunnelPillDot = { className: "" };
+  api.elements.copyGeminiHeaderButton = { hidden: false };
+  api.state.remoteSettings.tunnel_host = null;
+  api.state.tunnel = {
+    state: "running",
+    url: "javascript:alert(1)",
+    tunnel_host: "evil.example@attacker.example",
+    error: null,
+    verified: false
+  };
+  api.updateTunnelPill();
+  assert.equal(api.elements.copyGeminiHeaderButton.hidden, true);
+
+  api.state.tunnel = {
+    state: "running",
+    url: "",
+    tunnel_host: "abc.trycloudflare.com",
+    error: null,
+    verified: false
+  };
+  api.updateTunnelPill();
+  assert.equal(api.elements.copyGeminiHeaderButton.hidden, false);
+});
+
+test("app live events reconnects with backoff after an error and resets on message", function () {
+  const api = loadApp();
+  api.connectLiveEvents();
+  api.connectLiveEvents();
+  assert.equal(FakeEventSource.instances.length, 1);
+  const first = FakeEventSource.instances[0];
+  first.emit("error", { type: "error" });
+  assert.equal(first.closeCalls, 1);
+  const firstRetry = api.__timers.findScheduled(1000);
+  assert.ok(firstRetry, "a 1000ms reconnect should be scheduled");
+  first.emit("error", { type: "error" });
+  assert.equal(api.__timers.scheduled.filter(function (entry) { return entry.ms === 1000 && !entry.fired; }).length, 1);
+  api.__timers.fire(firstRetry);
+  assert.equal(FakeEventSource.instances.length, 2);
+  const second = FakeEventSource.instances[1];
+  second.emit("message", { data: JSON.stringify({ type: "unknown" }) });
+  second.emit("error", { type: "error" });
+  assert.equal(second.closeCalls, 1);
+  const pending = api.__timers.scheduled.filter(function (entry) { return !entry.cleared && !entry.fired; });
+  assert.equal(pending[pending.length - 1].ms, 1000);
+});
+
+test("content.js parses and does not store the server token", function () {
+  const source = readFileSync(path.join(extensionDir, "content.js"), "utf8");
+  assert.doesNotThrow(function () {
+    new vm.Script(source, { filename: "content.js" });
+  });
+  assert.equal(source.includes("state.token"), false);
+  assert.equal(source.includes("response.token"), false);
+});
+
+// ---- Round 2 (audit E/G series) ----
+
+test("E12 manifest includes perplexity and huggingface subdomain wildcards", function () {
+  const manifest = JSON.parse(readFileSync(path.join(extensionDir, "manifest.json"), "utf8"));
+  for (const pattern of ["https://*.perplexity.ai/*", "https://*.huggingface.co/*"]) {
+    assert.ok(manifest.host_permissions.includes(pattern), "host_permissions " + pattern);
+    assert.ok(manifest.content_scripts[0].matches.includes(pattern), "content_scripts " + pattern);
+  }
+});
+
+test("E1 persistRelayStates queues before load and flushes after restore", async function () {
+  const loaded = loadBackground({ holdRelayGet: true, sessionData: {} });
+  loaded.api.persistRelayStates();
+  assert.equal(loaded.api.isRelayPersistQueued(), true);
+  assert.equal(loaded.sessionSets.some(function (values) { return "relayStates" in values; }), false);
+  await flushMicrotasks(5);
+  loaded.releaseRelayGet({
+    relayStates: {
+      "99": { autoOn: true, conversationId: "7", cursor: 0, autoStartedAt: 1, tabKey: "tab:chatgpt-1", label: "ChatGPT" }
+    }
+  });
+  await loaded.api.restoreRelayStates();
+  assert.equal(loaded.api.isRelayPersistQueued(), false);
+  const relaySets = loaded.sessionSets.filter(function (values) { return "relayStates" in values; });
+  assert.ok(relaySets.length >= 1);
+  assert.ok("99" in relaySets[relaySets.length - 1].relayStates);
+});
+
+test("E2 restore aborts when the entry is tombstoned during ping", async function () {
+  let loaded;
+  loaded = loadBackground({
+    sessionData: {
+      relayStates: {
+        "5": { autoOn: true, conversationId: "9", cursor: 0, autoStartedAt: 1, tabKey: "tab:chatgpt-1", label: "ChatGPT" }
+      }
+    },
+    onTabMessage: function (tabId, message) {
+      if (message && message.type === "relay-ping") loaded.api.deletePersistedRelayState(5);
+    }
+  });
+  await loaded.api.restoreRelayStates();
+  assert.equal(loaded.fetchCalls.filter(function (call) { return call.url.includes("/api/tabs/register"); }).length, 0);
+  assert.equal(loaded.injections.length, 0);
+  assert.equal(loaded.api.stateFor(5).autoOn, false);
+});
+
+test("E9 restore injects once on noReceiver and re-pings", async function () {
+  let pings = 0;
+  const loaded = loadBackground({
+    sessionData: {
+      relayStates: {
+        "7": { autoOn: true, conversationId: "9", cursor: 0, autoStartedAt: 1, tabKey: "tab:chatgpt-1", label: "ChatGPT" }
+      }
+    },
+    tabMessageImpl: function (tabId, message) {
+      if (message && message.type === "relay-ping") {
+        pings += 1;
+        if (pings === 1) return { lastError: { message: "Receiving end does not exist" } };
+      }
+      return { response: { ok: true } };
+    }
+  });
+  await loaded.api.restoreRelayStates();
+  assert.equal(loaded.injections.length, 1);
+  assert.equal(pings, 2);
+  assert.equal(loaded.api.stateFor(7).autoOn, true);
+  assert.equal(loaded.fetchCalls.filter(function (call) { return call.url.includes("/api/tabs/register"); }).length, 1);
+});
+
+test("E9 restore marks stopped when re-ping still has no receiver", async function () {
+  const loaded = loadBackground({
+    sessionData: {
+      relayStates: {
+        "7": { autoOn: true, conversationId: "9", cursor: 0, autoStartedAt: 1, tabKey: "tab:chatgpt-1", label: "ChatGPT" }
+      }
+    },
+    tabMessageImpl: function (tabId, message) {
+      if (message && message.type === "relay-ping") {
+        return { lastError: { message: "Receiving end does not exist" } };
+      }
+      return { response: { ok: true } };
+    }
+  });
+  await loaded.api.restoreRelayStates();
+  assert.equal(loaded.injections.length, 1);
+  assert.equal(loaded.api.stateFor(7).autoOn, false);
+  assert.equal(loaded.fetchCalls.filter(function (call) { return call.url.includes("/api/tabs/register"); }).length, 0);
+});
+
+test("E3 identity loads from local mirror when session is empty", async function () {
+  const loaded = loadBackground({
+    storageData: {
+      serverUrl: "http://127.0.0.1:6767",
+      token: "t",
+      tabKeysLocal: { "5": "tab:claude-2" },
+      tabLabelsLocal: { "5": "My Claude" },
+      tabLabelSourcesLocal: { "5": "user" }
+    },
+    sessionData: {}
+  });
+  await loaded.api.loadPersistedIdentity();
+  const site = loaded.api.siteForHostname("claude.ai");
+  const state = await loaded.api.ensureTabIdentity(5, site);
+  assert.equal(state.tabKey, "tab:claude-2");
+  assert.equal(state.label, "My Claude");
+  assert.equal(state.labelSource, "user");
+  const lastLocal = loaded.localSets[loaded.localSets.length - 1];
+  assert.equal(lastLocal.tabKeysLocal["5"], "tab:claude-2");
+  assert.equal(lastLocal.tabLabelsLocal["5"], "My Claude");
+});
+
+test("E3 session identity wins over the local mirror", async function () {
+  const loaded = loadBackground({
+    storageData: {
+      serverUrl: "http://127.0.0.1:6767",
+      token: "t",
+      tabKeysLocal: { "5": "tab:claude-2" },
+      tabLabelsLocal: { "5": "Local Claude" },
+      tabLabelSourcesLocal: { "5": "user" }
+    },
+    sessionData: {
+      tabKeys: { "5": "tab:claude-1" },
+      tabLabels: { "5": "Session Claude" },
+      tabLabelSources: { "5": "user" }
+    }
+  });
+  await loaded.api.loadPersistedIdentity();
+  const site = loaded.api.siteForHostname("claude.ai");
+  const state = await loaded.api.ensureTabIdentity(5, site);
+  assert.equal(state.tabKey, "tab:claude-1");
+  assert.equal(state.label, "Session Claude");
+});
+
+test("E3 registerTab adopts the server label only when ours is the default", async function () {
+  const loaded = loadBackground({
+    fetchImpl: async function (url) {
+      if (String(url).includes("/api/tabs/register")) {
+        return jsonResponse({ display_label: "Server Claude", name: "tab:claude-1" });
+      }
+      return jsonResponse({});
+    }
+  });
+  const site = loaded.api.siteForHostname("claude.ai");
+  const state = await loaded.api.ensureTabIdentity(6, site);
+  assert.equal(state.tabKey, "tab:claude-1");
+  assert.equal(state.label, "Claude");
+  assert.equal(state.labelSource, "default");
+  await loaded.api.registerTab(6, site);
+  assert.equal(state.label, "Server Claude");
+  assert.equal(state.labelSource, "default");
+  state.label = "Mine";
+  state.labelSource = "user";
+  await loaded.api.registerTab(6, site);
+  assert.equal(state.label, "Mine");
+});
+
+test("E4 ensureContentScript injects only on explicit noReceiver", async function () {
+  const healthy = loadBackground({
+    tabMessageImpl: function () { return { response: { ok: true } }; }
+  });
+  const healthyResult = await healthy.api.ensureContentScript(3, 1000);
+  assert.equal(healthyResult.ok, true);
+  assert.equal(healthy.injections.length, 0);
+
+  const portClosed = loadBackground({
+    tabMessageImpl: function () { return { lastError: { message: "The message port closed before a response was received" } }; }
+  });
+  const closedResult = await portClosed.api.ensureContentScript(3, 1000);
+  assert.equal(closedResult.ok, false);
+  assert.equal(portClosed.injections.length, 0);
+
+  let pings = 0;
+  const absent = loadBackground({
+    tabMessageImpl: function () {
+      pings += 1;
+      if (pings === 1) return { lastError: { message: "Receiving end does not exist" } };
+      return { response: { ok: true } };
+    }
+  });
+  const absentResult = await absent.api.ensureContentScript(3, 1000);
+  assert.equal(absentResult.ok, true);
+  assert.equal(absentResult.injected, true);
+  assert.equal(absent.injections.length, 1);
+  assert.equal(pings, 2);
+});
+
+test("E5 url change clears conversation, identity, relay state, and pushes autoOn false", async function () {
+  const loaded = loadBackground();
+  const site = loaded.api.siteForHostname("chatgpt.com");
+  const state = await loaded.api.ensureTabIdentity(8, site);
+  state.autoOn = true;
+  state.conversationId = "42";
+  await flushMicrotasks();
+  loaded.listeners.tabUpdated(8, { url: "https://claude.ai/chat" });
+  assert.equal(state.autoOn, false);
+  assert.equal(state.conversationId, null);
+  assert.equal(state.tabKey, "");
+  const lastLocal = loaded.localSets[loaded.localSets.length - 1];
+  assert.equal("8" in lastLocal.tabKeysLocal, false);
+  const relaySets = loaded.sessionSets.filter(function (values) { return "relayStates" in values; });
+  assert.equal("8" in relaySets[relaySets.length - 1].relayStates, false);
+  const relayStateMessages = loaded.tabSentMessages.filter(function (entry) {
+    return entry.message && entry.message.type === "relay-state";
+  });
+  assert.equal(relayStateMessages.length >= 1, true);
+  assert.equal(relayStateMessages[relayStateMessages.length - 1].message.autoOn, false);
+});
+
+test("E8 apiRequest carries an abort signal", async function () {
+  const loaded = loadBackground();
+  const result = await loaded.api.apiRequest("/api/health", "GET");
+  assert.equal(result.ok, true);
+  assert.ok(loaded.fetchCalls[0].options.signal);
+  assert.equal(loaded.fetchCalls[0].options.signal.aborted, false);
+});
+
+test("E8 pollTab stops after five consecutive poll failures", async function () {
+  const loaded = loadBackground({
+    fetchImpl: async function () { return jsonResponse({ error: "down" }, false, 500); }
+  });
+  const state = loaded.api.stateFor(11);
+  state.autoOn = true;
+  state.conversationId = "42";
+  state.tabKey = "tab:chatgpt-1";
+  state.pollFailures = 0;
+  for (let i = 0; i < 4; i += 1) {
+    await loaded.api.pollTab(11);
+    assert.equal(state.autoOn, true, "still on after failure " + (i + 1));
+  }
+  assert.equal(state.pollFailures, 4);
+  await loaded.api.pollTab(11);
+  assert.equal(state.autoOn, false);
+});
+
+test("E8 panel-set-auto is blocked when registerTab fails", async function () {
+  const loaded = loadBackground({
+    fetchImpl: async function (url) {
+      if (String(url).includes("/api/tabs/register")) return jsonResponse({ error: "nope" }, false, 500);
+      return jsonResponse({});
+    }
+  });
+  const responses = [];
+  const panelSender = { id: "test-extension-id", url: "chrome-extension://test-extension-id/sidepanel.html" };
+  loaded.listeners.message(
+    { type: "panel-set-auto", tabId: 4, autoOn: true, conversationId: "9" },
+    panelSender,
+    function (value) { responses.push(value); }
+  );
+  await flushMicrotasks();
+  assert.equal(responses.length, 1);
+  assert.equal(responses[0].ok, false);
+  assert.equal(responses[0].autoOn, false);
+  assert.equal(loaded.tabSentMessages.length, 0);
+
+  const okLoaded = loadBackground();
+  const okResponses = [];
+  okLoaded.listeners.message(
+    { type: "panel-set-auto", tabId: 4, autoOn: true, conversationId: "9" },
+    panelSender,
+    function (value) { okResponses.push(value); }
+  );
+  await flushMicrotasks();
+  assert.equal(okResponses.length, 1);
+  assert.equal(okResponses[0].autoOn, true);
+  assert.equal(okLoaded.tabSentMessages[0].message.type, "relay-ping");
+});
+
+test("E10 panel-teach-cancel forwards teach-stop to the tab", async function () {
+  const loaded = loadBackground();
+  const responses = [];
+  const panelSender = { id: "test-extension-id", url: "chrome-extension://test-extension-id/sidepanel.html" };
+  loaded.listeners.message({ type: "panel-teach-cancel", tabId: 6 }, panelSender, function (value) { responses.push(value); });
+  assert.deepEqual(
+    responses.map(function (value) { return Object.assign({}, value); }),
+    [{ ok: true }]
+  );
+  assert.equal(loaded.tabSentMessages.length, 1);
+  assert.equal(loaded.tabSentMessages[0].message.type, "teach-stop");
+  assert.equal(loaded.tabSentMessages[0].tabId, 6);
+});
+
+test("E4/E11 content double-load registers one listener and no observer at load", function () {
+  const loaded = loadContent();
+  loaded.run();
+  loaded.run();
+  assert.equal(loaded.messageListeners.length, 1);
+  assert.equal(loaded.observers.length, 0);
+});
+
+test("E10 content teach times out at 60s and cleans up", function () {
+  const loaded = loadContent();
+  loaded.run();
+  const responses = [];
+  loaded.messageListeners[0]({ type: "teach-start" }, {}, function (value) { responses.push(value); });
+  assert.equal(responses[0].ok, true);
+  const entry = loaded.timers.findScheduled(60000);
+  assert.ok(entry, "teach timeout scheduled");
+  assert.equal(loaded.observers.length, 1);
+  loaded.timers.fire(entry);
+  assert.equal(loaded.observers[0].disconnected, true);
+  assert.equal(loaded.runtimeMessages.filter(function (m) { return m.type === "teach-cancelled"; }).length, 1);
+});
+
+test("E10 content banner disconnect cleans up teach", function () {
+  const loaded = loadContent();
+  loaded.run();
+  loaded.messageListeners[0]({ type: "teach-start" }, {}, function () {});
+  const banner = loaded.createdElements.find(function (element) { return element.id === "ab-teach-banner"; });
+  assert.ok(banner);
+  banner.isConnected = false;
+  loaded.observers[0].cb();
+  assert.equal(loaded.observers[0].disconnected, true);
+  assert.equal(loaded.runtimeMessages.filter(function (m) { return m.type === "teach-cancelled"; }).length, 1);
+});
+
+test("E10 content teach-stop cleans up without echoing teach-cancelled", function () {
+  const loaded = loadContent();
+  loaded.run();
+  loaded.messageListeners[0]({ type: "teach-start" }, {}, function () {});
+  const before = loaded.runtimeMessages.filter(function (m) { return m.type === "teach-cancelled"; }).length;
+  const responses = [];
+  loaded.messageListeners[0]({ type: "teach-stop" }, {}, function (value) { responses.push(value); });
+  assert.equal(responses[0].ok, true);
+  assert.equal(loaded.observers[0].disconnected, true);
+  assert.equal(loaded.runtimeMessages.filter(function (m) { return m.type === "teach-cancelled"; }).length, before);
+});
+
+test("E7 content sendRuntime timeout and selector cleaning are wired", function () {
+  const source = readFileSync(path.join(extensionDir, "content.js"), "utf8");
+  assert.ok(source.includes("RUNTIME_TIMEOUT_MS = 10000"));
+  assert.ok(source.includes("TEACH_TIMEOUT_MS = 60000"));
+  const cleanUses = source.split("cleanReplySlice(readText(element))").length - 1;
+  assert.ok(cleanUses >= 2, "selector path and baseline both clean before hashing");
+});
+
+test("E13 sidepanel pairing redeem is single-flight and clears the code on success", async function () {
+  let releaseRedeem = null;
+  let fetchCount = 0;
+  const api = loadSidepanel({
+    fetchImpl: async function (url) {
+      fetchCount += 1;
+      if (String(url).includes("/api/pairing/redeem")) {
+        return new Promise(function (resolve) {
+          releaseRedeem = function () { resolve(jsonResponse({ token: "tok-1" })); };
+        });
+      }
+      return jsonResponse({});
+    }
+  });
+  api.elements.serverUrlInput = { value: "http://127.0.0.1:6767" };
+  api.elements.tokenInput = { value: "" };
+  api.elements.pairCodeInput = { value: "CODE1", focus: function () {} };
+  api.elements.pairFeedback = stubElement("p");
+  api.elements.pairSubmitButton = { disabled: false };
+  api.elements.connectionStatus = stubElement("p");
+  api.elements.statusLine = stubElement("p");
+  api.elements.tabChip = stubElement("p");
+  const first = api.redeemPairingCode();
+  await api.redeemPairingCode();
+  assert.equal(fetchCount, 1);
+  releaseRedeem();
+  await first;
+  assert.equal(api.state.pairingInFlight, false);
+  assert.equal(api.elements.pairCodeInput.value, "");
+  assert.equal(api.elements.tokenInput.value, "tok-1");
+});
+
+test("E14 sidepanel refresh for a stale tab does not overwrite the new tab", async function () {
+  let activeTab = { id: 1, url: "https://chatgpt.com/" };
+  let healthCalls = 0;
+  let releaseFirstHealth = null;
+  let conversationCalls = 0;
+  const api = loadSidepanel({
+    tabsQueryImpl: async function () { return [activeTab]; },
+    fetchImpl: async function (url) {
+      const text = String(url);
+      if (text.includes("/api/health")) {
+        healthCalls += 1;
+        if (healthCalls === 1) {
+          return new Promise(function (resolve) {
+            releaseFirstHealth = function () { resolve(jsonResponse({})); };
+          });
+        }
+        return jsonResponse({});
+      }
+      if (text.includes("/api/conversations")) {
+        conversationCalls += 1;
+        return jsonResponse({ conversations: [] });
+      }
+      return jsonResponse({});
+    }
+  });
+  api.elements.serverUrlInput = { value: "http://127.0.0.1:6767" };
+  api.elements.tokenInput = { value: "" };
+  api.elements.statusLine = stubElement("p");
+  api.elements.tabChip = stubElement("p");
+  api.elements.connectionStatus = stubElement("p");
+  api.elements.conversationSelect = stubElement("select");
+  api.elements.relayMessage = stubElement("p");
+  api.elements.turnCounter = stubElement("p");
+  api.elements.autoToggle = stubElement("input");
+  api.elements.stopButton = stubElement("button");
+  api.elements.testTabButton = stubElement("button");
+  api.elements.teachButton = stubElement("button");
+  const first = api.refresh();
+  for (let i = 0; i < 30 && healthCalls === 0; i += 1) await flushMicrotasks(1);
+  assert.equal(healthCalls, 1);
+  activeTab = { id: 2, url: "https://claude.ai/" };
+  await api.refresh();
+  assert.equal(conversationCalls, 1);
+  releaseFirstHealth();
+  await first;
+  assert.equal(conversationCalls, 1);
+  assert.equal(api.state.tabId, 2);
+});
+
+test("E14 sidepanel pairWithOpenTab is single-flight", async function () {
+  let releaseFirstSend = null;
+  let sendCount = 0;
+  const api = loadSidepanel({
+    onSendMessage: function (message, cb) {
+      sendCount += 1;
+      if (sendCount === 1) {
+        releaseFirstSend = function () { if (cb) cb({ tabKey: "tab:chatgpt-1", label: "ChatGPT" }); };
+        return undefined;
+      }
+      if (cb) cb({});
+      return undefined;
+    }
+  });
+  api.state.site = { key: "chatgpt.com", channel: "consumer:chatgpt", label: "ChatGPT" };
+  api.state.tabId = 1;
+  api.elements.pairTabsFeedback = stubElement("p");
+  const button = stubElement("button");
+  const first = api.pairWithOpenTab(2, "Claude", button);
+  await api.pairWithOpenTab(2, "Claude", button);
+  assert.equal(sendCount, 1);
+  releaseFirstSend();
+  await first;
+  assert.equal(api.state.pairBusy, false);
+});
+
+test("E10 sidepanel pagehide cancels an active teach session", function () {
+  const api = loadSidepanel();
+  const ids = [
+    "settingsForm", "serverUrlInput", "tokenInput", "settingsFeedback", "checkConnectionButton",
+    "connectionStatus", "conversationSelect", "autoToggle", "turnCounter", "relayMessage",
+    "stopButton", "statusLine", "tabChip", "tabLabelInput", "saveLabelButton", "cooldownInput",
+    "killAllButton", "pairButton", "pairSection", "pairCodeInput", "pairSubmitButton", "pairFeedback",
+    "pairTabsPanel", "refreshTabsButton", "openTabsList", "openTabsEmpty", "pairTabsFeedback",
+    "testTabButton", "testTabResult", "teachButton", "teachResult"
+  ];
+  for (const id of ids) api.elements[id] = stubElement("div");
+  api.bindEvents();
+  api.state.teachActive = true;
+  api.state.tabId = 4;
+  const handlers = api.__windowListeners.pagehide || [];
+  assert.equal(handlers.length, 1);
+  handlers[0]();
+  assert.equal(api.__sentMessages.length, 1);
+  assert.equal(api.__sentMessages[0].type, "panel-teach-cancel");
+  assert.equal(api.__sentMessages[0].tabId, 4);
+});
+
+test("G3 sidepanel api uses a 20s abort-signal timeout", async function () {
+  const calls = [];
+  const api = loadSidepanel({
+    fetchImpl: async function (url, options) {
+      calls.push({ url: String(url), options: options });
+      return jsonResponse({ ok: true });
+    }
+  });
+  api.elements.serverUrlInput = { value: "http://127.0.0.1:6767" };
+  api.elements.tokenInput = { value: "t" };
+  await api.api("/api/health");
+  assert.ok(calls[0].options.signal);
+  assert.equal(calls[0].options.signal.aborted, false);
+  const entry = api.__timers.scheduled.find(function (item) { return item.ms === 20000; });
+  assert.ok(entry);
+});
+
+test("G1 app loadTabData is single-flight and reruns when dirtied", async function () {
+  let conversationCalls = 0;
+  let releaseFirst = null;
+  const api = loadApp({
+    fetchImpl: async function (url) {
+      if (String(url).includes("/api/conversations")) {
+        conversationCalls += 1;
+        if (conversationCalls === 1) {
+          return new Promise(function (resolve) {
+            releaseFirst = function () { resolve(jsonResponse({ conversations: [] })); };
+          });
+        }
+        return jsonResponse({ conversations: [] });
+      }
+      return jsonResponse({});
+    }
+  });
+  api.elements.conversationListStatus = stubElement("p");
+  api.elements.conversationList = stubElement("ul");
+  api.elements.conversationListEmpty = stubElement("p");
+  api.elements.conversationsErrorBanner = stubElement("div");
+  api.elements.taskConversation = stubElement("select");
+  api.state.activeTab = "chats";
+  api.state.selectedConversationId = null;
+  const first = api.loadTabData("chats", true);
+  await api.loadTabData("chats", true);
+  assert.equal(conversationCalls, 1);
+  assert.equal(api.state.tabLoadDirty, true);
+  releaseFirst();
+  await first;
+  assert.equal(conversationCalls, 2);
+  assert.equal(api.state.tabLoadInFlight, false);
+});
+
+test("G1 app loader seq counters reject stale results", function () {
+  const api = loadApp();
+  const first = api.nextLoaderSeq("conversations");
+  const second = api.nextLoaderSeq("conversations");
+  assert.equal(api.loaderIsCurrent("conversations", first), false);
+  assert.equal(api.loaderIsCurrent("conversations", second), true);
+});
+
+test("G4 app relay loader keeps existing DOM on error", async function () {
+  const api = loadApp({
+    fetchImpl: async function () { return jsonResponse({ error: "down" }, false, 500); }
+  });
+  api.elements.relayStatus = stubElement("p");
+  api.elements.relayList = stubElement("ul");
+  api.elements.relayList.appendChild(stubElement("li"));
+  api.elements.relayEmpty = stubElement("p");
+  api.elements.relayEmpty.hidden = false;
+  await api.loadRelayPending({ quiet: false });
+  assert.equal(api.elements.relayList.children.length, 1);
+  assert.equal(api.elements.relayEmpty.hidden, false);
+});
+
+test("G5 app rebuildSelect skips a focused select", function () {
+  const api = loadApp();
+  const select = stubElement("select");
+  const initial = stubElement("option");
+  initial.value = "a";
+  select.appendChild(initial);
+  select.value = "a";
+  api.__document.activeElement = select;
+  api.rebuildSelect(select, [{ value: "x", label: "X" }], true);
+  assert.equal(select.options.length, 1);
+  assert.equal(select.options[0].value, "a");
+  api.__document.activeElement = null;
+  api.rebuildSelect(select, [{ value: "x", label: "X" }], false);
+  assert.equal(select.options.length, 1);
+  assert.equal(select.options[0].value, "x");
+  assert.equal(select.options[0].textContent, "X");
+});
+
+test("G5 app composer drafts are kept per conversation", function () {
+  const api = loadApp();
+  api.elements.composeBody = { value: "draft one" };
+  api.state.selectedConversationId = "1";
+  api.saveComposerDraft();
+  api.state.selectedConversationId = "2";
+  api.elements.composeBody.value = "";
+  api.restoreComposerDraft();
+  assert.equal(api.elements.composeBody.value, "");
+  api.state.selectedConversationId = "1";
+  api.restoreComposerDraft();
+  assert.equal(api.elements.composeBody.value, "draft one");
+});
+
+test("G3 app api defaults to a 20s timeout and tunnel start uses 90s", async function () {
+  const api = loadApp();
+  await api.api("/api/health");
+  assert.ok(api.__fetchCalls[0].options.signal);
+  assert.equal(api.__fetchCalls[0].options.signal.aborted, false);
+  assert.ok(api.__timers.scheduled.some(function (entry) { return entry.ms === 20000; }));
+  await api.api("/api/remote/tunnel/start", { method: "POST", body: {}, timeoutMs: 90000 });
+  assert.ok(api.__timers.scheduled.some(function (entry) { return entry.ms === 90000; }));
+});
+
+test("G6 app loadToken keeps the old value on error", async function () {
+  const api = loadApp({
+    fetchImpl: async function () { return jsonResponse({ error: "down" }, false, 500); }
+  });
+  api.elements.tokenField = { value: "old-token", type: "password" };
+  api.elements.tokenStatus = stubElement("p");
+  api.elements.showTokenCheckbox = { checked: false };
+  await api.loadToken();
+  assert.equal(api.elements.tokenField.value, "old-token");
+});
+
+test("G6 app token remasks after 30s when shown", async function () {
+  const api = loadApp({
+    fetchImpl: async function () { return jsonResponse({ token: "new-token" }); }
+  });
+  api.elements.tokenField = { value: "", type: "text" };
+  api.elements.tokenStatus = stubElement("p");
+  api.elements.showTokenCheckbox = { checked: true };
+  await api.loadToken();
+  assert.equal(api.elements.tokenField.value, "new-token");
+  const entry = api.__timers.findScheduled(30000);
+  assert.ok(entry);
+  api.__timers.fire(entry);
+  assert.equal(api.elements.tokenField.type, "password");
+  assert.equal(api.elements.showTokenCheckbox.checked, false);
+});
+
+test("G6 app pairing code clears after 120s", async function () {
+  const api = loadApp({
+    fetchImpl: async function () { return jsonResponse({ code: "123456" }); }
+  });
+  api.elements.allowExtensionButton = { disabled: false };
+  api.elements.tokenFeedback = stubElement("p");
+  api.elements.pairingCodeField = stubElement("input");
+  await api.armPairing();
+  assert.equal(api.elements.pairingCodeField.value, "123456");
+  const entry = api.__timers.findScheduled(120000);
+  assert.ok(entry);
+  api.__timers.fire(entry);
+  assert.equal(api.elements.pairingCodeField.value, "");
+});
+
+test("G7 app task status disables the whole row while saving", async function () {
+  let releaseStatus = null;
+  const api = loadApp({
+    fetchImpl: async function (url) {
+      if (String(url).includes("/status")) {
+        return new Promise(function (resolve) {
+          releaseStatus = function () { resolve(jsonResponse({})); };
+        });
+      }
+      return jsonResponse({ tasks: [] });
+    }
+  });
+  api.elements.tasksStatus = stubElement("p");
+  api.elements.taskList = stubElement("ul");
+  api.elements.tasksEmpty = stubElement("p");
+  api.elements.identityInput = { value: "user" };
+  const first = stubElement("button");
+  const second = stubElement("button");
+  first.textContent = "Set to done";
+  first.parentElement = { querySelectorAll: function () { return [first, second]; } };
+  const pending = api.setTaskStatus(3, "done", first);
+  assert.equal(first.disabled, true);
+  assert.equal(second.disabled, true);
+  releaseStatus();
+  await pending;
+});
+
+test("G7 app submit busy guards are wired in the form handlers", function () {
+  const source = readFileSync(appJsPath, "utf8");
+  for (const flag of ["newConversationBusy", "registerAgentBusy", "createTaskBusy", "addContextBusy", "apiSendBusy"]) {
+    assert.ok(source.includes(flag), flag);
+    assert.ok(source.includes("state." + flag + " = true"), flag + " set");
+    assert.ok(source.includes("state." + flag + " = false"), flag + " reset");
+  }
+});

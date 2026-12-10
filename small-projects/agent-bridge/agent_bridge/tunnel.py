@@ -319,7 +319,24 @@ class TunnelManager:
             self._host_event.set()
 
     @staticmethod
-    def _terminate(process: subprocess.Popen[str]) -> None:
+    def _terminate_tree(pid: Any, process: subprocess.Popen[str]) -> None:
+        if os.name == "nt" and pid and isinstance(process, subprocess.Popen):
+            try:
+                subprocess.run(
+                    ["taskkill", "/PID", str(pid), "/T", "/F"],
+                    timeout=10,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                )
+            except Exception:  # noqa: BLE001 - fall back to plain termination
+                logger.warning("taskkill failed for tunnel pid %s", pid, exc_info=True)
+            else:
+                try:
+                    process.wait(timeout=5)
+                    return
+                except Exception:  # noqa: BLE001 - fall through to terminate
+                    pass
         try:
             if process.poll() is None:
                 process.terminate()
@@ -338,6 +355,19 @@ class TunnelManager:
             process.wait(timeout=5)
         except subprocess.TimeoutExpired:
             pass
+
+    @classmethod
+    def _terminate(cls, process: subprocess.Popen[str]) -> None:
+        cls._terminate_tree(getattr(process, "pid", None), process)
+        for stream in (
+            getattr(process, "stdout", None),
+            getattr(process, "stderr", None),
+        ):
+            if stream is not None:
+                try:
+                    stream.close()
+                except Exception:  # noqa: BLE001 - closing pipes is best effort
+                    pass
 
 
 __all__ = ["TunnelManager", "verify_https_challenge"]

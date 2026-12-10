@@ -7,6 +7,7 @@ Secrets and tokens are never stored here; approval payloads are redacted.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sqlite3
 import threading
@@ -16,6 +17,8 @@ from pathlib import Path
 from typing import Any
 
 from . import routing, site_catalog
+
+logger = logging.getLogger(__name__)
 
 SCHEMA_VERSION = 7
 
@@ -234,21 +237,52 @@ def _parse_json(text: Any, fallback: Any) -> Any:
     try:
         return json.loads(text)
     except (TypeError, ValueError):
+        logger.warning("failed to parse stored JSON value; using fallback")
         return fallback
 
 
-def _redact(value: Any) -> Any:
+def _effective_max(value: Any) -> int:
+    """Legacy rows may carry max_turns 0 or NULL; treat those as 5."""
+    try:
+        effective = int(value or 0)
+    except (TypeError, ValueError):
+        return 5
+    return effective if effective >= 1 else 5
+
+
+def _clamp_limit(limit: Any) -> int:
+    """0 or negative means the documented default 100; cap at 1000."""
+    try:
+        value = int(limit or 0)
+    except (TypeError, ValueError):
+        return 100
+    if value <= 0:
+        return 100
+    return min(value, 1000)
+
+
+def _sanitize_display_label(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value).replace("[", " ").replace("]", " ").replace("\r", " ").replace("\n", " ")
+    cleaned = " ".join(text.split())
+    return cleaned or None
+
+
+def _redact(value: Any, _depth: int = 0) -> Any:
     """Strip mappings whose key name looks secret-bearing, recursively."""
+    if _depth > 32:
+        return "[truncated]"
     if isinstance(value, dict):
         cleaned: dict[str, Any] = {}
         for key, item in value.items():
             lowered = str(key).lower()
             if any(part in lowered for part in _SECRET_KEY_PARTS):
                 continue
-            cleaned[key] = _redact(item)
+            cleaned[key] = _redact(item, _depth + 1)
         return cleaned
     if isinstance(value, list):
-        return [_redact(item) for item in value]
+        return [_redact(item, _depth + 1) for item in value]
     return value
 
 
@@ -272,49 +306,134 @@ class BridgeStore:
     """SQLite persistence for agents, projects, conversations, and more."""
 
     def __init__(self, db_path: str | Path = "agent-bridge.db") -> None:
-        self._path_text = ":memory:" if str(db_path) == ":memory:" else str(db_path)
+        self._path_text = (
+            ":memory:"
+            if str(db_path) == ":memory:"
+            else str(Path(db_path).expanduser())
+        )
         self._lock = threading.RLock()
         if self._path_text != ":memory:":
-            Path(self._path_text).expanduser().parent.mkdir(parents=True, exist_ok=True)
+            Path(self._path_text).parent.mkdir(parents=True, exist_ok=True)
         self.connection = self._open_with_retry()
+
+    # Alias so callers can ask about the effective turn cap consistently.
+    _effective_max = staticmethod(_effective_max)
+    _clamp_limit = staticmethod(_clamp_limit)
 
     # -- connection and migrations -----------------------------------------
 
     def _open_with_retry(self) -> sqlite3.Connection:
         # Concurrent first-open can hit SQLITE_LOCKED, which busy_timeout
-        # does not cover. Everything here is idempotent, so retry whole open.
+        # does not cover. Everything here is idempotent, so retry whole open,
+        # but only for locked/busy errors; anything else fails fast.
         attempts = 8
         delay = 0.05
         last_error: sqlite3.OperationalError | None = None
         for attempt in range(attempts):
-            conn = sqlite3.connect(
-                self._path_text, timeout=30, check_same_thread=False, isolation_level=None
-            )
-            conn.row_factory = sqlite3.Row
+            conn = None
             try:
+                conn = sqlite3.connect(
+                    self._path_text, timeout=30, check_same_thread=False, isolation_level=None
+                )
+                conn.row_factory = sqlite3.Row
                 conn.execute("PRAGMA foreign_keys = ON")
                 conn.execute("PRAGMA busy_timeout = 30000")
                 conn.execute("PRAGMA synchronous = NORMAL")
                 if self._path_text != ":memory:":
                     conn.execute("PRAGMA journal_mode = WAL")
                 self._migrate(conn)
+                self._verify_schema(conn)
                 return conn
-            except sqlite3.OperationalError as error:
-                last_error = error
-                try:
-                    conn.rollback()
-                except sqlite3.Error:
-                    pass
-                try:
-                    conn.close()
-                except sqlite3.Error:
-                    pass
-                if attempt == attempts - 1:
-                    break
-                time.sleep(delay)
-                delay *= 2
+            except sqlite3.DatabaseError as error:
+                # A garbage file surfaces here, not as a lock to retry.
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except sqlite3.Error:
+                        pass
+                message = str(error).lower()
+                if isinstance(error, sqlite3.OperationalError) and (
+                    "locked" in message or "busy" in message
+                ):
+                    last_error = error
+                    if attempt == attempts - 1:
+                        break
+                    time.sleep(delay)
+                    delay *= 2
+                    continue
+                raise sqlite3.DatabaseError(
+                    f"database at {self._path_text} is not readable ({error}); "
+                    "back up the file and inspect/restore"
+                ) from error
+            except sqlite3.Error:
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except sqlite3.Error:
+                        pass
+                raise
         assert last_error is not None
         raise last_error
+
+    @staticmethod
+    def _add_column_if_missing(
+        conn: sqlite3.Connection, statement: str
+    ) -> bool:
+        """Run an ALTER ... ADD COLUMN only when the column is absent."""
+        match = re.match(
+            r"\s*ALTER\s+TABLE\s+(\w+)\s+ADD\s+COLUMN\s+(\w+)\b",
+            statement,
+            flags=re.IGNORECASE,
+        )
+        if match is None:
+            conn.execute(statement)
+            return True
+        table, column = match.group(1), match.group(2)
+        existing = {
+            str(row[1])
+            for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
+        }
+        if column in existing:
+            return False
+        conn.execute(statement)
+        return True
+
+    def _verify_schema(self, conn: sqlite3.Connection) -> None:
+        expected: dict[str, set[str]] = {
+            "agents": {"participant_id"},
+            "conversations": {
+                "routing_mode",
+                "kickoff_first",
+                "max_turns",
+                "auto_relay",
+            },
+            "messages": {"to_participant", "approval_state"},
+            "conversation_participants": {"role"},
+        }
+        missing: list[str] = []
+        for table, columns in expected.items():
+            present = {
+                str(row[1])
+                for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
+            }
+            for column in sorted(columns):
+                if column not in present:
+                    missing.append(f"{table}.{column}")
+        try:
+            row = conn.execute(
+                "SELECT MAX(version) FROM schema_migrations"
+            ).fetchone()
+            applied = int(row[0]) if row and row[0] is not None else 0
+        except sqlite3.Error:
+            applied = 0
+            missing.append("schema_migrations.version")
+        if applied > SCHEMA_VERSION:
+            missing.append(f"schema_migrations version {applied} > {SCHEMA_VERSION}")
+        if missing:
+            raise RuntimeError(
+                "database schema verification failed; missing: "
+                + ", ".join(missing)
+            )
 
     def _migrate(self, conn: sqlite3.Connection) -> None:
         """Apply pending migrations in order. Backup-first note: callers
@@ -342,7 +461,7 @@ class BridgeStore:
                     conn.execute("ROLLBACK")
                     continue
                 for statement in statements:
-                    conn.execute(statement)
+                    self._add_column_if_missing(conn, statement)
                 conn.execute(
                     "INSERT INTO schema_migrations(version, description, applied_at) "
                     "VALUES (?, ?, ?)",
@@ -389,7 +508,12 @@ class BridgeStore:
     @staticmethod
     def _auto_state(auto_relay: bool, used: int, max_turns: int) -> str:
         """Derive Auto-Talk state without storing it."""
-        if int(used) >= int(max_turns):
+        effective = _effective_max(max_turns)
+        try:
+            used_value = int(used or 0)
+        except (TypeError, ValueError):
+            used_value = 0
+        if used_value >= effective:
             return "paused"
         return "on" if auto_relay else "off"
 
@@ -397,7 +521,7 @@ class BridgeStore:
     def _conversation_dict(cls, row: sqlite3.Row) -> dict[str, Any]:
         conversation = dict(row)
         conversation["auto_relay"] = bool(conversation.get("auto_relay"))
-        conversation["max_turns"] = int(conversation.get("max_turns") or 5)
+        conversation["max_turns"] = _effective_max(conversation.get("max_turns"))
         conversation["auto_turns_used"] = int(conversation.get("auto_turns_used") or 0)
         conversation["kickoff_first"] = bool(conversation.get("kickoff_first"))
         conversation["routing_mode"] = str(
@@ -435,6 +559,7 @@ class BridgeStore:
         if not isinstance(meta, dict):
             raise ValueError("agent metadata must be an object")
         participant = str(participant_id).strip() if participant_id else name
+        display_label = _sanitize_display_label(display_label)
         stored_cwd = _posix_path(cwd) if cwd else None
         now = _utc_now()
         with self._lock:
@@ -1016,6 +1141,12 @@ class BridgeStore:
         ).fetchone()
         if row is not None and row["participant_id"]:
             return str(row["participant_id"])
+        row = self.connection.execute(
+            "SELECT participant_id FROM agents WHERE display_label = ?",
+            (sender_text,),
+        ).fetchone()
+        if row is not None and row["participant_id"]:
+            return str(row["participant_id"])
         return None
 
     def create_conversation(
@@ -1217,38 +1348,72 @@ class BridgeStore:
             ).fetchone()
         if row is None:
             raise KeyError(f"unknown conversation {conversation_id}")
-        return bool(row["auto_relay"]), int(row["max_turns"]), int(row["auto_turns_used"])
+        return (
+            bool(row["auto_relay"]),
+            _effective_max(row["max_turns"]),
+            int(row["auto_turns_used"] or 0),
+        )
 
     def _consume_auto_turn_locked(
         self, conversation_id: int, sender_is_user: bool
     ) -> str:
-        """Apply Auto-Talk routing under ``self._lock`` and return the decision."""
-        row = self.connection.execute(
-            "SELECT auto_relay, max_turns, auto_turns_used FROM conversations "
-            "WHERE id = ?",
-            (int(conversation_id),),
-        ).fetchone()
-        if row is None:
-            return "gate"
-        used = int(row["auto_turns_used"])
-        max_turns = int(row["max_turns"])
-        decision = routing.auto_turn_decision(
-            bool(row["auto_relay"]), used, max_turns, True, bool(sender_is_user)
-        )
-        if decision == "deliver":
-            next_used = used + 1
-            next_relay = 0 if next_used >= max_turns else 1
-            self.connection.execute(
-                "UPDATE conversations SET auto_turns_used = ?, auto_relay = ? "
+        """Apply Auto-Talk routing under ``self._lock`` and return the decision.
+
+        The read, decision, and update happen inside BEGIN IMMEDIATE so
+        separate processes sharing one file cannot both spend the last
+        turn. A spent budget pends even when auto_relay has flipped off;
+        only a never-enabled conversation (used below the cap, auto off)
+        reaches the relay gate.
+        """
+        self.connection.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.connection.execute(
+                "SELECT auto_relay, max_turns, auto_turns_used FROM conversations "
                 "WHERE id = ?",
-                (next_used, next_relay, int(conversation_id)),
-            )
-        elif decision == "pend":
-            self.connection.execute(
-                "UPDATE conversations SET auto_relay = 0 WHERE id = ?",
                 (int(conversation_id),),
-            )
-        return decision
+            ).fetchone()
+            if row is None:
+                self.connection.execute("COMMIT")
+                return "gate"
+            used = int(row["auto_turns_used"] or 0)
+            max_turns = _effective_max(row["max_turns"])
+            auto_on = bool(row["auto_relay"])
+            if bool(sender_is_user):
+                decision = "gate"
+            elif auto_on:
+                decision = routing.auto_turn_decision(
+                    True, used, max_turns, True, False
+                )
+            elif used >= max_turns:
+                decision = "pend"
+            else:
+                decision = "gate"
+            if decision == "deliver":
+                cursor = self.connection.execute(
+                    "UPDATE conversations SET auto_turns_used = auto_turns_used + 1, "
+                    "auto_relay = CASE WHEN auto_turns_used + 1 >= ? THEN 0 ELSE auto_relay END "
+                    "WHERE id = ? AND auto_turns_used < ?",
+                    (max_turns, int(conversation_id), max_turns),
+                )
+                if cursor.rowcount == 0:
+                    self.connection.execute(
+                        "UPDATE conversations SET auto_relay = 0 WHERE id = ?",
+                        (int(conversation_id),),
+                    )
+                    decision = "pend"
+            elif decision == "pend":
+                self.connection.execute(
+                    "UPDATE conversations SET auto_relay = 0 WHERE id = ?",
+                    (int(conversation_id),),
+                )
+            self.connection.execute("COMMIT")
+            return decision
+        except BaseException:
+            try:
+                self.connection.execute("ROLLBACK")
+            except sqlite3.Error:
+                pass
+            raise
 
     def add_message(
         self,
@@ -1269,12 +1434,14 @@ class BridgeStore:
         with self._lock:
             conv = self.connection.execute(
                 "SELECT id, auto_relay, max_turns, auto_turns_used, kickoff_first, "
-                "routing_mode, judge_participant "
+                "routing_mode, judge_participant, status "
                 "FROM conversations WHERE id = ?",
                 (int(conversation_id),),
             ).fetchone()
             if conv is None:
                 raise KeyError(f"unknown conversation {conversation_id}")
+            if str(conv["status"] or "") == "deleted":
+                raise ValueError("conversation is deleted")
             try:
                 routing_mode_value = routing.validate_routing_mode(
                     conv["routing_mode"] or routing.DEFAULT_ROUTING_MODE
@@ -1313,20 +1480,57 @@ class BridgeStore:
                 and judge_participant_value
                 and sender_member == judge_participant_value
             )
+            recipient_participant: str | None = None
+            recipient_text = (
+                str(effective_recipient).strip()
+                if isinstance(effective_recipient, str)
+                else ""
+            )
+            if (
+                routing_mode_value == "judge"
+                and not participant_text
+                and recipient_text
+                and recipient_text != "*"
+                and sender_member is not None
+            ):
+                resolved_recipient = self._resolve_sender_participant_locked(
+                    recipient_text
+                )
+                if resolved_recipient is not None and (
+                    resolved_recipient in members_before
+                ):
+                    recipient_participant = resolved_recipient
+                elif recipient_text in members_before:
+                    recipient_participant = recipient_text
+            judge_auto_active = bool(conv["auto_relay"]) or (
+                int(conv["auto_turns_used"] or 0)
+                >= _effective_max(conv["max_turns"])
+            )
+            is_judge_nonmember_plain = bool(
+                routing_mode_value == "judge"
+                and not is_user
+                and not participant_text
+                and sender_member is None
+                and judge_auto_active
+                and normalized_kind != "status"
+                and not sender_text.startswith("remote-mcp")
+            )
             is_judge_member_broadcast = bool(
                 routing_mode_value == "judge"
                 and not is_user
                 and not participant_text
                 and sender_member is not None
                 and not is_judge_sender
+                and recipient_participant is None
             )
             is_judge_plain = bool(
                 routing_mode_value == "judge"
                 and not is_user
                 and not participant_text
-                and is_judge_sender
+                and recipient_participant is None
+                and (is_judge_sender or is_judge_nonmember_plain)
             )
-            effective_target = participant_text
+            effective_target = recipient_participant or participant_text
             if (
                 not effective_target
                 and not is_user
@@ -1338,10 +1542,10 @@ class BridgeStore:
                 # flips auto_relay off when the budget is spent, and an
                 # over-budget plain message must pend exactly like an
                 # explicit target instead of broadcasting.
-                max_turns = int(conv["max_turns"] or 0)
+                max_turns = _effective_max(conv["max_turns"])
                 used_turns = int(conv["auto_turns_used"] or 0)
                 auto_active = bool(conv["auto_relay"]) or (
-                    max_turns >= 1 and used_turns >= max_turns
+                    used_turns >= max_turns
                 )
                 if auto_active and members_before:
                     if sender_member is not None:
@@ -1431,10 +1635,12 @@ class BridgeStore:
                     isinstance(effective_recipient, str)
                     and not effective_recipient.strip()
                 )
-                if recipient_empty:
-                    effective_recipient = (
-                        str(agent_row["name"]) if agent_row else effective_target
-                    )
+                # A stored target owns delivery; a caller-supplied recipient
+                # string must not reroute the message elsewhere.
+                if agent_row:
+                    effective_recipient = str(agent_row["name"])
+                elif recipient_empty:
+                    effective_recipient = effective_target
                 if is_kickoff:
                     approval_state = None
                 else:
@@ -1497,6 +1703,10 @@ class BridgeStore:
                                 sender_display = str(agent_row["participant_id"])
                         elif sender_resolvable:
                             sender_display = sender_resolvable
+                    sender_display = (
+                        _sanitize_display_label(sender_display)
+                        or str(sender_member or sender_resolvable or sender_text)
+                    )
                     prefix = f"[{sender_display}]: "
                     if not body_text.startswith(prefix):
                         stored_body = prefix + body_text
@@ -1536,7 +1746,7 @@ class BridgeStore:
             rows = self.connection.execute(
                 f"SELECT {_MESSAGE_COLUMNS} FROM messages "
                 "WHERE conversation_id = ? AND id > ? ORDER BY id ASC LIMIT ?",
-                (int(conversation_id), int(since_id or 0), int(limit or 100)),
+                (int(conversation_id), int(since_id or 0), _clamp_limit(limit)),
             ).fetchall()
         return [self._row_dict(row) for row in rows]
 
@@ -1547,15 +1757,45 @@ class BridgeStore:
         if not target:
             raise ValueError("poll recipient is required")
         with self._lock:
+            # A tab sender is stored under its participant_id while the
+            # poller may use the agent name (and vice versa), so exclude
+            # every identity spelling of the poller from their own mail.
+            identities = [target]
+
+            def _add_identity(value: Any) -> None:
+                text = str(value).strip() if value else ""
+                if text and text not in identities:
+                    identities.append(text)
+
+            row = self.connection.execute(
+                "SELECT participant_id FROM agents WHERE name = ?", (target,)
+            ).fetchone()
+            if row is not None:
+                _add_identity(row["participant_id"])
+            row = self.connection.execute(
+                "SELECT name FROM agents WHERE participant_id = ?", (target,)
+            ).fetchone()
+            if row is not None:
+                _add_identity(row["name"])
+            sender_placeholders = ", ".join("?" for _ in identities)
+            to_placeholders = ", ".join("?" for _ in identities)
             rows = self.connection.execute(
                 f"SELECT {_MESSAGE_COLUMNS} FROM messages "
-                "WHERE id > ? AND sender != ? "
+                f"WHERE id > ? AND sender NOT IN ({sender_placeholders}) "
                 "AND (recipient = ? OR recipient IS NULL OR recipient = '*' "
-                "OR to_participant = ?) "
+                f"OR to_participant IN ({to_placeholders})) "
                 "AND (approval_state IS NULL "
                 "OR approval_state NOT IN ('pending_approval', 'rejected')) "
+                "AND NOT EXISTS (SELECT 1 FROM conversations c "
+                "WHERE c.id = messages.conversation_id AND c.status = 'deleted') "
                 "ORDER BY id ASC LIMIT ?",
-                (int(since_id or 0), target, target, target, int(limit or 100)),
+                (
+                    int(since_id or 0),
+                    *identities,
+                    target,
+                    *identities,
+                    _clamp_limit(limit),
+                ),
             ).fetchall()
         return [self._row_dict(row) for row in rows]
 
@@ -1675,6 +1915,19 @@ class BridgeStore:
             )
         now = _utc_now()
         with self._lock:
+            if project_id is not None:
+                found = self.connection.execute(
+                    "SELECT id FROM projects WHERE id = ?", (int(project_id),)
+                ).fetchone()
+                if found is None:
+                    raise KeyError(f"unknown project {project_id}")
+            if conversation_id is not None:
+                found = self.connection.execute(
+                    "SELECT id FROM conversations WHERE id = ?",
+                    (int(conversation_id),),
+                ).fetchone()
+                if found is None:
+                    raise KeyError(f"unknown conversation {conversation_id}")
             cursor = self.connection.execute(
                 "INSERT INTO tasks(project_id, conversation_id, title, body, "
                 "assigned_to, status, priority, required_capability, created_by, "
@@ -1788,18 +2041,21 @@ class BridgeStore:
         action_text = str(action or "").strip()
         if not action_text:
             raise ValueError("approval action is required")
-        if payload is None:
-            stored_payload: Any = {}
-        elif isinstance(payload, dict):
-            stored_payload = _redact(payload)
-        elif isinstance(payload, str):
-            parsed = _parse_json(payload, payload)
-            stored_payload = _redact(parsed) if isinstance(parsed, dict) else parsed
-        else:
-            stored_payload = _redact(payload)
-        payload_text = stored_payload if isinstance(stored_payload, str) else json.dumps(
-            stored_payload, ensure_ascii=False
-        )
+        try:
+            if payload is None:
+                stored_payload: Any = {}
+            elif isinstance(payload, dict):
+                stored_payload = _redact(payload)
+            elif isinstance(payload, str):
+                parsed = _parse_json(payload, payload)
+                stored_payload = _redact(parsed) if isinstance(parsed, dict) else parsed
+            else:
+                stored_payload = _redact(payload)
+            payload_text = stored_payload if isinstance(stored_payload, str) else json.dumps(
+                stored_payload, ensure_ascii=False
+            )
+        except RecursionError as error:
+            raise ValueError("approval payload is too deeply nested") from error
         now = _utc_now()
         with self._lock:
             cursor = self.connection.execute(

@@ -287,7 +287,9 @@ class WebToWebStoreTests(unittest.TestCase):
             recipient="someone-else",
             to_participant="tab:claude-2",
         )
-        self.assertEqual(sent["recipient"], "someone-else")
+        # F3: a stored target owns delivery, so the caller recipient string
+        # is overwritten with the target agent name (here the tab id itself).
+        self.assertEqual(sent["recipient"], "tab:claude-2")
         self.assertIn(sent["id"], self._poll_ids("tab:claude-2"))
         self.assertNotIn(sent["id"], self._poll_ids("tab:claude-1"))
 

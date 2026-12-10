@@ -317,6 +317,13 @@ def handle_message(obj: Any, store: BridgeStore) -> dict[str, Any] | None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (getattr(sys, "stdout", None), getattr(sys, "stderr", None)):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except Exception:  # noqa: BLE001 - captured streams may refuse
+                pass
     parser = argparse.ArgumentParser(prog="agent-bridge-mcp", description=__doc__)
     parser.add_argument(
         "--db",

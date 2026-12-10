@@ -39,15 +39,26 @@ class BridgeClient:
 
     @staticmethod
     def _resolve_token(token: str | None, token_file: str | Path | None) -> str | None:
-        if token:
-            return str(token)
-        env_token = os.environ.get("AGENT_BRIDGE_TOKEN", "")
+        explicit = str(token).strip() if token else ""
+        if explicit:
+            return explicit
+        env_token = os.environ.get("AGENT_BRIDGE_TOKEN", "").strip()
         if env_token:
             return env_token
         if token_file is not None:
             path = Path(token_file)
             if path.is_file():
-                text = path.read_text(encoding="utf-8").strip()
+                try:
+                    text = path.read_text(encoding="utf-8").strip()
+                except UnicodeDecodeError as error:
+                    raise BridgeError(
+                        0,
+                        f"token file {path} is not valid UTF-8; replace it with the bridge token text",
+                    ) from error
+                except OSError as error:
+                    raise BridgeError(
+                        0, f"could not read token file {path}: {error}"
+                    ) from error
                 return text or None
         return None
 
