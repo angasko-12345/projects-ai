@@ -148,6 +148,22 @@ input[type="checkbox"] {
   font-weight: 600;
 }
 
+.tab-tools {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.test-result {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.test-result-line {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .feedback {
   margin: 0.5rem 0;
   font-weight: 600;

@@ -147,5 +147,180 @@
       "iframe[src*=\"captcha\"]",
       "[data-testid=\"captcha\"]"
     ]
+  },
+  "grok.com": {
+    "assistantMessage": [
+      ".message-bubble",
+      "[data-testid=\"conversation-turn\"] [data-message-author-role=\"assistant\"]"
+    ],
+    "composer": [
+      "div.tiptap.ProseMirror[contenteditable=\"true\"]",
+      "div[aria-label=\"Message Grok\"][role=\"textbox\"]",
+      "div.tiptap[contenteditable=\"true\"]"
+    ],
+    "sendButton": [
+      "button[aria-label*=\"Send\" i]"
+    ],
+    "streamingIndicator": [
+      "button[aria-label*=\"Stop\" i]"
+    ],
+    "loginMarker": [
+      "a[href*=\"/sign-in\"]",
+      "button[data-testid=\"login-button\"]"
+    ],
+    "captchaMarker": [
+      "iframe[src*=\"captcha\"]",
+      "iframe[src*=\"challenges.cloudflare.com\"]",
+      "[data-testid=\"captcha\"]"
+    ]
+  },
+  "perplexity.ai": {
+    "assistantMessage": [
+      "[data-testid=\"answer\"]",
+      ".prose"
+    ],
+    "composer": [
+      "div[role=\"textbox\"][aria-label*=\"Type /\" i]",
+      "div[contenteditable=\"true\"][role=\"textbox\"]"
+    ],
+    "sendButton": [
+      "button[aria-label*=\"Submit\" i]",
+      "button[aria-label*=\"Send\" i]"
+    ],
+    "streamingIndicator": [
+      "button[aria-label*=\"Stop\" i]"
+    ],
+    "loginMarker": [
+      "a[href*=\"/login\"]"
+    ],
+    "captchaMarker": [
+      "iframe[src*=\"captcha\"]",
+      "iframe[src*=\"challenges.cloudflare.com\"]",
+      "[data-testid=\"captcha\"]"
+    ]
+  },
+  "chat.deepseek.com": {
+    "assistantMessage": [
+      "[data-message-author-role=\"assistant\"]",
+      ".ds-markdown"
+    ],
+    "composer": [
+      "textarea[placeholder*=\"Message\" i]",
+      "div[contenteditable=\"true\"]"
+    ],
+    "sendButton": [
+      "button[aria-label*=\"Send\" i]",
+      "div[role=\"button\"][aria-label*=\"Send\" i]"
+    ],
+    "streamingIndicator": [
+      "button[aria-label*=\"Stop\" i]"
+    ],
+    "loginMarker": [
+      "a[href*=\"sign_in\"]",
+      "a[href*=\"login\"]"
+    ],
+    "captchaMarker": [
+      "iframe[src*=\"captcha\"]",
+      "iframe[src*=\"challenges.cloudflare.com\"]",
+      "[data-testid=\"captcha\"]"
+    ]
+  },
+  "chat.mistral.ai": {
+    "assistantMessage": [
+      "[data-message-author-role=\"assistant\"]"
+    ],
+    "composer": [
+      "textarea[placeholder*=\"Message\" i]",
+      "div[contenteditable=\"true\"]"
+    ],
+    "sendButton": [
+      "button[aria-label*=\"Send\" i]"
+    ],
+    "streamingIndicator": [
+      "button[aria-label*=\"Stop\" i]"
+    ],
+    "loginMarker": [
+      "a[href*=\"login\"]"
+    ],
+    "captchaMarker": [
+      "iframe[src*=\"captcha\"]",
+      "iframe[src*=\"challenges.cloudflare.com\"]",
+      "[data-testid=\"captcha\"]"
+    ]
+  },
+  "copilot.microsoft.com": {
+    "assistantMessage": [
+      "[data-message-author-role=\"assistant\"]",
+      "cib-message"
+    ],
+    "composer": [
+      "textarea[placeholder*=\"Message\" i]",
+      "div[contenteditable=\"true\"][role=\"textbox\"]"
+    ],
+    "sendButton": [
+      "button[aria-label=\"Send message\"]",
+      "button[aria-label*=\"Send\" i]"
+    ],
+    "streamingIndicator": [
+      "button[aria-label*=\"Stop\" i]"
+    ],
+    "loginMarker": [
+      "a[href*=\"login.microsoftonline\"]"
+    ],
+    "captchaMarker": [
+      "iframe[src*=\"captcha\"]",
+      "iframe[src*=\"challenges.cloudflare.com\"]",
+      "[data-testid=\"captcha\"]"
+    ]
+  },
+  "qwen.ai": {
+    "assistantMessage": [
+      ".qwen-chat-message-assistant",
+      "div[class*=\"MessageItem\"]"
+    ],
+    "composer": [
+      "textarea[class*=\"MessageInput__TextArea\"]",
+      "textarea[placeholder*=\"How can I help\" i]"
+    ],
+    "sendButton": [
+      "button[aria-label*=\"Send\" i]",
+      "button[type=\"submit\"]"
+    ],
+    "streamingIndicator": [
+      "button[aria-label*=\"Stop\" i]"
+    ],
+    "loginMarker": [
+      "a[href*=\"login\"]"
+    ],
+    "captchaMarker": [
+      "iframe[src*=\"captcha\"]",
+      "iframe[src*=\"challenges.cloudflare.com\"]",
+      "[data-testid=\"captcha\"]"
+    ]
+  },
+  "huggingface.co": {
+    "assistantMessage": [
+      "[data-message-author-role=\"assistant\"]",
+      ".prose"
+    ],
+    "composer": [
+      "textarea[placeholder=\"Ask anything\"]",
+      "textarea[role=\"combobox\"]"
+    ],
+    "sendButton": [
+      "button[aria-label*=\"Send\" i]",
+      "button[type=\"submit\"]"
+    ],
+    "streamingIndicator": [
+      "button[aria-label*=\"Stop\" i]"
+    ],
+    "loginMarker": [
+      "a[href*=\"/login\"]"
+    ],
+    "captchaMarker": [
+      "iframe[src*=\"captcha\"]",
+      "iframe[src*=\"challenges.cloudflare.com\"]",
+      "[data-testid=\"captcha\"]"
+    ]
   }
 }

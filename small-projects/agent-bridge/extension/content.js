@@ -592,8 +592,193 @@
     }
   }
 
+  const SELECTOR_FIELDS = ["assistantMessage", "composer", "sendButton", "streamingIndicator", "loginMarker", "captchaMarker"];
+
+  function runSelectorTest() {
+    const counts = {};
+    for (const field of SELECTOR_FIELDS) {
+      let total = 0;
+      for (const selector of candidateList(field)) {
+        try {
+          total += document.querySelectorAll(selector).length;
+        } catch {
+          // Skip a selector this page does not accept.
+        }
+      }
+      counts[field] = total;
+    }
+    const composerVisible = Boolean(firstVisible("composer"));
+    const result = { ok: true, counts: counts, composerVisible: composerVisible };
+    for (const field of SELECTOR_FIELDS) {
+      result[field] = counts[field];
+    }
+    return result;
+  }
+
+  const TEACH_STEPS = [
+    { field: "composer", text: "Click-to-Teach: click the MESSAGE BOX" },
+    { field: "sendButton", text: "Click-to-Teach: now click the SEND BUTTON" },
+    { field: "assistantMessage", text: "Click-to-Teach: now click a REPLY from the AI" }
+  ];
+  let teachState = null;
+
+  function escapeSelectorValue(value) {
+    return String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  }
+
+  function isCssIdent(name) {
+    return /^[A-Za-z_][A-Za-z0-9_-]*$/.test(String(name || ""));
+  }
+
+  function selectorCandidatesFor(element) {
+    const candidates = [];
+    if (!element || typeof element.tagName !== "string") return candidates;
+    function consider(candidate) {
+      if (!candidate || candidates.length >= 2 || candidates.indexOf(candidate) !== -1) return;
+      let nodes;
+      try {
+        nodes = document.querySelectorAll(candidate);
+      } catch {
+        return;
+      }
+      for (const node of nodes) {
+        if (node === element) {
+          candidates.push(candidate);
+          return;
+        }
+      }
+    }
+    const tag = element.tagName.toLowerCase();
+    const id = String(element.id || "").trim();
+    if (id && isCssIdent(id)) {
+      try {
+        if (document.querySelectorAll("#" + id).length === 1) candidates.push("#" + id);
+      } catch {
+        // Fall through to the other candidates below.
+      }
+    }
+    const testid = element.getAttribute ? element.getAttribute("data-testid") : "";
+    if (testid) consider('[data-testid="' + escapeSelectorValue(testid) + '"]');
+    const ariaLabel = element.getAttribute ? element.getAttribute("aria-label") : "";
+    if (ariaLabel) consider(tag + '[aria-label="' + escapeSelectorValue(ariaLabel) + '"]');
+    const placeholder = element.getAttribute ? element.getAttribute("placeholder") : "";
+    if (placeholder) {
+      const shortPlaceholder = String(placeholder).trim().split(/\s+/).slice(0, 4).join(" ");
+      if (shortPlaceholder) consider(tag + '[placeholder*="' + escapeSelectorValue(shortPlaceholder) + '" i]');
+    }
+    const role = element.getAttribute ? element.getAttribute("role") : "";
+    if (role) consider(tag + '[role="' + escapeSelectorValue(role) + '"]');
+    if (typeof element.className === "string") {
+      const classes = element.className.split(/\s+/).filter(isCssIdent).slice(0, 2);
+      if (classes.length) consider(tag + "." + classes.join("."));
+    }
+    if (!candidates.length) consider(tag);
+    return candidates.slice(0, 2);
+  }
+
+  function cleanupTeach() {
+    if (!teachState) return;
+    document.removeEventListener("click", teachClickHandler, true);
+    document.removeEventListener("keydown", teachKeyHandler, true);
+    if (teachState.banner && teachState.banner.parentNode) {
+      teachState.banner.parentNode.removeChild(teachState.banner);
+    }
+    teachState = null;
+  }
+
+  function cancelTeach() {
+    if (!teachState) return;
+    cleanupTeach();
+    sendRuntime({ type: "teach-cancelled", hostname: window.location.hostname });
+  }
+
+  function finishTeach() {
+    if (!teachState) return;
+    const selectors = {
+      composer: teachState.collected.composer || [],
+      sendButton: teachState.collected.sendButton || [],
+      assistantMessage: teachState.collected.assistantMessage || []
+    };
+    cleanupTeach();
+    sendRuntime({ type: "teach-done", hostname: window.location.hostname, selectors: selectors });
+  }
+
+  function teachClickHandler(event) {
+    if (!teachState) return;
+    const target = event.target;
+    if (teachState.banner && (target === teachState.banner || teachState.banner.contains(target))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+    if (!target || typeof target.tagName !== "string") return;
+    const step = TEACH_STEPS[teachState.stepIndex];
+    if (!step) return;
+    teachState.collected[step.field] = selectorCandidatesFor(target);
+    teachState.stepIndex += 1;
+    if (teachState.stepIndex >= TEACH_STEPS.length) {
+      finishTeach();
+      return;
+    }
+    teachState.bannerTextNode.textContent = TEACH_STEPS[teachState.stepIndex].text;
+  }
+
+  function teachKeyHandler(event) {
+    if (!event || event.key !== "Escape") return;
+    event.preventDefault();
+    cancelTeach();
+  }
+
+  function startTeach() {
+    if (teachState) cleanupTeach();
+    const host = document.body || document.documentElement;
+    if (!host) return { ok: false };
+    const banner = document.createElement("div");
+    banner.id = "ab-teach-banner";
+    banner.style.cssText = "position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#111827;color:#ffffff;padding:10px 14px;border-radius:8px;font:600 14px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,0.35);display:flex;gap:10px;align-items:center;max-width:90vw;";
+    const text = document.createElement("span");
+    text.textContent = TEACH_STEPS[0].text;
+    banner.appendChild(text);
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = "Cancel teach";
+    cancel.style.cssText = "background:#ffffff;color:#111827;border:0;border-radius:6px;padding:4px 8px;font:600 12px system-ui,sans-serif;cursor:pointer;";
+    cancel.addEventListener("click", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelTeach();
+    });
+    banner.appendChild(cancel);
+    host.appendChild(banner);
+    teachState = {
+      stepIndex: 0,
+      collected: { composer: [], sendButton: [], assistantMessage: [] },
+      banner: banner,
+      bannerTextNode: text
+    };
+    document.addEventListener("click", teachClickHandler, true);
+    document.addEventListener("keydown", teachKeyHandler, true);
+    return { ok: true };
+  }
+
   chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
     if (!message) return false;
+    if (message.type === "test-selectors") {
+      (async function () {
+        if (!state.selectors) {
+          try {
+            await loadConfig();
+          } catch {
+            // The counts below still report what this page shows.
+          }
+        }
+        sendResponse(runSelectorTest());
+      })();
+      return true;
+    }
+    if (message.type === "teach-start") {
+      sendResponse(startTeach());
+      return false;
+    }
     if (message.type === "relay-ping") {
       sendResponse({ ok: true });
       return false;

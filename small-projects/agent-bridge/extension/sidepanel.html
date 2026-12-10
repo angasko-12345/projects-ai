@@ -36,6 +36,12 @@
       <input id="autoToggle" type="checkbox" role="switch" aria-describedby="turnCounter">
     </div>
     <p id="turnCounter" class="turn-counter">Turn count shows while auto-relay is on.</p>
+    <div class="tab-tools">
+      <button type="button" id="testTabButton" class="button secondary">Test this tab</button>
+      <div id="testTabResult" class="test-result state-note" role="status" aria-live="polite" hidden></div>
+      <button type="button" id="teachButton" class="button secondary">Click-to-Teach this site</button>
+      <p id="teachResult" class="feedback" role="status" aria-live="polite" hidden></p>
+    </div>
     <p id="relayMessage" class="feedback" role="status" aria-live="polite"></p>
     <button type="button" id="stopButton" class="kill-button">STOP auto-relay</button>
     <button type="button" id="killAllButton" class="kill-button">KILL ALL AUTO-RELAY</button>

@@ -541,5 +541,25 @@ class BridgeClient:
     def tunnel_status(self) -> Any:
         return self._request("GET", "/api/remote/tunnel/status")
 
+    def list_sites(self) -> Any:
+        return self._request("GET", "/api/sites")
+
+    def get_site_profile(self, host: str) -> Any:
+        quoted = urllib.parse.quote(str(host), safe="")
+        return self._request("GET", f"/api/sites/{quoted}/profile")
+
+    def set_site_profile(self, host: str, selectors: Any) -> Any:
+        quoted = urllib.parse.quote(str(host), safe="")
+        return self._request(
+            "POST", f"/api/sites/{quoted}/profile", {"selectors": selectors}
+        )
+
+    def delete_site_profile(self, host: str) -> Any:
+        quoted = urllib.parse.quote(str(host), safe="")
+        return self._request("DELETE", f"/api/sites/{quoted}/profile")
+
+    def test_site(self, host: str) -> Any:
+        return self._request("POST", "/api/sites/test", {"host": str(host)})
+
 
 __all__ = ["BridgeClient", "BridgeError", "DEFAULT_BASE_URL"]

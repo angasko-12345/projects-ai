@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import channels, launcher
+from . import channels, launcher, site_catalog
 from .compat import apply_batch
 from .events import get_event_bus
 from .launcher import launch_agent_session, stop_session
@@ -1297,6 +1297,87 @@ class Handler(BaseHTTPRequestHandler):
             if not session_id:
                 raise ApiError(400, "session_id is required.")
             return 200, _launcher_fn("stop_session")(session_id)
+
+        # Sites catalog and teach profiles
+        if head == ["sites"]:
+            if method != "GET":
+                raise ApiError(405, "Method not allowed.")
+            return 200, {"sites": site_catalog.public_catalog()}
+        if head == ["sites", "test"]:
+            # Selector resolution test: the server cannot see the user's
+            # browser page, so it never runs selectors itself. This returns
+            # the effective selectors for the host (stored teach profile if
+            # present, otherwise the catalog entry) so the extension Test
+            # Tab can run document.querySelectorAll counts locally and
+            # report them back to the user.
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            data = body()
+            test_host = _str(data, "host").strip().lower().rstrip(".")
+            if not test_host:
+                raise ApiError(400, "host is required.")
+            stored_test = store.get_site_profile(test_host)
+            if stored_test is not None:
+                return 200, {
+                    "host": test_host,
+                    "selectors": stored_test["selectors"],
+                    "source": stored_test["source"],
+                }
+            catalog_test = site_catalog.get_site(test_host)
+            if catalog_test is None:
+                raise ApiError(
+                    404,
+                    f"No site profile or catalog entry for host {test_host!r}.",
+                )
+            return 200, {
+                "host": test_host,
+                "selectors": catalog_test["selectors"],
+                "source": "catalog",
+            }
+        if len(head) == 3 and head[0] == "sites" and head[2] == "profile":
+            profile_host = unquote(head[1]).strip().lower().rstrip(".")
+            if not profile_host:
+                raise ApiError(400, "host is required.")
+            if method == "GET":
+                stored_profile = store.get_site_profile(profile_host)
+                catalog_profile = site_catalog.get_site(profile_host)
+                if stored_profile is not None:
+                    profile_selectors = stored_profile["selectors"]
+                    profile_source = stored_profile["source"]
+                    profile_updated_at = stored_profile["updated_at"]
+                elif catalog_profile is not None:
+                    profile_selectors = catalog_profile["selectors"]
+                    profile_source = "catalog"
+                    profile_updated_at = None
+                else:
+                    profile_selectors = {}
+                    profile_source = "catalog"
+                    profile_updated_at = None
+                return 200, {
+                    "host": profile_host,
+                    "selectors": profile_selectors,
+                    "source": profile_source,
+                    "updated_at": profile_updated_at,
+                    "catalog": catalog_profile,
+                }
+            if method == "POST":
+                data = body()
+                profile_selectors_in = data.get("selectors")
+                if not isinstance(profile_selectors_in, dict):
+                    raise ApiError(
+                        400, "selectors is required and must be an object."
+                    )
+                # ValueError from the store (missing fields after catalog
+                # merge, empty lists, non-strings) maps to 400 in _route.
+                stored_result = store.set_site_profile(
+                    profile_host,
+                    profile_selectors_in,
+                    source=_str(data, "source") or "teach",
+                )
+                return 200, stored_result
+            if method == "DELETE":
+                return 200, {"deleted": store.delete_site_profile(profile_host)}
+            raise ApiError(405, "Method not allowed.")
 
         if head == ["dashboard"] and method == "GET":
             return 200, store.dashboard()

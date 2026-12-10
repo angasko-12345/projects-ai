@@ -1240,6 +1240,25 @@ code {
   font-size: 0.85rem;
 }
 
+.site-row-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.site-row-top .entry-title {
+  margin: 0;
+}
+
+.site-pill-ok {
+  border-color: var(--ok);
+  color: var(--ok);
+  font-weight: 700;
+}
+
 .entry-body {
   margin: 0;
   white-space: pre-wrap;
