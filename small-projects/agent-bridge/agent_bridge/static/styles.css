@@ -1602,3 +1602,205 @@ code {
 .launch-actions {
   margin: 0;
 }
+
+/* ---------- Collapsible sidebar, presets, badges ---------- */
+
+body.gui-collapsed .chats-shell {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+body.gui-collapsed .chat-sidebar {
+  display: none;
+}
+
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.preset-row .button {
+  flex: 1 1 auto;
+}
+
+.conv-badge {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+}
+
+.badge-running {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.badge-waiting {
+  border-color: var(--warn);
+  color: var(--warn-soft);
+}
+
+.badge-idle {
+  color: var(--muted);
+}
+
+.routing-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 4px;
+  padding: 2px 9px;
+  border: 1px solid rgba(45, 212, 191, 0.5);
+  border-radius: 999px;
+  background: var(--accent-tint);
+  color: var(--accent-bright);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.participant {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.participant-dot {
+  flex: 0 0 auto;
+}
+
+/* ---------- Turn progress bar ---------- */
+
+.bar {
+  height: 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel-3);
+  overflow: hidden;
+}
+
+.bar > .fill {
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  transition: width 0.3s ease;
+}
+
+.turn-progress {
+  flex: 0 0 auto;
+}
+
+/* ---------- Markdown messages ---------- */
+
+.msg-md {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.msg-md > :last-child {
+  margin-bottom: 0;
+}
+
+.msg-md p {
+  margin: 0 0 8px;
+}
+
+.msg-md ul,
+.msg-md ol {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+
+.msg-md pre {
+  margin: 8px 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-3);
+}
+
+.msg-md pre code {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  white-space: pre;
+}
+
+.msg-md .code-block {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.msg-md .code-block pre {
+  margin: 0;
+}
+
+.msg-collapse-holder {
+  display: grid;
+  gap: 6px;
+}
+
+.msg-md.collapsed {
+  max-height: 12rem;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 75%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 75%, transparent 100%);
+}
+
+.msg-expand {
+  justify-self: start;
+}
+
+/* ---------- Light theme ---------- */
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f6f8;
+  --panel: #ffffff;
+  --panel-2: #eef2f5;
+  --panel-3: #e6edf2;
+  --line: #d5dee6;
+  --line-strong: #9fb0c0;
+  --text: #17202b;
+  --muted: #46586a;
+  --accent: #0f766e;
+  --accent-bright: #0b5952;
+  --accent-ink: #ffffff;
+  --accent-tint: rgba(15, 118, 110, 0.12);
+  --ok: #15803d;
+  --warn: #b45309;
+  --warn-soft: #92400e;
+  --danger: #b91c1c;
+  --danger-soft: #991b1b;
+}
+
+:root[data-theme="light"] .conv-row:hover {
+  background: #e8eef3;
+}
+
+:root[data-theme="light"] .banner-error {
+  background: #fdecec;
+}
+
+:root[data-theme="light"] .state-note.is-error,
+:root[data-theme="light"] .feedback.is-error {
+  border-color: #f3b8b8;
+  background: #fdecec;
+}
+
+:root[data-theme="light"] .notice {
+  background: #fff7e6;
+}
+
+:root[data-theme="light"] input::placeholder,
+:root[data-theme="light"] textarea::placeholder {
+  color: #5b6b7d;
+}
+
+:root[data-theme="light"] .bubble-row.is-mine .bubble {
+  border-color: rgba(15, 118, 110, 0.5);
+}
+
+:root[data-theme="light"] .button.danger:hover:not(:disabled) {
+  background: #991b1b;
+}

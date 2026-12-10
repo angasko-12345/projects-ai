@@ -43,6 +43,7 @@
         <label for="identityInput">Your name</label>
         <input id="identityInput" type="text" autocomplete="off" spellcheck="false" aria-describedby="identityNote">
       </div>
+      <button type="button" id="themeToggleButton" class="button secondary small" aria-pressed="false" aria-label="Switch to light theme">Light theme</button>
       <button type="button" id="rotateTokenButton" class="button secondary small">Rotate token</button>
       <span id="rotateTokenStatus" class="pill-feedback" role="status"></span>
     </div>
@@ -71,7 +72,12 @@
     </div>
 
     <div class="chats-shell">
-      <aside class="chat-sidebar" aria-label="Conversations">
+      <aside class="chat-sidebar" id="chatSidebar" aria-label="Conversations">
+        <div class="preset-row" id="quickStartPresets" aria-label="Quick start">
+          <button type="button" id="presetNewWebDebate" class="button secondary small">New Web Debate</button>
+          <button type="button" id="presetWebCodingAgent" class="button secondary small">Web + Coding Agent</button>
+          <button type="button" id="presetNWayGroup" class="button secondary small">N-Way Group</button>
+        </div>
         <details class="quick-pair" id="quickPairPanel" open>
           <summary>Quick Pair</summary>
           <div class="hub-body">
@@ -181,11 +187,17 @@
       <div class="chat-stage">
         <div class="chat-bar">
           <div class="chat-bar-top">
+            <button type="button" id="sidebarToggle" class="button secondary small" aria-expanded="true" aria-controls="chatSidebar" aria-label="Hide conversation list">Hide chats</button>
             <div class="chat-bar-title">
               <h3 id="threadTitle">No conversation selected</h3>
               <p id="threadMeta" class="meta-line">Choose a conversation from the list.</p>
+              <span id="routingBadge" class="routing-badge">Taking turns</span>
             </div>
             <div id="participantList" class="participants" aria-label="People and agents in this conversation" hidden></div>
+          </div>
+
+          <div id="turnProgress" class="bar turn-progress" role="progressbar" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0" aria-label="Turn 0 of 5" hidden>
+            <div id="turnProgressFill" class="fill"></div>
           </div>
 
           <div class="chat-controls" aria-label="Auto-Talk controls">
@@ -202,6 +214,8 @@
               <input id="maxTurnsInput" type="number" min="1" max="50" step="1" inputmode="numeric" value="5">
             </div>
             <span id="turnCounter" class="turn-counter">Turn 0/5</span>
+            <button type="button" id="extendTurnsButton" class="button secondary small" hidden>+2 Turns</button>
+            <button type="button" id="pauseAutoButton" class="button secondary small" hidden>Pause</button>
             <button type="button" id="stopAutoButton" class="button danger small" hidden>STOP</button>
             <button type="button" id="deleteChatButton" class="button danger small" disabled>Delete chat</button>
             <button type="button" id="kickoffButton" class="button secondary small">Copy Agent Kickoff</button>
@@ -221,6 +235,7 @@
             <button type="button" id="copySummaryButton" class="button secondary small" disabled>Copy Markdown Summary</button>
             <span id="routingFeedback" class="inline-feedback" role="status"></span>
             <span id="copySummaryFeedback" class="inline-feedback" role="status"></span>
+            <span id="codeCopyFeedback" class="inline-feedback" role="status"></span>
           </div>
 
           <div class="launch-block">
@@ -623,8 +638,6 @@
   </section>
 </main>
 
-<script src="/static/app.js"></script>
-<script src="/static/app-chats.js"></script>
-<script src="/static/app-connections.js"></script>
+<script type="module" src="/static/app.js"></script>
 </body>
 </html>
