@@ -7,11 +7,14 @@ Failures post a single status message and pause Auto-Talk, never raise.
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
 from typing import Any
 
 from . import channels
+
+logger = logging.getLogger(__name__)
 
 _API_PROVIDERS = frozenset({"openai", "anthropic", "gemini"})
 _LOCAL_ALIASES = frozenset({"llama.cpp", "llamacpp", "ollama", "local"})
@@ -74,15 +77,23 @@ def _run_autoreply(
     conversation: dict[str, Any],
     provider: str,
 ) -> None:
-    conversation_id = int(message["conversation_id"])
+    try:
+        conversation_id = int(message["conversation_id"])
+    except (KeyError, TypeError, ValueError):
+        logger.warning("auto reply skipped: message has no conversation_id")
+        return
     label = _provider_label(provider, message, conversation)
     try:
         prompt = _build_prompt(store, conversation_id, label)
         result = channels.send_via_provider(provider, prompt)
+        reply_text = str(getattr(result, "text", "") or "")
+        if not reply_text.strip():
+            _post_failure(store, conversation_id, "provider returned an empty response")
+            return
         store.add_message(
             conversation_id,
             sender=label,
-            body=str(getattr(result, "text", "")),
+            body=reply_text,
             recipient=None,
             kind="response",
         )
@@ -100,9 +111,12 @@ def _post_failure(store: Any, conversation_id: int, detail: str) -> None:
             body=f"Auto reply failed: {detail}",
             kind="status",
         )
-        store.set_conversation_auto(conversation_id, auto_relay=False)
     except Exception:  # noqa: BLE001 - a broken store cannot kill the app
-        pass
+        logger.warning("auto reply failure status could not be posted", exc_info=True)
+    try:
+        store.set_conversation_auto(conversation_id, auto_relay=False)
+    except Exception:  # noqa: BLE001 - pausing is attempted independently
+        logger.warning("auto reply failure could not pause conversation", exc_info=True)
 
 
 def schedule_autoreply(
@@ -120,9 +134,15 @@ def schedule_autoreply(
         if message_id in _scheduled_ids:
             return None
         _scheduled_ids.add(message_id)
+    def _runner() -> None:
+        try:
+            _run_autoreply(store, message, conversation, provider_name)
+        finally:
+            with _scheduled_lock:
+                _scheduled_ids.discard(message_id)
+
     thread = threading.Thread(
-        target=_run_autoreply,
-        args=(store, message, conversation, provider_name),
+        target=_runner,
         name=f"auto-talk-{message_id}",
         daemon=True,
     )

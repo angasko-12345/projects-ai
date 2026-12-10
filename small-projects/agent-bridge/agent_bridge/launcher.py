@@ -8,6 +8,8 @@ through a shell.
 
 from __future__ import annotations
 
+import logging
+import os
 import subprocess
 import threading
 import uuid
@@ -17,6 +19,8 @@ from pathlib import Path
 from typing import Any
 
 from .compat import AGENT_SPECS
+
+logger = logging.getLogger(__name__)
 
 LAUNCHABLE: dict[str, dict[str, Any]] = {
     str(spec["name"]): {
@@ -37,6 +41,70 @@ def _posix(value: Any) -> str:
 
 def _public(record: dict[str, Any]) -> dict[str, Any]:
     return dict(record["session"])
+
+
+def _process_dead(process: Any) -> bool:
+    poll = getattr(process, "poll", None)
+    if callable(poll):
+        try:
+            return poll() is not None
+        except Exception:  # noqa: BLE001 - a broken poll is treated as unknown
+            logger.warning("could not poll launched process", exc_info=True)
+            return False
+    return False
+
+
+def _terminate_tree(process: Any) -> bool:
+    """Terminate a process tree on Windows; fall back to terminate/kill.
+
+    Returns True only when the process is confirmed dead afterwards.
+    """
+    pid = getattr(process, "pid", None)
+    if os.name == "nt" and isinstance(process, subprocess.Popen) and pid:
+        try:
+            subprocess.run(
+                ["taskkill", "/PID", str(pid), "/T", "/F"],
+                timeout=10,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+        except Exception:  # noqa: BLE001 - fall back to plain termination
+            logger.warning("taskkill failed for pid %s", pid, exc_info=True)
+        else:
+            try:
+                process.wait(timeout=5)
+            except Exception:  # noqa: BLE001 - checked by poll below
+                pass
+            if _process_dead(process):
+                return True
+    try:
+        process.terminate()
+    except Exception:  # noqa: BLE001 - a dead child is already stopped
+        logger.warning("terminate failed for launched process", exc_info=True)
+    try:
+        process.wait(timeout=5)
+        return _process_dead(process) or not callable(getattr(process, "poll", None))
+    except (subprocess.TimeoutExpired, TimeoutError):
+        pass
+    except TypeError:
+        try:
+            process.wait()
+        except Exception:  # noqa: BLE001 - best effort wait
+            logger.warning("wait failed for launched process", exc_info=True)
+        return _process_dead(process)
+    except Exception:  # noqa: BLE001 - best effort wait
+        logger.warning("wait failed for launched process", exc_info=True)
+        return _process_dead(process)
+    try:
+        process.kill()
+    except Exception:  # noqa: BLE001 - best effort kill
+        logger.warning("kill failed for launched process", exc_info=True)
+    try:
+        process.wait(timeout=5)
+    except Exception:  # noqa: BLE001 - best effort wait after kill
+        logger.warning("wait after kill failed for launched process", exc_info=True)
+    return _process_dead(process)
 
 
 def launch_agent_session(
@@ -108,6 +176,19 @@ def launch_agent_session(
     }
     with _SESSIONS_LOCK:
         _SESSIONS[session_id] = record
+        while len(_SESSIONS) > 100:
+            oldest_stopped = next(
+                (
+                    key
+                    for key, item in _SESSIONS.items()
+                    if key != session_id
+                    and item.get("session", {}).get("status") == "stopped"
+                ),
+                None,
+            )
+            if oldest_stopped is None:
+                break
+            _SESSIONS.pop(oldest_stopped, None)
     return dict(session)
 
 
@@ -139,38 +220,25 @@ def stop_session(session_id: str) -> dict[str, Any]:
         process = record["process"]
         log_handle = record.get("log_handle")
 
-    try:
-        process.terminate()
-    except Exception:  # noqa: BLE001 - a dead child is already stopped
-        pass
-    try:
-        process.wait(timeout=5)
-    except (subprocess.TimeoutExpired, TimeoutError):
-        try:
-            process.kill()
-        except Exception:  # noqa: BLE001 - best effort kill
-            pass
-        try:
-            process.wait(timeout=5)
-        except Exception:  # noqa: BLE001 - best effort wait after kill
-            pass
-    except TypeError:
-        try:
-            process.wait()
-        except Exception:  # noqa: BLE001 - best effort wait
-            pass
-    except Exception:  # noqa: BLE001 - best effort wait
-        pass
+    terminated_ok = _terminate_tree(process)
 
     if log_handle is not None:
         try:
             log_handle.close()
         except Exception:  # noqa: BLE001 - closing a log must not fail a stop
-            pass
+            logger.warning("closing launch log failed", exc_info=True)
 
     with _SESSIONS_LOCK:
-        record["session"]["status"] = "stopped"
-        record["log_handle"] = None
+        if terminated_ok:
+            record["session"]["status"] = "stopped"
+            record["session"].pop("error", None)
+            record["log_handle"] = None
+        else:
+            record["session"]["status"] = "stop_failed"
+            record["session"]["error"] = "process did not exit after termination attempts"
+            logger.warning(
+                "stop_session could not confirm process exit for %s", key
+            )
         return _public(record)
 
 

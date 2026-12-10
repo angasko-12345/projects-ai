@@ -5,6 +5,7 @@ const POLL_INTERVAL_MS = 4000;
 const INJECT_ACK_TIMEOUT_MS = 15000;
 const CONVERSATION_CACHE_MS = 15000;
 const DEFAULT_COOLDOWN_SEC = 8;
+const API_TIMEOUT_MS = 15000;
 const SITE_CHANNELS = {
   "chatgpt.com": { channel: "consumer:chatgpt", label: "ChatGPT", sitekey: "chatgpt" },
   "claude.ai": { channel: "consumer:claude", label: "Claude", sitekey: "claude" },
@@ -24,9 +25,11 @@ let selectorsCache = null;
 let selectorsPromise = null;
 let persistedTabKeys = {};
 let persistedTabLabels = {};
+let persistedTabLabelSources = {};
 let identityLoadPromise = null;
 let persistedRelayStates = {};
 let relayStatesLoaded = false;
+let relayPersistQueued = false;
 let relayRestorePromise = null;
 let relayRestoreCompleted = false;
 const relayStateTombstones = new Set();
@@ -59,6 +62,55 @@ function hostnameOf(url) {
   }
 }
 
+function normalizeServerUrl(value) {
+  const raw = String(value || "").trim().replace(/\/+$/, "");
+  if (!raw) return "";
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  if (!parsed.hostname || parsed.username || parsed.password) return null;
+  const hostname = parsed.hostname.toLowerCase();
+  const loopback = hostname === "127.0.0.1" || hostname === "localhost" || hostname === "::1" || hostname === "[::1]";
+  if (parsed.protocol === "http:" && !loopback) return null;
+  return parsed.protocol + "//" + parsed.host;
+}
+
+function senderTabHostname(sender) {
+  if (!sender || !sender.tab) return "";
+  return hostnameOf(sender.tab.url || "");
+}
+
+function siteForSenderTab(sender) {
+  return siteForHostname(senderTabHostname(sender));
+}
+
+function isOwnExtensionPage(sender) {
+  return Boolean(
+    sender
+    && chrome.runtime
+    && chrome.runtime.id
+    && sender.id === chrome.runtime.id
+    && !sender.tab
+  );
+}
+
+const PANEL_MESSAGE_TYPES = new Set([
+  "panel-test-tab",
+  "panel-teach-start",
+  "panel-get-state",
+  "panel-ensure-tabkey",
+  "panel-set-auto",
+  "panel-set-label",
+  "panel-kill-all",
+  "panel-set-conversation",
+  "panel-stop",
+  "panel-teach-cancel"
+]);
+
 function parseTabKey(tabKey) {
   const match = /^tab:([a-z]+)-(\d+)$/.exec(String(tabKey || ""));
   if (!match) return null;
@@ -69,23 +121,57 @@ function defaultLabelFor(site, n) {
   return site.label + (n > 1 ? " " + n : "");
 }
 
+function labelSourceFor(site, n, label, storedSource) {
+  if (storedSource === "user" || storedSource === "default") return storedSource;
+  if (!label) return "default";
+  return label === defaultLabelFor(site, n) ? "default" : "user";
+}
+
 function loadPersistedIdentity() {
   if (identityLoadPromise) return identityLoadPromise;
   identityLoadPromise = new Promise(function (resolve) {
+    const applyLocal = function () {
+      try {
+        if (!chrome.storage || !chrome.storage.local || !chrome.storage.local.get) {
+          resolve();
+          return;
+        }
+        chrome.storage.local.get(["tabKeysLocal", "tabLabelsLocal", "tabLabelSourcesLocal"], function (items) {
+          void chrome.runtime.lastError;
+          const stored = items || {};
+          const localKeys = stored.tabKeysLocal && typeof stored.tabKeysLocal === "object" ? stored.tabKeysLocal : {};
+          const localLabels = stored.tabLabelsLocal && typeof stored.tabLabelsLocal === "object" ? stored.tabLabelsLocal : {};
+          const localSources = stored.tabLabelSourcesLocal && typeof stored.tabLabelSourcesLocal === "object" ? stored.tabLabelSourcesLocal : {};
+          for (const idStr of Object.keys(localKeys)) {
+            if (!(idStr in persistedTabKeys)) persistedTabKeys[idStr] = localKeys[idStr];
+          }
+          for (const idStr of Object.keys(localLabels)) {
+            if (!(idStr in persistedTabLabels)) persistedTabLabels[idStr] = localLabels[idStr];
+          }
+          for (const idStr of Object.keys(localSources)) {
+            if (!(idStr in persistedTabLabelSources)) persistedTabLabelSources[idStr] = localSources[idStr];
+          }
+          resolve();
+        });
+      } catch {
+        resolve();
+      }
+    };
     try {
       if (!chrome.storage || !chrome.storage.session || !chrome.storage.session.get) {
-        resolve();
+        applyLocal();
         return;
       }
-      chrome.storage.session.get(["tabKeys", "tabLabels"], function (items) {
+      chrome.storage.session.get(["tabKeys", "tabLabels", "tabLabelSources"], function (items) {
         void chrome.runtime.lastError;
         const stored = items || {};
         persistedTabKeys = stored.tabKeys && typeof stored.tabKeys === "object" ? stored.tabKeys : {};
         persistedTabLabels = stored.tabLabels && typeof stored.tabLabels === "object" ? stored.tabLabels : {};
-        resolve();
+        persistedTabLabelSources = stored.tabLabelSources && typeof stored.tabLabelSources === "object" ? stored.tabLabelSources : {};
+        applyLocal();
       });
     } catch {
-      resolve();
+      applyLocal();
     }
   });
   return identityLoadPromise;
@@ -93,16 +179,43 @@ function loadPersistedIdentity() {
 
 function persistIdentity() {
   try {
-    if (!chrome.storage || !chrome.storage.session || !chrome.storage.session.set) return;
-    chrome.storage.session.set({ tabKeys: persistedTabKeys, tabLabels: persistedTabLabels }, function () {
-      void chrome.runtime.lastError;
-    });
+    if (chrome.storage && chrome.storage.session && chrome.storage.session.set) {
+      chrome.storage.session.set({
+        tabKeys: persistedTabKeys,
+        tabLabels: persistedTabLabels,
+        tabLabelSources: persistedTabLabelSources
+      }, function () {
+        void chrome.runtime.lastError;
+      });
+    }
   } catch {
     // Session storage is best effort. The in-memory map still works this run.
   }
+  try {
+    if (chrome.storage && chrome.storage.local && chrome.storage.local.set) {
+      chrome.storage.local.set({
+        tabKeysLocal: persistedTabKeys,
+        tabLabelsLocal: persistedTabLabels,
+        tabLabelSourcesLocal: persistedTabLabelSources
+      }, function () {
+        void chrome.runtime.lastError;
+      });
+    }
+  } catch {
+    // Local mirror is best effort too. Session storage covers this browser run.
+  }
+}
+
+function isRelayPersistQueued() {
+  return relayPersistQueued;
 }
 
 function persistRelayStates() {
+  if (!relayStatesLoaded) {
+    relayPersistQueued = true;
+    return;
+  }
+  relayPersistQueued = false;
   try {
     if (!chrome.storage || !chrome.storage.session || !chrome.storage.session.set) return;
     const next = {};
@@ -124,7 +237,8 @@ function persistRelayStates() {
         autoStartedAt: Number(entry[1].autoStartedAt) || 0,
         lastInjectAt: Number(entry[1].lastInjectAt) || 0,
         tabKey: entry[1].tabKey || "",
-        label: entry[1].label || ""
+        label: entry[1].label || "",
+        labelSource: entry[1].labelSource === "user" ? "user" : "default"
       };
     }
     for (const tombstone of relayStateTombstones) {
@@ -164,6 +278,18 @@ function loadPersistedRelayStates() {
   });
 }
 
+function restoreAborted(tabId, tabIdStr, entry, state) {
+  if (relayStateTombstones.has(Number(tabId))) return true;
+  if (persistedRelayStates[tabIdStr] !== entry) return true;
+  if (state && !state.autoOn) return true;
+  return false;
+}
+
+async function restoreTabMoved(tabId, site) {
+  const currentSite = await siteForTab(tabId);
+  return !currentSite || currentSite.sitekey !== site.sitekey;
+}
+
 function restoreRelayStates() {
   if (relayRestorePromise) return relayRestorePromise;
   relayRestorePromise = (async function () {
@@ -197,6 +323,10 @@ function restoreRelayStates() {
           delete persistedRelayStates[tabIdStr];
           continue;
         }
+        if (restoreAborted(tabId, tabIdStr, entry, null)) {
+          delete persistedRelayStates[tabIdStr];
+          continue;
+        }
         const parsed = parseTabKey(entry.tabKey || "");
         if (parsed && parsed.sitekey !== site.sitekey) {
           delete persistedRelayStates[tabIdStr];
@@ -210,6 +340,8 @@ function restoreRelayStates() {
         state.lastInjectAt = Number(entry.lastInjectAt) || 0;
         state.tabKey = entry.tabKey ? String(entry.tabKey) : "";
         state.label = entry.label ? String(entry.label) : "";
+        state.labelSource = labelSourceFor(site, parsed ? parsed.n : 1, state.label, entry.labelSource);
+        state.pollFailures = 0;
         state.sitekey = site.sitekey;
         state.stoppedReason = "";
         state.injectFailures = 0;
@@ -220,12 +352,32 @@ function restoreRelayStates() {
         } catch {
           // Keep the restored fields; registration below is best effort.
         }
-        const ping = await sendToTabWithAck(tabId, { type: "relay-ping" }, 5000);
+        if (restoreAborted(tabId, tabIdStr, entry, state) || await restoreTabMoved(tabId, site)) {
+          state.autoOn = false;
+          delete persistedRelayStates[tabIdStr];
+          continue;
+        }
+        let ping = await sendToTabWithAck(tabId, { type: "relay-ping" }, 5000);
         if (!ping || !ping.ok) {
           if (ping && ping.noReceiver) {
+            const injected = await injectContentScript(tabId);
+            if (injected) {
+              if (restoreAborted(tabId, tabIdStr, entry, state) || await restoreTabMoved(tabId, site)) {
+                delete persistedRelayStates[tabIdStr];
+                continue;
+              }
+              ping = await sendToTabWithAck(tabId, { type: "relay-ping" }, 5000);
+            }
+          }
+          if (!ping || !ping.ok) {
             delete persistedRelayStates[tabIdStr];
             markStopped(tabId, "This tab lost its connection to the extension. Reload this chat tab, then turn Auto-relay on again.");
+            continue;
           }
+        }
+        if (restoreAborted(tabId, tabIdStr, entry, state) || await restoreTabMoved(tabId, site)) {
+          state.autoOn = false;
+          delete persistedRelayStates[tabIdStr];
           continue;
         }
         setAutoDiscardable(tabId, false);
@@ -234,12 +386,18 @@ function restoreRelayStates() {
         } catch {
           // pushState still publishes the restored state to the panel.
         }
+        if (restoreAborted(tabId, tabIdStr, entry, state) || await restoreTabMoved(tabId, site)) {
+          state.autoOn = false;
+          delete persistedRelayStates[tabIdStr];
+          continue;
+        }
         pushState(tabId, site);
       }
       relayRestoreCompleted = true;
       persistRelayStates();
     } catch {
       relayRestorePromise = null;
+      if (relayStatesLoaded) persistRelayStates();
     }
   })();
   return relayRestorePromise;
@@ -260,6 +418,8 @@ function stateFor(tabId) {
       cursor: 0,
       lastInjectAt: 0,
       injectFailures: 0,
+      pollFailures: 0,
+      labelSource: "",
       convCacheAt: 0,
       convCacheData: null,
       polling: false
@@ -277,10 +437,16 @@ async function ensureTabIdentity(tabId, site) {
   const idStr = String(key);
   const parsedExisting = parseTabKey(state.tabKey);
   if (parsedExisting && parsedExisting.sitekey === site.sitekey) {
-    if (!state.label) state.label = persistedTabLabels[idStr] || defaultLabelFor(site, parsedExisting.n);
+    if (!state.label) {
+      state.label = persistedTabLabels[idStr] || defaultLabelFor(site, parsedExisting.n);
+      state.labelSource = labelSourceFor(site, parsedExisting.n, state.label, persistedTabLabelSources[idStr]);
+    } else if (!state.labelSource) {
+      state.labelSource = labelSourceFor(site, parsedExisting.n, state.label, persistedTabLabelSources[idStr]);
+    }
     state.sitekey = site.sitekey;
     persistedTabKeys[idStr] = state.tabKey;
     persistedTabLabels[idStr] = state.label;
+    persistedTabLabelSources[idStr] = state.labelSource;
     persistIdentity();
     return state;
   }
@@ -298,7 +464,9 @@ async function ensureTabIdentity(tabId, site) {
       state.tabKey = persistedKey;
       state.sitekey = site.sitekey;
       state.label = persistedTabLabels[idStr] || defaultLabelFor(site, parsedPersisted.n);
+      state.labelSource = labelSourceFor(site, parsedPersisted.n, state.label, persistedTabLabelSources[idStr]);
       persistedTabLabels[idStr] = state.label;
+      persistedTabLabelSources[idStr] = state.labelSource;
       persistIdentity();
       return state;
     }
@@ -319,8 +487,12 @@ async function ensureTabIdentity(tabId, site) {
   state.tabKey = "tab:" + site.sitekey + "-" + n;
   state.sitekey = site.sitekey;
   state.label = persistedTabLabels[idStr] || defaultLabelFor(site, n);
+  state.labelSource = persistedTabLabels[idStr]
+    ? labelSourceFor(site, n, state.label, persistedTabLabelSources[idStr])
+    : "default";
   persistedTabKeys[idStr] = state.tabKey;
   persistedTabLabels[idStr] = state.label;
+  persistedTabLabelSources[idStr] = state.labelSource;
   persistIdentity();
   return state;
 }
@@ -335,6 +507,7 @@ function publicState(tabId, site) {
     autoStartedAt: state.autoStartedAt,
     tabKey: state.tabKey || "",
     label: state.label || (site ? site.label : ""),
+    labelSource: state.labelSource || "default",
     sitekey: state.sitekey || (site ? site.sitekey : ""),
     site: site || null
   };
@@ -354,8 +527,9 @@ function loadSelectors() {
       })
       .catch(function () {
         selectorsPromise = null;
-        selectorsCache = {};
-        return selectorsCache;
+        // Do not cache the empty fallback. The next call should retry the fetch.
+        selectorsCache = null;
+        return {};
       });
   }
   return selectorsPromise;
@@ -365,15 +539,16 @@ function readSettings() {
   return new Promise(function (resolve) {
     chrome.storage.local.get(["serverUrl", "token"], function (items) {
       const stored = items || {};
-      let serverUrl = String(stored.serverUrl || "").trim().replace(/\/+$/, "");
-      if (!serverUrl) serverUrl = DEFAULT_SERVER;
+      let serverUrl = String(stored.serverUrl || "").trim();
       try {
         const parsed = new URL(serverUrl);
-        const loopback = parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
+        const hostname = parsed.hostname.toLowerCase();
+        const loopback = hostname === "127.0.0.1" || hostname === "localhost" || hostname === "::1" || hostname === "[::1]";
         if (loopback && parsed.port === "8765") serverUrl = DEFAULT_SERVER;
       } catch {
-        serverUrl = DEFAULT_SERVER;
+        serverUrl = "";
       }
+      serverUrl = normalizeServerUrl(serverUrl) || DEFAULT_SERVER;
       resolve({ serverUrl: serverUrl, token: String(stored.token || "") });
     });
   });
@@ -400,15 +575,28 @@ async function apiRequest(path, method, body) {
   const headers = { "Content-Type": "application/json" };
   if (settings.token) headers["X-Agent-Bridge-Token"] = settings.token;
   let response;
+  let controller = null;
+  let timer = null;
+  if (typeof AbortController !== "undefined") {
+    controller = new AbortController();
+    timer = setTimeout(function () {
+      try { controller.abort(); } catch { /* already settled */ }
+    }, API_TIMEOUT_MS);
+  }
   try {
     response = await fetch(settings.serverUrl + path, {
       method: method || "GET",
       headers: headers,
+      // The token header must not be carried to a redirect target.
+      redirect: "error",
+      signal: controller ? controller.signal : undefined,
       body: body === undefined || body === null ? undefined : JSON.stringify(body)
     });
   } catch (error) {
+    if (timer) clearTimeout(timer);
     return { ok: false, status: 0, data: null, error: "Server not reachable. " + (error && error.message ? error.message : "") };
   }
+  if (timer) clearTimeout(timer);
   const text = await response.text();
   let data = {};
   if (text) {
@@ -540,6 +728,20 @@ async function injectContentScript(tabId) {
   }
 }
 
+// Inject only on an explicit no-receiver ping result. A timeout (null) or
+// any other failure must not inject into a possibly healthy tab.
+async function ensureContentScript(tabId, timeoutMs) {
+  let ping = await sendToTabWithAck(tabId, { type: "relay-ping" }, timeoutMs);
+  let injected = false;
+  if (ping && ping.noReceiver) {
+    injected = await injectContentScript(tabId);
+    if (injected) {
+      ping = await sendToTabWithAck(tabId, { type: "relay-ping" }, timeoutMs);
+    }
+  }
+  return { ping: ping, injected: injected, ok: Boolean(ping && ping.ok) };
+}
+
 function pushState(tabId, site) {
   const state = stateFor(tabId);
   sendToTab(tabId, {
@@ -565,6 +767,7 @@ function setAuto(tabId, autoOn, conversationId, site) {
     state.cursor = 0;
     state.lastInjectAt = 0;
     state.injectFailures = 0;
+    state.pollFailures = 0;
     state.convCacheAt = 0;
     state.convCacheData = null;
     clearBadge(tabId);
@@ -594,11 +797,23 @@ async function registerTab(tabId, site) {
   if (!resolvedSite) return { ok: false, status: 0, data: null, error: "No supported chat in this tab." };
   const state = await ensureTabIdentity(tabId, resolvedSite);
   if (!state || !state.tabKey) return { ok: false, status: 0, data: null, error: "This tab has no id yet." };
-  return apiRequest("/api/tabs/register", "POST", {
+  const response = await apiRequest("/api/tabs/register", "POST", {
     participant_id: state.tabKey,
     label: state.label,
     site: resolvedSite.sitekey
   });
+  if (response && response.ok && state.labelSource === "default") {
+    const serverLabel = response.data && (response.data.display_label || response.data.label || response.data.name)
+      ? String(response.data.display_label || response.data.label || response.data.name)
+      : "";
+    if (serverLabel && serverLabel !== state.label) {
+      state.label = serverLabel;
+      persistedTabLabels[String(Number(tabId))] = serverLabel;
+      persistedTabLabelSources[String(Number(tabId))] = state.labelSource;
+      persistIdentity();
+    }
+  }
+  return response;
 }
 
 function evaluateConversation(tabId, conversation) {
@@ -647,6 +862,15 @@ function isEligibleForTab(state, message) {
   return true;
 }
 
+function notePollFailure(tabId, state) {
+  state.pollFailures = (state.pollFailures || 0) + 1;
+  if (state.pollFailures >= 5) {
+    markStopped(tabId, "Auto-relay stopped because the server did not answer 5 checks in a row. Check that Agent Bridge is running, then turn Auto-relay on again.");
+    return true;
+  }
+  return false;
+}
+
 async function pollTab(tabId) {
   const key = Number(tabId);
   const state = tabStates.get(key);
@@ -659,7 +883,12 @@ async function pollTab(tabId) {
     }
     if (!state.tabKey || !state.autoOn) return;
     const response = await apiRequest("/api/messages/poll", "POST", { agent: state.tabKey, since_id: state.cursor });
-    if (!response || !response.ok || !state.autoOn) return;
+    if (!state.autoOn) return;
+    if (!response || !response.ok) {
+      notePollFailure(key, state);
+      return;
+    }
+    state.pollFailures = 0;
     const rawMessages = response.data && Array.isArray(response.data.messages) ? response.data.messages : [];
     const messages = rawMessages.slice().sort(function (a, b) {
       return Number(a && a.id) - Number(b && b.id);
@@ -705,7 +934,7 @@ async function pollTab(tabId) {
       persistRelayStates();
     }
   } catch {
-    // A failed poll retries on the next cycle.
+    if (state && state.autoOn) notePollFailure(key, state);
   } finally {
     state.polling = false;
   }
@@ -768,24 +997,48 @@ async function taughtSelectorsFor(site) {
 
 async function handleGetConfig(message, sender) {
   const tabId = sender && sender.tab ? sender.tab.id : null;
-  const hostname = String(message.hostname || hostnameOf(sender && sender.tab ? sender.tab.url : "")).toLowerCase();
-  const site = siteForHostname(hostname);
-  const settings = await readSettings();
-  const bundled = site ? await loadSelectors() : {};
-  const taught = site ? await taughtSelectorsFor(site) : null;
-  const selectors = taught || bundled;
-  let state = { autoOn: false, conversationId: null, autoStartedAt: 0, tabKey: "", label: "" };
-  if (tabId !== null && tabId !== undefined) {
-    state = stateFor(tabId);
-    if (site) await ensureTabIdentity(tabId, site);
+  if (tabId === null || tabId === undefined) {
+    return {
+      ok: false,
+      serverUrl: "",
+      selectors: null,
+      channel: "",
+      label: "",
+      tabKey: "",
+      autoOn: false,
+      conversationId: null,
+      autoStartedAt: 0
+    };
   }
+  // Trust the tab URL, not a hostname claimed in the message body. The
+  // server token is deliberately not returned: content scripts never call
+  // the server directly, they go through the relay-api handler below.
+  const site = siteForSenderTab(sender);
+  if (!site) {
+    return {
+      ok: false,
+      serverUrl: "",
+      selectors: null,
+      channel: "",
+      label: "",
+      tabKey: "",
+      autoOn: false,
+      conversationId: null,
+      autoStartedAt: 0
+    };
+  }
+  const settings = await readSettings();
+  const bundled = await loadSelectors();
+  const taught = await taughtSelectorsFor(site);
+  const selectors = taught || bundled;
+  const state = stateFor(tabId);
+  await ensureTabIdentity(tabId, site);
   return {
-    ok: Boolean(site),
+    ok: true,
     serverUrl: settings.serverUrl,
-    token: settings.token,
-    selectors: site && selectors ? selectors[site.key] || null : null,
-    channel: site ? site.channel : "",
-    label: state.label || (site ? site.label : ""),
+    selectors: selectors ? selectors[site.key] || null : null,
+    channel: site.channel,
+    label: state.label || site.label,
     tabKey: state.tabKey || "",
     autoOn: Boolean(state.autoOn),
     conversationId: state.conversationId,
@@ -794,16 +1047,47 @@ async function handleGetConfig(message, sender) {
 }
 
 function handleRelayApi(message, sender) {
+  const denied = function (error) {
+    return Promise.resolve({ ok: false, status: 0, data: null, error: error });
+  };
   if (!sender || !sender.tab) {
-    return Promise.resolve({ ok: false, status: 0, data: null, error: "This request must come from a chat tab." });
+    return denied("This request must come from a chat tab.");
   }
+  if (!siteForSenderTab(sender)) {
+    return denied("This request must come from a supported chat tab.");
+  }
+  // Content scripts only ever report a reply. Keep this proxy to that one
+  // call so it cannot reach token, pairing, or settings endpoints, and so
+  // an encoded dot segment cannot collapse the path outside /api.
   const path = String(message.path || "");
-  if (!/^\/api\/[A-Za-z0-9_./?=&%+-]*$/.test(path) || path.indexOf("..") !== -1) {
-    return Promise.resolve({ ok: false, status: 0, data: null, error: "That server path is not allowed." });
-  }
+  const match = /^\/api\/conversations\/([^\/\s?#]+)\/messages$/.exec(path);
   const method = String(message.method || "GET").toUpperCase();
-  if (method !== "GET" && method !== "POST") {
-    return Promise.resolve({ ok: false, status: 0, data: null, error: "That request method is not allowed." });
+  if (!match || method !== "POST") {
+    return denied("That server path is not allowed.");
+  }
+  const segment = match[1];
+  let decodedSegment = "";
+  try {
+    decodedSegment = decodeURIComponent(segment);
+  } catch {
+    return denied("That server path is not allowed.");
+  }
+  const lowered = segment.toLowerCase();
+  if (
+    !decodedSegment
+    || decodedSegment === "."
+    || decodedSegment === ".."
+    || decodedSegment.indexOf("/") !== -1
+    || decodedSegment.indexOf("\\") !== -1
+    || decodedSegment.indexOf("?") !== -1
+    || decodedSegment.indexOf("#") !== -1
+    || lowered.indexOf("%2f") !== -1
+    || lowered.indexOf("%5c") !== -1
+    || lowered.indexOf("%2e") !== -1
+    || lowered.indexOf("%3f") !== -1
+    || lowered.indexOf("%23") !== -1
+  ) {
+    return denied("That server path is not allowed.");
   }
   return apiRequest(path, method, message.body);
 }
@@ -813,13 +1097,11 @@ async function handlePanelTestTab(tabId) {
   if (!Number.isFinite(key)) {
     return { ok: false, error: "Open a supported chat tab first, then select Test this tab again." };
   }
-  let result = await sendToTabWithAck(key, { type: "test-selectors" }, 5000);
-  if (!result || result.noReceiver) {
-    const injected = await injectContentScript(key);
-    if (injected) {
-      result = await sendToTabWithAck(key, { type: "test-selectors" }, 5000);
-    }
+  const ensured = await ensureContentScript(key, 5000);
+  if (!ensured.ok) {
+    return { ok: false, error: "This tab did not answer. Reload this chat tab, then try Test this tab again. Nothing was sent." };
   }
+  const result = await sendToTabWithAck(key, { type: "test-selectors" }, 5000);
   if (!result || result.noReceiver) {
     return { ok: false, error: "This tab did not answer. Reload this chat tab, then try Test this tab again. Nothing was sent." };
   }
@@ -831,13 +1113,11 @@ async function handlePanelTeachStart(tabId) {
   if (!Number.isFinite(key)) {
     return { ok: false, error: "Open a supported chat tab first, then select Click-to-Teach again." };
   }
-  let result = await sendToTabWithAck(key, { type: "teach-start" }, 5000);
-  if (!result || result.noReceiver) {
-    const injected = await injectContentScript(key);
-    if (injected) {
-      result = await sendToTabWithAck(key, { type: "teach-start" }, 5000);
-    }
+  const ensured = await ensureContentScript(key, 5000);
+  if (!ensured.ok) {
+    return { ok: false, error: "Click-to-Teach could not start in this tab. Reload this chat tab, then try again." };
   }
+  const result = await sendToTabWithAck(key, { type: "teach-start" }, 5000);
   if (!result || result.noReceiver) {
     return { ok: false, error: "Click-to-Teach could not start in this tab. Reload this chat tab, then try again." };
   }
@@ -865,9 +1145,9 @@ function cleanTaughtSelectors(raw) {
 
 async function handleTeachDone(message, sender) {
   const tabId = sender && sender.tab ? sender.tab.id : null;
-  const hostname = String((message && message.hostname) || hostnameOf(sender && sender.tab ? sender.tab.url : "")).toLowerCase();
-  const site = siteForHostname(hostname);
-  const hostKey = site ? site.key : hostname;
+  // Save selectors only for the site this tab is actually on.
+  const site = siteForSenderTab(sender);
+  const hostKey = site ? site.key : "";
   const selectors = cleanTaughtSelectors(message && message.selectors);
   if (!hostKey || !selectors.composer.length || !selectors.sendButton.length || !selectors.assistantMessage.length) {
     broadcast({ type: "teach-failed", tabId: tabId, host: hostKey });
@@ -888,8 +1168,8 @@ async function handleTeachDone(message, sender) {
 
 function handleTeachCancelled(message, sender) {
   const tabId = sender && sender.tab ? sender.tab.id : null;
-  const hostname = String((message && message.hostname) || hostnameOf(sender && sender.tab ? sender.tab.url : "")).toLowerCase();
-  const site = siteForHostname(hostname);
+  const site = siteForSenderTab(sender);
+  const hostname = String((message && message.hostname) || senderTabHostname(sender)).toLowerCase();
   const hostKey = site ? site.key : hostname;
   broadcast({ type: "teach-cancelled", tabId: tabId, host: hostKey });
   return { ok: true };
@@ -898,6 +1178,11 @@ function handleTeachCancelled(message, sender) {
 chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
   const type = message && message.type;
   if (!type) return false;
+
+  if (PANEL_MESSAGE_TYPES.has(type) && !isOwnExtensionPage(sender)) {
+    sendResponse({ ok: false, error: "This request must come from the extension panel." });
+    return false;
+  }
 
   if (type === "relay-get-config") {
     handleGetConfig(message, sender).then(sendResponse).catch(function (error) {
@@ -959,11 +1244,8 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
         }
       }
       if (stateFor(tabId).autoOn) {
-        const ping = await sendToTabWithAck(tabId, { type: "relay-ping" }, 3000);
-        if (ping && ping.noReceiver) {
-          const injected = await injectContentScript(tabId);
-          if (injected) pushState(tabId, site);
-        }
+        const ensured = await ensureContentScript(tabId, 3000);
+        if (ensured.ok && ensured.injected) pushState(tabId, site);
       }
       sendResponse(publicState(tabId, site));
     }).catch(function () {
@@ -992,12 +1274,25 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
     const tabId = Number(message.tabId);
     siteForTab(tabId).then(async function (site) {
       if (Boolean(message.autoOn)) {
-        await registerTab(tabId, site).catch(function () { return null; });
+        const registration = await registerTab(tabId, site).catch(function () { return null; });
+        if (!registration || !registration.ok) {
+          const blockedState = publicState(tabId, site);
+          sendResponse(Object.assign(blockedState, {
+            ok: false,
+            error: (registration && registration.error) || "This tab could not be registered with Agent Bridge. Check the server in Settings, then turn Auto-relay on again."
+          }));
+          return;
+        }
         // Before setAuto, so the relay-state push reaches a fresh content
         // script. A healthy tab answers the ping and is not injected again.
-        const ping = await sendToTabWithAck(tabId, { type: "relay-ping" }, 2500);
-        if (!ping || ping.noReceiver) {
-          await injectContentScript(tabId);
+        const ensured = await ensureContentScript(tabId, 2500);
+        if (!ensured.ok) {
+          const blockedState = publicState(tabId, site);
+          sendResponse(Object.assign(blockedState, {
+            ok: false,
+            error: "This tab did not answer. Reload this chat tab, then turn Auto-relay on again."
+          }));
+          return;
         }
       }
       const state = setAuto(tabId, Boolean(message.autoOn), message.conversationId, site);
@@ -1016,7 +1311,9 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
       if (site) await ensureTabIdentity(tabId, site);
       if (label) {
         state.label = label;
+        state.labelSource = "user";
         persistedTabLabels[String(tabId)] = label;
+        persistedTabLabelSources[String(tabId)] = "user";
         if (state.tabKey) persistedTabKeys[String(tabId)] = state.tabKey;
         persistIdentity();
       }
@@ -1090,6 +1387,15 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
     return true;
   }
 
+  if (type === "panel-teach-cancel") {
+    const tabId = Number(message.tabId);
+    if (Number.isFinite(tabId)) {
+      sendToTab(tabId, { type: "teach-stop" });
+    }
+    sendResponse({ ok: true });
+    return false;
+  }
+
   if (type === "panel-open-tab") {
     return false;
   }
@@ -1105,27 +1411,44 @@ chrome.tabs.onRemoved.addListener(function (tabId) {
   loadPersistedIdentity().then(function () {
     delete persistedTabKeys[String(key)];
     delete persistedTabLabels[String(key)];
+    delete persistedTabLabelSources[String(key)];
     persistIdentity();
   }).catch(function () {});
 });
 
 chrome.tabs.onUpdated.addListener(function (tabId, changeInfo) {
   if (changeInfo && changeInfo.url) {
+    const key = Number(tabId);
     const state = stateFor(tabId);
     state.autoOn = false;
     state.autoStartedAt = 0;
     state.stoppedReason = "";
+    state.conversationId = null;
     state.tabKey = "";
     state.sitekey = "";
     state.label = "";
+    state.labelSource = "";
     state.cursor = 0;
     state.lastInjectAt = 0;
     state.injectFailures = 0;
+    state.pollFailures = 0;
     state.convCacheAt = 0;
     state.convCacheData = null;
     setAutoDiscardable(tabId, true);
     clearBadge(tabId);
-    persistRelayStates();
+    deletePersistedRelayState(key);
+    const idStr = String(key);
+    delete persistedTabKeys[idStr];
+    delete persistedTabLabels[idStr];
+    delete persistedTabLabelSources[idStr];
+    persistIdentity();
+    loadPersistedIdentity().then(function () {
+      delete persistedTabKeys[idStr];
+      delete persistedTabLabels[idStr];
+      delete persistedTabLabelSources[idStr];
+      persistIdentity();
+    }).catch(function () {});
+    pushState(tabId, siteForHostname(hostnameOf(changeInfo.url)));
   }
 });
 

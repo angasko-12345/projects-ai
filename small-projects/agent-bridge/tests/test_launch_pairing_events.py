@@ -105,7 +105,11 @@ class LaunchPairingEventsTests(unittest.TestCase):
         return status, parsed, response_headers
 
     def _cookie_header(self):
-        status, _, headers = self._raw("GET", "/api/session-bootstrap")
+        status, _, headers = self._raw(
+            "GET",
+            "/api/session-bootstrap",
+            headers={"Origin": f"http://127.0.0.1:{self.port}"},
+        )
         self.assertEqual(status, 200)
         cookie = headers.get("Set-Cookie", "").split(";")[0]
         self.assertTrue(cookie.startswith("agent_bridge_session="))

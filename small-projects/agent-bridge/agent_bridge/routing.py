@@ -162,7 +162,7 @@ def mention_target(
         label_text = str(label or "").strip()
         if not participant or not label_text:
             continue
-        pattern = r"@" + re.escape(label_text) + r"(?![A-Za-z0-9_])"
+        pattern = r"(?<![\w@])@" + re.escape(label_text) + r"(?![A-Za-z0-9_])"
         match = re.search(pattern, text, flags=re.IGNORECASE)
         if match is None:
             continue

@@ -15,6 +15,7 @@ import mimetypes
 import os
 import queue
 import secrets
+import sqlite3
 import sys
 import threading
 import time
@@ -82,6 +83,9 @@ class ApiError(Exception):
 def _read_token_file(path: Path) -> str | None:
     try:
         text = path.read_text(encoding="utf-8").strip()
+    except UnicodeDecodeError:
+        logger.warning("token file %s could not be read as UTF-8", path)
+        return None
     except OSError:
         return None
     return text or None
@@ -101,24 +105,32 @@ class BridgeHTTPServer(ThreadingHTTPServer):
         token_file: str | Path | None = None,
         static_root: Path | None = None,
         tunnel_manager: object | None = None,
+        remote_store: object | None = None,
     ) -> None:
         super().__init__(address, handler)
         self.store = store
         self.tunnel_manager = tunnel_manager
+        self.remote_store = remote_store
+        self._shutdown_event = threading.Event()
         self._token_lock = threading.RLock()
         self._token_file = Path(token_file) if token_file is not None else None
         # Precedence: explicit argument, then env, then existing token file,
         # then a freshly generated token.
         env_token = os.environ.get("AGENT_BRIDGE_TOKEN", "").strip()
         file_token = _read_token_file(self._token_file) if self._token_file else None
-        if token:
-            resolved = str(token)
+        explicit_token = str(token).strip() if token else ""
+        if explicit_token:
+            resolved = explicit_token
+            self.token_source = "explicit"
         elif env_token:
             resolved = env_token
+            self.token_source = "env"
         elif file_token:
             resolved = file_token
+            self.token_source = "file"
         else:
             resolved = secrets.token_urlsafe(32)
+            self.token_source = "generated"
         self._token = resolved
         self.static_root = Path(static_root or STATIC_ROOT).resolve()
         # Pairing state is in memory only: one active code at a time, plus a
@@ -149,10 +161,22 @@ class BridgeHTTPServer(ThreadingHTTPServer):
             new_token = secrets.token_urlsafe(32)
             self._token = new_token
             self._write_token_file(new_token)
-            return new_token
+        pairing_lock = getattr(self, "pairing_lock", None)
+        if pairing_lock is not None:
+            with pairing_lock:
+                self.pairing_codes.clear()
+        return new_token
+
+    def server_close(self) -> None:
+        event = getattr(self, "_shutdown_event", None)
+        if event is not None:
+            event.set()
+        super().server_close()
 
     def _write_token_file(self, value: str) -> None:
         if self._token_file is None:
+            return
+        if getattr(self, "token_source", "") in ("env", "explicit"):
             return
         target = self._token_file
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -222,10 +246,23 @@ def _int_query(query: dict[str, list[str]], name: str, default: int) -> int:
 def _opt_int(value: object) -> int | None:
     if value is None or value == "":
         return None
-    try:
-        return int(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError) as exc:
-        raise ApiError(400, "Expected a number.") from exc
+    if isinstance(value, bool):
+        raise ApiError(400, "Expected a number.")
+    if isinstance(value, float):
+        if not value.is_integer():
+            raise ApiError(400, "Expected a number.")
+        return int(value)
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            return int(text)
+        except ValueError as exc:
+            raise ApiError(400, "Expected a number.") from exc
+    raise ApiError(400, "Expected a number.")
 
 
 def _safe_int(value: object) -> int | None:
@@ -305,11 +342,13 @@ def _event_for_mutation(method: str, path: str, body: object) -> tuple[str, dict
 
 
 def _int_field(payload: dict, name: str, default: int) -> int:
-    value = payload.get(name, default)
+    if name not in payload or payload.get(name) is None or payload.get(name) == "":
+        return default
     try:
-        return int(value)
-    except (TypeError, ValueError) as exc:
+        parsed = _opt_int(payload.get(name))
+    except ApiError as exc:
         raise ApiError(400, f"Expected a number for {name}.") from exc
+    return default if parsed is None else parsed
 
 
 def _valid_tunnel_host(value: str) -> bool:
@@ -417,6 +456,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self) -> None:  # noqa: N802 - no CORS is granted, ever.
         self._route("OPTIONS")
 
+    def do_HEAD(self) -> None:  # noqa: N802
+        self._route("HEAD")
+
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002
         logger.debug("bridge %s - %s", self.address_string(), format % args)
 
@@ -436,10 +478,24 @@ class Handler(BaseHTTPRequestHandler):
             self._json(403, {"error": "Cross-origin requests are refused."})
             return
 
+        if method == "HEAD":
+            if path == "/api/health":
+                self._json(200, {"ok": True, "service": "agent-bridge"})
+            else:
+                self._json(405, {"error": "Method not allowed."})
+            return
         if method == "GET" and path == "/api/health":
             self._json(200, {"ok": True, "service": "agent-bridge"})
             return
         if method == "GET" and path == "/api/session-bootstrap":
+            if not self.headers.get("Origin"):
+                cookie_ok, header_ok = self._auth_flags()
+                if not (cookie_ok or header_ok):
+                    self._json(
+                        403,
+                        {"error": "session bootstrap requires a browser origin"},
+                    )
+                    return
             cookie = (
                 f"{COOKIE_NAME}={self.server.token}; Path=/; HttpOnly; SameSite=Strict"
             )
@@ -473,6 +529,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             except KeyError as exc:
                 self._json(404, {"error": str(exc).strip("'") or "Not found."})
+                return
+            except sqlite3.IntegrityError:
+                logger.exception("bridge integrity error: %s %s", method, path)
+                self._json(400, {"error": "Request conflicts with existing data."})
                 return
             except ValueError as exc:
                 self._json(400, {"error": str(exc)})
@@ -511,11 +571,29 @@ class Handler(BaseHTTPRequestHandler):
             return
         cookie_ok, header_ok = self._auth_flags()
         if cookie_ok:
+            persisted = (
+                getattr(self.server, "token_source", "") not in ("env", "explicit")
+                and getattr(self.server, "_token_file", None) is not None
+            )
             new_token = self.server.rotate_token()
+            remote_store = getattr(self.server, "remote_store", None)
+            if remote_store is not None:
+                try:
+                    remote_store.revoke_all()
+                except Exception:  # noqa: BLE001 - revocation is best effort
+                    logger.warning("remote token revocation failed", exc_info=True)
+            if not persisted:
+                logger.warning(
+                    "token rotated in memory only; source is env or explicit"
+                )
             cookie = (
                 f"{COOKIE_NAME}={new_token}; Path=/; HttpOnly; SameSite=Strict"
             )
-            self._json(200, {"token": new_token}, extra_headers=[("Set-Cookie", cookie)])
+            self._json(
+                200,
+                {"token": new_token, "persisted": persisted},
+                extra_headers=[("Set-Cookie", cookie)],
+            )
         elif header_ok:
             # Header-only callers may not rotate, exactly like GET /api/token.
             self._json(403, {"error": "This endpoint requires the session cookie."})
@@ -540,9 +618,15 @@ class Handler(BaseHTTPRequestHandler):
             self._json(401, {"error": "Missing or wrong bridge token."})
             return
         try:
-            self._read_json()
-        except ApiError:
-            pass
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if length > 0:
+            try:
+                self._read_json()
+            except ApiError as exc:
+                self._json(exc.status, {"error": exc.message})
+                return
         server = self.server
         now = time.time()
         code = secrets.token_urlsafe(24)
@@ -571,7 +655,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(exc.status, {"error": exc.message})
             return
         supplied = payload.get("code")
-        supplied_text = "" if supplied is None else str(supplied)
+        supplied_text = "" if supplied is None else str(supplied).strip()
         server = self.server
         now = time.time()
         with server.pairing_lock:
@@ -633,9 +717,17 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(f"data: {hello}\n\n".encode())
             self.wfile.flush()
             while True:
+                if getattr(self.server, "_shutdown_event", None) is not None and (
+                    self.server._shutdown_event.is_set()
+                ):
+                    return
                 try:
-                    event = event_queue.get(timeout=20)
+                    event = event_queue.get(timeout=5)
                 except queue.Empty:
+                    if getattr(self.server, "_shutdown_event", None) is not None and (
+                        self.server._shutdown_event.is_set()
+                    ):
+                        return
                     self.wfile.write(b": ping\n\n")
                     self.wfile.flush()
                     continue
@@ -667,9 +759,9 @@ class Handler(BaseHTTPRequestHandler):
     # -- auth ----------------------------------------------------------------
 
     def _auth_flags(self) -> tuple[bool, bool]:
-        cookie_value = _cookie(self.headers.get("Cookie", ""), COOKIE_NAME)
-        header_value = self.headers.get(TOKEN_HEADER, "") or ""
-        current = self.server.token
+        cookie_value = _cookie(self.headers.get("Cookie", ""), COOKIE_NAME).strip()
+        header_value = (self.headers.get(TOKEN_HEADER, "") or "").strip()
+        current = str(self.server.token or "").strip()
         cookie_ok = bool(cookie_value) and hmac.compare_digest(cookie_value, current)
         header_ok = bool(header_value) and hmac.compare_digest(header_value, current)
         return cookie_ok, header_ok
@@ -947,6 +1039,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise ApiError(400, "Message sender is required.")
                 if "body" not in data:
                     raise ApiError(400, "Message body is required.")
+                if not isinstance(data.get("body"), str):
+                    raise ApiError(400, "Message body must be a string.")
                 conversation = store.get_conversation(cid)
                 message = store.add_message(
                     cid,
@@ -1033,7 +1127,7 @@ class Handler(BaseHTTPRequestHandler):
                 required_capability=_str(data, "required_capability") or None,
                 project_id=_opt_int(data.get("project_id")),
                 conversation_id=_opt_int(data.get("conversation_id")),
-                priority=int(data.get("priority") or 0),
+                priority=_opt_int(data.get("priority")) or 0,
                 created_by=_str(data, "created_by") or None,
             )
             return 201, task
@@ -1517,6 +1611,7 @@ def make_server(
     store: BridgeStore | None = None,
     token: str | None = None,
     tunnel_manager: object | None = None,
+    remote_store: object | None = None,
 ) -> tuple[BridgeHTTPServer, str]:
     """Create a loopback server. Returns (server, token).
 
@@ -1531,6 +1626,7 @@ def make_server(
         token=token,
         token_file=token_file,
         tunnel_manager=tunnel_manager,
+        remote_store=remote_store,
     )
     return server, server.token
 

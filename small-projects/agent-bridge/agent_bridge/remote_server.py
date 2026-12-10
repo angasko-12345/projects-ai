@@ -17,7 +17,10 @@ import html
 import json
 import logging
 import os
+import re
 import secrets
+import threading
+import time
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -161,10 +164,14 @@ REMOTE_TOOLS: list[dict[str, Any]] = [
 
 
 def _rpc_result(req_id: Any, result: Any) -> dict[str, Any]:
+    if isinstance(req_id, (list, dict)):
+        req_id = None
     return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
 
 def _rpc_error(req_id: Any, code: int, message: str) -> dict[str, Any]:
+    if isinstance(req_id, (list, dict)):
+        req_id = None
     return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
 
 
@@ -278,10 +285,14 @@ def _hostname_of(raw_host: str) -> str:
 def _valid_redirect_uri(uri: Any) -> bool:
     if not isinstance(uri, str) or not uri.strip() or any(c.isspace() for c in uri):
         return False
+    if "\\" in uri:
+        return False
     try:
         parts = urlsplit(uri)
         _port = parts.port  # accessing raises ValueError on a bad port
     except ValueError:
+        return False
+    if parts.username or parts.password or "@" in (parts.netloc or ""):
         return False
     if parts.fragment or not parts.hostname:
         return False
@@ -307,6 +318,9 @@ class RemoteHTTPServer(ThreadingHTTPServer):
         self.main_store = main_store
         self.remote_store = remote_store
         self.token_provider = token_provider
+        self._register_hits: list[float] = []
+        self._authorize_failures: list[float] = []
+        self._rate_lock = threading.Lock()
 
 
 class RemoteHandler(BaseHTTPRequestHandler):
@@ -328,8 +342,65 @@ class RemoteHandler(BaseHTTPRequestHandler):
     def do_DELETE(self) -> None:  # noqa: N802
         self._route("DELETE")
 
+    def do_HEAD(self) -> None:  # noqa: N802
+        self._route("HEAD")
+
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002
-        logger.debug("remote %s - %s", self.address_string(), format % args)
+        try:
+            message = format % args
+        except Exception:  # noqa: BLE001 - logging must never break a request
+            message = format
+        message = re.sub(r"(\S+)\?[^\s\"']*", r"\1", message)
+        logger.debug("remote %s - %s", self.address_string(), message)
+
+    # -- rate limits ----------------------------------------------------------
+
+    def _rate_list(self, name: str) -> list[float]:
+        values = getattr(self.server, name, None)
+        if values is None:
+            values = []
+            try:
+                setattr(self.server, name, values)
+            except Exception:  # noqa: BLE001 - a frozen fake server still degrades
+                pass
+        return values
+
+    def _rate_lock(self) -> threading.Lock:
+        lock = getattr(self.server, "_rate_lock", None)
+        if lock is None:
+            lock = threading.Lock()
+            try:
+                self.server._rate_lock = lock  # type: ignore[attr-defined]
+            except Exception:  # noqa: BLE001 - degrade to local counting
+                pass
+        return lock
+
+    def _prune_hits(self, values: list[float], now: float) -> None:
+        values[:] = [stamp for stamp in values if now - stamp < 60]
+
+    def _register_over_limit(self) -> bool:
+        now = time.monotonic()
+        with self._rate_lock():
+            hits = self._rate_list("_register_hits")
+            self._prune_hits(hits, now)
+            if len(hits) >= 20:
+                return True
+            hits.append(now)
+            return False
+
+    def _authorize_blocked(self) -> bool:
+        now = time.monotonic()
+        with self._rate_lock():
+            failures = self._rate_list("_authorize_failures")
+            self._prune_hits(failures, now)
+            return len(failures) >= 10
+
+    def _record_authorize_failure(self) -> None:
+        now = time.monotonic()
+        with self._rate_lock():
+            failures = self._rate_list("_authorize_failures")
+            self._prune_hits(failures, now)
+            failures.append(now)
 
     # -- settings and host rules --------------------------------------------
 
@@ -380,6 +451,16 @@ class RemoteHandler(BaseHTTPRequestHandler):
         if not self.server.main_store.get_remote_settings()["enabled"]:
             self._json(503, {"error": "remote_disabled"})
             return
+
+        if method == "HEAD":
+            if path in (
+                "/.well-known/oauth-protected-resource",
+                "/.well-known/oauth-authorization-server",
+            ):
+                method = "GET"
+            else:
+                self._json(405, {"error": "method_not_allowed"})
+                return
 
         try:
             if path == "/.well-known/oauth-protected-resource" and method == "GET":
@@ -471,6 +552,9 @@ class RemoteHandler(BaseHTTPRequestHandler):
     # -- registration -----------------------------------------------------------
 
     def _register(self) -> None:
+        if self._register_over_limit():
+            self._json(429, {"error": "rate_limited"})
+            return
         try:
             body = self._read_json()
         except (ValueError, UnicodeDecodeError):
@@ -618,15 +702,28 @@ class RemoteHandler(BaseHTTPRequestHandler):
         self._html(200, page)
 
     def _authorize_get(self, params: dict[str, str]) -> None:
+        if self._authorize_blocked():
+            self._json(429, {"error": "rate_limited"})
+            return
         if not self._token_ok(params.get("bridge_token", "")):
+            if "bridge_token" in params:
+                self._record_authorize_failure()
             self._gate_page(params, token_wrong="bridge_token" in params)
             return
         self._approval_page(params)
 
     def _authorize_post(self) -> None:
-        form = self._read_form()
+        try:
+            form = self._read_form()
+        except ValueError:
+            self._json(400, {"error": "invalid_request"})
+            return
         fetch_mode = self.headers.get("X-Bridge-Fetch") == "1"
+        if self._authorize_blocked():
+            self._json(429, {"error": "rate_limited"})
+            return
         if not self._token_ok(form.get("bridge_token", "")):
+            self._record_authorize_failure()
             self._gate_page(form, token_wrong=True)
             return
         if "decision" not in form:
@@ -641,6 +738,22 @@ class RemoteHandler(BaseHTTPRequestHandler):
             )
             return
         state = form.get("state")
+        if (
+            form.get("response_type") != "code"
+            or form.get("code_challenge_method") != "S256"
+            or not form.get("code_challenge")
+        ):
+            error_params: dict[str, Any] = {"error": "invalid_request"}
+            if state:
+                error_params["state"] = state
+            if fetch_mode:
+                self._json(
+                    200,
+                    {"redirect": self._redirect_location(redirect_uri, error_params)},
+                )
+            else:
+                self._redirect_with(redirect_uri, error_params)
+            return
         if form.get("decision") != "approve":
             params: dict[str, Any] = {"error": "access_denied"}
             if state:
@@ -668,7 +781,11 @@ class RemoteHandler(BaseHTTPRequestHandler):
     # -- token endpoint ---------------------------------------------------------
 
     def _token(self) -> None:
-        form = self._read_form()
+        try:
+            form = self._read_form()
+        except ValueError:
+            self._json(400, {"error": "invalid_request"})
+            return
         if form.get("grant_type") != "authorization_code":
             self._json(400, {"error": "unsupported_grant_type"})
             return

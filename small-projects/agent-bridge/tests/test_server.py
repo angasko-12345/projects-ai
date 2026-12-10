@@ -50,7 +50,11 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(result["service"], "agent-bridge")
 
     def test_bootstrap_cookie_then_token(self):
-        status, body, headers = self._raw("GET", "/api/session-bootstrap")
+        status, body, headers = self._raw(
+            "GET",
+            "/api/session-bootstrap",
+            headers={"Origin": f"http://127.0.0.1:{self.port}"},
+        )
         self.assertEqual(status, 200)
         self.assertTrue(body["ok"])
         cookie = headers.get("Set-Cookie", "")
@@ -118,7 +122,10 @@ class ServerTests(unittest.TestCase):
         try:
             port = int(server.server_address[1])
             _, _, boot_headers = self._raw(
-                "GET", "/api/session-bootstrap", port=port
+                "GET",
+                "/api/session-bootstrap",
+                headers={"Origin": f"http://127.0.0.1:{port}"},
+                port=port,
             )
             old_cookie = boot_headers["Set-Cookie"].split(";")[0]
 

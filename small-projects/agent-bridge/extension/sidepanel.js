@@ -14,6 +14,7 @@ const HOST_CHANNELS = [
   ["huggingface.co", "consumer:huggingchat", "HuggingChat"]
 ];
 const DEFAULT_SERVER = "http://127.0.0.1:6767";
+const API_TIMEOUT_MS = 20000;
 const UNSUPPORTED_TEXT = "No supported chat in this tab. Open ChatGPT, Claude, AI Studio, or Gemini.";
 
 const elements = {};
@@ -27,7 +28,10 @@ const state = {
   counterTimer: null,
   tabKey: "",
   label: "",
-  teachActive: false
+  teachActive: false,
+  pairingInFlight: false,
+  pairBusy: false,
+  refreshGenerations: {}
 };
 
 function byId(id) {
@@ -45,9 +49,25 @@ function makeOption(value, text) {
   return option;
 }
 
+function normalizeServerUrl(value) {
+  const raw = String(value || "").trim().replace(/\/+$/, "");
+  if (!raw) return "";
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  if (!parsed.hostname || parsed.username || parsed.password) return null;
+  const hostname = parsed.hostname.toLowerCase();
+  const loopback = hostname === "127.0.0.1" || hostname === "localhost" || hostname === "::1" || hostname === "[::1]";
+  if (parsed.protocol === "http:" && !loopback) return null;
+  return parsed.protocol + "//" + parsed.host;
+}
+
 function serverBase() {
-  const value = elements.serverUrlInput.value.trim().replace(/\/+$/, "");
-  return value || DEFAULT_SERVER;
+  return normalizeServerUrl(elements.serverUrlInput.value) || DEFAULT_SERVER;
 }
 
 function tokenValue() {
@@ -172,16 +192,49 @@ async function parseJson(response) {
   }
 }
 
+function fetchWithTimeout(url, options, timeoutMs) {
+  let controller = null;
+  let timer = null;
+  if (typeof AbortController !== "undefined") {
+    controller = new AbortController();
+    timer = setTimeout(function () {
+      try { controller.abort(); } catch { /* already settled */ }
+    }, timeoutMs || API_TIMEOUT_MS);
+  }
+  const finalOptions = Object.assign({}, options || {}, {
+    signal: controller ? controller.signal : undefined
+  });
+  let pending;
+  try {
+    pending = fetch(url, finalOptions);
+  } catch (error) {
+    if (timer) clearTimeout(timer);
+    throw error;
+  }
+  return Promise.resolve(pending).then(
+    function (value) {
+      if (timer) clearTimeout(timer);
+      return value;
+    },
+    function (error) {
+      if (timer) clearTimeout(timer);
+      throw error;
+    }
+  );
+}
+
 async function api(path, options) {
   const settings = options || {};
   const headers = { "Content-Type": "application/json" };
   const token = tokenValue();
   if (token) headers["X-Agent-Bridge-Token"] = token;
-  const response = await fetch(serverBase() + path, {
+  const response = await fetchWithTimeout(serverBase() + path, {
     method: settings.method || "GET",
     headers: headers,
+    // The token header must not be carried to a redirect target.
+    redirect: "error",
     body: settings.body === undefined ? undefined : JSON.stringify(settings.body)
-  });
+  }, settings.timeoutMs);
   const data = await parseJson(response);
   if (!response.ok) {
     throw new Error(data.error || ("Request failed with status " + response.status + "."));
@@ -315,11 +368,14 @@ async function redeemPairingCode() {
     elements.pairCodeInput.focus();
     return;
   }
+  if (state.pairingInFlight) return;
+  state.pairingInFlight = true;
   if (elements.pairSubmitButton) elements.pairSubmitButton.disabled = true;
   try {
-    const response = await fetch(serverBase() + "/api/pairing/redeem", {
+    const response = await fetchWithTimeout(serverBase() + "/api/pairing/redeem", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      redirect: "error",
       body: JSON.stringify({ code: code })
     });
     const data = await parseJson(response);
@@ -346,6 +402,7 @@ async function redeemPairingCode() {
   } catch (error) {
     setFeedback(elements.pairFeedback, "Pairing did not finish. Cause: " + error.message + " Next action: open Agent Bridge GUI Connections, select Allow Extension again, paste the new code here within 2 minutes, then select Pair.", "is-error");
   } finally {
+    state.pairingInFlight = false;
     if (elements.pairSubmitButton) elements.pairSubmitButton.disabled = false;
   }
 }
@@ -389,17 +446,15 @@ async function syncBackgroundState() {
 
 async function loadConversations() {
   const previous = elements.conversationSelect.value;
-  clearNode(elements.conversationSelect);
-  elements.conversationSelect.appendChild(makeOption("", "Choose a conversation"));
-  state.conversations = [];
   if (!state.site) {
     elements.conversationSelect.disabled = true;
     return;
   }
+  let filtered = [];
   try {
     const data = await api("/api/conversations?status=open");
     const all = Array.isArray(data.conversations) ? data.conversations : [];
-    state.conversations = all.filter(function (item) {
+    filtered = all.filter(function (item) {
       return item.channel === state.site.channel || conversationIncludesTab(item);
     });
   } catch (error) {
@@ -407,6 +462,9 @@ async function loadConversations() {
     setMessage("Conversations could not be loaded. Check the server and token in Settings. " + error.message, true);
     return;
   }
+  clearNode(elements.conversationSelect);
+  elements.conversationSelect.appendChild(makeOption("", "Choose a conversation"));
+  state.conversations = filtered;
   for (const conversation of state.conversations) {
     const title = conversation.title || ("Conversation " + conversation.id);
     elements.conversationSelect.appendChild(makeOption(String(conversation.id), title));
@@ -481,6 +539,12 @@ function startCounter() {
 
 async function refresh() {
   const detected = await detectTab();
+  const genKey = detected.tabId === null || detected.tabId === undefined ? "none" : String(detected.tabId);
+  const generation = (state.refreshGenerations[genKey] || 0) + 1;
+  state.refreshGenerations[genKey] = generation;
+  const isCurrent = function () {
+    return state.refreshGenerations[genKey] === generation && state.tabId === detected.tabId;
+  };
   state.tabId = detected.tabId;
   state.site = detected.site;
   state.teachActive = false;
@@ -492,9 +556,12 @@ async function refresh() {
     stopCounter();
   }
   await syncBackgroundState();
+  if (!isCurrent()) return;
   updateStatus();
   await checkHealth();
+  if (!isCurrent()) return;
   await loadConversations();
+  if (!isCurrent()) return;
   updateRelayControls();
   if (state.autoOn) startCounter();
   else stopCounter();
@@ -569,6 +636,7 @@ async function refreshOpenTabs() {
 }
 
 async function pairWithOpenTab(otherTabId, otherLabel, button) {
+  if (state.pairBusy) return;
   if (elements.pairTabsFeedback) setFeedback(elements.pairTabsFeedback, "", "");
   if (!state.site || state.tabId === null || state.tabId === undefined) {
     if (elements.pairTabsFeedback) {
@@ -576,6 +644,7 @@ async function pairWithOpenTab(otherTabId, otherLabel, button) {
     }
     return;
   }
+  state.pairBusy = true;
   if (button) button.disabled = true;
   try {
     let thisResponse = await sendToBackground({ type: "panel-ensure-tabkey", tabId: state.tabId });
@@ -638,23 +707,29 @@ async function pairWithOpenTab(otherTabId, otherLabel, button) {
       setFeedback(elements.pairTabsFeedback, "Pairing did not finish. Cause: " + error.message + " Next action: check the server and token in Settings, open the other tab once, then select Refresh open chats and try Add again.", "is-error");
     }
   } finally {
+    state.pairBusy = false;
     if (button) button.disabled = false;
   }
 }
 
 function bindEvents() {
+  if (typeof window !== "undefined" && window.addEventListener) {
+    window.addEventListener("pagehide", function () {
+      if (state.teachActive && state.tabId !== null && state.tabId !== undefined) {
+        sendToBackground({ type: "panel-teach-cancel", tabId: state.tabId });
+      }
+    });
+  }
   elements.settingsForm.addEventListener("submit", function (event) {
     event.preventDefault();
     const raw = elements.serverUrlInput.value.trim();
-    try {
-      const parsed = new URL(raw || DEFAULT_SERVER);
-      if (!parsed.protocol.startsWith("http")) throw new Error("Server URL must start with http:// or https://.");
-      elements.serverUrlInput.value = parsed.protocol + "//" + parsed.host;
-    } catch (error) {
-      setFeedback(elements.settingsFeedback, "Settings were not saved. " + error.message, "is-error");
+    const normalized = raw ? normalizeServerUrl(raw) : DEFAULT_SERVER;
+    if (!normalized) {
+      setFeedback(elements.settingsFeedback, "Settings were not saved. Server URL must be https://... or http:// on this computer (127.0.0.1, localhost, or ::1), with no username or password.", "is-error");
       elements.serverUrlInput.focus();
       return;
     }
+    elements.serverUrlInput.value = normalized;
     storageSet({ serverUrl: elements.serverUrlInput.value.trim(), token: tokenValue() }, async function (error) {
       if (error) {
         setFeedback(elements.settingsFeedback, "Settings were not saved. " + error.message, "is-error");
@@ -928,7 +1003,7 @@ function init() {
         storageSet({ serverUrl: migrated }, function () {});
         elements.serverUrlInput.value = migrated;
       } else if (items.serverUrl) {
-        elements.serverUrlInput.value = String(items.serverUrl);
+        elements.serverUrlInput.value = normalizeServerUrl(String(items.serverUrl)) || DEFAULT_SERVER;
       }
       if (items.token) elements.tokenInput.value = String(items.token);
       if (elements.cooldownInput) {
