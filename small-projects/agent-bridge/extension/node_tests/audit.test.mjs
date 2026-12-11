@@ -298,6 +298,7 @@ function loadBackground(options) {
   };
   const source = readFileSync(path.join(extensionDir, "channels.js"), "utf8")
     + "\n" + readFileSync(path.join(extensionDir, "background-relay.js"), "utf8")
+    + "\n" + readFileSync(path.join(extensionDir, "background-teach.js"), "utf8")
     + "\n" + readFileSync(path.join(extensionDir, "background.js"), "utf8");
   const sandbox = Object.assign(timers, {
     console: console,
@@ -417,11 +418,15 @@ function copyStaticTree(workDir) {
       readFileSync(path.join(staticDir, "lib", name), "utf8")
     );
   }
-  for (const name of ["sidebar.js", "chat-stage.js", "composer.js", "waiting.js", "connections.js", "tasks.js", "palette.js", "inspector.js"]) {
+  for (const name of ["sidebar.js", "chat-stage.js", "composer.js", "waiting.js", "connections.js", "tasks.js", "palette.js", "inspector.js", "messages.js", "compat-batch.js", "remote-settings.js"]) {
     const target = name.replace(/\.js$/, ".mjs");
+    const componentSource = readFileSync(path.join(staticDir, "components", name), "utf8").replace(
+      /from(\s+)(["'])\.\/([^"']+)\.js\2/g,
+      "from$1$2./$3.mjs$2"
+    );
     writeFileSync(
       path.join(workDir, "components", target),
-      readFileSync(path.join(staticDir, "components", name), "utf8")
+      componentSource
     );
   }
   const appSource = readFileSync(appJsPath, "utf8").replace(
@@ -2733,7 +2738,7 @@ test("PR4 content teach candidate generation dedupes and prefers unique selector
   assert.ok(source.includes("isDuplicate"), "candidates are deduped before being kept");
   assert.ok(source.includes("nodes.length === 1"), "a candidate that matches only the clicked element counts as unique");
   assert.ok(source.includes("candidates.slice(0, 2)"), "at most two candidates are kept");
-  const backgroundSource = readFileSync(path.join(extensionDir, "background-relay.js"), "utf8");
+  const backgroundSource = readFileSync(path.join(extensionDir, "background-teach.js"), "utf8");
   assert.ok(backgroundSource.includes("seen.has(text)"), "background taught-selector cleaning dedupes too");
 });
 

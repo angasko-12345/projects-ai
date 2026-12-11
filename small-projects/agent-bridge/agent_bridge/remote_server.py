@@ -27,7 +27,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
-from .constants import DEFAULT_REMOTE_PORT
+from .constants import (
+    DEFAULT_REMOTE_PORT,
+    MAX_BODY_BYTES,
+    PATCH_DIFF_MAX_CHARS,
+)
+from .constants import REMOTE_TOKEN_TTL_SECONDS as TOKEN_TTL_SECONDS
 from .mcp_server import DEFAULT_PROTOCOL, SERVER_VERSION, _int_prop, _schema, _str_prop
 from .remote_store import RemoteStore, hash_secret
 from .server import LOOPBACK_HOSTNAMES, _split_host
@@ -35,8 +40,6 @@ from .store import BridgeStore
 
 logger = logging.getLogger(__name__)
 
-MAX_BODY_BYTES = 1_000_000
-TOKEN_TTL_SECONDS = 28800
 CODE_TTL_SECONDS = 600
 
 CSP = (
@@ -168,7 +171,7 @@ REMOTE_TOOLS: list[dict[str, Any]] = [
             {
                 "conversation_id": _int_prop("Conversation id"),
                 "title": _str_prop("Patch title"),
-                "diff": _str_prop("Unified diff text (max 60000 chars)"),
+                "diff": _str_prop(f"Unified diff text (max {PATCH_DIFF_MAX_CHARS} chars)"),
                 "sender_label": _str_prop("Optional sender label suffix"),
             },
             ["conversation_id", "title", "diff"],
@@ -331,8 +334,8 @@ def _call_remote_tool(
         return {"message_id": message["id"], "status": message["approval_state"]}
     if name == "bridge_propose_patch":
         diff = str(arguments.get("diff") or "")
-        if len(diff) > 60000:
-            raise ValueError("diff exceeds 60000 character limit")
+        if len(diff) > PATCH_DIFF_MAX_CHARS:
+            raise ValueError(f"diff exceeds {PATCH_DIFF_MAX_CHARS} character limit")
         label = str(arguments.get("sender_label") or "").strip()
         sender = f"remote-mcp:{label}" if label else "remote-mcp"
         conversation_id = int(arguments["conversation_id"])

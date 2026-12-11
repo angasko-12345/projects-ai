@@ -348,9 +348,6 @@ function agentSearchText(agent) {
   return [agent.display_label, agent.name, agent.channel, agent.participant_id, agent.kind]
     .filter(Boolean).join(" ").toLowerCase();
 }
-function findAgents(predicate, pool) {
-  return (pool || []).filter(predicate);
-}
 function applyPresetNewWebDebate() {
   const pool = hubAvailableAgents();
   const browsers = pool.filter(function (a) { return a.kind === "browser"; });

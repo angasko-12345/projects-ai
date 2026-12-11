@@ -1,6 +1,6 @@
 "use strict";
 
-importScripts("channels.js", "background-relay.js");
+importScripts("channels.js", "background-relay.js", "background-teach.js");
 
 
 const DEFAULT_SERVER = "http://127.0.0.1:6767";

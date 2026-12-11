@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .procutil import run_bounded
 from .textparse import CompatError, _remove_codex_section, parse_jsonc
 
 WhichFn = Callable[[str], str | None]
@@ -330,14 +331,7 @@ def probe_version(
     """Run ``path --version`` and return (semver token or None, first raw line)."""
     args = [str(path), "--version"]
     try:
-        if run_fn is not None:
-            completed = run_fn(
-                args, capture_output=True, text=True, timeout=timeout, shell=False
-            )
-        else:
-            completed = subprocess.run(
-                args, capture_output=True, text=True, timeout=timeout, shell=False
-            )
+        completed = run_bounded(args, timeout=timeout, run_fn=run_fn)
     except (OSError, subprocess.TimeoutExpired):
         return None, ""
     stdout = str(getattr(completed, "stdout", "") or "")
@@ -633,17 +627,9 @@ def _handshake_probe(
         + "\n"
     )
     try:
-        if runner is not None:
-            completed = runner(command, payload, timeout)
-        else:
-            completed = subprocess.run(
-                command,
-                input=payload,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                shell=False,
-            )
+        completed = run_bounded(
+            command, timeout=timeout, input_text=payload, run_fn=runner
+        )
     except Exception:  # noqa: BLE001 - any probe failure is a verification failure
         return False
     stdout = completed if isinstance(completed, str) else getattr(completed, "stdout", "")
@@ -688,14 +674,7 @@ def _verify_agent(
     executable = resolved["resolved_path"] or resolved["binary_path"] or spec["binary"]
     args = [executable, "mcp", "list"]
     try:
-        if run_fn is not None:
-            completed = run_fn(
-                args, capture_output=True, text=True, timeout=30, shell=False
-            )
-        else:
-            completed = subprocess.run(
-                args, capture_output=True, text=True, timeout=30, shell=False
-            )
+        completed = run_bounded(args, timeout=30, run_fn=run_fn)
     except Exception:  # noqa: BLE001 - any run failure is a verification failure
         completed = None
     output = ""
