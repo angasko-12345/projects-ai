@@ -1134,7 +1134,10 @@ class MainWindow(QMainWindow, AsyncMixin):
         self._palette.open_centered()
 
     def open_new_task(
-        self, initial_description: str = "", initial_agent: str | None = None
+        self,
+        initial_description: str = "",
+        initial_agent: str | None = None,
+        initial_model: str | None = None,
     ) -> None:
         if self._active:
             self.toast(
@@ -1149,6 +1152,7 @@ class MainWindow(QMainWindow, AsyncMixin):
         draft = self._new_task_draft or {}
         description = str(initial_description or "").strip() or str(draft.get("description") or "")
         agent = initial_agent if initial_agent is not None else draft.get("agent")
+        model = initial_model if initial_model is not None else draft.get("model")
         dialog = NewTaskDialog(
             self._views_ctx,
             self,
@@ -1157,6 +1161,7 @@ class MainWindow(QMainWindow, AsyncMixin):
             initial_repository=str(draft.get("repository") or ""),
             initial_verification=draft.get("verification_profile"),
             initial_explicit=bool(draft.get("explicit")) if agent is None else False,
+            initial_model=str(model) if model else None,
         )
         self._new_task_dialog_open = True
         try:
@@ -1184,6 +1189,7 @@ class MainWindow(QMainWindow, AsyncMixin):
         agent: object = None,
         verification_profile: object = None,
         *,
+        model: object = None,
         on_started=None,
         on_failed=None,
         draft: dict[str, object] | None = None,
@@ -1232,6 +1238,7 @@ class MainWindow(QMainWindow, AsyncMixin):
         directory = self._repository
         agent_name = str(agent) if agent else None
         profile = str(verification_profile) if verification_profile else None
+        model_name = str(model).strip() or None if model else None
 
         def preflight() -> object:
             payload = self._controller.list_workflows(directory, limit=1)
@@ -1245,6 +1252,8 @@ class MainWindow(QMainWindow, AsyncMixin):
             # doubles and older seams without the keyword keep working on
             # the ordinary path byte for byte.
             extra: dict[str, object] = {"confirm_nongit": True} if confirm_nongit else {}
+            if model_name is not None:
+                extra["model"] = model_name
             try:
                 self._controller.run_task(
                     description,

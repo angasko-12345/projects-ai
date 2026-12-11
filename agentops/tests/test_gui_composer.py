@@ -20,12 +20,14 @@ class ComposerTest(unittest.TestCase):
 
         qt_app()
         self.received: list[tuple] = []
+        self.received_kwargs: list[dict] = []
         context = make_context(FakeController(), repository="/work/demo-service")
 
         def fake_start(*args, **kwargs):
             # Mirror the shell contract: the draft clears only when the
             # start is confirmed, which this fake confirms synchronously.
             self.received.append(args)
+            self.received_kwargs.append(kwargs)
             on_started = kwargs.get("on_started")
             if on_started is not None:
                 on_started()
@@ -66,6 +68,52 @@ class ComposerTest(unittest.TestCase):
         QTest.keyClick(composer._input, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
         self.assertEqual(self.received, [("add retries", "/work/demo-service", None, "strict")])
         self.assertEqual(composer._input.toPlainText(), "")
+
+    def test_model_field_follows_the_pinned_agent(self):
+        composer = self.composer
+        composer._on_agents(
+            [
+                {
+                    "identifier": "codex",
+                    "display_name": "Codex",
+                    "availability": True,
+                    "metadata": {"model": "gpt-5-codex", "model_args_supported": True},
+                },
+                {
+                    "identifier": "hermes-agent",
+                    "display_name": "Hermes",
+                    "availability": True,
+                    "metadata": {"model_args_supported": False},
+                },
+            ]
+        )
+        composer._agent.setCurrentIndex(composer._agent.findData("codex"))
+        self.assertTrue(composer._model.isEnabled())
+        self.assertEqual(composer._model.placeholderText(), "gpt-5-codex")
+        composer._agent.setCurrentIndex(composer._agent.findData("hermes-agent"))
+        self.assertEqual(composer._model.placeholderText(), "No model flag declared")
+        composer._agent.setCurrentIndex(0)
+        self.assertFalse(composer._model.isEnabled())
+        self.assertEqual(composer._model.placeholderText(), "Auto (agent default)")
+
+    def test_pinned_model_is_handed_to_start_task(self):
+        composer = self.composer
+        composer._on_agents(
+            [
+                {
+                    "identifier": "codex",
+                    "display_name": "Codex",
+                    "availability": True,
+                    "metadata": {"model": "gpt-5-codex", "model_args_supported": True},
+                }
+            ]
+        )
+        composer._agent.setCurrentIndex(composer._agent.findData("codex"))
+        composer._model.setText("provider/model#variant")
+        composer._input.setPlainText("do it")
+        composer._submit()
+        self.assertEqual(self.received[-1][2], "codex")
+        self.assertEqual(self.received_kwargs[-1]["model"], "provider/model#variant")
 
     def test_footer_chips_show_the_worktree_ref(self):
         composer = self.composer

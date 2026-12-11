@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPlainTextEdit,
     QPushButton,
     QRadioButton,
@@ -43,8 +44,11 @@ class NewTaskDialog(QDialog, AsyncMixin):
         initial_repository: str = "",
         initial_verification: object = None,
         initial_explicit: bool = False,
+        initial_model: str | None = None,
     ) -> None:
         self._initial_agent = str(initial_agent) if initial_agent else None
+        self._initial_model = str(initial_model) if initial_model else None
+        self._agent_models: dict[str, tuple[str | None, bool]] = {}
         # Set when the Start button's launch was accepted by the shell;
         # the shell clears its in-memory draft only once the workflow
         # itself confirms it started.
@@ -57,7 +61,8 @@ class NewTaskDialog(QDialog, AsyncMixin):
         self.setMinimumSize(580, 520)
 
         layout = QVBoxLayout(self)
-        layout.setSpacing(DARK.space_md)
+        # Tight spacing keeps the extra model row inside the 580x520 minimum.
+        layout.setSpacing(DARK.space_sm)
 
         layout.addWidget(label("New Task", "title"))
         intro = muted(
@@ -129,8 +134,20 @@ class NewTaskDialog(QDialog, AsyncMixin):
         strategy_row.addWidget(self._agent_combo, alignment=Qt.AlignmentFlag.AlignTop)
         strategy_row.addStretch(1)
         layout.addLayout(strategy_row)
+        model_row = QHBoxLayout()
+        self._model = QLineEdit()
+        self._model.setPlaceholderText("Auto (agent default)")
+        self._model.setAccessibleName("Model override for the pinned agent")
+        self._model.setToolTip(
+            "Model for every role of this task. Only available with an explicitly "
+            "pinned agent; leave empty to use that agent's configured default."
+        )
+        self._model.setEnabled(False)
+        model_row.addWidget(self._model, stretch=1)
+        layout.addLayout(model_row)
         self._auto.toggled.connect(self._sync_strategy)
         self._explicit.toggled.connect(self._sync_strategy)
+        self._agent_combo.currentIndexChanged.connect(self._sync_model)
         if initial_explicit:
             self._explicit.setChecked(True)
         self._initial_verification = str(initial_verification) if initial_verification else None
@@ -205,9 +222,16 @@ class NewTaskDialog(QDialog, AsyncMixin):
         if not isinstance(profiles, list):
             return
         self._agent_combo.clear()
+        self._agent_models = {}
         for profile in profiles:
             identifier = str(profile.get("identifier") or "")
             display = str(profile.get("display_name") or identifier)
+            metadata = profile.get("metadata")
+            metadata = metadata if isinstance(metadata, dict) else {}
+            self._agent_models[identifier] = (
+                str(metadata.get("model") or "") or None,
+                bool(metadata.get("model_args_supported")),
+            )
             text = f"{display} ({identifier})"
             if not profile.get("availability"):
                 text += " - unavailable"
@@ -217,6 +241,10 @@ class NewTaskDialog(QDialog, AsyncMixin):
             if index >= 0:
                 self._agent_combo.setCurrentIndex(index)
                 self._explicit.setChecked(True)
+        if self._initial_model and self._explicit.isChecked():
+            self._model.setText(self._initial_model)
+            self._initial_model = None
+        self._sync_model()
 
     # -- interaction ---------------------------------------------------
     def _browse(self) -> None:
@@ -228,6 +256,24 @@ class NewTaskDialog(QDialog, AsyncMixin):
 
     def _sync_strategy(self, *_args: object) -> None:
         self._agent_combo.setEnabled(self._explicit.isChecked())
+        self._sync_model()
+
+    def _sync_model(self, *_args: object) -> None:
+        """The model field exists only for an explicitly pinned agent."""
+        pinned = self._explicit.isChecked()
+        self._model.setEnabled(pinned)
+        if not pinned:
+            self._model.clear()
+            self._model.setPlaceholderText("Auto (agent default)")
+            return
+        identifier = self._agent_combo.currentData()
+        default, supported = self._agent_models.get(str(identifier or ""), (None, False))
+        if not supported:
+            self._model.setPlaceholderText("No model flag declared")
+        elif default:
+            self._model.setPlaceholderText(default)
+        else:
+            self._model.setPlaceholderText("Agent default")
 
     def _sync_start(self, *_args: object) -> None:
         has_description = bool(self._description.toPlainText().strip())
@@ -280,6 +326,7 @@ class NewTaskDialog(QDialog, AsyncMixin):
             values["repository"],
             values["agent"],
             values["verification_profile"],
+            model=values["model"],
             on_started=self._on_start_confirmed,
             on_failed=self._on_start_failed,
             draft=self.draft_values(),
@@ -311,6 +358,7 @@ class NewTaskDialog(QDialog, AsyncMixin):
             "agent": values["agent"],
             "verification_profile": values["verification_profile"],
             "explicit": bool(self._explicit.isChecked()),
+            "model": self._model.text(),
         }
 
     # -- result --------------------------------------------------------
@@ -320,9 +368,11 @@ class NewTaskDialog(QDialog, AsyncMixin):
         if self._explicit.isChecked():
             agent = self._agent_combo.currentData()
         profile = self._verification.currentData()
+        model = self._model.text().strip() if self._explicit.isChecked() else ""
         return {
             "description": self._description.toPlainText().strip(),
             "repository": self._repository.currentText().strip() or None,
             "agent": str(agent) if agent else None,
             "verification_profile": str(profile) if profile else None,
+            "model": model or None,
         }

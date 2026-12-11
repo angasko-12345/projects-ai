@@ -33,7 +33,8 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Protocol, runtime_checkable
 
-from .config import AgentConfig
+from .config import AgentConfig, require_model_support
+from .prompt_transport import model_arguments, with_model_args
 
 
 class Capability(StrEnum):
@@ -180,9 +181,18 @@ class CliAdapter:
         # (TOCTOU). Users who need a pinned binary can set an absolute
         # path as `command`; shutil.which passes absolute paths through.
         executable = self.executable or self.config.command
+        require_model_support(self.config)
+        tokens = model_arguments(
+            self.config.model_args, self.config.model, agent_name=self.config.name
+        )
         return (
             executable,
-            *(argument.replace("{prompt}", prompt) for argument in self.config.args),
+            *with_model_args(
+                self.config.args,
+                tokens,
+                prompt_placeholder="{prompt}",
+                prompt_value=prompt,
+            ),
         )
 
     def matches(self, required: Capability | str) -> bool:

@@ -8,6 +8,7 @@ from contextlib import suppress
 from dataclasses import replace
 from pathlib import Path
 
+from ..config import require_model_support
 from ..git import GitWorktreeManager
 from ..state import StateStore
 from ..tasks import Workflow
@@ -112,6 +113,7 @@ class WorkflowsMixin:
         verification_profile: str | None = None,
         confirm_nongit: bool = False,
         confirm_copy_back: bool = False,
+        model: str | None = None,
     ) -> None:
         """Start a high-level task workflow on a background thread.
 
@@ -122,7 +124,10 @@ class WorkflowsMixin:
         preference behavior allows. ``verification_profile`` selects the
         verification profile for this workflow instead of the configuration
         default; an unknown profile fails the operation with a clear error
-        instead of silently running different checks.
+        instead of silently running different checks. ``model`` overrides the
+        pinned agent's configured model for this workflow only; it requires
+        an explicit ``agent`` and an agent that declares a model flag
+        (``model_args``), and is refused otherwise before anything runs.
 
         Non-Git targets run in a throwaway sandbox (see
         ``agentops.workspace``): ``confirm_nongit`` answers the policy
@@ -136,6 +141,11 @@ class WorkflowsMixin:
         when the run finishes; without it a READY sandbox is preserved
         pending :meth:`confirm_copy_back`.
         """
+        model = (str(model).strip() or None) if model is not None else None
+        if model and not agent:
+            raise ValueError(
+                "A model override requires an explicit agent; choose an agent or clear the model."
+            )
         target = Path(directory)
         if target.is_dir():
             resolution = self._workspace_resolution(target)
@@ -153,6 +163,7 @@ class WorkflowsMixin:
                 verification_profile,
                 confirm_nongit,
                 confirm_copy_back,
+                model,
             ),
             daemon=True,
             name="agentops-task-run",
@@ -170,6 +181,7 @@ class WorkflowsMixin:
         verification_profile: str | None = None,
         confirm_nongit: bool = False,
         confirm_copy_back: bool = False,
+        model: str | None = None,
     ) -> None:
         state: StateStore | None = None
         manager: GitWorktreeManager | None = None
@@ -186,6 +198,14 @@ class WorkflowsMixin:
             # repository change (or a repo config edit) since the previous
             # run takes effect here rather than at controller startup.
             config = self._load_config(directory)
+            if model is not None:
+                pinned = config.agents.get(str(agent)) if agent is not None else None
+                if pinned is None:
+                    raise ValueError(f"Unknown agent for model override: {agent}")
+                # Fail closed before any worktree or workflow record exists, so
+                # the GUI keeps the draft and no AgentRun can claim a model the
+                # CLI never received.
+                require_model_support(replace(pinned, model=model))
             if agent is not None:
                 pinned_roles = set(config.role_preferences) | set(_ns.STANDARD_TASK_ROLES)
                 config = replace(config, role_preferences={role: (agent,) for role in pinned_roles})
@@ -241,6 +261,7 @@ class WorkflowsMixin:
                 run_observer=run_observer,
                 metadata_collector=_ns.GitRunMetadataCollector(),
                 verification_kernel=verification_kernel,
+                model_override=model,
             )
             manager = _ns.GitWorktreeManager()
             if sandbox_target is not None:
