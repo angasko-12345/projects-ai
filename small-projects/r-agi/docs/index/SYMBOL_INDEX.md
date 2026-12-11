@@ -11,7 +11,7 @@ in the working tree; regenerate after moving code.
 | Classes | 225 |
 | Methods | 1069 |
 | Top-level functions (non-test) | 359 |
-| Test functions | 596 |
+| Test functions | 597 |
 
 ## How to read an entry
 
@@ -1960,52 +1960,52 @@ _Reproducibility record for an evaluation run (P0, R5)._
 - `write_markdown()` (line 475)
 - `baseline_payload()` (line 483)
 
-### `evaluation/runner.py` (1380 lines)
+### `evaluation/runner.py` (1386 lines)
 _Functional evaluation runner for R-AGI (P0)._
 
-- `SuiteResult` (line 84)
-  - `status` (line 96)
-  - `as_dict` (line 101)
-- `_BrainHarness` (line 623)
-  - `__init__` (line 626)
-  - `conversation` (line 639)
-  - `close` (line 642)
-  - `__enter__` (line 647)
-  - `__exit__` (line 650)
-- `_feature_flags()` (line 113)
-- `_thresholds()` (line 124)
-- `_apply_gates()` (line 132)
-- `run_intent()` (line 152)
-- `run_knowledge()` (line 182)
-- `run_knowledge_paraphrase()` (line 219)
-- `run_knowledge_relations()` (line 246)
-- `run_reasoning()` (line 315)
-- `run_knowledge_adversarial()` (line 394)
-- `run_facts()` (line 419)
-- `run_documents()` (line 463)
-- `run_logic()` (line 543)
-- `run_math()` (line 574)
-- `_check_reply()` (line 654)
-- `run_semantics()` (line 675)
-- `run_determinism()` (line 694)
-- `_jsonable()` (line 726)
-- `_normalise_clock_stamp()` (line 750)
-- `_parity_comparable()` (line 754)
-- `reply_signature()` (line 762)
-- `_apply_parity_setup()` (line 780)
-- `replay_parity()` (line 802)
-- `run_parity()` (line 823)
-- `load_parity_golden()` (line 883)
-- `capture_parity()` (line 890)
-- `run_semantic_quality()` (line 913)
-- `_check_semantic_expectations()` (line 982)
-- `_suite_cases()` (line 1049)
-- `run_suites()` (line 1057)
-- `_is_regression()` (line 1102)
-- `compare_to_baseline()` (line 1110)
-- `_parse_args()` (line 1178)
-- `record_dataset_hashes()` (line 1242)
-- `main()` (line 1267)
+- `SuiteResult` (line 90)
+  - `status` (line 102)
+  - `as_dict` (line 107)
+- `_BrainHarness` (line 629)
+  - `__init__` (line 632)
+  - `conversation` (line 645)
+  - `close` (line 648)
+  - `__enter__` (line 653)
+  - `__exit__` (line 656)
+- `_feature_flags()` (line 119)
+- `_thresholds()` (line 130)
+- `_apply_gates()` (line 138)
+- `run_intent()` (line 158)
+- `run_knowledge()` (line 188)
+- `run_knowledge_paraphrase()` (line 225)
+- `run_knowledge_relations()` (line 252)
+- `run_reasoning()` (line 321)
+- `run_knowledge_adversarial()` (line 400)
+- `run_facts()` (line 425)
+- `run_documents()` (line 469)
+- `run_logic()` (line 549)
+- `run_math()` (line 580)
+- `_check_reply()` (line 660)
+- `run_semantics()` (line 681)
+- `run_determinism()` (line 700)
+- `_jsonable()` (line 732)
+- `_normalise_clock_stamp()` (line 756)
+- `_parity_comparable()` (line 760)
+- `reply_signature()` (line 768)
+- `_apply_parity_setup()` (line 786)
+- `replay_parity()` (line 808)
+- `run_parity()` (line 829)
+- `load_parity_golden()` (line 889)
+- `capture_parity()` (line 896)
+- `run_semantic_quality()` (line 919)
+- `_check_semantic_expectations()` (line 988)
+- `_suite_cases()` (line 1055)
+- `run_suites()` (line 1063)
+- `_is_regression()` (line 1108)
+- `compare_to_baseline()` (line 1116)
+- `_parse_args()` (line 1184)
+- `record_dataset_hashes()` (line 1248)
+- `main()` (line 1273)
 
 ## scripts
 
@@ -2069,7 +2069,7 @@ _Export design tokens to CSS for the web client._
 | `tests/test_documents.py` | 14 | 2 |
 | `tests/test_errors.py` | 5 | 0 |
 | `tests/test_evaluation_report.py` | 12 | 0 |
-| `tests/test_evaluation_runner.py` | 15 | 0 |
+| `tests/test_evaluation_runner.py` | 16 | 0 |
 | `tests/test_facts.py` | 21 | 1 |
 | `tests/test_feature_flags.py` | 2 | 0 |
 | `tests/test_feedback.py` | 7 | 0 |

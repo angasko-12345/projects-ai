@@ -8,15 +8,15 @@
     "python_files_evaluation": 5,
     "python_files_scripts": 2,
     "python_files_root": 3,
-    "source_lines": 48864,
+    "source_lines": 48879,
     "source_lines_production": 34960,
-    "source_lines_tests": 8877,
-    "source_lines_evaluation": 2273,
+    "source_lines_tests": 8886,
+    "source_lines_evaluation": 2279,
     "classes": 225,
     "methods": 1069,
     "functions": 359,
     "test_files": 54,
-    "test_functions": 596,
+    "test_functions": 597,
     "knowledge_entries": 200,
     "knowledge_notes": 200,
     "knowledge_tags": 39,
@@ -8520,7 +8520,7 @@
     {
       "path": "evaluation/runner.py",
       "group": "evaluation",
-      "lines": 1380,
+      "lines": 1386,
       "docstring": "Functional evaluation runner for R-AGI (P0).",
       "classes": 2,
       "methods": 7,
@@ -8559,49 +8559,49 @@
         "classes": [
           {
             "name": "SuiteResult",
-            "line": 84,
+            "line": 90,
             "methods": [
               {
                 "name": "status",
-                "line": 96,
+                "line": 102,
                 "decorators": [
                   "property"
                 ]
               },
               {
                 "name": "as_dict",
-                "line": 101,
+                "line": 107,
                 "decorators": []
               }
             ]
           },
           {
             "name": "_BrainHarness",
-            "line": 623,
+            "line": 629,
             "methods": [
               {
                 "name": "__init__",
-                "line": 626,
+                "line": 632,
                 "decorators": []
               },
               {
                 "name": "conversation",
-                "line": 639,
+                "line": 645,
                 "decorators": []
               },
               {
                 "name": "close",
-                "line": 642,
+                "line": 648,
                 "decorators": []
               },
               {
                 "name": "__enter__",
-                "line": 647,
+                "line": 653,
                 "decorators": []
               },
               {
                 "name": "__exit__",
-                "line": 650,
+                "line": 656,
                 "decorators": []
               }
             ]
@@ -8610,172 +8610,172 @@
         "functions": [
           {
             "name": "_feature_flags",
-            "line": 113,
+            "line": 119,
             "decorators": []
           },
           {
             "name": "_thresholds",
-            "line": 124,
+            "line": 130,
             "decorators": []
           },
           {
             "name": "_apply_gates",
-            "line": 132,
+            "line": 138,
             "decorators": []
           },
           {
             "name": "run_intent",
-            "line": 152,
+            "line": 158,
             "decorators": []
           },
           {
             "name": "run_knowledge",
-            "line": 182,
+            "line": 188,
             "decorators": []
           },
           {
             "name": "run_knowledge_paraphrase",
-            "line": 219,
+            "line": 225,
             "decorators": []
           },
           {
             "name": "run_knowledge_relations",
-            "line": 246,
+            "line": 252,
             "decorators": []
           },
           {
             "name": "run_reasoning",
-            "line": 315,
+            "line": 321,
             "decorators": []
           },
           {
             "name": "run_knowledge_adversarial",
-            "line": 394,
+            "line": 400,
             "decorators": []
           },
           {
             "name": "run_facts",
-            "line": 419,
+            "line": 425,
             "decorators": []
           },
           {
             "name": "run_documents",
-            "line": 463,
+            "line": 469,
             "decorators": []
           },
           {
             "name": "run_logic",
-            "line": 543,
+            "line": 549,
             "decorators": []
           },
           {
             "name": "run_math",
-            "line": 574,
+            "line": 580,
             "decorators": []
           },
           {
             "name": "_check_reply",
-            "line": 654,
+            "line": 660,
             "decorators": []
           },
           {
             "name": "run_semantics",
-            "line": 675,
+            "line": 681,
             "decorators": []
           },
           {
             "name": "run_determinism",
-            "line": 694,
+            "line": 700,
             "decorators": []
           },
           {
             "name": "_jsonable",
-            "line": 726,
+            "line": 732,
             "decorators": []
           },
           {
             "name": "_normalise_clock_stamp",
-            "line": 750,
+            "line": 756,
             "decorators": []
           },
           {
             "name": "_parity_comparable",
-            "line": 754,
+            "line": 760,
             "decorators": []
           },
           {
             "name": "reply_signature",
-            "line": 762,
+            "line": 768,
             "decorators": []
           },
           {
             "name": "_apply_parity_setup",
-            "line": 780,
+            "line": 786,
             "decorators": []
           },
           {
             "name": "replay_parity",
-            "line": 802,
+            "line": 808,
             "decorators": []
           },
           {
             "name": "run_parity",
-            "line": 823,
+            "line": 829,
             "decorators": []
           },
           {
             "name": "load_parity_golden",
-            "line": 883,
+            "line": 889,
             "decorators": []
           },
           {
             "name": "capture_parity",
-            "line": 890,
+            "line": 896,
             "decorators": []
           },
           {
             "name": "run_semantic_quality",
-            "line": 913,
+            "line": 919,
             "decorators": []
           },
           {
             "name": "_check_semantic_expectations",
-            "line": 982,
+            "line": 988,
             "decorators": []
           },
           {
             "name": "_suite_cases",
-            "line": 1049,
+            "line": 1055,
             "decorators": []
           },
           {
             "name": "run_suites",
-            "line": 1057,
+            "line": 1063,
             "decorators": []
           },
           {
             "name": "_is_regression",
-            "line": 1102,
+            "line": 1108,
             "decorators": []
           },
           {
             "name": "compare_to_baseline",
-            "line": 1110,
+            "line": 1116,
             "decorators": []
           },
           {
             "name": "_parse_args",
-            "line": 1178,
+            "line": 1184,
             "decorators": []
           },
           {
             "name": "record_dataset_hashes",
-            "line": 1242,
+            "line": 1248,
             "decorators": []
           },
           {
             "name": "main",
-            "line": 1267,
+            "line": 1273,
             "decorators": []
           }
         ]
@@ -13654,12 +13654,12 @@
     {
       "path": "tests/test_evaluation_runner.py",
       "group": "tests",
-      "lines": 169,
+      "lines": 178,
       "docstring": "Tests for the evaluation runner's gate and baseline logic (P0).",
       "classes": 0,
       "methods": 0,
-      "functions": 15,
-      "test_functions": 15,
+      "functions": 16,
+      "test_functions": 16,
       "fixtures": 0,
       "project_imports": [
         "evaluation.runner"
@@ -13726,28 +13726,33 @@
             "decorators": []
           },
           {
-            "name": "test_a_metric_the_baseline_never_recorded_is_reported",
-            "line": 113,
+            "name": "test_a_rise_in_logic_contradictions_is_a_regression",
+            "line": 112,
             "decorators": []
           },
           {
-            "name": "test_a_suite_the_baseline_never_recorded_is_reported",
+            "name": "test_a_metric_the_baseline_never_recorded_is_reported",
             "line": 122,
             "decorators": []
           },
           {
+            "name": "test_a_suite_the_baseline_never_recorded_is_reported",
+            "line": 131,
+            "decorators": []
+          },
+          {
             "name": "test_a_held_out_suite_is_not_compared",
-            "line": 130,
+            "line": 139,
             "decorators": []
           },
           {
             "name": "test_math_gate_does_not_pass_when_a_should_answer_case_failed",
-            "line": 136,
+            "line": 145,
             "decorators": []
           },
           {
             "name": "test_the_coldest_planet_has_one_expectation_across_the_suites",
-            "line": 152,
+            "line": 161,
             "decorators": []
           }
         ]
