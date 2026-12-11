@@ -14,24 +14,11 @@ This file applies when AgentOps selects the `pi` agent or when Pi creates, modif
 
 ## 2. Startup checklist
 
-Before substantial work:
-
-1. Read `.agents/AGENTS.md`, this file, `tasks/after-task.md`, and `.agents/pending_tasks.md` (the live task queue) when present. `tasks/task.md` is the active-task slot: a completed record there is archived history (`.agents/memory/archive/`), not work to do.
-2. Read `.agents/team.md` and the relevant files under `.agents/memory/`, especially `project.md`, `architecture.md`, `roadmap.md`, `decisions.md`, and `lessons.md`.
-3. Inspect the current source, tests, `git status`, and current diff. Current code and tests outrank memory.
-4. Back up the dirty tree before substantial work, including untracked files that belong to the task.
-5. Identify which product the task touches, read that product's local `AGENTS.md` (e.g. `agentops/AGENTS.md`, `universal-game-agent/AGENTS.md`, `small-projects/mini-llm/AGENTS.md`, `ai-token-tracker/AGENTS.md`, `tiktok-slop-factory/AGENTS.md`, `small-projects/privacy_audit_tool/AGENTS.md`, or `qr-generator/AGENTS.md`), and use its test command. There is no single repository-wide test command; the products differ.
-6. If using Intercom, resolve the exact live session name with `intercom_list` before sending a message. Never assume a remembered display name is still live.
+Follow the startup checklist in `.agents/AGENTS.md`. Before substantial AgentOps work, also read `.agents/team.md`, `tasks/after-task.md`, and the relevant `.agents/memory/` files.
 
 ## 3. Implementation rules
 
-- Keep deterministic domain and kernel logic in leaf modules. Do not put SQLite, subprocess, GUI, or other I/O in modules such as `execution_model.py`, `verification_model.py`, `failure.py`, `agent_result.py`, or `events.py`.
-- Preserve constructor injection and existing seams for state, registry, runner, verifier, and workflow dependencies.
-- Use explicit argument arrays when spawning configured commands; never pass untrusted text through a shell.
-- Only commands allowlisted in `agents/agents.yaml` may run as agent or verification commands.
-- Do not use an LLM for basic classification, parsing, verification, or success decisions. Agent-reported success is not verification evidence.
-- Do not persist raw prompts, secrets, credentials, tokens, private keys, or sensitive environment values. Reuse the existing redaction and prompt-hash mechanisms.
-- For SQLite changes, migrate additively: use `CREATE TABLE IF NOT EXISTS`, named columns on every migrated-table insert, and `INSERT OR IGNORE` for migration versions. Never rewrite an existing table or rely on positional inserts.
+Universal implementation rules (leaf modules, constructor injection, explicit argv, allowlisted commands, secrets, and additive migrations) are in `.agents/AGENTS.md`. AgentOps-specific rules follow.
 - After touching migrations, update the hardcoded `[1..9]` migration-version assertions in both `tests/test_events.py:311` and `tests/test_failure_kernel.py:854`.
 - Add a regression test before fixing a bug, following `tests/test_review_regressions.py`.
 - Preserve legacy behavior and compatibility unless the request explicitly changes it. Keep public constructors and persisted fields backward-compatible where practical.
@@ -43,21 +30,8 @@ Before substantial work:
 
 ## 4. Verification
 
-There is no single repository-wide test command. Read the local `AGENTS.md` for the
-product you are changing and run the command it gives; every product runs from its own
-directory, never from the repository root. The blocks below are examples for two of them.
-
-`agentops/`:
-
-```bat
-cd agentops && python -m unittest discover -s tests
-```
-
-`universal-game-agent/`:
-
-```bat
-cd universal-game-agent && python -m unittest discover -s tests
-```
+Follow the command table in `.agents/AGENTS.md`; every product runs from its own
+directory. For AgentOps, run `cd agentops && python -m unittest discover -s tests`.
 
 - Run focused tests while developing, then run the full suite after implementation changes and after addressing review findings.
 - A new failure or skip is attributable to the current work until proven otherwise.
@@ -68,14 +42,7 @@ cd universal-game-agent && python -m unittest discover -s tests
 
 ## 5. Review and collaboration
 
-Allowed review collaborators are OpenCode, free-claude-code (`fcc-claude`), Copilot, Antigravity, and Oh-My-Pi. Do not task Codex or Claude as review collaborators.
-
-- Antigravity may be tasked only while its quota has remaining capacity. If its quota is fully used up, do not task it: pick another allowed reviewer, or proceed without a review and say so in the report.
-
-- Reviewers work read-only in `D:\tmp\agentops-review-*` snapshots through `agentops run`; they never edit the repository directly.
-- For Intercom-based review, confirm the reviewer is live with `intercom_list` first. A failed delivery is a disconnect signal: inspect status/logs before retrying.
-- Ask reviewers for findings with file and line evidence. Fix valid findings, add regression tests where appropriate, and record false positives with evidence rather than silently ignoring them.
-- Pi owns all resulting edits, test runs, and final disposition.
+Follow the review-collaboration policy in `.agents/AGENTS.md`. Pi owns all resulting edits, test runs, and final disposition.
 
 ## 6. Persistence, worktrees, and artifacts
 

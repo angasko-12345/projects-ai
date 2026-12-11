@@ -1,9 +1,10 @@
 # What CI validates
 
-Thirteen product workflows, each scoped to one product's paths, plus one
-workflow that checks the recorded verification evidence, one repo-wide ruff
-lint and format workflow, and one secret-scan workflow. Twelve products run
-Python suites; four of them are measured in
+Twelve product workflows, each scoped to one product's paths, plus the
+`obsidian-sync` tool workflow, one workflow that checks the recorded
+verification evidence, one repo-wide ruff lint and format workflow, and one
+secret-scan workflow. Eleven products run Python suites; four of them are
+measured in
 `.agents/evidence/verification.json` (the other Python products are not
 measured there), and `qr-generator/` is an Expo/React Native product whose
 suite is Node/React Native, also not measured in that evidence file. Each
@@ -13,7 +14,7 @@ repository-wide test command.
 
 | Workflow | Directory | Command | Extra setup |
 |---|---|---|---|
-| `agentops.yml` | `agentops/` | `python -m unittest discover -s tests`, then `python acceptance_test.py` from the repository root (the Issue #4 end-to-end scenarios) | none (stdlib only) |
+| `agentops.yml` | `agentops/` | `python -m unittest discover -s tests`, then `python tests/acceptance_test.py` from `agentops/` (the Issue #4 end-to-end scenarios) | none (stdlib only) |
 | `universal-game-agent.yml` | `universal-game-agent/` | `python -m unittest discover -s tests` | `pip install -r requirements.txt` |
 | `mini-llm.yml` | `small-projects/mini-llm/` | `python -m unittest discover -s tests` (with `MINI_LLM_REQUIRE_GGUF=1`) | `pip install -r requirements.txt`, then `pip install -r requirements-gguf.txt` (the optional `gguf` package, so the GGUF export tests run instead of skipping) |
 | `ai-token-tracker.yml` | `ai-token-tracker/` | `python -m unittest discover -s tests -v`, on Python 3.10 (the declared floor) and 3.11 | none (stdlib only) |

@@ -1,7 +1,7 @@
 # Project catalog
 
 A verified map of the software projects in `D:\admin\code` and their GitHub homes.
-Generated 2026-11-18; r-agi and small-model-fleet entries updated 2026-12-07; CI workflow references refreshed 2026-12-10. Machine-readable form: [`project-index.json`](project-index.json).
+Generated 2026-11-18; last refreshed 2026-12-11. Machine-readable form: [`project-index.json`](project-index.json).
 
 Status legend: **Active** (maintained, working), **Research** (measured experiments, not a product),
 **Experimental** (prototype or learning project), **Pre-release** (product heading to release),
@@ -18,7 +18,7 @@ Status legend: **Active** (maintained, working), **Research** (measured experime
 - **GitHub:** <https://github.com/angasko-12345/projects-ai/tree/main/agentops>
 - **Entry points:** `python -m agentops`, `agentops-gui`
 - **Docs:** `agentops/README.md`, `agentops/AGENTS.md`
-- **Tests:** `python -m unittest discover -s tests` (CI workflow `agentops.yml`)
+- **Tests:** `python -m unittest discover -s tests` and `python tests/acceptance_test.py` from `agentops/` (CI workflow `agentops.yml`)
 
 ### QR Generator
 
@@ -120,7 +120,7 @@ Status legend: **Active** (maintained, working), **Research** (measured experime
 - **Directory:** `small-projects/verytinyllm/`
 - **GitHub:** <https://github.com/angasko-12345/projects-ai/tree/main/small-projects/verytinyllm>
 - **Entry points:** `python tiny_llm.py`
-- **Docs:** none (source docstring only)
+- **Docs:** `small-projects/verytinyllm/README.md`
 - **Tests:** none
 
 ### tinyllm (script)
@@ -146,6 +146,17 @@ Status legend: **Active** (maintained, working), **Research** (measured experime
 - **Tests:** `python -m pytest tests -q` (CI workflow `r-agi.yml`)
 
 ## Developer infrastructure and tools
+
+### Agent Bridge
+
+- **Status:** Active
+- **Purpose:** Loopback-only local bridge for messages, tasks, project context and approvals between coding agents, a browser companion, and an MCP client, backed by a local SQLite database. Consumer chats stay manual-only; provider API calls use official APIs behind an approval gate.
+- **Stack:** Python 3.11+, standard library, SQLite
+- **Directory:** `small-projects/agent-bridge/`
+- **GitHub:** <https://github.com/angasko-12345/projects-ai/tree/main/small-projects/agent-bridge>
+- **Entry points:** `python -m agent_bridge serve`, `python -m agent_bridge.mcp_server`
+- **Docs:** `small-projects/agent-bridge/README.md`, `small-projects/agent-bridge/AGENTS.md`
+- **Tests:** `python -m unittest discover -s tests` (CI workflow `agent-bridge.yml`)
 
 ### Privacy Audit Tool
 
@@ -187,7 +198,7 @@ Status legend: **Active** (maintained, working), **Research** (measured experime
 - **Status:** Experimental (early foundation)
 - **Purpose:** Rojo project skeleton for a Roblox game. Code-container-only mapping with server/client/shared trees. This is a **separate Git repository** nested at `rojo/ride-a-noob/`, with its own history and a private GitHub remote.
 - **Stack:** Lua/Luau, Rojo 7.7.1, Rokit
-- **Directory:** `rojo/ride-a-noob/` (nested directory, not part of the monorepo history)
+- **Directory:** `rojo/ride-a-noob/` (nested directory, gitignored, not part of the monorepo history)
 - **GitHub:** <https://github.com/angasko-12345/ride-a-noob> (private)
 - **Entry points:** `default.project.json`
 - **Docs:** `rojo/ride-a-noob/README.md`, `rojo/ride-a-noob/AGENTS.md`, `.agents/memory/ride-a-noob.md`

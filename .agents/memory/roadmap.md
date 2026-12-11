@@ -182,11 +182,12 @@ decision**. A5, A6, and A7 are NOT ordinary backlog and must not be started as r
 
 ### A10 — CI/regression gating (P1) ✅ DONE
 
-> **Delivered at `2cb2413` (2026-10-01).** Per-product path-filtered GitHub Actions
-> workflows exist: `.github/workflows/{agentops,universal-game-agent,mini-llm}.yml`, with
-> scope documented in `.github/CI.md`. py3.11 CPU; the UGA and mini-llm jobs install
-> `requirements.txt` first. No lint/format/coverage job, no GPU, no live-game job, no exe
-> packaging job in CI.
+> **Delivered at `2cb2413` (2026-10-01); expanded since.** The repository now has 16
+> path-filtered GitHub Actions workflows: 12 product test workflows, the `obsidian-sync`
+> tool workflow, the evidence checker, repo-wide `ruff check`/`ruff format --check`, and
+> the secret scan, with scope documented in `.github/CI.md`. Python products run on CPU;
+> the UGA, mini-llm, r-agi and tiktok jobs install their requirements first. No coverage
+> job, no GPU, no live-game job, and no exe packaging job in PR CI.
 >
 > Still open under this item: whether CI should **gate** PRs is undecided (roadmap D5
 > follow-up, needs a user decision on secrets/auth). **Correction 2026-10-20:** A8's reviewer

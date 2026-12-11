@@ -70,11 +70,11 @@ def _remote_port_default() -> int:
 
 
 def _serve_db_default() -> str:
-    """Prefer the explicit env path, then the shared bridge database."""
+    """Prefer the explicit env path, then the database beside the product."""
     env_db = os.environ.get("AGENT_BRIDGE_DB")
     if env_db:
         return str(Path(env_db).expanduser())
-    shared = Path("D:/admin/code/projects/small-projects/agent-bridge/agent-bridge.db")
+    shared = Path(__file__).resolve().parents[1] / "agent-bridge.db"
     if shared.is_file():
         return shared.as_posix()
     return "agent-bridge.db"

@@ -25,6 +25,10 @@
 > exclusion-text item (both landed later in `tools/evidence/evidence.py` / the evidence file),
 > and the post-commit-hook row (reinstalled 2026-10-25: no BOM, hook runs). Kept rows were not
 > otherwise re-verified in this pass.
+>
+> **2026-12-11 (Phase 1 hygiene):** #4 and #12 are closed; the workflow count is corrected to
+> 16, and the QR public-repository HEAD is refreshed. Test counts stay only in
+> `.agents/evidence/verification.json`.
 
 ## AgentOps -- open
 
@@ -32,8 +36,8 @@
 |---|---|---|
 | -- | `SpawnFactory` Protocol typing (deferred from the A3 review) | still deferred; `runtime.py:53` is still the bare alias `SpawnFactory = Callable[..., Awaitable[Any]]` |
 | -- | Control center never observed against a live running workflow | Automated coverage is fixture/offscreen only (`tests/test_control_center.py`: `ControlCenterProjectionTests`, `ControlCenterViewTests`). The real-GUI acceptance rounds did drive live workflows through the real PySide6 window and did press the real Cancel button (Run D `c46b4292`, `running → cancelled`, no merge), but neither record documents the **control-center surface** — the Workflows live stage flow, per-stage durations, live card — being observed while a workflow ran. Owner: the MVP acceptance session; its records are untracked in this tree |
-| -- | Issue #4 end-to-end acceptance stays BLOCKED on the disposable environment | Issue #4 is still OPEN with **0 comments**, last updated 2026-10-05. Round 1 (2026-10-17) was PARTIAL: Runs A and B were submitted through the real GUI and both ended terminal-honest-`failed` (two further rows of undetermined provenance in that `state.sqlite` also failed, so the session counted four). Round 2 (2026-10-18) fixed and regression-tested the **two product bugs** the acceptance exposed (`3363471` on `main`, fail-first tests in `tests/test_issue12_gates.py`) and exercised cancellation truthfully, but both post-fix runs (E `60fda4c1`, F `257c4996`) died at **environment-level agent execution** (opencode hung past the 900 s timeout; kilo exits 1 on Windows). The "two consecutive successful E2E workflows" criterion is therefore unproven, not disproven. **2026-10-25 stdin root cause fixed** (`e2f24bb`): `ProcessRuntime.spawn_process` now spawns children with `stdin=asyncio.subprocess.DEVNULL` by default (explicitly overridable), so a non-TTY agent that reads stdin to EOF (`opencode run "<prompt>"`, anomalyco/opencode#52938) can no longer block on the orchestrator's inherited stdin — fail-first regression tests in `tests/test_stdin_spawn_policy.py`. Issue #4 is **not** claimed solved: Runs E/F hung at environment-level execution and that root cause was never confirmed against a live run; the likely mechanism is removed, but the E2E acceptance remains unproven until a real GUI run passes. Unblocks only when the disposable env is rebuilt or the user restarts the chase — no further work in that tree until then |
-| -- | Issue #12 security reviewer pass still owed | The copilot read-only snapshot review ran 2026-10-15 and drove 4 fixes (`2415b25`), 2 findings rejected with file/line evidence. The fcc-claude **security** pass never ran (`fcc-server` down, nothing on `127.0.0.1:8082`; opencode probe produced no output). Rerun it from a machine where `fcc-server` is up before treating `security.py`, the secret prescan, and the gate fail-closed paths as reviewed. Adjudication: `.agents/memory/decisions.md` 2026-10-15. Roadmap D8 is the standing policy for this |
+| -- | Issue #4 end-to-end acceptance stays BLOCKED on the disposable environment | Issue #4 was **closed 2026-12-11**: the two code gaps it identified are on `main`. The remaining GUI end-to-end acceptance (two consecutive successful real-GUI workflows) is blocked on a rebuilt disposable environment and is tracked as separate follow-up, not this issue. Historical detail is in `.agents/memory/archive/` and `decisions.md` |
+| -- | Security reviewer pass still owed (Issue #12 is closed) | The copilot read-only snapshot review ran 2026-10-15 and drove 4 fixes (`2415b25`), 2 findings rejected with file/line evidence. The fcc-claude **security** pass never ran (`fcc-server` down, nothing on `127.0.0.1:8082`; opencode probe produced no output). Rerun it from a machine where `fcc-server` is up before treating `security.py`, the secret prescan, and the gate fail-closed paths as reviewed. Adjudication: `.agents/memory/decisions.md` 2026-10-15. Roadmap D8 is the standing policy for this |
 | -- | `dist/AgentOps.exe` rebuild cadence | `agentops/dist/AgentOps.exe` was rebuilt 2026-12-08 13:31 (49,631,410 bytes, git-ignored), so it now postdates the Oct 13 review-verdict gate work the old row said it lacked. Uncommitted agentops changes dated 2026-12-10 are newer than the binary, and D6 (rebuild cadence) is still undecided - rebuild + archive-inspect before shipping |
 
 ## AgentOps -- held / requires decision
@@ -42,7 +46,7 @@
 |---|---|
 | ROOT-033 -- Windows termination classification | No Windows termination contract exists. Do not implement the high-bit heuristic. Needs an explicit platform decision first |
 | D3 -- diff viewer implementation (`git diff` shell-out vs bundled parser) | Gates the C1 diff viewer. Roadmap recommends shell-out first, but no decision is recorded in `decisions.md` |
-| D5 follow-up -- GitHub Actions under the local-only repo policy | CI itself shipped at `2cb2413` (5 path-filtered workflows); what remains undecided is whether it should **gate** PRs, which needs a user decision on secrets/auth |
+| D5 follow-up -- GitHub Actions under the local-only repo policy | CI itself shipped at `2cb2413`; the repository now has 16 workflows (12 product test workflows, the `obsidian-sync` tool workflow, evidence, repo-wide ruff/format, and secret-scan). What remains undecided is whether it should **gate** PRs, which needs a user decision on secrets/auth |
 | D6 -- exe rebuild cadence after each Track A milestone vs batched | standing constraint, unresolved; see the `dist/AgentOps.exe` rebuild-cadence row above for its current consequence |
 
 ## Universal-game-agent -- open
@@ -105,8 +109,8 @@ backlog item and must not be picked up as ordinary work.
 The app work is done and `QR Generator Beta 1.0.0` is published. The product code needs
 nothing further. See `.agents/memory/project.md` (2026-10-09, "QR Generator public
 repository + zero-budget launch"). The public repo is `angasko-12345/qr-generator`
-(working copy `D:/admin/code/qr-generator-public`, local `5ab0655` and **1 commit behind**
-`origin/main` at `6ce9619`).
+(working copy `D:/admin/code/qr-generator-public`, local `0b558ae` equal to
+`origin/main`).
 
 | ID | Item | Evidence |
 |---|---|---|
@@ -144,9 +148,9 @@ repository + zero-budget launch"). The public repo is `angasko-12345/qr-generato
   2026-10-19 ai-token-tracker data audit are all complete. Their history is in
   `.agents/memory/project.md`.
 - **PR #21 merged 2026-10-20 (`4d1c933`, merge commit, not squash).** `fix/codex-args-paths-shadowing`
-  was synced onto `main` at `c825a1b` by merge `ac7cae9`, re-measured (`tools/evidence/generate.py`
-  in a clean clone: agentops 831 pass / 4 skipped, UGA 498 / 1, mini-llm 252 / 1,
-  ai-token-tracker 52 / 0), and the regenerated evidence was committed as `c34f4d7`. Landed:
+  was synced onto `main` at `c825a1b` by merge `ac7cae9`, re-measured with
+  `tools/evidence/generate.py` in a clean clone, and the regenerated evidence was committed
+  as `c34f4d7`. Current measured counts live only in `.agents/evidence/verification.json`. Landed:
   Codex runs `codex exec --sandbox workspace-write` with no `--approve-for-me` in the bundled
   args, and `resource_path` no longer lets a directory, empty file, or unparseable file shadow
   the bundled `agents.yaml`. `main` at `4d1c933` has the same tree as the tested head `c34f4d7`,

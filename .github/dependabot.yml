@@ -1,5 +1,7 @@
 # Weekly dependency updates. Minor and patch bumps arrive as one grouped PR per
-# ecosystem and directory; major bumps stay separate so each gets its own review.
+# ecosystem and directory; major bumps stay separate so each gets its own review,
+# except /small-projects/r-agi, where CI installs and tests the full requirements
+# set, so its majors are grouped and rate-limited instead of reviewed one by one.
 # universal-game-agent and tiktok-slop-factory are deliberately not listed yet:
 # UGA has a draft PR stack in flight, and slop-factory's home is undecided.
 version: 2
@@ -48,14 +50,22 @@ updates:
     directory: "/small-projects/r-agi"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
     groups:
       minor-and-patch:
         update-types: ["minor", "patch"]
+      major:
+        update-types: ["major"]
 
   - package-ecosystem: "pip"
     directory: "/small-model-fleet"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     groups:
       minor-and-patch:
         update-types: ["minor", "patch"]
@@ -84,6 +94,8 @@ updates:
       - dependency-name: "expo"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "expo-*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "@expo/*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "jest-expo"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]

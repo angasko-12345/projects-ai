@@ -22,6 +22,8 @@
 | `projects\universal-game-agent` | Python RL product | Independent product in the main monorepo | `project.md#product-index`; evidence |
 | `projects\small-projects\mini-llm` | Python/PyTorch product | Independent product in the main monorepo | `project.md#product-index`; evidence |
 | `projects\ai-token-tracker` | Python/SQLite product | Independent product in the main monorepo | `project.md#product-index`; evidence |
+| `projects\small-projects\agent-bridge` | Python stdlib/SQLite bridge | Independent product in the main monorepo | `project.md#product-index`; `small-projects/agent-bridge/AGENTS.md` |
+| `projects\small-model-fleet` | Python model-training research pipeline | Independent product in the main monorepo | `project.md#product-index` |
 | `projects\qr-generator` | Expo/React Native application | Product in the main monorepo; public distribution is a separate repository | `project.md#qr-generator` |
 | `projects\tiktok-slop-factory` | Python/FFmpeg video pipeline | Independent product in the main monorepo | `project.md#product-index`; evidence |
 | `projects\history-yt` | Python YouTube pipeline | Product in the main monorepo | `history-yt.md` |
@@ -33,8 +35,7 @@
 |---|---|---|---|
 | `projects\youtube-niche-scan` | Python standard-library research tool | Research artifact in the main monorepo; read-only YouTube API use | `side-workspaces.md#youtube-niche-scan` |
 | `projects\small-projects\verytinyllm` | Small Python experiment | Experimental directory in the main monorepo | `side-workspaces.md#verytinyllm` |
-| `projects\small-projects\privacy_audit_tool` | Small utility | Inactive utility in the main monorepo | `project.md#support-directories` |
-| `projects\kaggle-llm` | Empty directory | Not a project; no active content | `side-workspaces.md#kaggle-llm` |
+| `projects\small-projects\privacy_audit_tool` | Small utility | Active utility in the main monorepo | `project.md#support-directories` |
 
 ## Related repositories
 
@@ -47,7 +48,6 @@
 
 | Path | Type | Relationship | Authoritative memory |
 |---|---|---|---|
-| `D:\admin\code\shorts` | Non-Git workspace | Independent vertical-video engine and projects | `side-workspaces.md#shorts` |
 | `D:\admin\code\outreach` | Non-Git workspace | Independent manual outreach workspace | `side-workspaces.md#outreach` |
 
 ## Support directories

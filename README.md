@@ -5,7 +5,7 @@ Each folder is a self-contained project with its own README, dependencies and te
 
 AgentOps, Universal Game Agent, mini-llm and AI Token Tracker are the four Python products measured in `.agents/evidence/verification.json`. Every product with a test suite has a CI workflow; TikTok Slop Factory is deliberately left out of the evidence file (its real FFmpeg renders make re-measuring expensive), and QR Generator is a Node app outside that file.
 
-Everything here runs on your own machine: no accounts, no hosted backend, and no telemetry unless a project says otherwise.
+The products run on your own machine: there is no hosted backend of ours and no telemetry. Some products need third-party accounts or APIs — Google Play Billing, YouTube upload and the YouTube Data API, Kaggle, Gemini — and each project README says what it needs.
 
 A complete, verified catalog of every project lives in [PROJECTS.md](PROJECTS.md) and
 [`project-index.json`](project-index.json). Independent repositories and local-only
@@ -63,7 +63,7 @@ See each project's README for full setup, configuration and tests.
 
 ```powershell
 python tasks.py list                    # products and the exact commands behind them
-python tasks.py test agentops           # unit suite + acceptance_test.py
+python tasks.py test agentops           # unit suite + tests/acceptance_test.py
 python tasks.py test all                # every Python product's suite
 python tasks.py lint                    # ruff check . with the repo-wide config
 python tasks.py format-check mini-llm   # ruff format --check on one product
@@ -87,26 +87,29 @@ small-projects/         mini-llm, privacy audit tool, r-agi, agent-bridge, veryt
 archive/                Unmaintained standalone files (Cube Timer, quickscripts)
 tools/evidence/         Verification-evidence tooling used by CI
 tools/obsidian-sync/    One-way agent-memory mirror to Obsidian
-rojo/ride-a-noob/       Separate nested Git repository (Rojo Roblox project)
 .agents/                Agent instructions, plans and verification records
 tasks/                  Active-task slot (or pointer) + after-task procedure; live queue: .agents/pending_tasks.md
 .agents/memory/archive/ Completed task records, preserved verbatim and searchable
 AGENTS.md, pi_AGENTS.md Root instruction shims (canonical copies live in .agents/)
-acceptance_test.py      AgentOps acceptance tests from Issue #4
+agentops/tests/         AgentOps unit tests and the Issue #4 acceptance scenarios
 tasks.py                Dev entrypoint: test / lint / evidence per product
-.github/workflows/      Sixteen CI workflows: a test suite for every product, plus repo-wide ruff and format checks, the evidence checker and the secret scan
+.github/workflows/      Sixteen CI workflows: 12 product test workflows, the obsidian-sync tool workflow, the evidence checker, repo-wide ruff and format checks, and the secret scan
 ```
+
+`rojo/ride-a-noob/` is a separate nested Git repository, gitignored in this
+monorepo; see [Independent repositories](#independent-repositories).
 
 ## How work gets verified
 
-Changes are developed with coding agents, then checked before they're trusted. Test suites for every product run in CI — AgentOps, Universal Game Agent, mini-llm and AI Token Tracker on Python 3.11, plus TikTok Slop Factory, QR Generator, the Privacy Audit Tool, history-yt, YouTube niche-scan, R-AGI and Small Model Fleet in their own jobs — and `tools/evidence/` records which commands ran and whether they passed in `.agents/evidence/verification.json` for the four measured products. A change isn't done until its tests pass and the evidence is regenerated. Test counts are not quoted in this README — they live in the evidence file.
+Changes are developed with coding agents, then checked before they're trusted. Test suites for every product run in CI — AgentOps, Universal Game Agent, mini-llm and AI Token Tracker on Python 3.11, plus TikTok Slop Factory, QR Generator, the Privacy Audit Tool, history-yt, YouTube niche-scan, R-AGI, Small Model Fleet and Agent Bridge in their own jobs — and `tools/evidence/` records which commands ran and whether they passed in `.agents/evidence/verification.json` for the four measured products. A change isn't done until its tests pass and the evidence is regenerated. Test counts are not quoted in this README — they live in the evidence file.
 
 ## Roadmap
 
 Planned work is tracked in [Issues](https://github.com/angasko-12345/projects-ai/issues). Highlights:
 
-- AgentOps: finishing the autonomous coding-loop MVP ([#4](https://github.com/angasko-12345/projects-ai/issues/4))
+- Repo assessment: the built-but-unwired gaps and next steps ([#2](https://github.com/angasko-12345/projects-ai/issues/2))
 - AI Token Tracker: per-account limit warnings and session handoff notes ([#13](https://github.com/angasko-12345/projects-ai/issues/13))
+- QR Generator: local-business lead finder for Bacoor/Cavite ([#14](https://github.com/angasko-12345/projects-ai/issues/14))
 - Universal Game Agent: PPO on a live browser game ([#15](https://github.com/angasko-12345/projects-ai/issues/15))
 - Privacy Audit Tool: a recurring-charge scan from bank statements ([#16](https://github.com/angasko-12345/projects-ai/issues/16))
 
