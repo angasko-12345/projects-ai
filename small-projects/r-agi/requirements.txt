@@ -9,7 +9,7 @@ sympy>=1.12              # Symbolic mathematics
 matplotlib>=3.7          # Graph plotting (rendered locally to PNG)
 psutil>=5.9              # System diagnostics
 pypdf>=4.0               # PDF text extraction
-pyttsx3>=2.90            # Offline text-to-speech (Windows SAPI5)
+pyttsx3>=2.99            # Offline text-to-speech (Windows SAPI5)
 pytest>=8.0              # Automated tests
 
 # ---------------------------------------------------------------------------
