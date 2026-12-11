@@ -7,7 +7,7 @@
 PySide6>=6.6,<7          # Desktop UI toolkit
 sympy>=1.14.0              # Symbolic mathematics
 matplotlib>=3.11.2          # Graph plotting (rendered locally to PNG)
-psutil>=5.9              # System diagnostics
+psutil>=7.2.2            # System diagnostics
 pypdf>=7.3.0             # PDF text extraction
 pyttsx3>=2.99            # Offline text-to-speech (Windows SAPI5)
 pytest>=8.0              # Automated tests
