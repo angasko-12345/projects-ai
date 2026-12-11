@@ -7,8 +7,8 @@ duplicates as rejections with reason ``"duplicate"`` (``smf_data_v4.py:415``),
 while adapters record ``"malformed_row"`` (parse) and ``"invalid_args"``
 (schema) rejections.  A manifest consumer reads the zeros as measured quality.
 
-EXPECTED TO FAIL until the product code is fixed: every check asserts the
-intended behaviour, not the current one.
+These checks pin behavior that the product code now implements; they fail
+if that behavior regresses.
 
 Standalone harness script (see tools/run_local_tests.py); no network, no GPU.
 """
@@ -48,7 +48,7 @@ check("rejections are visible in the report", quality["rejected"] == 3 and
       quality["rejection_reasons"] == {"duplicate": 1, "malformed_row": 1, "invalid_args": 1},
       quality["rejection_reasons"])
 check("duplicate_rate reflects duplicate rejections",
-      quality["duplicate_rate"] > 0, quality["duplicate_rate"])
+      quality["duplicate_rate"] == 0.25, quality["duplicate_rate"])
 check("parse_failure_rate reflects parse rejections",
       quality["parse_failure_rate"] > 0, quality["parse_failure_rate"])
 check("schema_failure_rate reflects schema rejections",

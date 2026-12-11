@@ -104,8 +104,9 @@ class TestResumeContinuesDataStream(unittest.TestCase):
             pulled.append((kind, [int(i) for i in idxs]))
             return original(dataset, idxs)
 
-        with mock.patch.object(TokenDataset, "fetch_windows", spy), contextlib.redirect_stdout(
-            io.StringIO()
+        with (
+            mock.patch.object(TokenDataset, "fetch_windows", spy),
+            contextlib.redirect_stdout(io.StringIO()),
         ):
             train(cfg, resume_from=resume_from, stride=1, device_spec="cpu")
         return [idxs for kind, idxs in pulled if kind == "train"]

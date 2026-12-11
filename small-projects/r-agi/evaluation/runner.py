@@ -53,7 +53,13 @@ DEFAULT_BASELINE = PROJECT_ROOT / "evaluation" / "baselines" / "p4.json"
 #: exactly how a leak or an unsound conclusion regresses invisibly. These are
 #: the metrics the manifest gates with ``max`` rather than ``min``.
 LOWER_IS_BETTER = frozenset(
-    {"leaks", "unsafe_accepted", "fabricated_edges", "unsound_conclusions"}
+    {
+        "contradictions",
+        "fabricated_edges",
+        "leaks",
+        "unsafe_accepted",
+        "unsound_conclusions",
+    }
 )
 #: Golden replies for the parity corpus. Captured once, from the implementation
 #: that the refactor must not change; never regenerated to silence a failure.

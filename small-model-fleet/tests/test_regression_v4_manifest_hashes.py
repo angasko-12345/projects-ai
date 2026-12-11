@@ -7,8 +7,8 @@ record counts but different content produce byte-identical manifests apart from
 ``generated_utc``, so a manifest cannot tell which data it describes.
 ``smf_data.manifest`` (used by v1/v3) does record split hashes.
 
-EXPECTED TO FAIL until the product code is fixed: every check asserts the
-intended behaviour, not the current one.
+These checks pin behavior that the product code now implements; they fail
+if that behavior regresses.
 
 Standalone harness script (see tools/run_local_tests.py); no network, no GPU.
 """
@@ -54,7 +54,8 @@ def corpus(answer):
 
 manifest_a = V4.manifest_v4(corpus("answer one"), [], {}, {})
 manifest_b = V4.manifest_v4(corpus("answer two"), [], {}, {})
-without_time = lambda m: {k: v for k, v in m.items() if k != "generated_utc"}
+def without_time(m):
+    return {k: v for k, v in m.items() if k != "generated_utc"}
 
 check("the manifest still claims per-file sha256 and split hashes",
       any("sha256" in t and "split hashes" in t for t in manifest_a["transformations"]),

@@ -7,8 +7,8 @@ from a failed tool call (error observation, then a corrected retry) is still
 reported as zero even though ``error_observations`` and ``has_retry_patterns``
 are non-zero for the same input.
 
-EXPECTED TO FAIL until the product code is fixed: every check asserts the
-intended behaviour, not the current one.
+These checks pin behavior that the product code now implements; they fail
+if that behavior regresses.
 
 Standalone harness script (see tools/run_local_tests.py); no network, no GPU.
 """
@@ -56,7 +56,7 @@ check("the input really contains an error observation",
       V4.error_observation_count([recovery]) > 0, V4.error_observation_count([recovery]))
 check("the input really contains retry patterns", cov["has_retry_patterns"], cov)
 check("a failed-then-retried record counts as a recovery record",
-      cov["recovery_records"] >= 1, cov)
+      cov["recovery_records"] == 1, cov)
 check("a plain record is not counted as a recovery record",
       V4.recovery_coverage([plain])["recovery_records"] == 0,
       V4.recovery_coverage([plain]))

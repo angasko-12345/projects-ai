@@ -9,7 +9,7 @@ case count is higher than the function count.
 | Metric | Value |
 | --- | --- |
 | Test files | 54 |
-| Test functions | 596 |
+| Test functions | 597 |
 | Parametrized functions | 36 |
 | Production modules | 107 |
 
@@ -32,7 +32,7 @@ case count is higher than the function count.
 | `tests/test_documents.py` | 14 | 2 |
 | `tests/test_errors.py` | 5 | 0 |
 | `tests/test_evaluation_report.py` | 12 | 0 |
-| `tests/test_evaluation_runner.py` | 15 | 0 |
+| `tests/test_evaluation_runner.py` | 16 | 0 |
 | `tests/test_facts.py` | 21 | 1 |
 | `tests/test_feature_flags.py` | 2 | 0 |
 | `tests/test_feedback.py` | 7 | 0 |
@@ -342,6 +342,7 @@ _Tests for the evaluation runner's gate and baseline logic (P0)._
 - `test_default_baseline_covers_every_declared_suite`
 - `test_an_increase_in_a_lower_is_better_metric_is_a_regression`
 - `test_a_decrease_in_a_lower_is_better_metric_is_not_a_regression`
+- `test_a_rise_in_logic_contradictions_is_a_regression`
 - `test_a_metric_the_baseline_never_recorded_is_reported`
 - `test_a_suite_the_baseline_never_recorded_is_reported`
 - `test_a_held_out_suite_is_not_compared`

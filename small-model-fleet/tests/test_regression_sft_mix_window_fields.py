@@ -12,8 +12,8 @@ The check is a contract test: a real windowed example is produced at runtime
 with the offline fake tokenizer, and the field names read from ``ex`` in the
 builder source are extracted with AST (both ``ex.get("k")`` and ``ex["k"]``).
 
-EXPECTED TO FAIL until the product code is fixed: every check asserts the
-intended behaviour, not the current one.
+These checks pin behavior that the product code now implements; they fail
+if that behavior regresses.
 
 Standalone harness script (see tools/run_local_tests.py); no network, no GPU.
 """
