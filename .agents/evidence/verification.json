@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-11T08:08:58+00:00",
-  "commit": "362c01d038fcb7f63e13333fc5b9bf963a5ca148",
+  "generated_at": "2026-12-11T09:30:00+00:00",
+  "commit": "ce89ed056e604a2596dc817d0e2680f23ba86cfa",
   "python": "3.14.7",
   "platform": "Windows 11 (AMD64)",
-  "measured_in": "a clean clone of 362c01d038fc",
+  "measured_in": "a clean clone of ce89ed056e60",
   "clean_checkout": true,
   "command_note": "Every command runs from its own product directory with the interpreter that ran this script. There is no repository-wide test command and these products share no dependencies.",
   "excluded": {
@@ -21,7 +21,7 @@
     {
       "product": "agentops",
       "directory": "agentops",
-      "commit": "362c01d038fcb7f63e13333fc5b9bf963a5ca148",
+      "commit": "ce89ed056e604a2596dc817d0e2680f23ba86cfa",
       "command": [
         "C:\\Python314\\python.exe",
         "-m",
@@ -32,12 +32,12 @@
       ],
       "dirty_paths": [],
       "total": 1477,
-      "duration_seconds": 565.05,
+      "duration_seconds": 496.364,
       "skipped": 10,
       "failures": 0,
       "errors": 0,
       "summary": [
-        "Ran 1477 tests in 565.050s",
+        "Ran 1477 tests in 496.364s",
         "OK (skipped=10)"
       ],
       "result": "pass"
