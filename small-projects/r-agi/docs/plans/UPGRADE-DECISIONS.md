@@ -190,7 +190,7 @@ Consequences worth recording:
   reading, which was CPU contention while the client was being built.
 - **The bundle is committed.** `web/dist` is in the repository so a clone runs the
   web client with no Node toolchain. Rebuilding is `cd web && bun install &&
-  bun run build`.
+  bun run build`; `web/node_modules` stays ignored.
 - **Voice input stays a desktop feature.** The web client can speak a reply
   through the bridge, but it does not record audio; Settings says so instead of
   offering a dead control.

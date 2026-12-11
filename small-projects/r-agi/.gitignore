@@ -14,10 +14,12 @@ __pycache__/
 venv/
 env/
 
-# Web client dependencies and build output (web/dist is built, not committed;
-# the bridge serves an explanatory page until `npm run build` has run)
+# Web client dependencies. web/dist is committed so a clone runs the client
+# without a Node toolchain.
 web/node_modules/
-web/dist/
+# Re-include the built client over the repository root's generic dist/ rule.
+!web/dist/
+!web/dist/**
 
 # Test / tool caches
 .pytest_cache/

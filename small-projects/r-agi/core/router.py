@@ -1253,6 +1253,9 @@ class Router:
             services.knowledge.suggestions(subject or match.subject, limit=3),
             Intent.KNOWLEDGE,
             sentiment,
+            # The reply names the subject the suggestions were computed for,
+            # as the fallback always has; only the queue needs the raw text.
+            display=subject or match.subject,
         )
 
     def _refusal_reply(
@@ -1261,12 +1264,15 @@ class Router:
         suggestions: Sequence[str],
         intent: Intent,
         sentiment: str,
+        *,
+        display: str | None = None,
     ) -> AssistantReply:
         """The one place an uncovered question is refused and queued.
 
         Both the last-resort route and the knowledge route answer with this
         wording; recording in only one of them left the Gaps page empty for the
-        questions users actually type.
+        questions users actually type. ``text`` is what the queue keeps;
+        ``display`` is what the reply echoes when the two differ.
         """
 
         self.services.gaps.record(
@@ -1274,7 +1280,7 @@ class Router:
         )
         return AssistantReply(
             self.services.responses.fallback(
-                text, suggestions=suggestions, sentiment=sentiment
+                display or text, suggestions=suggestions, sentiment=sentiment
             ),
             kind="fallback",
         )

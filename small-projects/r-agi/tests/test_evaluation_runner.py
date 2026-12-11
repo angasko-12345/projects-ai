@@ -81,3 +81,89 @@ def test_brain_suites_do_not_touch_the_project_database(tmp_path: Path) -> None:
         harness.brain.respond("hello", conversation)
     after = project_db.stat().st_mtime if project_db.exists() else None
     assert before == after
+
+
+# -- the default baseline must be able to see every current suite -----------
+def test_default_baseline_covers_every_declared_suite() -> None:
+    import json
+
+    from evaluation.runner import DEFAULT_BASELINE, load_manifest
+
+    manifest = load_manifest(PROJECT_ROOT)
+    baseline = json.loads(DEFAULT_BASELINE.read_text(encoding="utf-8"))
+    missing = sorted(set(manifest["suites"]) - set(baseline.get("metrics", {})))
+    assert missing == [], f"the default baseline cannot detect regressions in: {missing}"
+
+
+# -- comparison must know which direction is better --------------------------
+def test_an_increase_in_a_lower_is_better_metric_is_a_regression() -> None:
+    results = [SuiteResult("knowledge", 10, metrics={"leaks": 3})]
+    baseline = {"metrics": {"knowledge": {"leaks": 0}}}
+    regressions = compare_to_baseline(results, baseline)
+    assert [entry["metric"] for entry in regressions] == ["leaks"]
+
+
+def test_a_decrease_in_a_lower_is_better_metric_is_not_a_regression() -> None:
+    results = [SuiteResult("knowledge", 10, metrics={"leaks": 0})]
+    baseline = {"metrics": {"knowledge": {"leaks": 3}}}
+    assert compare_to_baseline(results, baseline) == []
+
+
+# -- a metric the baseline never recorded cannot pass silently --------------
+def test_a_metric_the_baseline_never_recorded_is_reported() -> None:
+    results = [SuiteResult("knowledge", 10, metrics={"top1": 1.0, "leaks": 0})]
+    baseline = {"metrics": {"knowledge": {"top1": 1.0}}}
+    regressions = compare_to_baseline(results, baseline)
+    assert [entry["metric"] for entry in regressions] == ["leaks"]
+    assert regressions[0]["baseline"] is None
+    assert "missing" in regressions[0]["reason"]
+
+
+def test_a_suite_the_baseline_never_recorded_is_reported() -> None:
+    results = [SuiteResult("reasoning", 1, metrics={"unsound_conclusions": 0})]
+    regressions = compare_to_baseline(results, {"metrics": {}})
+    assert [(entry["suite"], entry["metric"]) for entry in regressions] == [
+        ("reasoning", "unsound_conclusions")
+    ]
+
+
+def test_a_held_out_suite_is_not_compared() -> None:
+    results = [SuiteResult("semantic_holdout", 40, held_out=True)]
+    assert compare_to_baseline(results, {"metrics": {}}) == []
+
+
+# -- a recorded failure must not leave the suite green -----------------------
+def test_math_gate_does_not_pass_when_a_should_answer_case_failed() -> None:
+    from evaluation.runner import run_math
+
+    cases = [
+        {"id": "m.ok", "input": "2 + 2", "expect": {"answer": "4"}},
+        # `@` is not readable mathematics, so the engine refuses it. The case is
+        # not marked `refused`, so the refusal is a failure.
+        {"id": "m.bad", "input": "2 @ 3", "expect": {}},
+    ]
+    result = run_math(cases)
+    _apply_gates(result, {"correctness": {"min": 1.0}, "unsafe_accepted": {"max": 0}})
+    assert result.failures  # the refusal is recorded
+    assert result.status == "fail"
+
+
+# -- one query, one expectation --------------------------------------------
+def test_the_coldest_planet_has_one_expectation_across_the_suites() -> None:
+    from evaluation.runner import load_jsonl
+
+    datasets = PROJECT_ROOT / "evaluation" / "datasets"
+    quality = {
+        case["id"]: case
+        for case in load_jsonl(datasets / "semantic_quality.jsonl")
+    }
+    holdout = {
+        case["id"]: case
+        for case in load_jsonl(datasets / "semantic_holdout.jsonl")
+    }
+    dev, frozen = quality["semq.080"], holdout["semh.010"]
+    assert dev["turns"] == frozen["turns"] == ["which planet is the coldest"]
+    assert dev["expect"]["semantic"] == frozen["expect"]["semantic"], (
+        "the dev set declines this query while the frozen holdout expects the "
+        "semantic layer to claim it; both cannot pass"
+    )

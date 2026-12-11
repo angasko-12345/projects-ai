@@ -1237,16 +1237,6 @@ def tokenizer_preflight_v7(examples: list[dict], tokenizer) -> dict:
 # ---------------------------------------------------------------------------
 
 
-def _session_cap_for(rec: dict, caps: dict) -> int | None:
-    key = source_kind_v7(rec)
-    return caps.get(f"{key}_sessions")
-
-
-def _example_cap_for(example: dict, caps: dict) -> int | None:
-    key = CAP_KEY_BY_DATASET.get(example.get("dataset_id"), "other")
-    return caps.get(f"{key}_examples")
-
-
 def apply_session_caps_v7(records: list[dict], caps: dict) -> tuple[list[dict], list[dict]]:
     """Deterministic per-source session caps plus duplicate record UIDs.
 

@@ -1,4 +1,4 @@
-# CI for ruff check. Runs ruff check across all Python products.
+# CI for ruff check and format check. Runs across all Python products.
 name: ruff-check
 
 on:
@@ -14,12 +14,17 @@ on:
       - 'pyproject.toml'
       - '.github/workflows/ruff.yml'
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: .
@@ -37,3 +42,7 @@ jobs:
         run: pip install ruff==0.17.2
       - name: Run ruff check
         run: ruff check .
+      - name: Run ruff format check
+        # Only the products listed as formatted in pyproject.toml are checked;
+        # the rest are excluded there until their own formatting pass.
+        run: ruff format --check .

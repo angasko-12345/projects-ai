@@ -27,6 +27,11 @@ from design.components import (
 from design.richtext import plain_preview
 
 
+#: Rows the page asks for. ``Database`` has no trash count, so when this many
+#: come back the badge says "100+" rather than pretending it is the total.
+_TRASH_PAGE_LIMIT = 100
+
+
 def _display_title(conversation: Conversation) -> str:
     return conversation.title or "Untitled conversation"
 
@@ -99,6 +104,7 @@ class TrashPage(QWidget):
         self.toasts = toasts
         self.rows: list[TrashRow] = []
         self._total = 0
+        self._capped = False
 
         root = QVBoxLayout(self)
         root.setContentsMargins(
@@ -146,8 +152,9 @@ class TrashPage(QWidget):
     def refresh(self) -> None:
         """Rebuild the rows from the database (the page is opened, not live)."""
 
-        conversations = self.db.trash_conversations()
+        conversations = self.db.trash_conversations(limit=_TRASH_PAGE_LIMIT)
         self._total = len(conversations)
+        self._capped = len(conversations) >= _TRASH_PAGE_LIMIT
 
         self.column.clear()
         self.rows = []
@@ -159,7 +166,9 @@ class TrashPage(QWidget):
             self.rows.append(row)
         self.column.add_stretch()
 
-        self.count_badge.setText(str(self._total))
+        self.count_badge.setText(
+            f"{self._total}+" if self._capped else str(self._total)
+        )
         self.empty_button.setEnabled(self._total > 0)
         self.empty.setVisible(not conversations)
         self.scroll.setVisible(bool(conversations))

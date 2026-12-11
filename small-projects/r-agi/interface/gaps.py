@@ -122,7 +122,9 @@ class GapsPage(QWidget):
         """Rebuild the rows from the store (the page is opened, not live)."""
 
         groups = self.brain.services.gaps.groups()
-        self._total = sum(group.count for group in groups)
+        # The list shows the 50 most frequent groups; the badge counts every
+        # recorded refusal (the store's own total, not the shown rows).
+        self._total = self.brain.services.gaps.total()
 
         self.column.clear()
         self.rows = []

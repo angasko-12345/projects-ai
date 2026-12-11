@@ -6,7 +6,8 @@ labels are fabricated. Nothing is trained.
 
 ## What exists
 
-- `src/smf_data_v7.py`, `src/smf_v7_studio.py` (`smf_data_v7` + `studio/`), `src/smf_data_v8.py`.
+- `src/smf_data_v7.py`, `src/smf_data_v8.py`, and the V7 Studio: `tools/v7_studio.py` plus the
+  `studio/` JavaScript (`docs/V7_HUMAN_STUDIO.md`). There is no `src/smf_v7_studio.py`.
 - `data/controlled_v7/` (`scenarios/`, `submissions/`, `reviews/`, `registry/`, `audit/`,
   `export/`, `license_record.json`, `pilot_plan.json`, `README.md`).
 - Frozen pilot scenarios retained: `s-v7-ask-budget-client`, `s-v7-notool-checksum`,
@@ -18,7 +19,9 @@ labels are fabricated. Nothing is trained.
   proc, fs_move, open_app, no_tool, fs_delete}`, `DEFAULT_FLOORS`, `FLOOR_LABEL_SOURCES`.
 - `data/controlled_v7/export/accepted_demos.jsonl` currently has **0 accepted demos** at last
   measurement; `smf_data_v7.verify_*` + independent validator run in `test_v7_studio.py`
-  (`18/18` local tests pass). `docs/V7_CONTROLLED_AUTHORING.md`, `docs/V7_AUTHORING_KIT.md`,
+  (test results are not restated here - `.agents/evidence/verification.json` is the only
+  current record, and it has no `small-model-fleet` entry yet).
+  `docs/V7_CONTROLLED_AUTHORING.md`, `docs/V7_AUTHORING_KIT.md`,
   `docs/V7_HUMAN_STUDIO.md`.
 
 ## Required next human-authoring scenarios (prepared; not started; nothing fabricated)

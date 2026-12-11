@@ -1,5 +1,9 @@
 # Proposed SFT v4 training corpus
 
+> **Superseded (2026-12-10).** This 2026-11-21 proposal predates the V6/Phase 12 corpus. The
+> current data policy is `SMF_DATASET_POLICY_V1.md` and the current corpus status is in
+> `DATASET_INVENTORY.md` / `PROJECT_STATUS.md`. Kept for history; do not treat it as current.
+
 Date: 2026-11-21. This is a data-only proposal. No GPU job or kernel push is proposed.
 
 ## Base corpus
@@ -19,9 +23,16 @@ Date: 2026-11-21. This is a data-only proposal. No GPU job or kernel push is pro
 | `TMaxxx/agent-task-terminal-lego-15k-v1.1` | 2,000 | Apache-2.0 | Terminal tool selection, structured args, multi-step |
 | `nvidia/Nemotron-RL-Agentic-Terminal-Pivot-v1` | 500 | CC-BY-4.0 | Terminal decision points, tool selection |
 | `markov-ai/computer-use` | 500 | CC-BY-NC-4.0 | Real computer-use trajectories; non-commercial only |
-| `Adorg/ToolBench` | 500 | Apache-2.0 | General tool-use base, multi-step |
+| `Adorg/ToolBench` | 500 | Apache-2.0 (disputed - see `DATASET_REGISTRY.md`) | General tool-use base, multi-step |
 
 ## Target V4 composition
+
+> **Unresolved arithmetic (flagged 2026-12-10).** The numbers below cannot all be honoured:
+> base 6,322 + additions 6,000 = 12,322, but the Total row says 7,500, and the category rows
+> sum to 10,800. No note in this file (or in the V4 evidence it cites) says that the additions
+> are a pool to sample from, or that the category rows are overlapping multi-label targets -
+> either would explain the difference, but neither is documented. Treat the per-category
+> targets as aspirations, not a buildable composition, until the author reconciles them.
 
 | Category | Target | Notes |
 |---|---:|---|
@@ -67,7 +78,9 @@ Date: 2026-11-21. This is a data-only proposal. No GPU job or kernel push is pro
 - Terminal tasks: `TMaxxx/agent-task-terminal-lego-15k-v1.1`, Apache-2.0.
 - Terminal decisions: `nvidia/Nemotron-RL-Agentic-Terminal-Pivot-v1`, CC-BY-4.0.
 - Computer use: `markov-ai/computer-use`, CC-BY-NC-4.0.
-- ToolBench: `Adorg/ToolBench`, Apache-2.0.
+- ToolBench: `Adorg/ToolBench`, Apache-2.0 **claimed here but recorded as "none declared" /
+  REJECT in `DATASET_REGISTRY.md`, with no entry in `dataset_decisions.json`** - do not ingest
+  until that is resolved.
 
 ## Expected improvements
 

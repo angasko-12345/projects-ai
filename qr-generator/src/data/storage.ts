@@ -1,7 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import type { AppSettings, HistoryEntry, QrType, SavedCode } from '../types';
-import { DEFAULT_SETTINGS } from '../types';
+import type {
+  AppSettings,
+  HistoryEntry,
+  QrAppearance,
+  QrDraft,
+  QrType,
+  SavedCode,
+  WifiFields,
+} from '../types';
+import { DEFAULT_APPEARANCE, DEFAULT_SETTINGS } from '../types';
 
 const SETTINGS_KEY = '@qrgen:v1:settings';
 const SAVED_KEY = '@qrgen:v1:saved';
@@ -13,7 +21,97 @@ export function makeId(): string {
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
 
-async function readList<T>(key: string): Promise<T[]> {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isQrType(value: unknown): value is QrType {
+  return value === 'text' || value === 'url' || value === 'email' || value === 'phone' || value === 'wifi';
+}
+
+function isWifiFields(value: unknown): value is WifiFields {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    typeof value.ssid === 'string' &&
+    typeof value.password === 'string' &&
+    (value.security === 'wpa' || value.security === 'wep' || value.security === 'none') &&
+    typeof value.hidden === 'boolean'
+  );
+}
+
+function isDraft(value: unknown): value is QrDraft {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    isQrType(value.type) &&
+    typeof value.text === 'string' &&
+    typeof value.url === 'string' &&
+    typeof value.email === 'string' &&
+    typeof value.phone === 'string' &&
+    isWifiFields(value.wifi)
+  );
+}
+
+function isAppearance(value: unknown): value is QrAppearance {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    typeof value.foreground === 'string' &&
+    typeof value.background === 'string' &&
+    (value.style === 'square' || value.style === 'rounded' || value.style === 'dots') &&
+    (value.logoUri === null || typeof value.logoUri === 'string')
+  );
+}
+
+// Stored JSON can be hand-edited or written by an older schema, so entries are
+// checked before they reach the UI. An entry without a usable draft cannot be
+// loaded at all; a saved code with an invalid appearance keeps its content and
+// falls back to the default look.
+function asSavedCode(value: unknown): SavedCode | null {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'string' ||
+    typeof value.createdAt !== 'number' ||
+    !Number.isFinite(value.createdAt) ||
+    !isDraft(value.draft)
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    createdAt: value.createdAt,
+    label: typeof value.label === 'string' ? value.label : '',
+    draft: value.draft,
+    appearance: isAppearance(value.appearance) ? value.appearance : DEFAULT_APPEARANCE,
+  };
+}
+
+function asHistoryEntry(value: unknown): HistoryEntry | null {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'string' ||
+    typeof value.createdAt !== 'number' ||
+    !Number.isFinite(value.createdAt) ||
+    !isQrType(value.type) ||
+    !isDraft(value.draft)
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    createdAt: value.createdAt,
+    type: value.type,
+    label: typeof value.label === 'string' ? value.label : '',
+    payload: typeof value.payload === 'string' ? value.payload : '',
+    draft: value.draft,
+  };
+}
+
+async function readList<T>(key: string, parseEntry: (value: unknown) => T | null): Promise<T[]> {
   const raw = await AsyncStorage.getItem(key);
   if (!raw) {
     return [];
@@ -22,7 +120,9 @@ async function readList<T>(key: string): Promise<T[]> {
   if (!Array.isArray(parsed)) {
     throw new Error(`Stored list ${key} is not an array.`);
   }
-  return parsed as T[];
+  return parsed
+    .map(parseEntry)
+    .filter((entry): entry is T => entry !== null);
 }
 
 async function writeList(key: string, entries: unknown[]): Promise<void> {
@@ -59,7 +159,7 @@ export async function saveSettings(settings: AppSettings): Promise<void> {
 }
 
 export function loadSavedCodes(): Promise<SavedCode[]> {
-  return readList<SavedCode>(SAVED_KEY);
+  return readList(SAVED_KEY, asSavedCode);
 }
 
 export function writeSavedCodes(entries: SavedCode[]): Promise<void> {
@@ -67,12 +167,18 @@ export function writeSavedCodes(entries: SavedCode[]): Promise<void> {
 }
 
 export async function loadHistory(): Promise<HistoryEntry[]> {
-  const entries = await readList<HistoryEntry>(HISTORY_KEY);
+  const entries = await readList(HISTORY_KEY, asHistoryEntry);
   // Older app versions automatically retained Wi-Fi payloads (including
   // passwords). Remove those on upgrade before exposing history to the UI.
   const safeEntries = entries.filter((entry) => entry.type !== 'wifi');
   if (safeEntries.length !== entries.length) {
-    await writeList(HISTORY_KEY, safeEntries);
+    try {
+      await writeList(HISTORY_KEY, safeEntries);
+    } catch (error) {
+      // The in-memory history is already purged; a failed write must not hide
+      // the readable entries from the user.
+      console.warn('Could not persist the Wi-Fi history purge.', error);
+    }
   }
   return safeEntries;
 }

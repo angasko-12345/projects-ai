@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { EMPTY_DRAFT, DEFAULT_SETTINGS, type HistoryEntry } from '../types';
+import { EMPTY_DRAFT, DEFAULT_APPEARANCE, DEFAULT_SETTINGS, type HistoryEntry } from '../types';
 import {
   HISTORY_LIMIT,
   loadHistory,
@@ -105,6 +105,46 @@ describe('saved codes persistence', () => {
     await expect(AsyncStorage.getItem('@qrgen:v1:saved')).resolves.toBe('[');
   });
 
+  it('does not hand the load path an entry without a draft (reproducer)', async () => {
+    // Valid JSON, but not a SavedCode: no `draft` (older schema or hand-edited data).
+    await AsyncStorage.setItem(
+      '@qrgen:v1:saved',
+      JSON.stringify([{ id: 'broken', createdAt: 1, label: 'broken', appearance: {} }]),
+    );
+    const codes = await loadSavedCodes();
+    // App.tsx handleLoadSaved:372 does `{ ...code.draft, wifi: { ...code.draft.wifi } }` on press.
+    expect(() =>
+      codes.forEach((code) => ({ ...code.draft, wifi: { ...code.draft.wifi } })),
+    ).not.toThrow();
+  });
+
+  it('keeps valid saved codes when a sibling entry is malformed', async () => {
+    const valid = {
+      id: 'ok',
+      createdAt: 2,
+      label: 'ok',
+      draft: EMPTY_DRAFT,
+      appearance: DEFAULT_APPEARANCE,
+    };
+    await AsyncStorage.setItem(
+      '@qrgen:v1:saved',
+      JSON.stringify([{ id: 'broken', createdAt: 1, label: 'broken', appearance: {} }, valid]),
+    );
+    await expect(loadSavedCodes()).resolves.toEqual([valid]);
+  });
+
+  it('keeps a saved code with a valid draft when only its appearance is malformed', async () => {
+    await AsyncStorage.setItem(
+      '@qrgen:v1:saved',
+      JSON.stringify([
+        { id: 'ok', createdAt: 1, label: 'ok', draft: EMPTY_DRAFT, appearance: { foreground: 42 } },
+      ]),
+    );
+    const [code] = await loadSavedCodes();
+    expect(code.draft).toEqual(EMPTY_DRAFT);
+    expect(code.appearance).toEqual(DEFAULT_APPEARANCE);
+  });
+
   it('propagates a storage read failure so callers do not overwrite unread data', async () => {
     jest.mocked(AsyncStorage.getItem).mockRejectedValueOnce(new Error('read failed'));
     await expect(loadSavedCodes()).rejects.toThrow('read failed');
@@ -113,5 +153,37 @@ describe('saved codes persistence', () => {
   it('propagates write failures so the UI can avoid reporting persistence success', async () => {
     jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('disk full'));
     await expect(writeSavedCodes([])).rejects.toThrow('disk full');
+  });
+});
+
+describe('history load robustness (reproducers)', () => {
+  it('drops entries that are not objects and keeps the readable ones', async () => {
+    await AsyncStorage.setItem(
+      '@qrgen:v1:history',
+      JSON.stringify([null, 'junk', 42, entry('ordinary')]),
+    );
+    await expect(loadHistory()).resolves.toEqual([entry('ordinary')]);
+  });
+
+  it('does not hand the history load path an entry without a draft', async () => {
+    // Valid JSON array, but the entry has no `draft` object.
+    await AsyncStorage.setItem(
+      '@qrgen:v1:history',
+      JSON.stringify([{ id: 'broken', createdAt: 1, type: 'text', label: 'broken', payload: 'x' }]),
+    );
+    const entries = await loadHistory();
+    // App.tsx handleLoadHistory:379 does `{ ...entry.draft, wifi: { ...entry.draft.wifi } }`.
+    expect(() =>
+      entries.forEach((item) => ({ ...item.draft, wifi: { ...item.draft.wifi } })),
+    ).not.toThrow();
+  });
+
+  it('still returns readable history when the Wi-Fi purge write fails', async () => {
+    await AsyncStorage.setItem(
+      '@qrgen:v1:history',
+      JSON.stringify([entry('ordinary'), { ...entry('wifi'), type: 'wifi' }]),
+    );
+    jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('disk full'));
+    await expect(loadHistory()).resolves.toEqual([entry('ordinary')]);
   });
 });

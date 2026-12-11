@@ -24,9 +24,6 @@ STAGE_ORDER = [
     "uploaded",
 ]
 
-# Backward-compatible alias for callers that imported STAGES.
-STAGES = STAGE_ORDER
-
 # Stages reachable only after script approval.
 POST_SCRIPT_GATE = STAGE_ORDER[STAGE_ORDER.index("approved_script"):]
 

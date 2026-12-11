@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from engines.reasoning.engine import Reasoner
 from engines.reasoning.explain import describe_derivation, trace_steps
-from engines.reasoning.model import Derivation, NumericOrderRule, Rule, TypedFact
+from engines.reasoning.model import Derivation, Rule, TypedFact
 from engines.reasoning.query import ReasoningAnswer, ReasoningEngine
 from engines.reasoning.store import FactStore
 from engines.reasoning.unify import substitute, unify
@@ -17,7 +17,6 @@ from engines.reasoning.unify import substitute, unify
 __all__ = [
     "Derivation",
     "FactStore",
-    "NumericOrderRule",
     "Reasoner",
     "ReasoningAnswer",
     "ReasoningEngine",

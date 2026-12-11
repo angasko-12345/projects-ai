@@ -16,7 +16,7 @@ import pytest
 from core.brain import Brain
 from database.database import Database
 from engines.knowledge import CURATED_ENTRIES
-from engines.knowledge_overrides import apply_overrides, preview_override
+from engines.knowledge_overrides import apply_overrides
 from engines.knowledge_packs import PackError, apply_packs, import_pack, pack_digest
 
 
@@ -123,14 +123,6 @@ def test_a_brain_serves_the_override_and_then_the_original(tmp_path: Path) -> No
         assert restored.text == original.text
     finally:
         brain.db.close()
-
-
-def test_the_preview_shows_a_diff() -> None:
-    curated = _curated("gravity")
-    preview = preview_override(curated, curated.title, "A different body.", "test")
-    assert preview.changed_fields == ("body",)
-    assert "-" in preview.diff and "+" in preview.diff
-    assert "A different body." in preview.diff
 
 
 def test_a_pack_import_validates_before_writing(tmp_path: Path) -> None:

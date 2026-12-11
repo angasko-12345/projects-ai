@@ -59,7 +59,6 @@ DEFAULT_BENCH_SNAPSHOT = os.path.join(P12, "prebuild_snapshot.json")
 ALL_SOURCES = ["openhands", "whitecircle", "open_swe", "swe_hero",
                "terminalbench", "pi_thomas", "codex"]
 DEFAULT_SOURCES = list(ALL_SOURCES)
-REQUIRED_SOURCES = {"openhands", "whitecircle"}
 
 SOURCE_DEFS = {
     "openhands": {
@@ -1115,10 +1114,6 @@ def verify(out_dir: str) -> dict:
             if not ex.get("verified_success"):
                 errors.append(f"finish_not_verified:{uid}")
                 break
-        if ex.get("action_only") and not ex.get("terminal_observation_omitted"):
-            # An action-only record may omit an observation only if the final
-            # call had one; the flag is informational, not a gate.
-            pass
         if ex.get("split") not in ("train", "val"):
             errors.append(f"bad_split:{uid}")
             break

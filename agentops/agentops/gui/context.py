@@ -78,10 +78,6 @@ class AsyncMixin:
         for token in [token for token, entry in self._pending.items() if entry[0] == key]:
             self._pending.pop(token, None)
 
-    def _shutdown_async(self) -> None:
-        self._alive = False
-        self._pending.clear()
-
     def _on_bridge_result(self, token: str, value: object) -> None:
         entry = self._pending.pop(token, None)
         if entry is None or not self._alive:

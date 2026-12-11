@@ -443,9 +443,16 @@ def render_markdown(report: dict[str, Any]) -> str:
     if report.get("regressions"):
         lines += ["", "## Regressions against the baseline", ""]
         for regression in report["regressions"]:
+            label = f"{regression['suite']}.{regression['metric']}"
+            if regression.get("baseline") is None:
+                lines.append(
+                    f"- {label}: not recorded in the baseline "
+                    f"({regression.get('reason', 'missing')})"
+                )
+                continue
+            # No "<" here: for a lower-is-better metric the regression is a rise.
             lines.append(
-                f"- {regression['suite']}.{regression['metric']}: "
-                f"{_format_metric(regression['value'])} < baseline "
+                f"- {label}: {_format_metric(regression['value'])} vs baseline "
                 f"{_format_metric(regression['baseline'])}"
             )
 

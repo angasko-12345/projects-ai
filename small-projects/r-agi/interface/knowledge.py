@@ -298,8 +298,6 @@ class KnowledgePage(QWidget):
         except PackError as error:
             self.maintenance_status.setText(f"Pack refused: {error}")
             return
-        if self.database.get_preference("pack_import_confirmed") is None:
-            self.database.set_preference("pack_import_confirmed", "true")
         self.database.record_pack_file(
             str(target), target.name, pack_digest(target), len(entries)
         )

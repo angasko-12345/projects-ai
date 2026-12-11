@@ -99,7 +99,7 @@ This file owns **AgentOps technical architecture only**. It does not own workspa
 
 ## Integration points
 
-- **Agent Intercom:** working; all four sessions connected and verified 2026-09-12 (`pi-manager`, `codex-builder`, `opencode-arch`, `agy-reviewer`). Canonical message targets: `opencode-arch`, `codex-builder`, `agy-reviewer`. Must not be reinstalled/reconfigured.
+- **Agent Intercom:** working; must not be reinstalled/reconfigured. The collaboration roster and the current message targets are owned by `.agents/team.md` (§ "Intercom targets") - resolve the exact live session with `intercom_list` and never message a remembered name. The 2026-09-12 session list (`pi-manager`, `codex-builder`, `opencode-arch`, `agy-reviewer`) is historical: `codex-builder`, `agy-reviewer`, and `opencode-arch` are retired names and must never be tasked.
 - **Supermemory MCP:** Pi has 0 MCP servers / 0 tools (verified 2026-09-12 via `mcp` status + `supermemory` tool search) — not available to Pi. Availability to Codex / OpenCode / AGY: to be confirmed via Intercom (agents must report yes/no only, never send keys).
 
 ## Agent instruction hierarchy 2026-09-26

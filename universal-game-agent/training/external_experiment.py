@@ -87,12 +87,18 @@ def train_with_window_relaunch(new_trainer, make_env, launch_session,
     trainer = new_trainer()
     histories = []
     while True:
-        cleanup = launch_session()
+        # launch_session is inside the try: a launch that raises after the
+        # trainer (and its env) already exists must still reach a cleanup arm.
+        # cleanup stays None until the launch returns, so the arms below only
+        # release a session that was actually started.
+        cleanup = None
         try:
+            cleanup = launch_session()
             histories.append(trainer.train())
         except _SESSION_ERRORS as exc:
             _close_quietly(trainer.env)
-            cleanup()
+            if cleanup is not None:
+                cleanup()
             if relaunches >= max_relaunches:
                 raise RuntimeError(
                     f"game window lost {relaunches + 1} times; giving up: {exc}") from exc
@@ -106,7 +112,8 @@ def train_with_window_relaunch(new_trainer, make_env, launch_session,
             # the launched game process have to be released here or they
             # outlive the run -- a real window left up, still taking input.
             _close_quietly(trainer.env)
-            cleanup()
+            if cleanup is not None:
+                cleanup()
             raise
         else:
             _close_quietly(trainer.env)

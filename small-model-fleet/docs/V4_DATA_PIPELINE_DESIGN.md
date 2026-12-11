@@ -1,5 +1,9 @@
 # SFT v4 data pipeline design
 
+> **Superseded (2026-12-10).** Historical V4-era design (2026-11-21). The current pipeline is
+> the V6/Phase 12 one described in `SMF_DATASET_POLICY_V1.md` and `DATASET_INVENTORY.md`.
+> Kept for the record.
+
 Date: 2026-11-21.
 
 ## Goals

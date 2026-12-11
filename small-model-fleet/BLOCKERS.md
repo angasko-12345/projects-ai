@@ -1,5 +1,8 @@
 # Blockers and external dependencies
 
+> **Superseded (2026-12-10).** This 2026-11-17 snapshot is kept for history. The current blockers
+> document is `docs/BLOCKERS.md`.
+
 Updated 2026-11-17. Anything here is either waiting on a human or waiting on an external
 system. Everything not listed here is being worked on.
 

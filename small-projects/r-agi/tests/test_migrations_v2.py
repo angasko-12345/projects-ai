@@ -179,3 +179,66 @@ def test_context_state_requires_a_real_conversation(tmp_path: Path) -> None:
             database.save_context_state("missing-conversation", "{}", version=1)
     finally:
         database.close()
+
+
+def test_feedback_does_not_outlive_the_conversation_it_was_left_on(
+    tmp_path: Path,
+) -> None:
+    # `feedback` has no foreign key to `conversations`, so each deletion path
+    # has to erase the rows itself. Soft delete must keep them: the trash is
+    # restorable.
+    database = Database(tmp_path / "feedback-lifecycle.sqlite3")
+    try:
+        kept = database.create_conversation("Kept").id
+        trashed = database.create_conversation("Trashed").id
+        purged = database.create_conversation("Purged").id
+        for conversation_id in (kept, trashed, purged):
+            database.add_feedback(conversation_id, "incorrect", target_key="Gravity")
+
+        def feedback_conversations() -> set[str]:
+            return {record.conversation_id for record in database.list_feedback()}
+
+        database.delete_conversation(trashed)
+        assert feedback_conversations() == {kept, trashed, purged}
+        assert database.restore_conversation(trashed)
+
+        database.delete_conversation(purged)
+        assert database.purge_conversation(purged)
+        assert feedback_conversations() == {kept, trashed}
+
+        # An active conversation cannot be purged, so its feedback stays.
+        assert not database.purge_conversation(kept)
+        assert feedback_conversations() == {kept, trashed}
+
+        database.delete_conversation(trashed)
+        assert database.empty_trash() == 1
+        assert feedback_conversations() == {kept}
+
+        assert database.clear_conversations() == 1
+        assert database.list_feedback() == []
+    finally:
+        database.close()
+
+
+def test_emptying_the_trash_sweeps_feedback_of_missing_conversations(
+    tmp_path: Path,
+) -> None:
+    # A row left behind by an older release (conversation already gone) is an
+    # orphan too; emptying the trash removes every feedback row whose
+    # conversation no longer exists.
+    database = Database(tmp_path / "feedback-orphans.sqlite3")
+    try:
+        trashed = database.create_conversation("Trashed").id
+        database.add_feedback(trashed, "correct", target_key="Tides")
+        database.add_feedback("long-gone", "incorrect", target_key="Gravity")
+        database.delete_conversation(trashed)
+
+        assert database.empty_trash() == 1
+        assert database.list_feedback() == []
+
+        # Even with an empty trash, a dangling row is swept the next time.
+        database.add_feedback("still-gone", "correct", target_key="Tides")
+        assert database.empty_trash() == 0
+        assert database.list_feedback() == []
+    finally:
+        database.close()

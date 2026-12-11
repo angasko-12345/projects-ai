@@ -1,8 +1,13 @@
 # Experiment plan (Phase 8)
 
+> **Superseded (2026-12-10).** This 2026-11-22 plan predates the current policy and training
+> plan. Use `SMF_DATASET_POLICY_V1.md`, `SMF_TRAINING_PLAN.md` and `PROJECT_STATUS.md` as the
+> current sources; the E0-E7 ablations below are historical design.
+
 Generated 2026-11-22. Design of controlled ablations; nothing executed here
-(no GPU). Evidence sources: `v5_manifest.json`, `BEHAVIOR_COVERAGE.md`,
-`DATASET_MIXING_STUDY.md`, `phase-6-research/V2_V3_ROOT_CAUSE.md`.
+(no GPU). Evidence sources: `v5_manifest.json`, `BEHAVIOR_COVERAGE.md` (Phase 8 working
+tree - not tracked in this repository), `DATASET_MIXING_STUDY.md`,
+`phase-6-research/V2_V3_ROOT_CAUSE.md`.
 
 ## Sequencing (important, from V2/V3)
 
@@ -37,11 +42,13 @@ Ordering: E1 → E2 → E5/E6 → E7.
 
 ## Evaluation criteria (must hold; no deployment claims)
 
-- Case success: Δ ≥ +5 pp vs baseline (54.5% → target ≥ 60%) to declare progress.
+- Case success: Δ ≥ +5 pp vs the **original-model baseline** (50.0% → target ≥ 55%) to declare
+  progress. The 54.5% V2 adapter is a fine-tuned result, not a baseline.
 - Tool selection + argument validity + parse validity: track; no regressions >3 pp.
 - **False completion: 0% on-failure patterns from Phase 7** (the V3 lesson).
 - Multi-step and recovery improvements measurable by `BEHAVIOR_COVERAGE.md`
-  deltas (pre vs post).
+  deltas (pre vs post) - that file is a Phase 8 working-tree artifact, not part of this
+  repository.
 
 ## Execution verification (teacher + distillation)
 
@@ -55,7 +62,8 @@ Ordering: E1 → E2 → E5/E6 → E7.
 ## Repro
 
 - `py -3.12 src\hf_discovery.py` (catalog), `py -3.12 tools\build_corpus_v5.py`
-  (corpus), `py -3.12 tools\phase8_docs.py` (docs).
+  (corpus), `py -3.12 tools\phase8_docs.py` (docs - this script is not present in this
+  repository checkout; the Phase 8 docs were produced in the external working tree).
 - All seeds: `seed=7` for splits; deterministic `--maxdevv-files`, `--thomas-files`
   caps; dataset revisions in `v5_manifest.json`.
 

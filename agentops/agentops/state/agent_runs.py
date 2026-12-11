@@ -282,7 +282,7 @@ class AgentRunMixin:
         status = self._status_value(outcome.status)
         with self._lock:
             row = self.connection.execute(
-                "SELECT status, started_at FROM agent_runs WHERE id = ?", (run_id,)
+                "SELECT status FROM agent_runs WHERE id = ?", (run_id,)
             ).fetchone()
             if row is None:
                 raise KeyError(f"Unknown AgentRun: {run_id}")
@@ -290,8 +290,6 @@ class AgentRunMixin:
             if current in TERMINAL_STATUSES:
                 status = current
             duration = outcome.duration_seconds
-            if duration is None and row["started_at"]:
-                duration = None
             values = {
                 "ended_at": utc_now(),
                 "duration_seconds": duration,

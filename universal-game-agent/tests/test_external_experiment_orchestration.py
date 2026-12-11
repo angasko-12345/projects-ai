@@ -656,6 +656,31 @@ class TestPhaseFailurePropagation(_OrchestrationCase):
         training_env = [e[1] for e in self.events if e[0] == "trainer_built"][0]
         self.assertEqual(training_env.closed, 1, "the training env leaked")
 
+    def test_phase2_launch_failure_closes_the_training_env(self):
+        """A launch that raises must not leak the env built before it.
+
+        ``train_with_window_relaunch`` builds the trainer (and its env) first and
+        calls ``launch_session()`` outside the try, so an exception from the
+        launch never reaches the cleanup arms that close the env.
+        """
+        self._stub_phases()
+        self.eval_reports.append(_eval_report(1.0))
+        wait_attach = _xp.wait_attach
+        attaches = []
+
+        def failing_wait_attach(title, timeout_s=20.0):
+            attaches.append(title)
+            if len(attaches) == 2:  # phase 1 attached; phase 2's window never appears
+                raise RuntimeError("game window did not appear")
+            return wait_attach(title, timeout_s)
+
+        self._patch(wait_attach=failing_wait_attach)
+        with self.assertRaises(RuntimeError):
+            self._run()
+        training_env = [e[1] for e in self.events if e[0] == "trainer_built"][0]
+        self.assertEqual(training_env.closed, 1,
+                         "the phase-2 launch failure leaked the training env")
+
     def test_phase3_failure_stops_the_game_and_marks_the_run_failed(self):
         self._stub_phases()
         error = RuntimeError("final eval died")

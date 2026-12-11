@@ -13,10 +13,16 @@ on:
     paths:
       - "ai-token-tracker/**"
       - ".github/workflows/ai-token-tracker.yml"
+      - ".github/CI.md"
   pull_request:
     paths:
       - "ai-token-tracker/**"
       - ".github/workflows/ai-token-tracker.yml"
+      - ".github/CI.md"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -24,6 +30,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -32,6 +39,8 @@ jobs:
         python-version: ["3.10", "3.11"]
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}

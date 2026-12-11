@@ -56,7 +56,6 @@ DEFAULT_SETTINGS: Final[dict[str, Any]] = {
     "document_citations": True,
     "typing_indicator": True,
     "font_scale": 1.0,
-    "active_document_id": 0,
 }
 
 #: Feature flags with their code defaults. Later phases add their own entry here

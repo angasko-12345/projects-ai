@@ -1,5 +1,8 @@
 # Experiment log
 
+> **Superseded (2026-12-10).** This early snapshot is kept for history. The current log is
+> `docs/EXPERIMENT_LOG.md`.
+
 One row per submitted Kaggle run. A row is only written once the kernel exists, so the
 history cannot contain runs that were planned but never executed. `—` means the value is not
 yet available because the run has not finished.

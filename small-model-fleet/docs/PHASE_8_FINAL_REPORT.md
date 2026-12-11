@@ -1,5 +1,9 @@
 # Phase 8 — Final report (real-trajectory + distillation factory)
 
+> **Historical record (2026-12-10).** Phase 8 was superseded by the Phase 12 corpus and the
+> current policy. Its V5 corpus is 99.997% quarantined sources. Current sources:
+> `SMF_DATASET_POLICY_V1.md`, `DATASET_INVENTORY.md`, `PROJECT_STATUS.md`.
+
 Generated 2026-11-22. Mission brief: discover → license → quality → behavior → tool
 mapping → mixing study → distillation design → validation → proposed corpus.
 No GPU, no pushes, no training, no teacher calls (per constraints).
@@ -17,7 +21,8 @@ No GPU, no pushes, no training, no teacher calls (per constraints).
    Adapters: `smf_data_v5.adapt_pi_sessions` (thomas + MaxDevv shapes),
    `smf_data_v5.adapt_fable5`. ToolBench excluded: generic API namespace
    (documented in `TOOL_NAMESPACE_COVERAGE.md`).
-4. **Behavior coverage:** `BEHAVIOR_COVERAGE.md` — finish = 0, ask_user = 0
+4. **Behavior coverage:** `BEHAVIOR_COVERAGE.md` (Phase 8 working-tree artifact; not tracked
+   in this repository) — finish = 0, ask_user = 0
    (GAP documented), multi_step = 1,166, recovery = 1,092, error_obs = 4,033.
 5. **Tool namespace mapping:** `TOOL_NAMESPACE_COVERAGE.md` — 14 PC-agent tools
    with source mappings; `select_range` (thomas) intentionally unmapped.
@@ -34,7 +39,8 @@ No GPU, no pushes, no training, no teacher calls (per constraints).
 10. **Tests:** `tests/test_data_v5.py`, `tests/test_hf_discovery.py` (offline).
 11. **Manifest:** `MANIFEST.sha256`; `recovery_manifest.json` updated (v5).
 12. **Repro:** `py -3.12 src\hf_discovery.py`, `py -3.12 tools\build_corpus_v5.py`,
-    `py -3.12 tools\phase8_docs.py`, `py -3.12 tools\run_local_tests.py`.
+    `py -3.12 tools\phase8_docs.py` (not present in this repository checkout; it lived in the
+    Phase 8 working tree), `py -3.12 tools\run_local_tests.py`.
 
 ## V5 corpus stats (committing to this build)
 

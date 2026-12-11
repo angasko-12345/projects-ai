@@ -19,12 +19,17 @@ on:
       - ".github/workflows/privacy-audit.yml"
       - ".github/CI.md"
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
   tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: small-projects/privacy_audit_tool

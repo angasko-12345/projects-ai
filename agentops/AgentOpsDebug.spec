@@ -1,10 +1,15 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-"""PyInstaller specification for the AgentOps Windows desktop application.
+"""PyInstaller specification for the AgentOps console debug build.
+
+This is the debug companion of ``AgentOps.spec``: it builds
+``AgentOpsDebug.exe`` with ``console=True`` so a terminal stays attached for
+tracebacks and log output. It is not driven by ``scripts/build_windows_exe.py``
+(that script uses ``AgentOps.spec`` only); build it directly with
+``pyinstaller AgentOpsDebug.spec``.
 
 Every path is derived from ``SPECPATH`` (the directory holding this file), so
-the build does not depend on the current working directory and
-``python scripts/build_windows_exe.py`` produces the same bundle from anywhere.
+the build does not depend on the current working directory.
 """
 
 import glob
@@ -60,7 +65,8 @@ exe = EXE(
     upx=False,
     upx_exclude=[],
     runtime_tmpdir=None,
-    # Windowed: double-clicking opens the GUI without a console window.
+    # Console debug build: a console window stays attached so tracebacks and
+    # log output are visible (the opposite of the windowed AgentOps.spec).
     console=True,
     # Last-resort traceback dialog if startup fails outside our own handler.
     disable_windowed_traceback=False,

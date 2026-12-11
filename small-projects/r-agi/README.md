@@ -52,7 +52,7 @@ Built with Python, PySide6, SQLite, SymPy, Matplotlib, psutil, pypdf and pyttsx3
 | Diagnostics | CPU, RAM, disk, Python/OS details, uptime, message counts, capability checks |
 | Interface | Web client (React, vendored shadcn components, monochrome tokens) served from a loopback bridge, plus the PySide6 desktop client: sidebar, conversation history, search, transcript, composer, both themes, interface scaling, empty states |
 | Privacy | No network calls, no telemetry, no accounts, no API keys. Everything lives under `data/` in this folder |
-| Quality | Type hints, docstrings, logging, parameterized SQL, background workers, 651 automated tests |
+| Quality | Type hints, docstrings, logging, parameterized SQL, background workers, an automated pytest suite (see [Testing](#testing)) |
 
 ---
 
@@ -76,7 +76,8 @@ Runtime packages:
 
 Optional, only for microphone input (see [Voice](#voice)): `vosk`, `sounddevice`.
 
-Bun or Node is needed only to rebuild the web client. The built client is
+Bun or Node is needed only to rebuild the web client
+(`cd web && bun install && bun run build`). The built client is
 committed under `web/dist`, so running R-AGI does not require either.
 
 ---
@@ -150,14 +151,15 @@ The desktop window is organised around a collapsible sidebar:
   text. The palette also includes recent conversations.
 - **Recents** lists conversations with relative timestamps. Right-click a row to
   rename or delete it, or use the trash button shown on hover.
-- **Workspace pages** — Chat, Documents, Knowledge, Diagnostics, Settings. The
-  Knowledge page browses all 200 topics with full-text search, tags, related
-  topics, and a one-click **Ask about this** action.
+- **Workspace pages** — Chat, Documents, Knowledge, Gaps, Code, Diagnostics,
+  Trash, Settings. The Knowledge page browses all 200 topics with full-text
+  search, tags, related topics, and a one-click **Ask about this** action.
 - **Theme toggle** in the sidebar footer switches dark/light immediately.
 - The sidebar footer also shows the application version.
 
 Type in the composer and press **Enter** to send, **Shift+Enter** for a new line.
-Replies stream in from a background worker, so the interface stays responsive.
+Replies are generated on a background worker and rendered when complete, so the
+interface stays responsive.
 Use the copy action under any message to put its raw text on the clipboard; when
 text-to-speech is enabled, a speaker action reads the reply aloud.
 
@@ -247,7 +249,7 @@ what is cybersecurity                 → Cybersecurity
 A second curated pack lives in `engines/knowledge_more.py`; the core set and the
 pack are merged into one searchable library. Topics are connected by **curated
 typed relationships** (`related`, `broader`, `narrower`, `causes`, `part_of`,
-`used_for`) in `engines/knowledge_graph.py`: 162 hand-written edges over 191
+`used_for`) in `engines/knowledge_graph.py`: 163 hand-written edges over 190
 topics, walkable to a bounded depth, never inferred from shared vocabulary. The
 **Knowledge** page shows each topic's alternate phrasings, its provenance line
 (`verification · source · updated`), its curated connections and the lexical
@@ -653,8 +655,9 @@ r-agi/
 2. `TaskRunner` runs `Brain.respond()` on a `QThreadPool` worker.
 3. `Brain` stores the user message, classifies intent, and hands the turn to
    `core/router.py`, which walks the documented route table (pending
-   clarification → riddle → facts → semantics → command → one route per intent →
-   fallback) and returns the first reply. The route that answered is recorded on
+   clarification → riddle → facts → relations → reasoning → patch →
+   compositional → semantic → command → one route per intent → fallback) and
+   returns the first reply. The route that answered is recorded on
    the turn; stage timings go into `reply.meta["timings"]` as a diagnostic.
 4. Before intent dispatch, the semantic pipeline tries to claim the message. It
    handles multi-part requests, comparisons, pronoun follow-ups, conversions,
@@ -707,7 +710,8 @@ Run the suite from the project root:
 .venv\Scripts\python.exe -m pytest -q
 ```
 
-Current suite (651 tests):
+Current suite (run `python -m pytest --collect-only -q` for the live case count;
+`docs/index/TEST_INDEX.md` records the measured test surface):
 
 | File | Covers |
 | --- | --- |

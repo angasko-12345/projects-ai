@@ -202,14 +202,6 @@ def split_counts(n_total: int, val_frac: float, context_length: int) -> tuple[in
     return n_train, n_val
 
 
-def split_tokens(
-    ids: np.ndarray, val_frac: float, context_length: int
-) -> tuple[np.ndarray, np.ndarray]:
-    """Hold out the last share of tokens, but never less than one val sample."""
-    n_train, n_val = split_counts(len(ids), val_frac, context_length)
-    return ids[:n_train], ids[n_train:]
-
-
 def split_temp_file(tmp_path: str, train_out: str, val_out: str, n_train: int) -> None:
     """Copy the first n_train IDs to train_out and the rest to val_out, in chunks."""
     itemsize = np.dtype(DTYPE).itemsize

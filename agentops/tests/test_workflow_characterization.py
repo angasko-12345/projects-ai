@@ -741,7 +741,6 @@ class ImportSurfaceTests(unittest.TestCase):
         "retry_policy",
         "run_high_level",
         "validate_workflow_specifications",
-        "verification_evidence",
         "workflow_readiness",
     )
 

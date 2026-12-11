@@ -22,14 +22,6 @@ import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-TOKEN_FIELDS = (
-    "input_tokens",
-    "output_tokens",
-    "cache_read_tokens",
-    "cache_write_tokens",
-    "reasoning_tokens",
-)
-
 # Canonical form is fixed-width so lexicographic order equals chronological order.
 _TS_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 

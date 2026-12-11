@@ -460,16 +460,23 @@ def split_passages(document: CorpusDocument) -> list[Passage]:
         return []
     passages: list[Passage] = []
     page_start = 0
+    line = 1
+    counted_until = 0
     for page_number, page_text in enumerate(text.split(PAGE_BREAK), start=1):
         for piece, offset in _sentence_windows(page_text):
             position = page_start + offset
+            # Sentence offsets only grow, so count the newlines since the
+            # previous passage instead of rescanning the whole prefix: every
+            # character is visited once, not once per sentence.
+            line += text.count("\n", counted_until, position)
+            counted_until = position
             passages.append(
                 Passage(
                     document_id=document.id,
                     document_name=document.name,
                     document_kind=document.kind,
                     page=page_number,
-                    line=text.count("\n", 0, position) + 1,
+                    line=line,
                     text=piece,
                 )
             )

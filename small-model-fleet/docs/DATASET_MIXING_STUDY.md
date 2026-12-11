@@ -1,5 +1,9 @@
 # Dataset mixing and curriculum study (Phase 8)
 
+> **Superseded (2026-12-10).** Historical Phase 8 study on the V5 corpus (whose large sources
+> are now quarantined). Current sources: `SMF_DATASET_POLICY_V1.md` and
+> `SMF_TRAINING_PLAN.md`. Kept for the record.
+
 Generated 2026-11-22. Simulation of the reproducible mixing plans in
 `smf_data_v5.sampling_plans_v5()` against the measured V5 coverage
 (`corpus_stats.json`).
@@ -13,7 +17,7 @@ Generated 2026-11-22. Simulation of the reproducible mixing plans in
 | Error observations | 4,033 | — | plenty |
 | Finish | 0 | ≥ 15 (benchmark needs) | **critical** |
 | Ask_user | 0 | ≥ 3 | **critical** |
-| Verification after write | 0 | ≥ 100 | improving (see `BEHAVIOR_COVERAGE.md`) |
+| Verification after write | 0 | ≥ 100 | improving (see `BEHAVIOR_COVERAGE.md` - Phase 8 working tree, not tracked here) |
 | Destructive/permission obs | 1,413 | ≥ 300 | ok |
 
 (V5 corpus: `v5_manifest.json` — 149,451 records, 140,484 train / 8,967 val,
@@ -47,7 +51,8 @@ Generated 2026-11-22. Simulation of the reproducible mixing plans in
    observation interpretation (single-call examples), or completion behavior.
 3. **Every plan leaves explicit_finish ≈ 0.** Mixing alone cannot fix the completion
    gap — see the Step-0 completion-signal work in `EXPERIMENT_PLAN.md` and
-   `BEHAVIOR_COVERAGE.md` Gaps.
+   `BEHAVIOR_COVERAGE.md` Gaps (`BEHAVIOR_COVERAGE.md` is a Phase 8 working-tree artifact,
+   not part of this repository).
 4. **Terminal is absent from this build** (see Phase 8 additions below).
 
 ## Recommendation

@@ -131,7 +131,15 @@ class FailureMixin:
         category: FailureCategory | str | None = None,
         limit: int = 50,
         offset: int = 0,
+        *,
+        newest_first: bool = False,
     ) -> list[Failure]:
+        """Chronological failure rows, oldest first unless ``newest_first``.
+
+        ``newest_first`` reverses the order (newest created_at, then newest
+        row) so a ``limit=1`` read returns the LATEST failure -- the retry
+        prompt needs the most recent attempt's context, not the first.
+        """
         if not isinstance(limit, int) or not isinstance(offset, int) or limit < 0 or offset < 0:
             raise ValueError("Failure list limit and offset must be non-negative integers.")
         clauses: list[str] = []
@@ -150,7 +158,11 @@ class FailureMixin:
         query = "SELECT * FROM failures"
         if clauses:
             query += " WHERE " + " AND ".join(clauses)
-        query += " ORDER BY created_at, rowid LIMIT ? OFFSET ?"
+        query += (
+            " ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?"
+            if newest_first
+            else " ORDER BY created_at, rowid LIMIT ? OFFSET ?"
+        )
         with self._lock:
             rows = self.connection.execute(query, (*params, limit, offset)).fetchall()
         return [self._failure_from_row(row) for row in rows]

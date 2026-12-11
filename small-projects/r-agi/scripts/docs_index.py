@@ -38,6 +38,43 @@ GENERATOR = "scripts/docs_index.py"
 
 DOCS_DIR = PROJECT_ROOT / "docs" / "index"
 
+# Directories that are never project source. The README tells users to create
+# `.venv` inside the project, so its site-packages would otherwise be indexed;
+# `data/` holds the database, logs and scratch files written at runtime; the
+# rest are caches, build output and installed dependencies.
+NON_SOURCE_DIRECTORIES = frozenset(
+    {
+        "__pycache__",
+        ".git",
+        ".venv",
+        "venv",
+        "env",
+        "site-packages",
+        "node_modules",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".tox",
+        ".eggs",
+        "build",
+        "dist",
+        "data",
+    }
+)
+
+
+def is_source_path(path: Path) -> bool:
+    """True when ``path`` belongs to the project's own source tree.
+
+    Matching is per path part, so a directory is excluded anywhere it appears,
+    not only at the repository root.
+    """
+
+    return not any(
+        part in NON_SOURCE_DIRECTORIES or part.endswith(".egg-info")
+        for part in path.parts
+    )
+
 
 # -- AST inventory -----------------------------------------------------------
 @dataclass(slots=True)
@@ -245,7 +282,7 @@ def inventory(root: Path = PROJECT_ROOT) -> list[ModuleInfo]:
     paths = sorted(
         str(path.relative_to(root)).replace("\\", "/")
         for path in root.rglob("*.py")
-        if "__pycache__" not in path.parts
+        if is_source_path(path)
     )
     return [scan_module(root, relative) for relative in paths]
 

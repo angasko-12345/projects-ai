@@ -63,22 +63,6 @@ class ReadinessMixin:
             return None
         return max(candidates, key=lambda run: (run.created_at, run.id)).id
 
-    def verification_evidence(self, workflow_id: str) -> list[Task]:
-        """Return verification tasks backed by passed verification evidence.
-
-        Kernel path: verified flag plus a linked VerificationReport run.
-        Legacy path: verified flag plus the command-output transcript (the
-        output IS the evidence — no run object exists there).  Single
-        definition used by READY gating everywhere (Track A1).
-        """
-        return [
-            task
-            for task in self.state.list_tasks(workflow_id)
-            if task.role == "verification"
-            and task.verified
-            and (task.verification_run_id or (task.result or "").strip())
-        ]
-
     def workflow_readiness(
         self,
         workflow_id: str,

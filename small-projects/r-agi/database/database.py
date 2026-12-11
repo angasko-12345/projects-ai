@@ -283,29 +283,52 @@ class Database:
         return [_conversation_from_row(row) for row in rows]
 
     def purge_conversation(self, conversation_id: str) -> bool:
-        """Erase one trashed conversation for good. Active rows are refused."""
+        """Erase one trashed conversation for good. Active rows are refused.
+
+        The conversation's feedback rows are erased with it: ``feedback`` has
+        no foreign key to ``conversations`` (it predates the trash), so the
+        cascade that covers messages and context snapshots has to be done by
+        hand here.
+        """
 
         with self._lock:
             cursor = self._conn.execute(
                 "DELETE FROM conversations WHERE id = ? AND deleted_at IS NOT NULL",
                 (conversation_id,),
             )
+            purged = cursor.rowcount > 0
+            if purged:
+                self._conn.execute(
+                    "DELETE FROM feedback WHERE conversation_id = ?",
+                    (conversation_id,),
+                )
             self._conn.commit()
-        return cursor.rowcount > 0
+        return purged
 
     def empty_trash(self) -> int:
         with self._lock:
             cursor = self._conn.execute(
                 "DELETE FROM conversations WHERE deleted_at IS NOT NULL"
             )
+            removed = cursor.rowcount
+            # Also sweeps feedback orphaned by an older release, which deleted
+            # conversations without deleting their feedback.
+            self._conn.execute(
+                "DELETE FROM feedback WHERE conversation_id NOT IN "
+                "(SELECT id FROM conversations)"
+            )
             self._conn.commit()
-        return cursor.rowcount
+        return removed
 
     def clear_conversations(self) -> int:
         with self._lock:
             cursor = self._conn.execute("DELETE FROM conversations")
+            removed = cursor.rowcount
+            # Every feedback row points at a conversation; with none left they
+            # would all be orphans.
+            self._conn.execute("DELETE FROM feedback")
             self._conn.commit()
-        return cursor.rowcount
+        return removed
 
     def conversation_count(self) -> int:
         with self._lock:
@@ -473,12 +496,20 @@ class Database:
             raise sqlite3.DatabaseError("Failed to store memory")
         return _memory_from_row(row)
 
-    def list_memories(self, limit: int = 200) -> list[MemoryFact]:
+    def list_memories(self, limit: int | None = 200) -> list[MemoryFact]:
+        """The newest memories first. ``limit=None`` returns every row.
+
+        Callers that page the UI keep the bounded default; whole-database
+        readers (the archive export) must ask for everything explicitly.
+        """
+        query = "SELECT * FROM memories ORDER BY updated_at DESC, id DESC"
         with self._lock:
-            rows = self._conn.execute(
-                "SELECT * FROM memories ORDER BY updated_at DESC, id DESC LIMIT ?",
-                (max(1, int(limit)),),
-            ).fetchall()
+            if limit is None:
+                rows = self._conn.execute(query).fetchall()
+            else:
+                rows = self._conn.execute(
+                    query + " LIMIT ?", (max(1, int(limit)),)
+                ).fetchall()
         return [_memory_from_row(row) for row in rows]
 
     def search_memories(self, query: str, limit: int = 20) -> list[MemoryFact]:
@@ -564,6 +595,15 @@ class Database:
         if row is None:  # pragma: no cover - defensive
             raise sqlite3.DatabaseError("Failed to store document")
         return _document_from_row(row)
+
+    def document_path_exists(self, path: str) -> bool:
+        """Whether a document already claims this path (the table's unique key)."""
+
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT 1 FROM documents WHERE path = ? LIMIT 1", (str(path),)
+            ).fetchone()
+        return row is not None
 
     def list_documents(self, limit: int = 30) -> list[DocumentRecord]:
         with self._lock:

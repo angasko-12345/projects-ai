@@ -16,11 +16,11 @@ Seven modules, each with one job:
 
 | Module | Responsibility |
 | --- | --- |
-| `model.py` | `TypedFact(subject, attribute, value)`, `Rule`, `NumericOrderRule`, `Derivation` |
+| `model.py` | `TypedFact(subject, attribute, value)`, `Rule`, `Derivation` |
 | `store.py` | Indexed fact base with a hard fact ceiling; sets `truncated` when it refuses a fact |
 | `unify.py` | One-fact unification over `?variable` patterns, with a consistency check |
 | `engine.py` | Forward chaining to a fixed point, bounded by iterations, facts and derivations |
-| `rules_builtin.py` | Transitivity for `part_of`, `causes`, `broader`; ordering rules per numeric attribute |
+| `rules_builtin.py` | Transitivity for `part_of`, `causes`, `broader` |
 | `explain.py` | A derivation becomes a `TraceStep` with its rule, premises and depth |
 | `query.py` | The four question shapes this engine claims, and its refusals |
 

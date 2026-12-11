@@ -84,9 +84,11 @@ every artifact and cross-checks `by_source`, per-source accounting, input hashes
 train/val split tags and group disjointness. Source-level rejection report:
 `py -3.12 tools/report_phase12_sources.py --out <dir>`.
 
-**Tests:** `py -3.12 tools/run_local_tests.py` → 17/18 files, **0 failures**; the one failure is
-pre-existing `test_data_v7_real_cache.py` (`ModuleNotFoundError: transformers`, not installed;
-PyTorch absent). New regressions in `tests/test_phase12_corpus.py`. V7 floors untouched.
+**Tests:** not restated here. `.agents/evidence/verification.json` (repository root) is the only
+current record, and it holds no `small-model-fleet` entry yet; run
+`py -3.12 tools/run_local_tests.py` for the current result. (The suite needs `pyarrow`,
+`transformers`, `tokenizers` and `jinja2` in `py -3.12`; `torch` is not installed there.)
+V7 floors untouched.
 
 ## 2. Raw source caches (approved, retained for offline rebuilds)
 
@@ -121,7 +123,8 @@ catalogued datasets from the Phase 8 discovery pass:
 | unknown licence | 117 | **not usable** |
 
 The catalogue's "approved" column is not an approval. Permission lives only in
-`data/dataset_decisions.json`, which currently holds 11 explicit decisions.
+`data/dataset_decisions.json`, which held 15 explicit dataset decisions on 2026-12-10
+(the count changes as decisions are added - read the file, not this line).
 
 ## 5. Newly staged pilot data (2026-11-28)
 
@@ -162,3 +165,26 @@ Per-dataset findings are in `DATASET_PILOT_VALIDATION.md`; raw measurements are 
 - `nvidia/Open-SWE-Traces` v2.0: 97.9 GB total, 489,109 rows; one v1.0 shard was read.
 - `MaxDevv/real-pi-coding-agent-traces-sessions`: retained on disk from an earlier phase but
   still `QUARANTINE`; not counted as usable.
+
+## 8. `dataset_decisions.json`: contradictory `ingested` / `ingested_by` fields (unresolved)
+
+Two entries have `"ingested": false` together with a non-empty `ingested_by` list:
+`MaxDevv/real-pi-coding-agent-traces-sessions` and `Nexlab/fable5-agentic-coding-sft` (both
+`QUARANTINE`, both listing `tools/build_corpus_v5.py` and `tools/build_corpus_v6.py`). These two
+sources are 99.997% of the V5/V6 artifacts on disk (section 1), so the history in `ingested_by`
+is real even though `ingested` is false.
+
+Neither the JSON schema nor the policy defines the two fields, so there are two possible
+meanings and this inventory cannot decide between them:
+
+1. `ingested` = "admitted to the **current approved** corpus" (false because both sources are
+   now quarantined), and `ingested_by` = "builders that have **historically read** it".
+2. `ingested` = "ever read by a builder" (in which case the `false` values are stale or wrong),
+   with `ingested_by` as the supporting evidence.
+
+A related sign that `ingested_by` is not a strict "current corpus" field: `thomasmustier/pi-for-excel-sessions`
+is `"ingested": true` with `ingested_by: ["catalog-only"]`, which is not a builder at all.
+
+**Needs a decision:** define both fields in the schema/policy (or rename them), then correct the
+entries. Until then, a machine consumer should treat `ingested_by` as history and `ingested` as
+the current-corpus flag - that is reading 1 - and must not conclude the sources were never used.

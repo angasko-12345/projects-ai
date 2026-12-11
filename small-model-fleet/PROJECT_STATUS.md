@@ -1,5 +1,8 @@
 # Project status
 
+> **Superseded (2026-12-10).** This 2026-11-17 snapshot is kept for history. The current status
+> document is `docs/PROJECT_STATUS.md`.
+
 Updated **2026-11-17**. This file answers one question: what is actually done, and what is
 merely written? Anything marked *pending* has no number attached to it yet, on purpose.
 

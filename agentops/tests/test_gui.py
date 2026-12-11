@@ -19,7 +19,7 @@ from agentops.failure import (
 from agentops.gui_controller import AgentOpsController
 from agentops.logging import LogManager
 from agentops.registry import DetectedAgent
-from agentops.runner import AgentRunner, OperationCancelled
+from agentops.runner import AgentRunner, OperationCancelled, RunResult
 from agentops.state import StateStore
 from agentops.tasks import Task, TaskStatus
 from agentops.verification_model import (
@@ -828,3 +828,36 @@ class RecordManagementTests(unittest.TestCase):
             self.assertEqual(removed["name"], "plan.md")
             with self.assertRaises(KeyError):
                 controller.delete_artifact(root, artifact.id)
+
+
+class AdHocRunStatusTests(unittest.TestCase):
+    """A cancelled ad-hoc agent run is a cancellation, not a failure.
+
+    ``RunResult.succeeded`` already excludes cancelled runs, but the
+    controller's status mapping only checked succeeded/timed_out/terminated
+    and fell through to FAILED, so the UI reported a user cancellation as a
+    crash.
+    """
+
+    def test_cancelled_run_reports_cancelled(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            controller = AgentOpsController(
+                config=AppConfig({}, {}, (), max_attempts=1, concurrency=1)
+            )
+            controller._state_path = lambda _root: root / "state.sqlite"
+            events: list[dict] = []
+            cancelled = RunResult(
+                "fake", ("fake",), 1, "", "", 0.01, False, root / "run.log", cancelled=True
+            )
+            with (
+                patch("agentops.gui_controller.AgentRegistry") as registry_cls,
+                patch("agentops.gui_controller.AgentRunner"),
+                patch("agentops.gui_controller.asyncio.run", return_value=cancelled),
+            ):
+                registry_cls.return_value.get.return_value = MagicMock()
+                controller._run_agent_operation(
+                    "fake", "prompt", root, threading.Event(), events.append
+                )
+        result = [event for event in events if event.get("kind") == "result"][-1]
+        self.assertEqual(result["run_status"], AgentRunStatus.CANCELLED.value)

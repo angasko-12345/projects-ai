@@ -1280,7 +1280,7 @@ class MainWindow(QMainWindow, AsyncMixin):
                 self._fail_pending_start(str(error), reopen=True)
                 return
             self._follow_enabled = True
-            self._mark_operation(True, "Starting task...")
+            self._mark_operation("Starting task...")
 
         self._start_in_flight = True
         self._pending_start = (on_started, on_failed, draft)
@@ -1358,7 +1358,7 @@ class MainWindow(QMainWindow, AsyncMixin):
 
         if kind == "workflow-started":
             self._complete_pending_start()
-            self._mark_operation(True, "Task running...")
+            self._mark_operation("Task running...")
             worktree = str(event.get("worktree") or "")
             self.toast("Workflow started", Path(worktree).name if worktree else "", "success")
             self.navigate("workflows")
@@ -1471,22 +1471,19 @@ class MainWindow(QMainWindow, AsyncMixin):
             lambda _message: self.toast("Workflow not ready", fallback, "warning"),
         )
 
-    def _mark_operation(self, active: bool, status: str = "") -> None:
-        if active:
-            if not self._active:
-                self._active = True
-                self._operation_started = time.monotonic()
-                self._cancel_btn.show()
-                self._new_task_btn.setEnabled(False)
-                self._poll.start()
-                self._place_operation_bar()
-            self._status_dot.set_pulsing(True)
-            if status:
-                self._status_label.setText(status)
-                self._status_dot.setToolTip(status)
-                self._set_tray_status(status)
-        else:
-            self._set_status_idle()
+    def _mark_operation(self, status: str = "") -> None:
+        if not self._active:
+            self._active = True
+            self._operation_started = time.monotonic()
+            self._cancel_btn.show()
+            self._new_task_btn.setEnabled(False)
+            self._poll.start()
+            self._place_operation_bar()
+        self._status_dot.set_pulsing(True)
+        if status:
+            self._status_label.setText(status)
+            self._status_dot.setToolTip(status)
+            self._set_tray_status(status)
 
     def _set_status_idle(self) -> None:
         self._active = False

@@ -9,7 +9,7 @@ case count is higher than the function count.
 | Metric | Value |
 | --- | --- |
 | Test files | 54 |
-| Test functions | 562 |
+| Test functions | 596 |
 | Parametrized functions | 36 |
 | Production modules | 107 |
 
@@ -19,20 +19,20 @@ case count is higher than the function count.
 | --- | --- | --- |
 | `tests/conftest.py` | 0 | 2 |
 | `tests/test_answer_contract.py` | 6 | 0 |
-| `tests/test_archive.py` | 2 | 0 |
+| `tests/test_archive.py` | 6 | 0 |
 | `tests/test_brain.py` | 26 | 0 |
-| `tests/test_bridge_api.py` | 37 | 1 |
+| `tests/test_bridge_api.py` | 39 | 1 |
 | `tests/test_codeintel.py` | 42 | 0 |
 | `tests/test_context_persist.py` | 6 | 0 |
 | `tests/test_conversation.py` | 6 | 1 |
 | `tests/test_design_tokens.py` | 4 | 0 |
-| `tests/test_docqa.py` | 15 | 1 |
+| `tests/test_docqa.py` | 17 | 1 |
 | `tests/test_docs_truth.py` | 6 | 1 |
 | `tests/test_document_formats.py` | 5 | 0 |
 | `tests/test_documents.py` | 14 | 2 |
 | `tests/test_errors.py` | 5 | 0 |
 | `tests/test_evaluation_report.py` | 12 | 0 |
-| `tests/test_evaluation_runner.py` | 7 | 0 |
+| `tests/test_evaluation_runner.py` | 15 | 0 |
 | `tests/test_facts.py` | 21 | 1 |
 | `tests/test_feature_flags.py` | 2 | 0 |
 | `tests/test_feedback.py` | 7 | 0 |
@@ -40,32 +40,32 @@ case count is higher than the function count.
 | `tests/test_holdout.py` | 10 | 0 |
 | `tests/test_import_graph.py` | 6 | 0 |
 | `tests/test_intent.py` | 11 | 1 |
-| `tests/test_interface_smoke.py` | 4 | 2 |
-| `tests/test_knowledge.py` | 13 | 1 |
+| `tests/test_interface_smoke.py` | 7 | 2 |
+| `tests/test_knowledge.py` | 12 | 1 |
 | `tests/test_knowledge_eval.py` | 4 | 2 |
 | `tests/test_knowledge_graph.py` | 11 | 2 |
-| `tests/test_knowledge_overrides.py` | 8 | 0 |
+| `tests/test_knowledge_overrides.py` | 7 | 0 |
 | `tests/test_knowledge_packs.py` | 8 | 0 |
 | `tests/test_knowledge_recall.py` | 6 | 0 |
 | `tests/test_knowledge_specificity.py` | 10 | 0 |
 | `tests/test_logic.py` | 8 | 0 |
 | `tests/test_math.py` | 12 | 1 |
-| `tests/test_math_v2.py` | 32 | 1 |
+| `tests/test_math_v2.py` | 38 | 1 |
 | `tests/test_memory.py` | 9 | 0 |
 | `tests/test_message_provenance.py` | 4 | 1 |
-| `tests/test_migrations.py` | 11 | 0 |
-| `tests/test_migrations_v2.py` | 6 | 0 |
+| `tests/test_migrations.py` | 18 | 0 |
+| `tests/test_migrations_v2.py` | 8 | 0 |
 | `tests/test_no_network.py` | 4 | 0 |
 | `tests/test_parity_corpus.py` | 6 | 0 |
 | `tests/test_pipeline.py` | 3 | 0 |
-| `tests/test_reasoning.py` | 22 | 1 |
+| `tests/test_reasoning.py` | 21 | 1 |
 | `tests/test_relations.py` | 12 | 1 |
 | `tests/test_richtext.py` | 4 | 0 |
-| `tests/test_router.py` | 9 | 0 |
+| `tests/test_router.py` | 10 | 0 |
 | `tests/test_semantics_brain.py` | 17 | 1 |
 | `tests/test_semantics_compose.py` | 9 | 0 |
 | `tests/test_semantics_dialogue.py` | 11 | 2 |
-| `tests/test_semantics_execution.py` | 16 | 2 |
+| `tests/test_semantics_execution.py` | 18 | 2 |
 | `tests/test_semantics_parser.py` | 18 | 2 |
 | `tests/test_services.py` | 6 | 0 |
 | `tests/test_settings_registry.py` | 6 | 0 |
@@ -94,6 +94,10 @@ _A backup carries conversations, messages, documents, memories and settings._
 
 - `test_export_then_import_rebuilds_the_same_data`
 - `test_an_unusable_file_is_refused`
+- `test_importing_two_documents_with_the_same_name_keeps_both`
+- `test_export_carries_every_memory_not_only_the_first_page`
+- `test_round_trip_keeps_two_documents_with_the_same_name`
+- `test_reimporting_the_same_archive_copies_documents_instead_of_overwriting`
 
 ### `tests/test_brain.py`
 _Integration tests for the brain: routing, persistence and guardrails._
@@ -146,6 +150,8 @@ _The bridge is tested against a real server on port 0, not a mock._
 - `test_conversation_lifecycle_and_a_real_turn`
 - `test_chat_refuses_an_unknown_conversation`
 - `test_document_import_search_summary_and_delete`
+- `test_document_listing_does_not_load_document_text`
+- `test_document_summaries_match_the_full_records`
 - `test_unsupported_upload_is_refused`
 - `test_upload_at_the_advertised_limit_clears_the_body_cap`
 - `test_html_and_docx_import_extract_only_visible_text`
@@ -246,6 +252,8 @@ _Tests for cross-document Q&A with sentence and page citations._
 - `test_split_passages_tracks_pdf_pages`
 - `test_split_passages_cites_lines_for_text_files`
 - `test_split_passages_ignores_empty_documents`
+- `test_split_passages_counts_lines_across_page_breaks`
+- `test_split_passages_scans_the_text_once`
 - `test_rank_prefers_the_sentence_that_answers`
 - `test_rank_returns_nothing_for_unrelated_query`
 - `test_rank_prefers_the_active_document_on_a_tie`
@@ -331,6 +339,14 @@ _Tests for the evaluation runner's gate and baseline logic (P0)._
 - `test_improvement_is_not_a_regression`
 - `test_unknown_suite_name_is_rejected`
 - `test_brain_suites_do_not_touch_the_project_database`
+- `test_default_baseline_covers_every_declared_suite`
+- `test_an_increase_in_a_lower_is_better_metric_is_a_regression`
+- `test_a_decrease_in_a_lower_is_better_metric_is_not_a_regression`
+- `test_a_metric_the_baseline_never_recorded_is_reported`
+- `test_a_suite_the_baseline_never_recorded_is_reported`
+- `test_a_held_out_suite_is_not_compared`
+- `test_math_gate_does_not_pass_when_a_should_answer_case_failed`
+- `test_the_coldest_planet_has_one_expectation_across_the_suites`
 
 ### `tests/test_facts.py`
 _Tests for the curated structured fact layer._
@@ -388,7 +404,7 @@ _Tests for the frozen-holdout mechanism and the P2 semantic datasets._
 
 - `test_the_holdout_is_declared_and_hash_pinned`
 - `test_a_development_run_does_not_measure_the_holdout`
-- `test_a_final_run_executes_the_holdout`
+- `test_a_final_run_executes_a_holdout`
 - `test_the_holdout_never_adds_gate_failures_to_a_development_run`
 - `test_the_verdict_ignores_a_held_out_suite`
 - `test_the_report_records_which_suites_are_frozen`
@@ -429,6 +445,9 @@ _The desktop client must construct, switch pages and record a refusal._
 - `test_the_documents_page_pages_a_long_document`
 - `test_exported_markdown_is_the_same_for_both_clients`
 - `test_the_desktop_gaps_page_lists_a_real_refusal`
+- `test_the_documents_badge_counts_the_whole_library`
+- `test_the_gaps_badge_counts_every_refusal_not_only_the_rows`
+- `test_the_trash_badge_marks_a_capped_page`
 
 ### `tests/test_knowledge.py`
 _Tests for the expanded offline knowledge base._
@@ -444,7 +463,6 @@ _Tests for the expanded offline knowledge base._
 - `test_search_returns_ranked_topics`
 - `test_related_topics_exclude_the_topic_itself`
 - `test_is_exact_separates_a_name_from_a_mention`
-- `test_negation_is_detected`
 - `test_every_curated_phrasing_names_a_real_topic`
 
 ### `tests/test_knowledge_eval.py`
@@ -477,7 +495,6 @@ _U3: overrides and pack import, with exact restoration._
 - `test_removing_an_override_restores_the_curated_entry_exactly`
 - `test_an_override_of_an_unknown_key_is_ignored`
 - `test_a_brain_serves_the_override_and_then_the_original`
-- `test_the_preview_shows_a_diff`
 - `test_a_pack_import_validates_before_writing`
 - `test_a_disabled_pack_is_not_read`
 - `test_importing_the_same_pack_twice_does_not_duplicate_it`
@@ -581,6 +598,12 @@ _Tests for the typed mathematics layer (notation, dispatch and operations)._
 - `test_prose_mentioning_math_words_stays_out_of_math`
 - `test_inventory_matches_the_dispatch_table`
 - `test_every_advertised_example_works`
+- `test_two_separate_powers_are_not_chained_exponents`
+- `test_two_symbolic_powers_are_not_refused`
+- `test_formatting_keeps_names_that_contain_oo`
+- `test_infinity_is_still_formatted_as_the_symbol`
+- `test_nested_powers_are_still_refused`
+- `test_a_fractional_exponent_is_not_a_chained_exponent`
 
 ### `tests/test_memory.py`
 _Tests for persistent memory and its privacy guardrails._
@@ -617,6 +640,13 @@ _Schema migration tests._
 - `test_a_later_phase_receives_all_earlier_versions`
 - `test_migrating_inside_an_open_transaction_is_refused`
 - `test_a_concurrent_migrator_raises_instead_of_applying_twice`
+- `test_the_checksum_covers_the_sql_not_only_the_metadata`
+- `test_every_registered_migration_declares_the_sql_it_runs`
+- `test_the_registry_declares_exactly_the_sql_it_executes`
+- `test_verify_history_reports_a_migration_edited_after_it_ran`
+- `test_verify_history_reports_a_renamed_migration`
+- `test_verify_history_is_clean_after_a_normal_upgrade`
+- `test_v4_skips_the_column_when_a_legacy_database_already_has_it`
 
 ### `tests/test_migrations_v2.py`
 _Schema v2: the first upgrade group._
@@ -627,6 +657,8 @@ _Schema v2: the first upgrade group._
 - `test_a_failing_upgrade_rolls_back_completely`
 - `test_new_tables_round_trip`
 - `test_context_state_requires_a_real_conversation`
+- `test_feedback_does_not_outlive_the_conversation_it_was_left_on`
+- `test_emptying_the_trash_sweeps_feedback_of_missing_conversations`
 
 ### `tests/test_no_network.py`
 _Offline-first guard (plan §3.1)._
@@ -674,7 +706,6 @@ _Tests for the U6 reasoning engine: chaining, caps, refusals and citations._
 - `test_a_count_is_labelled_as_a_sample`
 - `test_an_unrecognised_shape_returns_none`
 - `test_every_derivation_can_be_explained`
-- `test_numeric_rules_only_cover_attributes_that_exist`
 - `test_a_disabled_engine_claims_nothing`
 - `test_the_router_defers_on_an_unknown_entity`
 - `test_the_router_answers_and_cites_premises`
@@ -710,6 +741,7 @@ _Tests for the explicit routing table (P1)._
 - `test_every_intent_is_claimed_by_exactly_one_route`
 - `test_describe_mirrors_the_route_table`
 - `test_dispatch_records_the_route_it_used`
+- `test_a_refusal_echoes_the_subject_but_queues_the_typed_question`
 - `test_router_raises_when_the_table_cannot_answer`
 - `test_the_router_registers_every_command`
 - `test_a_command_clears_a_pending_clarification`
@@ -773,6 +805,8 @@ _Tests for deterministic execution of resolved semantic requests._
 - `test_compare_missing_entity_asks`
 - `test_attribute_reads_one_value`
 - `test_attribute_not_tracked_is_reported`
+- `test_attribute_refuses_a_unit_it_cannot_convert`
+- `test_attribute_keeps_a_unit_it_can_convert`
 - `test_rank_two_entities`
 - `test_rank_scope_uses_the_fact_table`
 - `test_conversion_reports_a_number`

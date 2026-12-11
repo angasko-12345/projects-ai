@@ -37,6 +37,24 @@ class CollectorError(Exception):
     """A collector could not read its source."""
 
 
+class CollectedEvents(list):
+    """UsageEvents plus non-fatal per-file errors from a collector scan.
+
+    A collector returns a plain list when everything it scanned parsed. When
+    some files failed but others yielded events, it returns this list subclass
+    so ``sync_all`` can record the failure against the source's status without
+    discarding the events recovered from the readable files.
+    """
+
+    def __init__(
+        self,
+        events: Iterable[UsageEvent] = (),
+        errors: Iterable[str] = (),
+    ) -> None:
+        super().__init__(events)
+        self.errors: list[str] = list(errors)
+
+
 def _open_ro(path: Path) -> sqlite3.Connection:
     return sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=10)
 
@@ -411,16 +429,25 @@ def collect_dsh(path: Path) -> list[UsageEvent]:
     Verified: inputTokens + outputTokens + cacheReadTokens == totalTokens (input excludes cache).
     """
     events: list[UsageEvent] = []
+    errors: list[str] = []
     for file in sorted(path.rglob("session.v4.jsonl.zstd")):
         try:
             compressed = file.read_bytes()
-        except OSError:
+        except OSError as exc:
+            errors.append(f"{file}: {type(exc).__name__}: {exc}")
             continue
         try:
             text = _decompress_zstd(compressed)
         except CollectorError:
-            # Record as error and continue other files
+            # No zstd decoder exists at all: every session is unreadable, so
+            # this is a collector-level error for sync_all to record rather
+            # than one bad file to skip.
             raise
+        except Exception as exc:  # noqa: BLE001 - one bad session must not abort the scan
+            # A corrupt/truncated payload (or undecodable text) only costs this
+            # one session; keep the events from the other files.
+            errors.append(f"{file}: {type(exc).__name__}: {exc}")
+            continue
         lines = text.splitlines()
         # Track current provider/model from preceding events in file order.
         current_provider = "codecraft"
@@ -483,6 +510,8 @@ def collect_dsh(path: Path) -> list[UsageEvent]:
                     )
                 except EventValidationError:
                     continue
+    if errors:
+        return CollectedEvents(events, errors)
     return events
 
 
@@ -1120,20 +1149,42 @@ def sync_all(conn: sqlite3.Connection, cancel: threading.Event | None = None) ->
             stored = conn.execute(
                 "SELECT COUNT(*) FROM events WHERE source = ?", (collector.source,)
             ).fetchone()[0]
-            db.record_sync(
-                conn,
-                source=collector.source,
-                tool=collector.tool,
-                capability=collector.capability,
-                events=int(stored),
-            )
-            results[collector.source] = {
-                "status": "ok",
-                "inserted": inserted,
-                "updated": updated,
-                "unchanged": unchanged,
-                "stored": int(stored),
-            }
+            file_errors = getattr(events, "errors", ())
+            if file_errors:
+                # Partial read: events from the files that parsed are stored
+                # above, but the source keeps the red error status so the
+                # unreadable files are visible instead of silently dropped.
+                message = "; ".join(file_errors)
+                db.record_sync(
+                    conn,
+                    source=collector.source,
+                    tool=collector.tool,
+                    capability="error",
+                    error=message,
+                )
+                results[collector.source] = {
+                    "status": "error",
+                    "error": message,
+                    "inserted": inserted,
+                    "updated": updated,
+                    "unchanged": unchanged,
+                    "stored": int(stored),
+                }
+            else:
+                db.record_sync(
+                    conn,
+                    source=collector.source,
+                    tool=collector.tool,
+                    capability=collector.capability,
+                    events=int(stored),
+                )
+                results[collector.source] = {
+                    "status": "ok",
+                    "inserted": inserted,
+                    "updated": updated,
+                    "unchanged": unchanged,
+                    "stored": int(stored),
+                }
         except Exception as exc:  # noqa: BLE001 - partial failure isolation
             message = f"{type(exc).__name__}: {exc}"
             db.record_sync(

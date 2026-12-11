@@ -330,6 +330,62 @@ def test_document_import_search_summary_and_delete(bridge: BridgeHTTPServer) -> 
     assert after["documents"] == []
 
 
+def test_document_listing_does_not_load_document_text(
+    bridge: BridgeHTTPServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw = b"First line of the note.\nSecond line of the note."
+    status, imported, _ = call(
+        bridge,
+        "POST",
+        "/api/documents/import",
+        {"name": "note.txt", "data": base64.b64encode(raw).decode("ascii")},
+    )
+    assert status == 201
+
+    core = bridge.core
+    loaded: list[int] = []
+    original = core.db.list_documents
+
+    def spy(*args, **kwargs):
+        loaded.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(core.db, "list_documents", spy)
+
+    status, listing, _ = call(bridge, "GET", "/api/documents")
+    assert status == 200
+    # The list route must not read whole document rows just to describe them.
+    assert loaded == []
+    item = listing["documents"][0]
+    assert item["id"] == imported["document"]["id"]
+    assert item["characters"] == len(raw)
+    assert item["first_line"] == "First line of the note."
+
+
+def test_document_summaries_match_the_full_records(bridge: BridgeHTTPServer) -> None:
+    from bridge.core_api import _document, _document_summaries
+
+    texts = [
+        "",
+        "   \n\n  padded first line  \nsecond line",
+        "x" * 400 + "\nrest",
+        "\n\n\n",
+        "one line only",
+    ]
+    for index, text in enumerate(texts):
+        bridge.core.db.save_document(
+            f"doc {index}.txt", f"/library/doc {index}.txt", "text", text
+        )
+
+    expected = sorted(
+        (_document(record) for record in bridge.core.db.list_documents()),
+        key=lambda item: item["id"],
+    )
+    actual = sorted(_document_summaries(bridge.core.db), key=lambda item: item["id"])
+
+    assert actual == expected
+
+
 def test_unsupported_upload_is_refused(bridge: BridgeHTTPServer) -> None:
     payload = {"name": "evil.exe", "data": base64.b64encode(b"MZ").decode("ascii")}
     status, body, _ = call(bridge, "POST", "/api/documents/import", payload)

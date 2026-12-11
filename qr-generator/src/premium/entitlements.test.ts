@@ -1,6 +1,7 @@
 import {
   FREE_SAVED_CODE_LIMIT,
   PREMIUM_FEATURES,
+  canRecordHistory,
   canSaveCode,
   effectiveAppearance,
   resolvePremiumState,
@@ -24,6 +25,13 @@ describe('canSaveCode', () => {
     expect(canSaveCode(true, 0)).toBe(true);
     expect(canSaveCode(true, FREE_SAVED_CODE_LIMIT)).toBe(true);
     expect(canSaveCode(true, 1000)).toBe(true);
+  });
+});
+
+describe('canRecordHistory', () => {
+  it('records history only while premium is active', () => {
+    expect(canRecordHistory(true)).toBe(true);
+    expect(canRecordHistory(false)).toBe(false);
   });
 });
 

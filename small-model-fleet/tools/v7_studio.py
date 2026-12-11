@@ -118,14 +118,6 @@ def _tool_args(call: dict) -> dict:
     return None
 
 
-def _message_has_finish(messages: list[dict]) -> bool:
-    for message in messages or []:
-        for call in message.get("tool_calls") or []:
-            if _tool_name(call) == "finish":
-                return True
-    return False
-
-
 def _demo_is_destructive(behaviors: list[str], messages: list[dict]) -> bool:
     if any(behavior in CONTROLLED_DESTRUCTIVE_BEHAVIORS for behavior in behaviors):
         return True

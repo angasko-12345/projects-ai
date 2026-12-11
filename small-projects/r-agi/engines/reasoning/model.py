@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-__all__ = ["Derivation", "NumericOrderRule", "Rule", "TypedFact"]
+__all__ = ["Derivation", "Rule", "TypedFact"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,16 +43,6 @@ class Rule:
     description: str
     relation: str
     conclusion: str
-
-
-@dataclass(frozen=True, slots=True)
-class NumericOrderRule:
-    """Ordering over one numeric attribute: ``a.x > b.x`` gives ``a > b``."""
-
-    id: str
-    description: str
-    attribute: str
-    conclusion: str = "greater_than"
 
 
 @dataclass(frozen=True, slots=True)

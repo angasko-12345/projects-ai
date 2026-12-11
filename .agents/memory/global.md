@@ -1,6 +1,6 @@
 # Global Memory
 
-> Canonical shared context for the `D:\admin\code(\projects)` workspace. Read this first, then `workspace.md`, then `project.md`, then the project-specific memory. `AGENTS.md` files remain the instruction layer; they are not memory.
+> Canonical shared context for the `D:\admin\code` workspace (main repository `D:\admin\code\projects`). Read this first, then `workspace.md`, then `project.md`, then the project-specific memory. `AGENTS.md` files remain the instruction layer; they are not memory.
 >
 > Last verified: 2026-11-13.
 

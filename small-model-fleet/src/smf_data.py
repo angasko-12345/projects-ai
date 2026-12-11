@@ -91,8 +91,6 @@ SOURCE_SPECS = {
     },
 }
 
-HF_BASE = "https://huggingface.co"
-
 
 class LeakageError(RuntimeError):
     """Raised when the benchmark overlap check cannot prove the data is clean."""

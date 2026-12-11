@@ -323,13 +323,17 @@ class WorkflowTaskMixin:
     def refresh_workflow_status(self, workflow_id: str, *, cancelled: bool = False) -> TaskStatus:
         """Derive and persist a workflow's header status from its task rows.
 
-        Header PASSED rule: a workflow reads PASSED when every task passed,
-        or when it is READY under the authoritative readiness rule
+        Header PASSED rule: a workflow reads PASSED only when it is READY
+        under the authoritative readiness rule
         (:func:`assess_workflow_readiness`) scoped to the latest
         verification and review tasks, with the latest implementation (and
         security, when present) also passed, no task still pending or
         running, and every earlier FAILED or BLOCKED task superseded by a
-        later PASSED task of the same role. That last condition is what
+        later PASSED task of the same role. A PASSED header therefore always
+        implies the merge gate's READY contract: "every task passed" alone is
+        not success -- a workflow that skipped verification or review would
+        otherwise read PASSED while READY refuses it. The supersession
+        condition is what
         lets a repaired workflow read PASSED even though its first
         verification attempt (and the review blocked behind it) failed,
         while an exhausted failure, a latest-role failure, or a
@@ -385,7 +389,7 @@ class WorkflowTaskMixin:
 
         status = (
             TaskStatus.PASSED
-            if tasks and (statuses == {TaskStatus.PASSED} or _ready_header())
+            if _ready_header()
             else (
                 TaskStatus.FAILED
                 if TaskStatus.FAILED in statuses

@@ -36,7 +36,9 @@ and release process.
 - Honest "purchases are not connected in this build" state until the store
   setup in `BILLING_SETUP.md` is completed; purchases are never faked
 - Saved codes, history, and settings stored locally (AsyncStorage): history is
-  deduplicated by payload and capped at 100 entries; Wi-Fi codes are excluded
+  recorded only while premium is active, deduplicated by payload, and capped at
+  100 entries; entries stored during a premium period are kept if premium lapses,
+  and free users can clear them from the Library sheet; Wi-Fi codes are excluded
   from automatic history, including older entries removed during upgrade; saving
   a Wi-Fi code to the library requires a confirmation; saved codes are neither
   deduplicated nor capped. AsyncStorage is app-private local storage, not an

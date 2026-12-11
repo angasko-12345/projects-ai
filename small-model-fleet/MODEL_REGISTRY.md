@@ -58,7 +58,7 @@ for milestone 1.
 | Architecture | `Lfm3ForCausalLM`, custom code (`auto_map` → `trust_remote_code=True` required) |
 | Params | 1.73B |
 | Layers | 24 total: 13 gated short convolutions (`conv`), 5 sliding-window attention, 6 global attention |
-| Details | hidden 2048, 16 heads / 4 KV, head_dim 128, vocab 128,000, sliding window 256, sandwich norm, `partial_rotary_factor` 0.5 on global layers |
+| Details | hidden 2048, 16 heads / 4 KV, head_dim 128, embedding `vocab_size` 128,000 (padded; the tokenizer defines 124,893 base tokens + 140 added, max id 125,032 — see `docs/SMF_TOKEN_LENGTH_REPORT.md`), sliding window 256, sandwich norm, `partial_rotary_factor` 0.5 on global layers |
 | Context | 262,144 |
 | Post-training | Liquid post-trained it explicitly for agentic harnesses (Hermes Agent, Pi, OpenClaw); the card claims tool calling and structured output as primary skills |
 | Declared transformers | 5.12.1. Kaggle has 5.20.2, but `lfm3` is **not** a native config in it — the repo's own code must load via `trust_remote_code` |

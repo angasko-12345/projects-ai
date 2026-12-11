@@ -6,7 +6,7 @@ into `core/services.py`.
 Line references point at the indexed revision. Where a claim is inferred rather
 than executed, it is marked **source-verified** or **not run-verified**.
 References into `core/brain.py` name the method instead of a line number: P1
-rewrote that file (1,236 → 254 lines), so only the modules it did not rewrite
+rewrote that file (1,236 → 362 lines), so only the modules it did not rewrite
 carry line numbers here.
 Counts live in `docs/index/CODEBASE_INDEX.md`, which is generated; this file
 explains runtime ordering and is edited by hand.
@@ -88,7 +88,7 @@ sequenceDiagram
     Main->>Main: import PySide6 (friendly error if absent)
     Main->>Main: QApplication, Fusion style, app font
     Main->>DB: Database(data/r_agi.sqlite3)
-    DB-->>Main: schema v1 + WAL + preferences
+    DB-->>Main: schema v4 + WAL + preferences
     Main->>DB: get_preference("theme"), get_float("font_scale")
     Main->>Theme: set_mode(), set_scale(), attach(app)
     Theme->>Theme: build palette + QSS + tinted SVG assets
@@ -110,8 +110,8 @@ At startup the database seeds only `schema_version` and `created_at`
 (for example `db.get_bool("document_citations", True)` in `Services.build`), and
 the Settings reset action walks `DEFAULT_SETTINGS` (`interface/settings.py:674`).
 `MainWindow` constructs one `Brain`, one `TaskRunner(max_threads=3)` and one
-`VoiceService` (`interface/window.py:48-50`), then builds the five pages and the
-sidebar (`interface/window.py:67-104`).
+`VoiceService` (`interface/window.py:48-50`), then builds the eight pages and the
+sidebar (`interface/window.py:67-120`).
 
 ## 3. One chat turn, end to end
 
@@ -222,7 +222,7 @@ Consequences an extender must know:
   questions - but it means new handlers can be pre-empted by the fact parser.
 - **Riddles run before facts and intents.** An active riddle captures any input,
   including text that would otherwise be a command, until it is solved, given up
-  or the context is cleared (`core/router.py:929-897`).
+  or the context is cleared (`core/router.py:1408-1506`).
 - **The semantic route runs after facts and before intent dispatch.** It claims
   multi-part messages, comparisons with two or more known entities, fragments,
   conversions, lists and unsupported verbs, and declines everything the classic
@@ -281,7 +281,7 @@ Consequences an extender must know:
 
 ### 6.1 Persistent state (SQLite)
 
-Schema version 1 is owned by `database/migrations.py`, not by an inline script.
+The schema (version 4) is owned by `database/migrations.py`, not by an inline script.
 `Database.__init__` calls `migrate(conn, path=self.path)`, which validates the
 registry, applies each pending version in its own `BEGIN IMMEDIATE` transaction,
 records it in `schema_migrations(version, description, checksum, applied_at)` and

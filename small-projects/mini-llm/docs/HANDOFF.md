@@ -3,7 +3,7 @@ Executive Summary
 This roadmap provides a complete, evidence-based blueprint for transforming the existing Mini-LLM from a 14M-parameter from-scratch GPT-style model into a substantially capable small language model (50M–350M parameters) using free cloud compute (Kaggle T4/Colab).
 Key Findings from Baseline Audit
 - Current state: 14M parameter from-scratch GPT, trained on 736 TinyStories tokens with val-loss-only evaluation
-- Technical weaknesses: No KV cache, absolute positional embeddings limited to context_length, per-head attention, no early stopping, two different val metrics
+- Technical weaknesses: No KV cache, absolute positional embeddings limited to context_length, per-head attention, two different val metrics
 - Data limitations: 736 TinyStories tokens is catastrophic for any model >1M parameters
 - Compute: AMD Ryzen 5 4600G (CPU only), no CUDA. Kaggle T4/Colab free tier primary training path
 - Strategic decision: Hybrid approach (from-scratch reference + fine-tuned LM) provides best value
@@ -15,7 +15,7 @@ Stage 2	100M	12	8	512	2,048	512
 Stage 3	200M	24	8	512	2,048	512
 Stretch	350M	24	16	512	2,048	512
 Recommended Path
-Phase 1: Fix code quality issues (KV cache, early stopping, consistent val metric)  
+Phase 1: Code quality fixes (early stopping ✅, consistent val metric; KV cache deferred - generation recomputes the full context)  
 Phase 2: Train Stage 1 (50M) on Kaggle using TinyStories + WebText mixture  
 Phase 2b: Fine-tune on instruction data for usable LM capability  
 Phase 3: Scale to Stage 2 (100M) then Stage 3 (200M)  
@@ -41,7 +41,7 @@ Gradient accumulation	1 (default)	✅ Works
 Mixed precision	--amp {off,fp16,bf16}	⚠️ fp16 CUDA-only; bf16 CPU/GPU
 Gradient clipping	1.0 (fixed)	✅ Works
 Checkpointing	Schema v2 with data_provenance, scaler_state	✅ Works
-Resume	--restore with provenance verification	✅ Works
+Resume	--resume with provenance verification	✅ Works
 Loss	Cross-entropy with chunked option	✅ Works
 1.3 Data System
 Aspect	Implementation	Status
@@ -65,7 +65,7 @@ Scaling limit	~14M params on CPU	GPU needed for >50M
 1	No KV cache — generation recomputes full context each token	src/generate.py:39-61	⚠️ Generation unusable for interactive use
 2	Absolute positional embeddings — hard cap at context_length	src/model.py:121,141-143	⚠️ No length extrapolation
 3	Two val metrics — training uses stride 1, evaluate uses stride ctx	train.py:883 vs src:evaluate.py:270	⚠️ Confusing, non-reproducible
-4	No early stopping — always trains full max_steps	README.md:482-484	⚠️ Wastes compute on converged models
+4	Early stopping is opt-in: --early-stop-patience N stops after N non-improving evals and best.pt is kept	src/train.py (train loop)	✅ Available; a run without it trains full max_steps
 5	Vocab/tokenizer mismatch — shipped checkpoint (8192) vs tokenizer (515)	checkpoints/final.pt vs data/tokenizer.json	⚠️ Can emit undecodable IDs
 6	Per-head attention — separate wq/wk/wv Linear layers	src/model.py:30-70	⚠️ Suboptimal vs fused QKV
 6	No weight tying verification after load	generate.py only checks tokenizer digest	⚠️ Silent mismatch possible
@@ -193,7 +193,7 @@ Concern	Mitigation
 Runtime disconnects	Save checkpoint every eval_interval; best.pt persists
 GPU availability	Use tf32 for T4; fallback to FP32
 Storage limits	Datasets ≤ 5 GB; checkpoints ≤ 500 MB
-Runtime limits (12h/session)	Train in chunks; resume with --restore
+Runtime limits (12h/session)	Train in chunks; resume with --resume
 Disk space	kaggle/working/ ≈ 5 GB
 6.1.3 Checkpointing Strategy
 Checkpoint Type	Content	When Saved	Retention
@@ -302,7 +302,7 @@ Objective: Fix code issues, establish reproducibility
 Tasks:
 - Fix vocab/tokenizer consistency check
 - Fix non-overlapping val metric
-- Implement early stopping
+- Implement early stopping (done: --early-stop-patience)
 - Fix sample sheet to include repetition + EOS
 - Create baseline.json with all metrics
 - Verify training runs on CPU with --amp bf16

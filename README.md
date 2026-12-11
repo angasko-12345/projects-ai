@@ -94,7 +94,7 @@ tasks/                  Active-task slot (or pointer) + after-task procedure; li
 AGENTS.md, pi_AGENTS.md Root instruction shims (canonical copies live in .agents/)
 acceptance_test.py      AgentOps acceptance tests from Issue #4
 tasks.py                Dev entrypoint: test / lint / evidence per product
-.github/workflows/      Thirteen CI workflows: a test suite for every product, plus repo-wide ruff and the evidence checker
+.github/workflows/      Sixteen CI workflows: a test suite for every product, plus repo-wide ruff and format checks, the evidence checker and the secret scan
 ```
 
 ## How work gets verified

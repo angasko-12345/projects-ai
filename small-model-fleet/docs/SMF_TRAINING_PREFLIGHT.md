@@ -9,9 +9,10 @@ required before any GPU quota.**
   706,557 calls, disjoint groups, `meta.split`). Policy `docs/SMF_DATASET_POLICY_V1.md`.
 - Quality audit `docs/SMF_PHASE12_QUALITY_AUDIT.md`; inspection 100+100; V7 `docs/SMF_V7_DATA_GAPS.md`.
 - Mix V1 `docs/SMF_SFT_MIX_V1_REPORT.md`: **not ready** (data + CPU-time; see `SMF_TOKEN_LENGTH_REPORT.md`).
-- **Local test suite `py -3.12 tools/run_local_tests.py` → 18/18 test files, 0 failures**
-  (after `pip install pyarrow transformers tokenizers jinja2` into `py -3.12`; `torch` NOT in
-  `py -3.12`). New `tests/test_phase12_corpus.py` 35 checks.
+- **Local test suite:** counts are not restated here. `.agents/evidence/verification.json`
+  (repository root) is the only current record, and it holds no `small-model-fleet` entry yet;
+  run `py -3.12 tools/run_local_tests.py` for the current result. The suite needs
+  `pyarrow transformers tokenizers jinja2` in `py -3.12`; `torch` is NOT in `py -3.12`.
 
 ## Base checkpoint — blocker requiring human decision
 

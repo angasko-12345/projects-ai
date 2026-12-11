@@ -268,3 +268,41 @@ def test_every_advertised_example_works(
     result = engine.calculate(capability.example)
     assert result.answer
     assert result.steps
+
+
+# -- regressions: ordinary expressions must not hit the size guards ---------
+def test_two_separate_powers_are_not_chained_exponents(engine: MathEngine) -> None:
+    """`2^10 + 3^5` has two powers side by side, not one nested inside the other."""
+
+    assert engine.calculate("2^10 + 3^5").answer == "1267"
+
+
+def test_two_symbolic_powers_are_not_refused(engine: MathEngine) -> None:
+    result = engine.calculate("x^2 + y^2")
+    assert "x" in result.answer and "y" in result.answer
+
+
+def test_formatting_keeps_names_that_contain_oo(engine: MathEngine) -> None:
+    """Only SymPy's infinity `oo` becomes ∞; `floor` must not become `fl∞r`."""
+
+    assert engine.calculate("floor(x)").answer == "floor(x)"
+
+
+def test_infinity_is_still_formatted_as_the_symbol(engine: MathEngine) -> None:
+    assert engine.calculate("oo + 1").answer == "∞"
+
+
+def test_nested_powers_are_still_refused(engine: MathEngine) -> None:
+    """Narrowing the pre-check must not let a real exponent bomb through."""
+
+    with pytest.raises(MathError):
+        engine.calculate("2^(9^9)")
+    with pytest.raises(MathError):
+        engine.calculate("2^(3 + 9^9)")
+
+
+def test_a_fractional_exponent_is_not_a_chained_exponent(engine: MathEngine) -> None:
+    """`1/2` is an unevaluated division, not a power raised to a power."""
+
+    assert engine.calculate("x^(1/2)").answer == "sqrt(x)"
+    assert engine.calculate("x^(2/3)").answer == "x^(2/3)"

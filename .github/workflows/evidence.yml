@@ -48,18 +48,24 @@ on:
       - "ai-token-tracker/**"
       - ".github/workflows/evidence.yml"
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
           # The checker resolves the recorded commit and diffs it against HEAD to
           # decide staleness, so it needs history rather than a shallow clone.
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"

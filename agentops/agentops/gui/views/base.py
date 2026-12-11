@@ -44,6 +44,3 @@ class BaseView(QWidget, AsyncMixin):
 
     def on_operation_event(self, event: dict[str, object]) -> None:
         """Forwarded controller event while a global operation is active."""
-
-    def shutdown(self) -> None:
-        self._shutdown_async()

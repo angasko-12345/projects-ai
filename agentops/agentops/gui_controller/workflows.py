@@ -176,6 +176,7 @@ class WorkflowsMixin:
         worktree = None
         sandbox = None
         sandbox_pending_copy_back = False
+        sandbox_preserved = False
         workspace_decision = None
         remove_worktree = False
         try:
@@ -306,7 +307,18 @@ class WorkflowsMixin:
                         copy_back_preview = preview.to_dict()
                         if confirm_copy_back:
                             outcome = _ns.copy_back(sandbox, confirmed=True)
-                            copy_back_result = outcome.to_dict()
+                            copy_back_result = {
+                                "sandbox_removed": not outcome.refused,
+                                **outcome.to_dict(),
+                            }
+                            if outcome.refused:
+                                # Mirror the CLI: a partial copy-back keeps
+                                # the sandbox for inspection; only a clean
+                                # copy-back is cleaned up in the finally.
+                                sandbox_preserved = True
+                                _ns.register_sandbox_workflow(
+                                    sandbox, result.workflow_id, status="copy_back_partial"
+                                )
                         else:
                             sandbox_pending_copy_back = True
                             _ns.register_sandbox_workflow(
@@ -369,7 +381,7 @@ class WorkflowsMixin:
         finally:
             if state is not None:
                 state.close()
-            if sandbox is not None and not sandbox_pending_copy_back:
+            if sandbox is not None and not sandbox_pending_copy_back and not sandbox_preserved:
                 with suppress(Exception):
                     _ns.cleanup_sandbox(sandbox)
             elif worktree is not None and remove_worktree and manager is not None:

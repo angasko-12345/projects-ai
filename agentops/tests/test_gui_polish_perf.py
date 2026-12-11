@@ -469,7 +469,7 @@ class ShellDraftTest(unittest.TestCase):
     def test_submit_while_running_keeps_composer_text(self):
         self.window.navigate("workflows")
         composer = self.window._views["workflows"]._composer
-        self.window._mark_operation(True, "Running")
+        self.window._mark_operation("Running")
         try:
             composer._input.setPlainText("do not lose me")
             composer._submit()

@@ -26,30 +26,21 @@ def generate_tokens(
     temperature: float = 1.0,
     top_k: int | None = None,
     eos_id: int | None = None,
-    use_kv_cache: bool = True,
 ) -> torch.Tensor:
     """Append up to n_tokens samples. Truncates conditioning to model context length.
 
     temperature 0 is greedy sampling. Stops early if eos_id is sampled.
-    When use_kv_cache is True, keys/values are cached across steps so each new
-    token only requires one forward pass over the new token (O(T) total) instead
-    of recomputing the full context every step (O(T^2) total).
+    Each step runs a full forward pass over the (truncated) context; the model
+    has no incremental/KV-cached forward.
     """
     if not math.isfinite(temperature) or temperature < 0:
         raise ValueError(f"temperature must be a finite value >= 0, got {temperature}")
     if top_k is not None and top_k < 1:
         raise ValueError(f"top_k must be >= 1, got {top_k}")
     model.eval()
-    use_incremental = use_kv_cache and hasattr(model, "incremental_forward")
     ctx_len = model.context_length
-    past_kv = None
     for _ in range(n_tokens):
-        if use_incremental:
-            cond = idx[:, -ctx_len:] if past_kv is None else idx[:, -1:]
-            logits, past_kv = model.incremental_forward(cond, past_kv=past_kv)
-        else:
-            cond = idx[:, -ctx_len:]
-            logits, _ = model(cond)
+        logits, _ = model(idx[:, -ctx_len:])
         step_logits = logits[:, -1, :]
         if temperature == 0:
             next_id = step_logits.argmax(dim=-1, keepdim=True)
@@ -114,11 +105,6 @@ def main() -> None:
     )
     parser.add_argument("--no-eos-stop", action="store_true", help="keep sampling past <eos>")
     parser.add_argument(
-        "--no-kv-cache",
-        action="store_true",
-        help="disable KV cache (recompute full context each step; slower, for comparison)",
-    )
-    parser.add_argument(
         "--seed",
         type=int,
         default=None,
@@ -151,7 +137,6 @@ def main() -> None:
         args.temperature,
         args.top_k,
         eos_id=None if args.no_eos_stop else tok.token_to_id("<eos>"),
-        use_kv_cache=not args.no_kv_cache,
     )
     print(decode(tok, out[0].tolist()))
 

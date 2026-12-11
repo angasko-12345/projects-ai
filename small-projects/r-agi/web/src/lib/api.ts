@@ -8,6 +8,7 @@
  */
 
 let cachedToken: string | null = null
+let recovery: Promise<void> | null = null
 
 export class ApiError extends Error {
   status: number
@@ -30,11 +31,27 @@ async function sessionToken(): Promise<string> {
   return cachedToken
 }
 
-export async function api<T>(
+/** The bridge makes a new token on every run, so a 401 means ours is from the old one. */
+function recoverSession(): Promise<void> {
+  cachedToken = null
+  recovery ??= (async () => {
+    try {
+      // The HttpOnly session cookie is stale too, and /api/session needs it:
+      // fetching the app shell is what makes the bridge set a fresh cookie.
+      await fetch("/", { credentials: "same-origin" })
+      await sessionToken()
+    } finally {
+      recovery = null
+    }
+  })()
+  return recovery
+}
+
+async function request<T>(
   path: string,
-  options: { method?: string; body?: unknown; signal?: AbortSignal } = {}
+  options: { method?: string; body?: unknown; signal?: AbortSignal },
+  token: string
 ): Promise<T> {
-  const token = await sessionToken()
   const response = await fetch(path, {
     method: options.method ?? "GET",
     credentials: "same-origin",
@@ -55,6 +72,20 @@ export async function api<T>(
     )
   }
   return payload as T
+}
+
+export async function api<T>(
+  path: string,
+  options: { method?: string; body?: unknown; signal?: AbortSignal } = {}
+): Promise<T> {
+  try {
+    return await request<T>(path, options, await sessionToken())
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401) throw error
+    // A rejected request never reached the core, so retrying it once is safe.
+    await recoverSession()
+    return await request<T>(path, options, await sessionToken())
+  }
 }
 
 export function readFileAsBase64(file: File): Promise<string> {

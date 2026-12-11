@@ -34,7 +34,10 @@
 }
 ```
 (LoRA hyperparams are the documented SMF starting point; adjust only with a written reason; same
-for A & B.)
+for A & B. This is a **planned** template: no run has used it yet. The **executed** V1 recipe is
+recorded in `DECISIONS.md` D-09 - target modules `q,k,v,o,in,out,w1,w2,w3`, lr 2e-4, warmup 5%,
+verified in `experiments/agent-worker/lfm3-1p7b-sft-v1/kernel/run.py` - and the two must not be
+quoted as if they were the same configuration.)
 
 ## Experiment A — Phase 12 baseline
 
@@ -57,7 +60,8 @@ python tools/...sft_phase12.py \
 ## Experiment B — Balanced Mix V1
 
 - **Data:** `SMF SFT Mix V1`, **target 7,000 / 700** (OpenHands 2450/245, WhiteCircle 1400/140,
-  Open-SWE 2450/245 `resolved==1`, SWE-Hero 700/70 cap-10%); **adjusted to actual valid records;
+  Open-SWE 2450/245 `resolved==1`, SWE-Hero 700/70 at the 14% cap, hard schema maximum 15%
+  - see the amendment note in `docs/SMF_DATASET_POLICY_V1.md`); **adjusted to actual valid records;
   use fewer + report**. **Currently `NOT READY`** (`docs/SMF_SFT_MIX_V1_REPORT.md`): insufficient
   retained Open-SWE/SWE-Hero shards + no `sweagent` adapter + `window_record_v7` CPU-slow. 
   **Build first:** `python tools/build_sft_mix_v1.py --out <dir>` (+ download full approved shards).

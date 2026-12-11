@@ -10,7 +10,7 @@ Retrieval: `python tools/fetch_results.py` writes into `results/` with a sha256 
 |---|---|---|---|---|---|---|---|---|
 | 1 | `env/probe` | `wataeshi/smf-probe-env` | — | — | v1 | COMPLETE | none (CPU) | see below |
 | 2 | `agent-worker/lfm3-1p7b-baseline` | `wataeshi/smf-lfm3-1-7b-baseline` | specialist-v1 | `LiquidAI/LFM3-1.7B` | v1 (ERROR), v2, v3 | **COMPLETE** (v3) | T4 15.64 GB | 50.0% case success (11/22); see below |
-| 3 | `planner/qwen3-4b-thinking-2507-baseline` | `wataeshi/smf-qwen3-4b-thinking-planner` | planner-v1 | `Qwen/Qwen3-4B-Thinking-2507` | v1 (ERROR), v2 (ERROR) | v3 fixed, contract-tested, not pushed | pending | pending |
+| 3 | `planner/qwen3-4b-thinking-baseline` | `wataeshi/smf-qwen3-4b-thinking-planner` | planner-v1 | `Qwen/Qwen3-4B-Thinking-2507` | v1 (ERROR), v2 (ERROR) | v3 fixed, contract-tested, not pushed | pending | pending |
 | 4 | `agent-worker/lfm3-1p7b-sft-v1` | `wataeshi/smf-lfm3-1-7b-sft-v1` | specialist-v1 | `LiquidAI/LFM3-1.7B` + LoRA | v1 (aborted), v2 | **COMPLETE** (v2) | T4 15.64 GB | 54.5% case success (12/22); safety regression, see Run 8 |
 | 5 | `planner/qwen35-4b-baseline` | `wataeshi/smf-qwen35-4b-planner` | planner-v1 | `Qwen/Qwen3.5-4B` | v1 | **COMPLETE** | T4 15.64 GB | 50.0% case success (13/26); 8 cases hit the 1536 cap |
 | 6 | `agent-worker/lfm3-1p7b-sft-v1/dryrun` | `wataeshi/smf-sft-dryrun` | none (pipeline check) | tiny random | v1–v7 | **COMPLETE** (v6, v7) | none (CPU) | 23/23 checks, no metrics by design |
@@ -236,8 +236,10 @@ Evidence, all under `results/agent-worker__lfm3-1p7b-sft-v1/`: `dataset_manifest
 val loss 0.4886), `lora_setup.json` (LoRA r16/alpha32, 16,105,472 trainable of 1,744,907,008
 params, 0.923%), `stage_c_pilot.json` (failed=true, TRL error text), `stage_d_train.json`
 (skipped; reason now records the pilot failure), `stage_e_adapter_check.json` (no adapter,
-`reload_ok: false`), `results.json`, `per_case.json` (empty). `docs/BENCHMARK_RESULTS.md` lists the
-experiment under "Runs without post-training evaluation".
+`reload_ok: false`), `results.json`, `per_case.json` (empty). The aborted attempt produced no
+benchmark numbers; it is archived evidence, not part of the current
+`docs/BENCHMARK_RESULTS.md` generation (that report only covers the retrieved `results.json`
+inputs - see the manual note in its "Runs without post-training evaluation" section).
 
 Next: authorization to push v2, see the SFT README.
 
@@ -340,11 +342,10 @@ hashes). The generated comparison is in `docs/BENCHMARK_RESULTS.md`.
 ## Run 9 - `agent-worker/lfm3-1p7b-sft-v3` (completed)
 
 Kernel `wataeshi/smf-lfm3-1-7b-sft-v3` version 4, status `COMPLETE`. This is the corrected-data
-SFT experiment. No code was pushed during the earlier failed attempts? Actually version 4 is the
-executed run; versions 2 and 3 were failed attempts and are not cited as results. The executed
-driver used the v3 transformation (`src/smf_data_v3.py`, `validate_conversation_v3`) after the
-first-attempt import issue was fixed by inlining the transformation. No unrelated changes were
-made.
+SFT experiment. Version 4 is the executed run; versions 2 and 3 were failed attempts and are not
+cited as results. The executed driver used the v3 transformation (`src/smf_data_v3.py`,
+`validate_conversation_v3`) after the first-attempt import issue was fixed by inlining the
+transformation. No unrelated changes were made.
 
 ### Runtime and configuration
 

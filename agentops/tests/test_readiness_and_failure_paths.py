@@ -161,8 +161,29 @@ class ReadinessRuleTests(unittest.TestCase):
     def test_custom_dag_without_review_is_not_ready(self):
         """Regression: the CLI declared READY from status+evidence alone."""
         workflow_id = self._workflow(review=False)
-        self.assertEqual(self.state.refresh_workflow_status(workflow_id), TaskStatus.PASSED)
+        # The header no longer outruns READY: "every task passed" is not
+        # success when the review gate would refuse the workflow.
+        self.assertNotEqual(self.state.refresh_workflow_status(workflow_id), TaskStatus.PASSED)
         self.assertFalse(_engine(self.state).workflow_readiness(workflow_id).ready)
+
+    def test_header_never_reports_passed_when_ready_refuses(self):
+        """A PASSED header implies success; READY is the authoritative contract.
+
+        ``refresh_workflow_status`` returns PASSED for any workflow whose tasks
+        all passed, even when it has no verification or review task at all --
+        work the merge gate would refuse. The header must not outrun READY.
+        """
+        workflow_id = self.state.create_workflow("header")
+        self.state.add_task(_passed("architecture", workflow_id))
+        self.state.add_task(_passed("implementation", workflow_id))
+        self.assertFalse(
+            assess_workflow_readiness(self.state.list_tasks(workflow_id), workflow_id).ready
+        )
+        self.assertNotEqual(
+            self.state.refresh_workflow_status(workflow_id),
+            TaskStatus.PASSED,
+            "the header reported PASSED for a workflow READY refuses",
+        )
 
     def test_cli_no_longer_computes_its_own_readiness(self):
         source = inspect.getsource(cli_module)

@@ -65,6 +65,56 @@ def test_split_passages_ignores_empty_documents() -> None:
     assert split_passages(CorpusDocument(3, "empty.txt", "text", "   \n\n ")) == []
 
 
+def test_split_passages_counts_lines_across_page_breaks() -> None:
+    page_one = (
+        "First sentence on page one is long enough.\n"
+        "Second sentence on page one is long enough.\n"
+    )
+    page_two = "\nThird sentence after a page break is long enough."
+    text = PAGE_BREAK.join([page_one, page_two])
+    passages = split_passages(CorpusDocument(4, "paged.txt", "text", text))
+    assert [passage.line for passage in passages] == [1, 2, 4]
+
+
+class _CountingText:
+    """A str stand-in that measures how many characters the line counter scans."""
+
+    def __init__(self, text: str) -> None:
+        self._text = text
+        self.scanned = 0
+
+    def strip(self) -> str:
+        return self._text.strip()
+
+    def split(self, separator: str) -> list[str]:
+        return self._text.split(separator)
+
+    def count(self, sub: str, start: int = 0, end: int | None = None) -> int:
+        end = len(self._text) if end is None else min(end, len(self._text))
+        self.scanned += max(0, end - start)
+        return self._text.count(sub, start, end)
+
+    def __len__(self) -> int:
+        return len(self._text)
+
+
+def test_split_passages_scans_the_text_once() -> None:
+    # One full-prefix scan per sentence is quadratic; with a running counter
+    # the scanned ranges are disjoint, so their sum cannot exceed the text.
+    pages = [
+        "\n".join(
+            f"Line {number} of page {page} is a sentence long enough to cite."
+            for number in range(40)
+        )
+        for page in range(20)
+    ]
+    text = PAGE_BREAK.join(pages)
+    probe = _CountingText(text)
+    passages = split_passages(CorpusDocument(9, "big.txt", "text", probe))
+    assert passages
+    assert probe.scanned <= len(text)
+
+
 # -- ranking -----------------------------------------------------------------
 def test_rank_prefers_the_sentence_that_answers() -> None:
     corpus = split_passages(_handbook()) + split_passages(_report())

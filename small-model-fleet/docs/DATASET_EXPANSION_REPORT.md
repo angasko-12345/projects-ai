@@ -120,7 +120,8 @@ Ordered by value per unit of work:
    pi_thomas) against the retained raw caches, then verify that the manifest's `sources` block
    equals the corpus's `source` counter. This alone yields 39,938 real trajectories and costs
    no download. It also retires the 99.997%-quarantined artifact.
-2. **Add SWE-Hero as a capped synthetic supplement (≈15% of examples).** It has the cleanest
+2. **Add SWE-Hero as a capped synthetic supplement (≈14% of examples; 15% is the hard schema
+   maximum, and the policy cap was amended from 10% to 14% on 2026-12-10).** It has the cleanest
    `finish`-after-work signal and 14.9% error observations. Because every run was instructed
    to finish, cap it and never let it dominate the completion distribution.
 3. **Add a bounded Open-SWE slice (5–10k rows), `resolved==1` only.** Real observations,
@@ -150,7 +151,7 @@ Ordered by value per unit of work:
 | 7 | A11y-CUA has no canonical tool for hotkey/scroll/drag | silent information loss | publish a mapping table or skip |
 | 8 | `atmike/Computer-Use` claims Apache-2.0 over CC-BY-NC bytes | licence laundering risk | quarantine |
 | 9 | TerminalTraj and Tracebench declare no licence | unusable | recheck later |
-| 10 | `data/dataset_decisions.json` has no entry for any 2026-11-28 candidate | permission not recorded | add decisions before ingestion |
+| 10 | ~~`data/dataset_decisions.json` has no entry for any 2026-11-28 candidate~~ **Update 2026-12-10:** all of them now have entries (15 dataset decisions total); `Reduced-A11y-CUA` is `NOT_INGESTED` | permission recorded for the rest | none for the recorded sources; A11y-CUA still needs a mapping decision |
 | 11 | V7 floors need 7,392 accepted behaviours, 0 exist | V7 still blocked | human authoring + two reviewers |
 
 ## 7. Not done, deliberately

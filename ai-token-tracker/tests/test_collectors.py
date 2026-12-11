@@ -858,6 +858,39 @@ class CollectorParsingTest(unittest.TestCase):
         self.assertEqual(e2.request_id, "dsh-2")
         self.assertEqual(e2.total_tokens, 5500)
 
+    def test_dsh_corrupt_session_does_not_discard_other_events(self):
+        """A corrupt zstd session must not lose every DSH event for the sync.
+
+        collect_dsh's ``except CollectorError`` branch is commented "Record as
+        error and continue other files" but re-raises, and a decoder error is
+        not caught at all, so one damaged session aborts the whole collector.
+        """
+        dsh_dir = self.root / "dsh"
+        build_dsh_dir(dsh_dir)
+        corrupt_dir = dsh_dir / "session-2" / "run-1"
+        corrupt_dir.mkdir(parents=True)
+        (corrupt_dir / "session.v4.jsonl.zstd").write_bytes(b"not zstd at all")
+
+        events = collectors.collect_dsh(dsh_dir)
+
+        # Both assistant/message records from the healthy session survive.
+        self.assertEqual(len(events), 2)
+
+    def test_dsh_without_decoder_is_a_collector_error(self):
+        """No zstd decoder at all is a source-level error, not an empty success."""
+        dsh_dir = self.root / "dsh"
+        session_dir = dsh_dir / "session-1" / "run-1"
+        session_dir.mkdir(parents=True)
+        (session_dir / "session.v4.jsonl.zstd").write_bytes(b"anything")
+
+        with mock.patch.object(
+            collectors,
+            "_decompress_zstd",
+            side_effect=collectors.CollectorError("no zstd decoder available"),
+        ):
+            with self.assertRaises(collectors.CollectorError):
+                collectors.collect_dsh(dsh_dir)
+
 
 # ------------------------------------------------------------- dedup
 
@@ -1098,6 +1131,33 @@ class SyncAllTest(unittest.TestCase):
         self.assertNotEqual(statuses["ghost"]["capability"], "unavailable")
         # a failed collector leaves other collectors' data untouched
         self.assertEqual(db.totals(self.conn)["events"], 2)
+
+    def test_dsh_partial_file_error_is_recorded_without_losing_events(self):
+        """A corrupt DSH session stores the healthy session's events and reports the error."""
+        dsh_dir = self.root / "dsh"
+        build_dsh_dir(dsh_dir)
+        corrupt_dir = dsh_dir / "session-2" / "run-1"
+        corrupt_dir.mkdir(parents=True)
+        corrupt = corrupt_dir / "session.v4.jsonl.zstd"
+        corrupt.write_bytes(b"not zstd at all")
+        registry = [
+            collectors.Collector(
+                "dsh", "DeepSeek Harness", "exact", "agent", lambda: dsh_dir, collectors.collect_dsh
+            ),
+        ]
+        with mock.patch.object(collectors, "REGISTRY", registry):
+            results = collectors.sync_all(self.conn)
+
+        self.assertEqual(results["dsh"]["status"], "error")
+        self.assertIn(str(corrupt), results["dsh"]["error"])
+        self.assertEqual(results["dsh"]["inserted"], 2)
+        self.assertEqual(results["dsh"]["stored"], 2)
+        # The healthy session's events are in the database...
+        self.assertEqual(db.totals(self.conn)["events"], 2)
+        # ...and the unreadable file is reported, not silently dropped.
+        statuses = {row["source"]: row for row in db.collector_statuses(self.conn)}
+        self.assertEqual(statuses["dsh"]["capability"], "error")
+        self.assertIn(str(corrupt), statuses["dsh"]["error"])
 
     def test_cancel_stops_before_the_next_collector(self):
         cancel = threading.Event()

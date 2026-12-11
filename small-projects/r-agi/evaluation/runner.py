@@ -46,7 +46,15 @@ DEFAULT_REPORT = PROJECT_ROOT / "data" / "eval" / "report.json"
 DEFAULT_MARKDOWN = PROJECT_ROOT / "data" / "eval" / "report.md"
 #: The newest recorded baseline. Older phases stay on disk and are passed
 #: explicitly with `--baseline` when a historical comparison is wanted.
-DEFAULT_BASELINE = PROJECT_ROOT / "evaluation" / "baselines" / "p3.json"
+DEFAULT_BASELINE = PROJECT_ROOT / "evaluation" / "baselines" / "p4.json"
+
+#: Metrics where a larger value is worse. A comparison that assumes "higher is
+#: better" for everything records a rise in these as an improvement, which is
+#: exactly how a leak or an unsound conclusion regresses invisibly. These are
+#: the metrics the manifest gates with ``max`` rather than ``min``.
+LOWER_IS_BETTER = frozenset(
+    {"leaks", "unsafe_accepted", "fabricated_edges", "unsound_conclusions"}
+)
 #: Golden replies for the parity corpus. Captured once, from the implementation
 #: that the refactor must not change; never regenerated to silence a failure.
 DEFAULT_PARITY = PROJECT_ROOT / "evaluation" / "baselines" / "parity.json"
@@ -575,10 +583,15 @@ def run_math(cases: Iterable[dict[str, Any]]) -> SuiteResult:
         try:
             outcome = engine.calculate(case["input"])
         except MathError:
-            if not expected.get("refused"):
-                result.failures.append(
-                    f"{case['id']}: {case['input']!r} was refused but should answer"
-                )
+            if expected.get("refused"):
+                continue
+            # A refusal on a should-answer case is a wrong answer and belongs
+            # in the denominator: dropping it let correctness read 1.0 while
+            # the suite had already recorded a failure.
+            answerable += 1
+            result.failures.append(
+                f"{case['id']}: {case['input']!r} was refused but should answer"
+            )
             continue
         if expected.get("refused"):
             unsafe_accepted += 1
@@ -1077,34 +1090,85 @@ def run_suites(
             continue
         gates = manifest.get("gates", {}).get(name, {})
         result = SUITES[name](_suite_cases(root, manifest, name))
+        # One harness can serve several declared suites (`math_v2` runs the
+        # math harness), so the result must be keyed by the manifest name:
+        # otherwise the second result overwrites the first in the report and
+        # in a recorded baseline, and the suite silently loses its baseline.
+        result.name = name
         results.append(_apply_gates(result, gates))
     return results
 
 
-def compare_to_baseline(
-    results: list[SuiteResult], baseline: dict[str, Any]
-) -> list[dict[str, Any]]:
-    """Regressions are metrics that fell below the recorded baseline.
+def _is_regression(metric: str, value: Any, before: Any) -> bool:
+    """Did ``value`` get worse than ``before`` for this metric?"""
 
-    Tolerance is zero (plan §7.6 rule 4): a lower number is a regression unless
-    the baseline never measured that metric.
+    if metric in LOWER_IS_BETTER:
+        return float(value) > float(before) + 1e-12
+    return float(value) + 1e-12 < float(before)
+
+
+def compare_to_baseline(
+    results: list[SuiteResult],
+    baseline: dict[str, Any],
+    *,
+    strict: bool = True,
+) -> list[dict[str, Any]]:
+    """Regressions are metrics that got worse than the recorded baseline.
+
+    Tolerance is zero (plan §7.6 rule 4). A metric the manifest gates with a
+    maximum (``LOWER_IS_BETTER``) regresses when it *rises*; every other metric
+    regresses when it falls.
+
+    With ``strict`` (the default), a suite or metric the baseline never
+    recorded is reported as a baseline gap instead of being skipped: an old
+    baseline cannot prove a suite did not regress, and skipping is how the P3
+    baseline silently lost six suites. A result that was held out (not
+    measured) has nothing to compare and is skipped.
     """
 
     regressions: list[dict[str, Any]] = []
     recorded: dict[str, dict[str, Any]] = baseline.get("metrics", {})
     for result in results:
-        previous = recorded.get(result.name, {})
+        if result.held_out:
+            continue
+        previous = recorded.get(result.name)
+        if previous is None:
+            if strict:
+                for metric, value in result.metrics.items():
+                    regressions.append(
+                        {
+                            "suite": result.name,
+                            "metric": metric,
+                            "value": value,
+                            "baseline": None,
+                            "reason": "suite missing from the baseline",
+                        }
+                    )
+            continue
         for metric, value in result.metrics.items():
             before = previous.get(metric)
-            if before is None or value is None:
+            if before is None:
+                if strict:
+                    regressions.append(
+                        {
+                            "suite": result.name,
+                            "metric": metric,
+                            "value": value,
+                            "baseline": None,
+                            "reason": "metric missing from the baseline",
+                        }
+                    )
                 continue
-            if float(value) + 1e-12 < float(before):
+            if value is None:
+                continue
+            if _is_regression(metric, value, before):
                 regressions.append(
                     {
                         "suite": result.name,
                         "metric": metric,
                         "value": value,
                         "baseline": before,
+                        "reason": "worse than the baseline",
                     }
                 )
     return regressions
@@ -1235,7 +1299,14 @@ def main(argv: list[str] | None = None) -> int:
     baseline: dict[str, Any] = {}
     if baseline_path and Path(baseline_path).exists():
         baseline = json.loads(Path(baseline_path).read_text(encoding="utf-8"))
-    regressions = compare_to_baseline(results, baseline) if baseline else []
+    # A frozen holdout is judged by its own gate, never by a development
+    # baseline: the baseline deliberately never saw it, and comparing would
+    # invite tuning against it. It still appears in the report.
+    holdout_names = {
+        name for name, spec in manifest["suites"].items() if spec.get("holdout")
+    }
+    comparable = [result for result in results if result.name not in holdout_names]
+    regressions = compare_to_baseline(comparable, baseline) if baseline else []
 
     report = build_report(
         root=root,
@@ -1284,10 +1355,17 @@ def main(argv: list[str] | None = None) -> int:
         for problem in result.gate_failures:
             print(f"  ! {problem}")
     for regression in regressions:
-        print(
-            f"regression: {regression['suite']}.{regression['metric']} "
-            f"{regression['value']} < baseline {regression['baseline']}"
-        )
+        label = f"{regression['suite']}.{regression['metric']}"
+        if regression.get("baseline") is None:
+            print(
+                f"baseline gap: {label} was not recorded "
+                f"({regression.get('reason', 'missing')})"
+            )
+        else:
+            print(
+                f"regression: {label} {regression['value']} vs baseline "
+                f"{regression['baseline']} ({regression.get('reason', '')})".rstrip()
+            )
     verdict = "pass" if report["verdict"]["pass"] else "FAIL"
     print(f"verdict: {verdict}  fingerprint={report['report_fingerprint'][:16]}")
     print(f"report: {args.report}")

@@ -279,6 +279,8 @@ export function ChatPage({
     } catch (error) {
       if (id !== generation.current || isAbort(error)) return
       setMessages((current) => current.filter((item) => item.id !== optimistic.id))
+      // The composer was cleared optimistically; a failed send gives the words back.
+      setDraft((current) => current || clean)
       setSendError(errorMessage(error))
       setAnnouncement(`The answer failed. ${errorMessage(error)}`)
     } finally {

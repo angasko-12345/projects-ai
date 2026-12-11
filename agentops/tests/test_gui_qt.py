@@ -933,7 +933,7 @@ class MainWindowShellTests(unittest.TestCase):
 
     def test_tray_reports_status_and_offers_hide(self):
         self.assertEqual(self.window._tray.toolTip(), "AgentOps - Idle")
-        self.window._mark_operation(True, "Task running...")
+        self.window._mark_operation("Task running...")
         self.assertEqual(self.window._tray.toolTip(), "AgentOps - Task running...")
         actions = [action.text() for action in self.window._tray.contextMenu().actions()]
         for text in ("Show AgentOps", "Hide AgentOps", "New Task...", "Quit"):

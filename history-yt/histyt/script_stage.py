@@ -22,7 +22,6 @@ _SECTION_RE = re.compile(r"^##\s+(.+?)\s*$")
 _ID_RE = re.compile(r"S\d+")
 _WORD_RE = re.compile(r"[A-Za-z0-9'\u2019-]+")
 _NUMBER_RE = re.compile(r"\b\d[\d,.]*\b")
-_SOURCE_SECTION_NAMES = ("sources", "needs check", "needs human check")
 
 DEFAULT_WORDS_PER_MINUTE = 150
 MIN_LENGTH_RATIO = 0.6

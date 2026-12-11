@@ -1,5 +1,12 @@
 # Worker baseline — LFM3-1.7B
 
+> **STALE DUPLICATE (2026-12-10) - do not push.** This is an old copy of the LFM3-1.7B
+> experiment; "17b" here means 1.7B, not 17B. Its
+> `kernel/kernel-metadata.json` id `wataeshi/smf-lfm3-1-7b-baseline` is the **same kernel**
+> as `../lfm3-1p7b-baseline/kernel/`, so `kaggle kernels push -p` from here would overwrite
+> the kernel behind the recorded result. Kept for history; deleting it needs separate
+> approval.
+
 The number every adapter has to beat. This is the unmodified checkpoint that the first SFT
 run fine-tunes, evaluated on the exact suite and harness the fine-tune will see.
 

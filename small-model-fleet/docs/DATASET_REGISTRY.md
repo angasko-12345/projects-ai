@@ -31,6 +31,14 @@ Audit date: **2026-11-17**. Licenses and cardinalities were read on that date.
 | `xlangai/osworld_v2_tasks`, `ubuntu_osworld*` | varied | — | **REJECT for text SFT** — screenshot + pyautogui actions, not function calls |
 | `smolagents/toolcalling` | *none declared* | 10K–100K | **REJECT** — no license |
 
+> **Open licence question (2026-12-10) - needs a decision.** `Adorg/ToolBench` is listed above as
+> *none declared* / REJECT, but `V4_TRAINING_CORPUS.md`, `AGENT_DATASET_COMPARISON.md`,
+> `AGENT_DATASET_RESEARCH.md` and `PROJECT_STATUS.md` state Apache-2.0 for the same id, and
+> `data/dataset_decisions.json` has no ToolBench entry to resolve it. The evidence here is
+> insufficient to pick a side (this audit read the Hub card on 2026-11-17; the later documents did
+> not re-read it). Do not ingest ToolBench until `dataset_decisions.json` records an explicit
+> decision.
+
 ## Detail: the two sources actually used
 
 ### 1. xLAM function calling (`Salesforce/xlam-function-calling-60k`)

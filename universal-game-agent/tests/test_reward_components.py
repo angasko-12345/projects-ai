@@ -24,10 +24,6 @@ def _frame(value=0):
     return np.full((16, 16, 3), value, dtype=np.uint8)
 
 
-def _bright(value=255):
-    return np.full((16, 16, 3), value, dtype=np.uint8)
-
-
 class StatefulDouble(RewardProvider):
     """Counts calls; proves reset propagation. Test-only stand-in."""
 

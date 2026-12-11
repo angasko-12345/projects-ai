@@ -22,10 +22,12 @@ from database.migrations import (
     Migration,
     MigrationError,
     backup,
+    checksum,
     current_version,
     history,
     migrate,
     pending,
+    registry,
     validate_registry,
     verify_history,
 )
@@ -370,3 +372,133 @@ def test_a_concurrent_migrator_raises_instead_of_applying_twice(
     finally:
         conn.close()
         holder.close()
+
+
+# -- integrity ---------------------------------------------------------------
+def _migration(sql: str, version: int = 1, description: str = "baseline") -> Migration:
+    def apply(conn: sqlite3.Connection) -> None:
+        conn.execute(sql)
+
+    return Migration(
+        version=version,
+        description=description,
+        apply=apply,
+        statements=(sql,),
+    )
+
+
+class _RecordingConnection:
+    """Delegates to a real connection while remembering the SQL it ran."""
+
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self._connection = connection
+        self.executed: list[str] = []
+
+    def execute(self, sql: str, parameters: tuple = ()) -> sqlite3.Cursor:
+        self.executed.append(" ".join(str(sql).split()))
+        return self._connection.execute(sql, parameters)
+
+    def __getattr__(self, name: str):
+        return getattr(self._connection, name)
+
+
+def test_the_checksum_covers_the_sql_not_only_the_metadata() -> None:
+    original = _migration("CREATE TABLE t (id INTEGER)")
+    identical = _migration("CREATE TABLE t (id INTEGER)")
+    edited = _migration("CREATE TABLE t (id TEXT)")
+
+    assert checksum(original) == checksum(identical)
+    assert checksum(original) != checksum(edited)
+
+
+def test_every_registered_migration_declares_the_sql_it_runs() -> None:
+    for migration in registry():
+        assert migration.statements, f"v{migration.version} declares no SQL"
+
+
+def test_the_registry_declares_exactly_the_sql_it_executes(tmp_path: Path) -> None:
+    path = tmp_path / "trace.sqlite3"
+    conn = _connect(path)
+    recorder = _RecordingConnection(conn)
+    try:
+        migrate(recorder, path=path)
+    finally:
+        conn.close()
+    declared = [
+        " ".join(statement.split())
+        for migration in registry()
+        for statement in migration.statements
+    ]
+    for statement in declared:
+        assert statement in recorder.executed
+
+
+def test_verify_history_reports_a_migration_edited_after_it_ran(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "edited.sqlite3"
+    conn = _connect(path)
+    try:
+        original = (_migration("CREATE TABLE t (id INTEGER)"),)
+        migrate(conn, path=path, migrations=original)
+        assert verify_history(conn, migrations=original) == []
+
+        edited = (_migration("CREATE TABLE t (id TEXT)"),)
+        problems = verify_history(conn, migrations=edited)
+    finally:
+        conn.close()
+    assert any("checksum" in problem for problem in problems)
+
+
+def test_verify_history_reports_a_renamed_migration(tmp_path: Path) -> None:
+    path = tmp_path / "renamed.sqlite3"
+    conn = _connect(path)
+    try:
+        original = (_migration("CREATE TABLE t (id INTEGER)"),)
+        migrate(conn, path=path, migrations=original)
+        renamed = (_migration("CREATE TABLE t (id INTEGER)", description="new name"),)
+        problems = verify_history(conn, migrations=renamed)
+    finally:
+        conn.close()
+    assert any("description changed" in problem for problem in problems)
+
+
+def test_verify_history_is_clean_after_a_normal_upgrade(tmp_path: Path) -> None:
+    path = tmp_path / "clean.sqlite3"
+    conn = _connect(path)
+    try:
+        migrate(conn, path=path)
+        assert verify_history(conn) == []
+    finally:
+        conn.close()
+
+
+def test_v4_skips_the_column_when_a_legacy_database_already_has_it(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "legacy.sqlite3"
+    conn = _connect(path)
+    try:
+        # Build the current schema, keep a trashed conversation, then forget the
+        # history the way a database written by an older release would look:
+        # the column exists but schema_migrations knows nothing about it.
+        migrate(conn, path=path)
+        conn.execute(
+            "INSERT INTO conversations(id, title, created_at, updated_at, pinned, "
+            "deleted_at) VALUES ('kept', 'Kept', 'x', 'x', 0, '2026-01-01')"
+        )
+        conn.execute("DELETE FROM schema_migrations")
+        conn.commit()
+        assert current_version(conn) == 0
+
+        assert migrate(conn, path=path) == SCHEMA_VERSION
+        assert conn.execute("SELECT COUNT(*) FROM conversations").fetchone()[0] == 1
+        assert (
+            conn.execute(
+                "SELECT deleted_at FROM conversations WHERE id = 'kept'"
+            ).fetchone()[0]
+            == "2026-01-01"
+        )
+        assert verify_history(conn) == []
+    finally:
+        conn.close()

@@ -16,8 +16,10 @@ written (`tools/build_sft_mix_v1.py`); a complete verified artifact set is **not
    fabrication. And `adapt_open_swe` maps the **OpenHands** tool schema only; `sweagent`/
    `minisweagent`/`claudecode`/`opencode` shards use `bash` etc. → `unmapped_tool`, not
    ingestible without a new adapter.
-2. **SWE-Hero cap 10%** + only 598 available (1 shard) → can't reach 700 train; and its
-   teacher-instructed finish isn't independently verified.
+2. **SWE-Hero cap 14%** (hard schema maximum 15%; this report was written under the earlier
+   10% policy, amended 2026-12-10 - see `SMF_DATASET_POLICY_V1.md`) + only 598 available
+   (1 shard) → can't reach 700 train either way, because availability, not the cap, is the
+   binding limit; and its teacher-instructed finish isn't independently verified.
 3. **`window_record_v7` (`tail_v1`) is CPU-slow** on these huge records (raw conversations
    ~**50,643 tokens mean**, max ~192k; **all > 2048/2560**). A ~1,500-record run exceeds
    session time; full ~7,000-record windowing not completed here. This is an execution-resource

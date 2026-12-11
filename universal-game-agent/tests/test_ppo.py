@@ -210,6 +210,7 @@ class TestPPOTrainer(unittest.TestCase):
             self.assertEqual(resumed.num_timesteps, trainer.num_timesteps)
 
 
+@unittest.skipUnless(_HAS_TORCH, "torch not installed")
 class TestRecurrentFixes(unittest.TestCase):
     def _trainer(self, max_steps, rollout_length, minibatch_size=4):
         env = PreprocessingWrapper(ToyPongEnv(max_steps=max_steps))

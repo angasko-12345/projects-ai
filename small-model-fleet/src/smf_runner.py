@@ -53,16 +53,6 @@ def probe_tool_role(tokenizer) -> bool:
         return False
 
 
-def probe_tools_kwarg(tokenizer) -> bool:
-    msgs = [{"role": "user", "content": "hi"}]
-    tools = [{"type": "function", "function": {"name": "fs_list", "description": "list", "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}}]
-    try:
-        tokenizer.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True, tools=tools)
-        return True
-    except Exception:
-        return False
-
-
 def _tools_as_text(tools) -> str:
     lines = ["You may call these tools:"]
     for t in tools:

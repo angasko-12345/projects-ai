@@ -14,16 +14,24 @@ workflow:
 """
 
 import asyncio
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock
 
 from agentops.agent_run import AgentRunMetadata
 from agentops.config import AppConfig, AgentConfig
+from agentops.failure import (
+    Failure,
+    FailureCategory,
+    FailureSeverity,
+    FailureSource,
+    RepairAction,
+)
 from agentops.registry import DetectedAgent
 from agentops.runner import RunResult
 from agentops.state import StateStore
-from agentops.tasks import TaskStatus
+from agentops.tasks import Task, TaskStatus
 from agentops.workflow import HANDOFF_RESULT_CHARS, WorkflowEngine
 
 
@@ -627,6 +635,51 @@ class RepairCycleRecordingTests(_Harness):
         self.assertIn(0, cycles)
         self.assertEqual(max(cycles), 1)
         self.assertTrue(all(cycle in (0, 1) for cycle in cycles))
+
+
+class RetryPromptFailureHistoryTests(_Harness):
+    """The retry prompt must carry the most recent failure, not the first.
+
+    ``_prompt_with_history`` asks the state for one failure, and the failure
+    query is oldest-first, so a task that failed several times was retried
+    with stale context from its first attempt.
+    """
+
+    def test_retry_prompt_carries_the_latest_failure(self):
+        workflow_id = self.state.create_workflow("retry history")
+        task = self.state.add_task(
+            Task("implement it", "implementation", workflow_id, attempts=2, max_attempts=3)
+        )
+        for index, (created_at, error) in enumerate(
+            (
+                ("2026-01-01T00:00:00+00:00", "first attempt broke the build"),
+                ("2026-01-02T00:00:00+00:00", "second attempt still failing"),
+            )
+        ):
+            self.state.create_failure(
+                Failure(
+                    id=f"failure-{index}",
+                    workflow_id=workflow_id,
+                    task_id=task.id,
+                    agent_run_id=None,
+                    source=FailureSource.AGENT,
+                    category=FailureCategory.AGENT_ERROR,
+                    severity=FailureSeverity.HIGH,
+                    retryable=True,
+                    repairable=True,
+                    primary_error=error,
+                    recommended_action=RepairAction.RETRY_SAME_AGENT,
+                    created_at=created_at,
+                    updated_at=created_at,
+                )
+            )
+        with tempfile.TemporaryDirectory() as directory:
+            prompt = self.engine()._prompt_with_history(task, Path(directory))
+        self.assertIn(
+            "second attempt still failing",
+            prompt,
+            "the retry prompt must describe the most recent failure",
+        )
 
 
 if __name__ == "__main__":

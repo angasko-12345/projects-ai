@@ -460,8 +460,10 @@ def estimate_units(n_keywords: int, sorts=("relevance",), pages: int = 1, region
 def dry_run(args) -> int:
     data = load_keywords(Path(__file__).resolve().parent / "keywords.json")
     keywords = [kw for niche in data["niches"].values() for kw in niche["keywords"]]
-    n = args.limit_keywords if args.limit_keywords else len(keywords)
+    total = len(keywords)
+    n = args.limit_keywords if args.limit_keywords else total
     keywords = keywords[:n]
+    n = len(keywords)
 
     sorts = tuple(args.sort) if args.sort else ("relevance",)
     regions = tuple(args.region) if args.region else ("US",)
@@ -471,7 +473,7 @@ def dry_run(args) -> int:
     est = estimate_units(n, sorts=sorts, pages=pages, regions=regions)
 
     print("YouTube niche-scan --dry-run (no API calls made)")
-    print(f"Keywords to scan: {n} (of {len(keywords)})")
+    print(f"Keywords to scan: {n} (of {total})")
     print(
         f"Search combos: {len(sorts)} sort(s) x {pages} page(s) x {len(regions)} region(s) = {multiplier} combos/keyword"
     )
@@ -698,12 +700,15 @@ def write_markdown(result: dict, niches: dict, args, path: Path) -> None:
         def col(row, key):
             return "" if row is None else row[key]
 
+        def score_cell(row):
+            return "" if row is None else f"{row['score']:.4f}"
+
         lines.append(
             f"| {keyword} | {data['niche']} | {col(long_row, 'n')} | "
             f"{fmt_pct(col(long_row, 'small_win_rate')) if long_row else ''} | "
-            f"{col(long_row, 'score'):.4f} | {col(short_row, 'n')} | "
+            f"{score_cell(long_row)} | {col(short_row, 'n')} | "
             f"{fmt_pct(col(short_row, 'small_win_rate')) if short_row else ''} | "
-            f"{col(short_row, 'score'):.4f} |"
+            f"{score_cell(short_row)} |"
         )
     lines.append("")
 

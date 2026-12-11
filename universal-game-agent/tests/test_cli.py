@@ -320,6 +320,84 @@ class TestResumeFinishedCheckpoint(unittest.TestCase):
 
 
 @unittest.skipUnless(__import__("importlib").util.find_spec("torch"), "torch not installed")
+class TestResumeDeterminism(unittest.TestCase):
+    """A resumed run must be reproducible: one checkpoint, one training history.
+
+    ``cmd_train``'s ``--resume`` branch (main.py:181-192) reloads the checkpoint
+    and syncs LR/curiosity, but never seeds torch/numpy, unlike the fresh-run
+    branch (``_build_env_model``, main.py:74-75). Action sampling in
+    ``collect_rollout`` uses the global torch RNG, so two resumes of the same
+    checkpoint train differently.
+    """
+
+    def _checkpoint(self, tmp):
+        import torch
+        from agent.model import ActorCritic
+        from environment.preprocessing import PreprocessingWrapper
+        from environment.toy_pong import ToyPongEnv
+        from training.ppo import PPOConfig, PPOTrainer
+
+        torch.manual_seed(0)
+        trainer = PPOTrainer(
+            PreprocessingWrapper(ToyPongEnv(max_steps=16)),
+            ActorCritic(num_actions=3, feature_dim=32, hidden_size=16),
+            PPOConfig(rollout_length=8, minibatch_size=8, update_epochs=1,
+                      total_timesteps=8, learning_rate=1e-3,
+                      checkpoint_dir=str(Path(tmp) / "ckpt")),
+        )
+        trainer.train()
+        return str(Path(tmp) / "ckpt" / "ppo_final.pt")
+
+    def _config(self, tmp):
+        import yaml
+
+        cfg_path = Path(tmp) / "tiny.yaml"
+        cfg_path.write_text(yaml.safe_dump({
+            "env": {"max_steps": 16, "obs_size": 84, "num_stack": 4, "skip": 1},
+            "model": {"in_channels": 4, "frame_size": 84, "feature_dim": 32,
+                      "hidden_size": 16, "num_layers": 1},
+            "ppo": {"total_timesteps": 16, "rollout_length": 8, "minibatch_size": 8,
+                    "update_epochs": 1, "learning_rate": 1e-3, "seed": 0,
+                    "checkpoint_dir": str(Path(tmp) / "ckpt"),
+                    "checkpoint_every_updates": 0},
+        }), encoding="utf-8")
+        return str(cfg_path)
+
+    def test_two_resumes_of_the_same_checkpoint_produce_the_same_history(self):
+        import tempfile
+
+        from training.ppo import PPOTrainer
+
+        with tempfile.TemporaryDirectory() as tmp:
+            checkpoint = self._checkpoint(tmp)
+            config = self._config(tmp)
+            histories = []
+            real_train = PPOTrainer.train
+
+            def recording_train(trainer):
+                history = real_train(trainer)
+                histories.append(history)
+                return history
+
+            # Separate output dirs so the second resume starts from the same
+            # 8-step checkpoint instead of the 16-step final the first wrote.
+            argv_a = ["train", "--config", config, "--resume", checkpoint,
+                      "--timesteps", "16", "--checkpoint-dir", str(Path(tmp) / "out-a")]
+            argv_b = ["train", "--config", config, "--resume", checkpoint,
+                      "--timesteps", "16", "--checkpoint-dir", str(Path(tmp) / "out-b")]
+            with patch.object(PPOTrainer, "train", recording_train):
+                code_a, out_a = _run(argv_a)
+                code_b, out_b = _run(argv_b)
+            self.assertEqual((code_a, code_b), (0, 0), out_a + out_b)
+            self.assertEqual(len(histories), 2)
+            self.assertTrue(histories[0]["timesteps"], "setup: the resume must train")
+            # fps is wall-clock; everything else must be identical.
+            stable = [{k: v for k, v in h.items() if k != "fps"} for h in histories]
+            self.assertEqual(stable[0], stable[1],
+                             "resuming the same checkpoint twice trained two different runs")
+
+
+@unittest.skipUnless(__import__("importlib").util.find_spec("torch"), "torch not installed")
 class TestCLIValidation(unittest.TestCase):
     def test_negative_seed_rejected_cleanly(self):
         code, _ = _run(["train", "--config", str(ROOT / "configs" / "default.yaml"),

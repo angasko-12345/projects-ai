@@ -277,8 +277,12 @@ def qa_stage(runs_dir, video_id, cfg):
 
     # 7. Asset licenses.
     assets_path = os.path.join(vdir, "assets.json")
+    assets = []
     try:
-        assets = _load_json(assets_path) if os.path.isfile(assets_path) else []
+        loaded = _load_json(assets_path) if os.path.isfile(assets_path) else []
+        if not isinstance(loaded, list):
+            raise PipelineError("assets.json must contain a list of assets")
+        assets = loaded
         if not assets:
             raise PipelineError("assets.json missing or empty")
         for asset in assets:

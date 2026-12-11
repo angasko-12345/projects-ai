@@ -12,8 +12,9 @@ to Microsoft's online Edge TTS service. The CLI prints a privacy notice and
 requires ``--allow-online-tts`` before that network request. Only the Gemini
 backend needs ``GEMINI_API_KEY``.
 
-Exit codes: 0 when at least one video was produced, 1 on setup failure or a
-total failure, 2 on a partial failure (some videos produced, some not).
+Exit codes: 0 when at least one video was produced, 1 on setup failure,
+usage error, or a total failure, 2 on a partial failure (some videos produced,
+some not).
 """
 import argparse
 import sys
@@ -31,8 +32,16 @@ _BACKEND_HELP = {
 }
 
 
+class _Parser(argparse.ArgumentParser):
+    """argparse exits 2 on usage errors; 2 means 'partial success' here, so use 1."""
+
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(1, f"{self.prog}: error: {message}\n")
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
         prog="make_videos.py",
         description="Generate vertical TikTok videos from fictional AI-written stories.",
         epilog=(
@@ -83,7 +92,7 @@ def main(argv=None) -> int:
         )
     except ConfigError as e:
         if args.backend is not None:
-            parser.error(str(e))  # exits with code 2
+            parser.error(str(e))  # exits with code 1, never the partial-success 2
         selected_backend = None
 
     if selected_backend == "local" and not args.dry_run:

@@ -81,6 +81,21 @@ def test_attribute_not_tracked_is_reported(tools, context) -> None:
     assert outcome.rows[0][1] == "not tracked"
 
 
+def test_attribute_refuses_a_unit_it_cannot_convert(tools, context) -> None:
+    # The fact path refuses this exact question (engines/facts.py); the
+    # semantic path must not answer it while silently dropping "in feet".
+    (outcome,) = run(tools, "what is the population of France in feet", context)
+    assert outcome.status is Status.UNSUPPORTED
+    assert outcome.rows == ()
+    assert any("Population" in note and "feet" in note for note in outcome.notes)
+
+
+def test_attribute_keeps_a_unit_it_can_convert(tools, context) -> None:
+    (outcome,) = run(tools, "how tall is Everest in feet", context)
+    assert outcome.status is Status.OK
+    assert outcome.rows == (("Height", "29,031.7 feet"),)
+
+
 def test_rank_two_entities(tools, context) -> None:
     (outcome,) = run(tools, "which is taller, Everest or K2", context)
     assert outcome.status is Status.OK

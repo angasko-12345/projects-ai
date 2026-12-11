@@ -276,16 +276,6 @@ def apply_packs(
     return tuple(entries), tuple(problems)
 
 
-def pack_keys(entries: Iterable[KnowledgeEntry]) -> set[str]:
-    """Keys contributed by user packs, for diagnostics."""
-
-    return {
-        entry.key
-        for entry in entries
-        if entry.verification != "curated" or "user pack" in entry.source
-    }
-
-
 __all__ = [
     "MAX_ENTRIES_PER_PACK",
     "PACK_VERSION",
@@ -294,5 +284,4 @@ __all__ = [
     "import_pack",
     "load_pack",
     "pack_digest",
-    "pack_keys",
 ]

@@ -21,7 +21,7 @@ from engines.reasoning import (
     unify,
 )
 from engines.reasoning.explain import describe_derivation, trace_steps
-from engines.reasoning.rules_builtin import BUILT_IN_RULES, INDIRECT_CAUSES, numeric_rules
+from engines.reasoning.rules_builtin import BUILT_IN_RULES, INDIRECT_CAUSES
 
 
 @pytest.fixture(scope="module")
@@ -197,11 +197,6 @@ def test_every_derivation_can_be_explained(engine: ReasoningEngine) -> None:
         assert label == derivation.rule
         assert detail == describe_derivation(derivation)
         assert data["depth"] == derivation.depth
-
-
-def test_numeric_rules_only_cover_attributes_that_exist() -> None:
-    rules = numeric_rules({"height_m", "not_a_number"})
-    assert [rule.attribute for rule in rules] == ["height_m"]
 
 
 def test_a_disabled_engine_claims_nothing(engine: ReasoningEngine) -> None:

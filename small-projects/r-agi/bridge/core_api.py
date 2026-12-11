@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import sqlite3
 import threading
 from dataclasses import asdict
 from datetime import datetime, timezone
@@ -113,6 +114,65 @@ def _document(record: Any) -> dict[str, Any]:
             (line.strip()[:160] for line in record.text.splitlines() if line.strip()), ""
         ),
     }
+
+
+#: What SQLite's ltrim() strips to find a document's first line: the ASCII
+#: whitespace Python's str.strip() also removes.
+_LINE_WHITESPACE = " \t\n\r\v\f"
+
+#: Document metadata without the text column. ``Database.list_documents``
+#: selects the whole row, so listing a page of large PDFs would load every
+#: document body just to report its length and first line; this projection
+#: reads those two facts from SQLite instead.
+_DOCUMENT_SUMMARY_SQL = (
+    "SELECT id, name, path, kind, pages, words, created_at, last_opened_at, "
+    "length(text) AS characters, "
+    "substr(ltrim(text, ?), 1, 160) AS first_line_head "
+    "FROM documents ORDER BY last_opened_at DESC LIMIT ?"
+)
+
+
+def _document_summaries(database: Database, limit: int = 30) -> list[dict[str, Any]]:
+    """Describe stored documents without materialising their text.
+
+    The query runs on a short-lived read-only connection to the same database
+    file, so the repository's own connection and lock are untouched and WAL
+    readers still see the committed data.
+    """
+
+    uri = f"{Path(database.path).resolve().as_uri()}?mode=ro"
+    connection = sqlite3.connect(uri, uri=True, timeout=5.0)
+    try:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            _DOCUMENT_SUMMARY_SQL, (_LINE_WHITESPACE, max(1, int(limit)))
+        ).fetchall()
+    finally:
+        connection.close()
+
+    summaries: list[dict[str, Any]] = []
+    for row in rows:
+        first_line = ""
+        for line in str(row["first_line_head"] or "").splitlines():
+            clean = line.strip()
+            if clean:
+                first_line = clean[:160]
+                break
+        summaries.append(
+            {
+                "id": row["id"],
+                "name": row["name"],
+                "path": row["path"],
+                "kind": row["kind"],
+                "pages": row["pages"],
+                "words": row["words"],
+                "created_at": row["created_at"],
+                "last_opened_at": row["last_opened_at"],
+                "characters": row["characters"],
+                "first_line": first_line,
+            }
+        )
+    return summaries
 
 
 def reply_payload(reply: AssistantReply) -> dict[str, Any]:
@@ -343,7 +403,7 @@ class Core:
 
     # -- documents ---------------------------------------------------------
     def documents(self) -> list[dict[str, Any]]:
-        return [_document(record) for record in self.db.list_documents()]
+        return _document_summaries(self.db)
 
     def import_document(self, name: str, data: bytes) -> dict[str, Any]:
         safe_name = Path(str(name or "")).name

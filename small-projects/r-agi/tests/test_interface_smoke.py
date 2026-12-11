@@ -101,3 +101,41 @@ def test_the_desktop_gaps_page_lists_a_real_refusal(window: MainWindow) -> None:
     assert len(window.gaps_page.rows) == 1
     assert "quasars" in window.gaps_page.rows[0].question_label.text()
     assert window.gaps_page.empty.isHidden()
+
+
+def test_the_documents_badge_counts_the_whole_library(window: MainWindow) -> None:
+    for index in range(55):
+        window.db.save_document(
+            f"doc {index}.txt", f"/library/doc {index}.txt", "text", "body"
+        )
+
+    window.documents_page.refresh_library()
+
+    # The column is capped at 50 rows; the badge is not the page length.
+    assert len(window.documents_page._records) == 50
+    assert window.documents_page.count_badge.text() == "55"
+
+
+def test_the_gaps_badge_counts_every_refusal_not_only_the_rows(window: MainWindow) -> None:
+    store = window.brain.services.gaps
+    for index in range(55):
+        assert store.record(f"unanswered question number {index}")
+
+    window.gaps_page.refresh()
+
+    assert len(window.gaps_page.rows) == 50
+    assert window.gaps_page.total == 55
+    assert window.gaps_page.count_badge.text() == "55"
+
+
+def test_the_trash_badge_marks_a_capped_page(window: MainWindow) -> None:
+    for index in range(101):
+        conversation = window.db.create_conversation(f"conversation {index}")
+        window.db.delete_conversation(conversation.id)
+
+    window.trash_page.refresh()
+
+    # There is no trash count in the repository: the badge must not claim the
+    # 100 shown rows are everything.
+    assert len(window.trash_page.rows) == 100
+    assert window.trash_page.count_badge.text() == "100+"

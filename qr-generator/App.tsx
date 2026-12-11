@@ -30,7 +30,7 @@ import { contentLabel, validateDraft } from './src/qr/content';
 import { sanitizeAppearance } from './src/qr/contrast';
 import { QrEncodingError, buildQrMatrix } from './src/qr/matrix';
 import { buildQrSvg } from './src/qr/svg';
-import { canSaveCode, effectiveAppearance } from './src/premium/entitlements';
+import { canRecordHistory, canSaveCode, effectiveAppearance } from './src/premium/entitlements';
 import { PremiumProvider, usePremium } from './src/premium/PremiumContext';
 import { CustomizeSheet } from './src/sheets/CustomizeSheet';
 import { LibrarySheet } from './src/sheets/LibrarySheet';
@@ -205,7 +205,7 @@ function MainScreen() {
   const payload = validation.status === 'ok' ? validation.payload : null;
 
   useEffect(() => {
-    if (!payload || !shouldRecordHistory(draft.type)) {
+    if (!canRecordHistory(isPremium) || !payload || !shouldRecordHistory(draft.type)) {
       return;
     }
     const timer = setTimeout(() => {
@@ -220,7 +220,7 @@ function MainScreen() {
       setHistory((current) => prependHistory(current, entry));
     }, 1500);
     return () => clearTimeout(timer);
-  }, [payload, draft]);
+  }, [payload, draft, isPremium]);
 
   const cycleTheme = () => {
     const next: ThemeMode = mode === 'system' ? 'light' : mode === 'light' ? 'dark' : 'system';

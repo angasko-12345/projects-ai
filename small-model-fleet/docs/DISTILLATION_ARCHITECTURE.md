@@ -1,5 +1,9 @@
 # Distillation architecture (Phase 8)
 
+> **Superseded as current guidance (2026-12-10).** Historical Phase 8 design. The current data
+> policy is `SMF_DATASET_POLICY_V1.md`; nothing here authorizes teacher-generated data
+> (`teacher_generated` remains an empty, non-authorized partition).
+
 Generated 2026-11-22. Design only — no teacher calls in this milestone.
 
 ## Off-policy distillation (primary design)
@@ -9,8 +13,9 @@ Full workflow, step by step, using the existing fleet infra:
 1. **Task selection** — from the V5 corpus (real trajectories) or the phase-6
    `NEXT_EXPERIMENT_PROPOSAL.md`-style spec: one user objective + allowed PC-agent tools.
 2. **Teacher prompt** — canonical system prompt for the 14 PC-agent tools, behavior
-   requirements from `BEHAVIOR_COVERAGE.md` (finish on success, ask_user when blocked,
-   multi-step with observation interpretation), no fabricated completion.
+   requirements from `BEHAVIOR_COVERAGE.md` (a Phase 8 working-tree artifact, not tracked in
+   this repository): finish on success, ask_user when blocked,
+   multi-step with observation interpretation; no fabricated completion.
 3. **Teacher action generation** — teacher chooses tool calls from the real tool
    definitions (see `TOOL_NAMESPACE_COVERAGE.md`).
 4. **Execution in isolation** — run the actions through the local sandbox

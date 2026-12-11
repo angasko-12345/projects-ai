@@ -142,7 +142,7 @@ def make_thumbnail(runs_dir, video_id, seed=None, layout=None):
     tint = Image.new("RGB", (THUMB_W, THUMB_H),
                      ((seed_int >> 16) & 0xFF, (seed_int >> 8) & 0xFF, seed_int & 0xFF))
     tinted = Image.blend(base, tint, 0.12)
-    layout_fn(tinted.convert("RGBA") if False else tinted, state.get("title", ""))
+    layout_fn(tinted, state.get("title", ""))
     out = os.path.join(vdir, "thumbnail.png")
     tinted.save(out)
     phash = dhash_image(out)

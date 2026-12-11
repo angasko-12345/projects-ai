@@ -18,7 +18,11 @@ def format_duration(seconds: object) -> str:
     if value < 0:
         return "-"
     if value < 60:
-        return f"{value:.1f}s"
+        label = f"{value:.1f}s"
+        if label != "60.0s":
+            return label
+        # Just under a minute, but the one-decimal label rounds to "60.0s":
+        # fall through so it carries into "1m 00s" instead.
     total_minutes = int(value // 60)
     remaining = int(round(value - total_minutes * 60))
     if remaining == 60:

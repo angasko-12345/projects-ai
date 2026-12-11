@@ -557,7 +557,7 @@ def build_recommendation(rows, keywords, report_excluded_counts, cache_age):
     lines.append("## Fit filter (applied after scoring)")
     lines.append("")
     lines.append(
-        "Hard exclusions: needs real people on camera / needs credentials / health-finance-legal advice / template-identical output."
+        "Hard exclusion: health/finance/legal advice. Camera needs, credentials needs and templated-output risk are recorded attributes, not automatic exclusions."
     )
     lines.append("")
     lines.append(
@@ -916,10 +916,15 @@ def main() -> int:
     cache_age = cache_age_days()
     data_rows = build_recommendation(rows, keywords, excluded, cache_age)
 
-    if rows is None:
-        print(
-            "analyze: insufficient data — outputs/results.csv not found; wrote recommendation.md and sensitivity.csv with an insufficient-data finding."
-        )
+    if data_rows is None:
+        if rows is None:
+            print(
+                "analyze: insufficient data — outputs/results.csv not found; wrote recommendation.md and sensitivity.csv with an insufficient-data finding."
+            )
+        else:
+            print(
+                "analyze: insufficient data — every keyword/format row is LOW CONFIDENCE; wrote recommendation.md and sensitivity.csv with an insufficient-data finding."
+            )
         return 0
 
     # Rebuild scored_base for validation (same params as report).

@@ -16,7 +16,7 @@ Date: 2026-11-21. No additional model benchmarks were run.
 
 | Model | Parameters | Architecture | Licence | Local VRAM | Tool-call format | Why relevant |
 |---|---:|---|---|---|---|---|
-| `Qwen/Qwen3.5-4B` | 4.66B | `Qwen3_5ForConditionalGeneration` | Apache-2.0 | ~9.4 GB peak, ~2 h if training | Qwen XML | Larger multimodal model; already a planner baseline. |
+| `Qwen/Qwen3.5-4B` | 4.54B (4,539,265,536 measured; earlier 4.66B estimate superseded) | `Qwen3_5ForConditionalGeneration` | Apache-2.0 | ~9.4 GB peak, ~2 h if training | Qwen XML | Larger multimodal model; already a planner baseline. |
 | `Qwen/Qwen3-4B-Thinking-2507` | 4.02B | `Qwen3ForCausalLM` | Apache-2.0 | ~4 GB class | Qwen JSON | Dense decoder, thinking-capable. |
 | `Qwen/Qwen2.5-1.5B-Instruct` | 1.54B | `Qwen2ForCausalLM` | Apache-2.0 | ~2 GB | Qwen JSON | Smaller than LFM3, but likely less tool-capable. |
 | `mistralai/Mistral-7B-Instruct-v0.3` | 7.24B | `MistralForCausalLM` | Apache-2.0 | ~7.2 GB | Mistral JSON | Strong tool support, but too large for small fleet. |

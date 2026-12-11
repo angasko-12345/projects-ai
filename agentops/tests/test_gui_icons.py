@@ -127,14 +127,11 @@ class ComponentTest(unittest.TestCase):
         button.set_badge(0)
         self.assertEqual(button.accessibleDescription(), "")
 
-    def test_chip_and_section_label_keep_their_text(self):
-        from agentops.gui.components import Chip, SectionLabel
+    def test_chip_keeps_its_text(self):
+        from agentops.gui.components import Chip
 
         chip = Chip("Auto routing", "bot", chevron=True)
         self.assertEqual(chip.text(), "Auto routing")
-        section = SectionLabel("This week")
-        self.assertEqual(section.text(), "This week")
-        self.assertGreater(section.sizeHint().width(), 40)
 
 
 if __name__ == "__main__":

@@ -88,8 +88,9 @@ python analyze.py
 `analyze.py` recomputes Wilson 95% intervals for `small_win_rate`, flags
 keywords whose interval overlaps the one below as "not distinguishable",
 runs a sensitivity grid (`outlier_min` in {3, 5, 8} × `small_sub_max` in
-{5K, 10K, 25K} × RPM in {low, mid, high}), applies a hard-exclusion fit
-filter (camera / credentials / health-finance-legal / templated output),
+{5K, 10K, 25K} × RPM in {low, mid, high}), applies a fit filter whose only
+hard exclusion is health-finance-legal advice (camera needs, credentials needs
+and templated-output risk are recorded attributes, not automatic exclusions),
 rates feasibility and differentiation separately (1-3 each, never blended),
 and computes YPP-threshold views and per-100K-view revenue arithmetic.
 

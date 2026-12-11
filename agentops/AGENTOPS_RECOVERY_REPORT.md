@@ -1,14 +1,23 @@
 # AgentOps Recovery Report
 **Date**: 2026-10-06  
 **Product**: agentops  
+
+> **HISTORICAL / STALE (2026-10-06).** This is a one-off recovery report kept for the
+> record; it may be inaccurate or outdated. For the current measured state of the
+> product, see `.agents/evidence/verification.json` (`product: "agentops"`) at the
+> repository root; do not rely on test counts in this file.
+
 ## 1. Existing Work Completed (Prior to Handoff)
 
 - ✅ Full architecture read and understood  
   `agentops_gui.py` → `agentops/gui/launcher.py::run()` → `gui.main()` → `app.run()`
 - ✅ Fresh EXEs rebuilt (pre-reboot corrupt EXE fixed)  
   `python scripts/build_windows_exe.py` (windowed) and `AgentOpsDebug.spec` (console)
-- ✅ Test suite: **645 pass, 4 skipped** (`python -m unittest discover -s tests`)  
-  New tests in `test_bundle_paths.py` + `test_desktop_launcher.py` all pass
+- Test suite: the count this report originally cited is obsolete. The current measured
+  result is in `.agents/evidence/verification.json` (`product: "agentops"`); run
+  `python -m unittest discover -s tests` to reproduce it. New tests in
+  `test_bundle_paths.py` + `test_desktop_launcher.py` covered resource resolution and
+  launcher bootstrap.
 - ✅ Archive verified with `pyi-archive_viewer dist/AgentOps.exe`: contains all resources
 - ✅ Code-level path handling correct: `agentops/paths.py::resource_path()` uses `sys._MEIPASS` when frozen
 ## 2. Defect Identified & Fixed (The Blocker)

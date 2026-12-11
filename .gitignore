@@ -15,6 +15,9 @@ agent-intercom-fix/
 .agentops/
 .local-temp-archive/
 .pi/
+.freebuff/
+# Local Python interpreter shim (symlink) at the repo root; machine-local.
+/python
 orchestrator.py
 omniroute-model-results.csv
 working_models.txt

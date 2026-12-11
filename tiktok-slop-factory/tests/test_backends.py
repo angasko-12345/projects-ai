@@ -291,6 +291,24 @@ def test_cli_rejects_invalid_backend_value():
     assert "gemini" in proc.stderr and "local" in proc.stderr
 
 
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--backend", "bogus", "--count", "1", "--dry-run"],
+        ["--count", "not-a-number", "--dry-run"],
+    ],
+)
+def test_cli_usage_errors_do_not_share_the_partial_success_exit_code(args):
+    """argparse exits 2 on usage errors, but the README reserves 2 for "partial success".
+
+    clipcheck.py remaps its own usage errors to 1 for exactly this reason;
+    make_videos.py does not, so a typo is indistinguishable from a partial
+    batch to any script that branches on the exit code.
+    """
+    proc = _cli(args)
+    assert proc.returncode != 2, proc.stderr
+
+
 def test_cli_rejects_invalid_backend_from_the_environment():
     """A bad TEXT_BACKEND is reported as a failure entry, not a traceback."""
     import os

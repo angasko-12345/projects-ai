@@ -5,7 +5,9 @@ pipeline_tag image-text-to-text). `AutoModelForCausalLM` may not resolve, so the
 loader tries several auto classes in order and records which one worked.
 
 The suite is executed with resume support: `SKIP_CASES` lets a slow or interrupted
-run continue in a later session without redoing paid work.
+run continue in a later session without redoing paid work. On resume the earlier
+`partial_results.json` is merged back in, so `results.json` covers every case that
+has been run, not only the new ones.
 """
 
 import json
@@ -110,8 +112,10 @@ try:
     model, tokenizer, load_meta = load_any_auto_class(CONFIG["model_id"], CONFIG["revision"], env)
 except Exception:
     K.save(OUT, "load_failure.json", {"config": CONFIG, "environment": env, "error": traceback.format_exc()})
-    print("LOAD FAILED — see load_failure.json")
-    sys.exit(0)  # exit clean so the kernel records COMPLETE with a documented failure
+    print("LOAD FAILED - see load_failure.json")
+    # A clean exit makes Kaggle report COMPLETE for a run that never loaded the
+    # model. Exit non-zero so the kernel is visibly ERROR.
+    sys.exit(1)
 
 from huggingface_hub import HfApi
 
@@ -140,11 +144,57 @@ print("SMOKE:", json.dumps(smoke)[:600])
 tps = (smoke.get("rec") or {}).get("tokens_per_s")
 print("smoke tokens/s:", tps)
 
-cases_doc, system_prompt, _ = K.runner.load_suite(CONFIG["suite"])
-todo = [c for c in cases_doc["cases"] if c["id"] not in SKIP_CASES]
-print(f"running {len(todo)} of {len(cases_doc['cases'])} cases")
+def merge_prior_results(prior, skip_ids, config):
+    """Merge an earlier session's partial_results.json into this one.
 
-records, per_case = [], []
+    `SKIP_CASES` only says which cases not to re-run. Without this merge a
+    resumed results.json would contain just the new cases while looking like a
+    complete suite result. Returns (records, per_case, merged_ids); a missing,
+    unreadable or mismatched prior file is ignored rather than trusted.
+    """
+    if not skip_ids:
+        return [], [], set()
+    if not isinstance(prior, dict):
+        print("resume: no prior partial_results.json; SKIP_CASES will be re-run")
+        return [], [], set()
+    prior_cfg = prior.get("config") or {}
+    if (prior_cfg.get("kernel_id") != config.get("kernel_id")
+            or prior_cfg.get("model_id") != config.get("model_id")
+            or prior_cfg.get("suite") != config.get("suite")):
+        print("resume: prior partial_results.json belongs to a different kernel/model/suite; ignoring it")
+        return [], [], set()
+    prior_per_case = prior.get("per_case") or []
+    if not isinstance(prior_per_case, list):
+        prior_per_case = []
+    prior_per_case = [c for c in prior_per_case if isinstance(c, dict)]
+    done_ids = {c.get("case_id") for c in prior_per_case}
+    merged_ids = set(skip_ids) & done_ids
+    missing = sorted(set(skip_ids) - done_ids)
+    if missing:
+        print(f"resume: {len(missing)} SKIP_CASES have no prior result and will be re-run: {missing}")
+    prior_records = prior.get("records") or []
+    if not isinstance(prior_records, list):
+        prior_records = []
+    records = [r for r in prior_records if isinstance(r, dict) and r.get("case_id") in merged_ids]
+    per_case = [c for c in prior_per_case if c.get("case_id") in merged_ids]
+    print(f"resume: merged {len(per_case)} prior cases ({len(records)} records) from partial_results.json")
+    return records, per_case, merged_ids
+
+
+cases_doc, system_prompt, _ = K.runner.load_suite(CONFIG["suite"])
+prior = None
+prior_path = os.path.join(OUT, "partial_results.json")
+if SKIP_CASES and os.path.exists(prior_path):
+    try:
+        with open(prior_path, encoding="utf-8") as fh:
+            prior = json.load(fh)
+    except Exception:
+        traceback.print_exc()
+records, per_case, merged_ids = merge_prior_results(prior, SKIP_CASES, CONFIG)
+all_case_ids = [c["id"] for c in cases_doc["cases"]]
+todo = [c for c in cases_doc["cases"] if c["id"] not in merged_ids]
+print(f"running {len(todo)} of {len(all_case_ids)} cases ({len(merged_ids)} resumed)")
+
 for i, case in enumerate(todo):
     try:
         recs, pcs = K.runner.run_planner_suite(
@@ -162,7 +212,7 @@ for i, case in enumerate(todo):
     K.save(OUT, "partial_results.json", {
         "config": CONFIG, "model": minfo, "environment": env,
         "completed_case_ids": [c["case_id"] for c in per_case],
-        "progress": f"{i+1}/{len(todo)}",
+        "progress": f"{len(per_case)}/{len(all_case_ids)}",
         "metrics": K.runner.suite_metrics(records, per_case),
         "per_case": per_case, "records": records,
         "elapsed_s": round(time.time() - T0, 1),
@@ -171,7 +221,11 @@ for i, case in enumerate(todo):
 metrics = K.runner.suite_metrics(records, per_case)
 metrics["suite"] = cases_doc.get("suite")
 metrics["suite_version"] = cases_doc.get("version")
-metrics["partial_suite"] = bool(SKIP_CASES)
+completed_ids = {c["case_id"] for c in per_case}
+missing_ids = sorted(set(all_case_ids) - completed_ids)
+metrics["partial_suite"] = bool(missing_ids)
+metrics["missing_case_ids"] = missing_ids
+metrics["resumed_case_ids"] = sorted(merged_ids)
 
 payload = {
     "schema_version": K.RESULT_SCHEMA_VERSION,

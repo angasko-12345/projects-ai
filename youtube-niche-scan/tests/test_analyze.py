@@ -1,6 +1,7 @@
 """Tests for analyze.py. No live API calls; standard library only."""
 
 import csv
+import json
 
 import pytest
 
@@ -201,6 +202,29 @@ def test_all_low_confidence_insufficient_data(tmp_path, monkeypatch):
     assert "no usable scan output" in md or "every keyword/format row" in md
     with (tmp_path / "sensitivity.csv").open(newline="", encoding="utf-8") as fh:
         assert "insufficient_data" in fh.read()
+
+
+def test_main_all_low_confidence_does_not_crash(tmp_path, monkeypatch, capsys):
+    """results.csv present but every row LOW CONFIDENCE -> main() must exit 0.
+
+    build_recommendation returns None for this case too, but main() only
+    guards `rows is None` and then passes None into score_rows -> TypeError.
+    """
+    _tmp_paths(tmp_path, monkeypatch)
+    (tmp_path / "keywords.json").write_text(json.dumps(KEYWORDS), encoding="utf-8")
+    rows = [
+        _row("kw-a", "niche_1", "long-form", 5, 0.8, low_conf=True),
+        _row("kw-b", "niche_2", "short-form", 10, 0.6, low_conf=True),
+    ]
+    with (tmp_path / "results.csv").open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+    code = analyze.main()
+
+    assert code == 0
+    assert "insufficient data" in capsys.readouterr().out
 
 
 def test_full_path_writes_outputs(tmp_path, monkeypatch):

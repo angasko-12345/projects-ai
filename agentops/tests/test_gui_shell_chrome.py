@@ -92,7 +92,7 @@ class ShellChromeTest(unittest.TestCase):
     def test_cancel_sits_in_the_active_view_header_while_running(self):
         self._go("workflows")
         self.assertFalse(self.window._cancel_btn.isVisible())
-        self.window._mark_operation(True, "Task running...")
+        self.window._mark_operation("Task running...")
         wait(20)
         header = self.window._views["workflows"]._page_header
         self.assertTrue(header.isAncestorOf(self.window._cancel_btn))

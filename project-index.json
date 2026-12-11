@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated": "2026-11-18",
+  "generated": "2026-12-10",
   "workspace_root": "D:/admin/code",
   "central_repository": "https://github.com/angasko-12345/projects-ai",
   "projects": [
@@ -31,8 +31,8 @@
       "technologies": ["Expo", "React Native", "TypeScript"],
       "entry_points": ["npx expo start", "App.tsx"],
       "documentation": ["qr-generator/README.md", "qr-generator/AGENTS.md"],
-      "tests": "npm test",
-      "last_indexed": "2026-11-18"
+      "tests": "npm test, npm run lint, npm run typecheck",
+      "last_indexed": "2026-12-10"
     },
     {
       "name": "AI Token Tracker",
@@ -103,16 +103,16 @@
       "path": "tiktok-slop-factory",
       "github_url": "https://github.com/angasko-12345/projects-ai/tree/main/tiktok-slop-factory",
       "repository_type": "monorepo",
-      "technologies": ["Python", "FFmpeg", "Gemini API"],
+      "technologies": ["Python", "FFmpeg", "Gemini API", "Local text backend"],
       "entry_points": ["python make_videos.py"],
       "documentation": ["tiktok-slop-factory/README.md", "tiktok-slop-factory/AGENTS.md"],
       "tests": "python -m pytest tests -q",
-      "last_indexed": "2026-11-18"
+      "last_indexed": "2026-12-10"
     },
     {
       "name": "Small Model Fleet",
       "slug": "small-model-fleet",
-      "description": "Fleet of small specialised language models for planning and PC-agent work, with data pipelines (v3-v8), a V7 human-demonstration studio, Kaggle experiment kernels and offline harness tests. Measured on frozen suites: LFM3-1.7B baseline 50.0% case success.",
+      "description": "Fleet of small specialised language models for planning and PC-agent work, with data pipelines (v3-v8), a V7 human-demonstration studio, Kaggle experiment kernels and offline harness tests. Measured on frozen suites: LFM3-1.7B baseline 50.0% case success; first SFT cycle 54.5% but not approved for deployment (termination regression).",
       "status": "research",
       "category": "ai-machine-learning",
       "path": "small-model-fleet",
@@ -122,7 +122,7 @@
       "entry_points": ["src/smf_bench.py", "src/smf_runner.py", "experiments/*/kernel/run.py", "tools/run_local_tests.py", "tools/v7_studio.py"],
       "documentation": ["small-model-fleet/README.md", "small-model-fleet/PROJECT_STATUS.md", "small-model-fleet/MODEL_REGISTRY.md", "small-model-fleet/EXPERIMENT_LOG.md"],
       "tests": "python tools/run_local_tests.py",
-      "last_indexed": "2026-12-07"
+      "last_indexed": "2026-12-10"
     },
     {
       "name": "mini-llm",
@@ -210,9 +210,9 @@
       "repository_type": "monorepo",
       "technologies": ["Python"],
       "entry_points": ["python tools/evidence/check.py", "python tools/evidence/generate.py"],
-      "documentation": ["README.md"],
+      "documentation": ["README.md", "tools/evidence/check.py", "tools/evidence/generate.py"],
       "tests": "python -m unittest discover -s tools/evidence -t tools/evidence",
-      "last_indexed": "2026-11-18"
+      "last_indexed": "2026-12-10"
     },
     {
       "name": "Obsidian sync",

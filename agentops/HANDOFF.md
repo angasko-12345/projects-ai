@@ -1,4 +1,9 @@
-# IMPORTANT: THIS HANDOFF MAY BE INACCURATE AND/OR OUTDATED. VERIFY THE CURRENT STATE OF THE PROJECT BEFORE TRUSTING THIS SOURCE.
+# HISTORICAL / STALE (2026-10-06) — KEPT FOR THE RECORD, DO NOT TRUST AS CURRENT STATE
+
+This is a one-off Windows-packaging handoff note from 2026-10-06. It is preserved as
+history and may be inaccurate or outdated. For the current measured state of the
+product, see `.agents/evidence/verification.json` (`product: "agentops"`) at the
+repository root; do not rely on test counts in this file.
 
 # AgentOps Windows Packaging — Handoff (2026-10-06)
 
@@ -22,9 +27,11 @@ Env: Windows 10/11, Git Bash, Python 3.14.7, PySide6 6.11.2, PyInstaller 6.22.3.
 - Fresh EXEs were rebuilt (the pre-reboot `dist/AgentOps.exe` was corrupt):
   `python scripts/build_windows_exe.py` (windowed) and PyInstaller with
   `AgentOpsDebug.spec` (console). Both build cleanly; windowed bootloader = `runw.exe`.
-- Tests: **645 pass, 4 skipped** (`python -m unittest discover -s tests`).
-  The 21 new tests in `tests/test_bundle_paths.py` + `tests/test_desktop_launcher.py`
-  all pass (resource_path/_MEIPASS resolution, launcher bootstrap, PE subsystem=2).
+- Tests: the count this note originally cited is obsolete. The current measured
+  result is in `.agents/evidence/verification.json` (`product: "agentops"`); run
+  `python -m unittest discover -s tests` to reproduce it. The then-new tests in
+  `tests/test_bundle_paths.py` + `tests/test_desktop_launcher.py` covered
+  resource_path/_MEIPASS resolution, launcher bootstrap, and PE subsystem=2.
 - Archive verified with `pyi-archive_viewer dist/AgentOps.exe`: contains
   `agentops_gui`, PySide6, `qwindows.dll`, `agents/agents.yaml`, `chevron-down.svg`.
 - Code-level path handling is correct: `agentops/paths.py::resource_path()` uses
@@ -83,7 +90,8 @@ did not fix launching from `dist/` because of the above.
    double-click), conclude the bundle is correct and document the location quirk;
    run the smoke test against a copy in a working location.
 4. Re-run the full test suite after any change:
-   `cd agentops && python -m unittest discover -s tests` (expect 645 pass, 4 skip).
+   `cd agentops && python -m unittest discover -s tests`, and compare against
+   `.agents/evidence/verification.json` rather than any count in this note.
 5. Produce the **AgentOps Recovery Report** (existing work / defects / verification /
    EXE verification / files to commit / build artifacts / verdict) and STOP.
 

@@ -87,7 +87,11 @@ class PromptMixin:
         if task.attempts <= 1:
             return base
         try:
-            failures = self.state.list_failures(task.workflow_id, task.id, limit=1)
+            # The LATEST failure, not the oldest: a task that failed several
+            # times must be retried with the most recent attempt's context.
+            failures = self.state.list_failures(
+                task.workflow_id, task.id, limit=1, newest_first=True
+            )
         except Exception:
             return base
         if not failures:

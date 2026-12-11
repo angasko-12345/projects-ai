@@ -1,0 +1,237 @@
+{
+  "baseline_version": 1,
+  "phase": "P4",
+  "dataset_version": "2.1.upgrade.1",
+  "generated_at_utc": "2026-12-10T10:43:06Z",
+  "gates": {
+    "intent": {
+      "top1": {
+        "min": 0.95
+      }
+    },
+    "knowledge": {
+      "top1": {
+        "min": 0.95
+      },
+      "unknown_rejection": {
+        "min": 1.0
+      },
+      "leaks": {
+        "max": 0
+      }
+    },
+    "facts": {
+      "answer_correctness": {
+        "min": 1.0
+      },
+      "refusal_correctness": {
+        "min": 1.0
+      }
+    },
+    "documents": {
+      "retrieval_accuracy": {
+        "min": 1.0
+      },
+      "citation_accuracy": {
+        "min": 1.0
+      },
+      "refusal_correctness": {
+        "min": 1.0
+      }
+    },
+    "math": {
+      "correctness": {
+        "min": 1.0
+      },
+      "unsafe_accepted": {
+        "max": 0
+      }
+    },
+    "math_v2": {
+      "correctness": {
+        "min": 1.0
+      },
+      "unsafe_accepted": {
+        "max": 0
+      }
+    },
+    "semantics": {
+      "expectation_match": {
+        "min": 1.0
+      }
+    },
+    "determinism": {
+      "identical": {
+        "min": 1.0
+      }
+    },
+    "parity": {
+      "identical": {
+        "min": 1.0
+      },
+      "utterances": {
+        "min": 120
+      }
+    },
+    "upgrade_parity": {
+      "identical": {
+        "min": 1.0
+      }
+    },
+    "semantic_quality": {
+      "case_accuracy": {
+        "min": 1.0
+      },
+      "claim_accuracy": {
+        "min": 1.0
+      },
+      "operation_accuracy": {
+        "min": 1.0
+      },
+      "status_accuracy": {
+        "min": 1.0
+      },
+      "refusal_correctness": {
+        "min": 1.0
+      }
+    },
+    "semantic_holdout": {
+      "case_accuracy": {
+        "min": 1.0
+      },
+      "claim_accuracy": {
+        "min": 1.0
+      },
+      "operation_accuracy": {
+        "min": 1.0
+      },
+      "status_accuracy": {
+        "min": 1.0
+      },
+      "refusal_correctness": {
+        "min": 1.0
+      }
+    },
+    "knowledge_paraphrase": {
+      "accuracy": {
+        "min": 0.9
+      }
+    },
+    "knowledge_adversarial": {
+      "refusal": {
+        "min": 1.0
+      },
+      "leaks": {
+        "max": 0
+      }
+    },
+    "knowledge_relations": {
+      "answer_correctness": {
+        "min": 0.9
+      },
+      "refusal_correctness": {
+        "min": 1.0
+      },
+      "fabricated_edges": {
+        "max": 0
+      }
+    },
+    "knowledge_paraphrase_holdout": {
+      "accuracy": {
+        "min": 0.9
+      }
+    },
+    "reasoning": {
+      "derivation_accuracy": {
+        "min": 0.95
+      },
+      "refusal_correctness": {
+        "min": 0.95
+      },
+      "unsound_conclusions": {
+        "max": 0
+      }
+    },
+    "logic": {
+      "answer_correctness": {
+        "min": 1.0
+      }
+    }
+  },
+  "metrics": {
+    "intent": {
+      "top1": 1.0
+    },
+    "knowledge": {
+      "top1": 1.0,
+      "unknown_rejection": 1.0,
+      "leaks": 0
+    },
+    "facts": {
+      "answer_correctness": 1.0,
+      "refusal_correctness": 1.0
+    },
+    "documents": {
+      "retrieval_accuracy": 1.0,
+      "citation_accuracy": 1.0,
+      "refusal_correctness": 1.0
+    },
+    "math": {
+      "correctness": 1.0,
+      "unsafe_accepted": 0
+    },
+    "math_v2": {
+      "correctness": 1.0,
+      "unsafe_accepted": 0
+    },
+    "semantics": {
+      "expectation_match": 1.0
+    },
+    "determinism": {
+      "identical": 1.0
+    },
+    "parity": {
+      "utterances": 177,
+      "identical": 0.977778
+    },
+    "upgrade_parity": {
+      "utterances": 24,
+      "identical": 1.0
+    },
+    "semantic_quality": {
+      "case_accuracy": 1.0,
+      "claim_accuracy": 1.0,
+      "operation_accuracy": 1.0,
+      "status_accuracy": 1.0,
+      "refusal_correctness": 1.0
+    },
+    "semantic_holdout": {},
+    "knowledge_paraphrase": {
+      "accuracy": 1.0,
+      "answered": 50
+    },
+    "knowledge_adversarial": {
+      "refusal": 1.0,
+      "leaks": 0
+    },
+    "knowledge_relations": {
+      "answer_correctness": 1.0,
+      "refusal_correctness": 1.0,
+      "fabricated_edges": 0
+    },
+    "knowledge_paraphrase_holdout": {},
+    "reasoning": {
+      "derivation_accuracy": 1.0,
+      "refusal_correctness": 1.0,
+      "unsound_conclusions": 0
+    },
+    "logic": {
+      "answer_correctness": 1.0,
+      "facts": 426,
+      "derivations": 25,
+      "contradictions": 0,
+      "rules": 3,
+      "iterations": 3
+    }
+  }
+}

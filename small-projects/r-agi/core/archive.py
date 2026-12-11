@@ -86,7 +86,7 @@ def export_archive(database: Database) -> dict[str, Any]:
         ],
         "memories": [
             {"fact": fact.fact, "category": fact.category, "source": fact.source}
-            for fact in database.list_memories()
+            for fact in database.list_memories(limit=None)
         ][:MAX_MEMORIES],
         "gaps": [
             {"question": question, "nearest": nearest, "count": count}
@@ -163,7 +163,10 @@ def import_archive(database: Database, payload: Any) -> dict[str, int]:
         stem = re.sub(r"[^A-Za-z0-9._-]", "_", Path(base).stem).strip("._") or "document"
         path = config.DATA_DIR / f"{stem}{suffix}"
         counter = 2
-        while path.exists():
+        # The documents table is unique on path, so a free path must be free
+        # both on disk (a real file) and in the database (an earlier import).
+        # Otherwise a second same-named document is upserted over the first.
+        while path.exists() or database.document_path_exists(str(path)):
             path = config.DATA_DIR / f"{stem}-{counter}{suffix}"
             counter += 1
         database.save_document(

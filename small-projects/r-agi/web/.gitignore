@@ -1,6 +1,2 @@
 # Dependencies are installed, not committed.
 node_modules/
-
-# Build output is not committed: run `npm run build` (or bun) in web/ before
-# serving the client. The bridge detects a missing dist/ and says so.
-dist/

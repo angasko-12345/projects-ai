@@ -113,29 +113,6 @@ def fetch_wikipedia(title, timeout=30):
     raise PipelineError(f"Wikipedia article not found: {title!r}")
 
 
-def _title_from_html(html):
-    m = re.search(r"<title[^>]*>(.*?)</title>", html, re.IGNORECASE | re.DOTALL)
-    if not m:
-        raise PipelineError("no <title> tag found in fetched page")
-    text = re.sub(r"<[^>]+>", "", m.group(1)).strip()
-    return re.sub(r"\s+", " ", text)[:200]
-
-
-def fetch_wikisource(url, timeout=30):
-    html = fetch_url(url, timeout=timeout)
-    return {"title": _title_from_html(html), "text": html[:4000]}
-
-
-def fetch_loc(url, timeout=30):
-    html = fetch_url(url, timeout=timeout)
-    return {"title": _title_from_html(html), "text": html[:4000]}
-
-
-def fetch_met(url, timeout=30):
-    html = fetch_url(url, timeout=timeout)
-    return {"title": _title_from_html(html), "text": html[:4000]}
-
-
 def extract_text(html, max_chars=4000):
     """Strip tags from HTML, collapse whitespace, cap length (Priority 1.5)."""
     text = re.sub(r"<script[^>]*>.*?</script>", " ", html, flags=re.IGNORECASE | re.DOTALL)

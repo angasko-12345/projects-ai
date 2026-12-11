@@ -1,5 +1,11 @@
 # Worker SFT v1 — LFM3-1.7B + LoRA
 
+> **STALE DUPLICATE (2026-12-10) - do not push.** This is an old copy of the LFM3-1.7B SFT
+> experiment; "17b" here means 1.7B. Its `dryrun/kernel-metadata.json` id
+> `wataeshi/smf-sft-dryrun` is the **same kernel** as `../lfm3-1p7b-sft-v1/dryrun/`, and the
+> driver predates the fixes in the run-of-record directory. Kept for history; deleting it
+> needs separate approval.
+
 One session does data preparation, a pre-training reference loss, a bounded pilot, the full
 run, the post-training evaluation and an adapter reload check. Reloading a 1.7B base four
 times would spend GPU quota on nothing, so stages are separated by saved artifacts rather

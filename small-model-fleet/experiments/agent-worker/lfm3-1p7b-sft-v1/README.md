@@ -145,6 +145,12 @@ pre-pilot checkpoint. Second, on a *passing* pilot `pilot_gate.reason` still con
 initialisation string `"pilot run failed"`; the gate decision itself is correct and stage D ran.
 That is a reporting defect to fix before the next SFT submission, not a reason to rerun v2.
 
+**Fixed in the driver on 2026-12-10 (this run is unchanged):** stage D now subtracts the pilot
+steps from the epoch budget and records `pilot_steps`, `effective_steps` and `effective_epochs`
+in `stage_d_train.json`; a passing pilot gate now gets a derived reason
+(`pilot passed: validation loss did not rise >10% (...)`) instead of the stale string. The
+recorded v2 result above was produced before the fix and keeps its 442-step exposure.
+
 Expected failure modes were preserved as designed: source sha256 mismatch -> stop before
 training (`dataset_failure.json`); leakage gate -> `leakage_failure.json`; too few usable
 records -> `dataset_failure.json`; torchao/peft attach failure -> `lora_setup.json` absent and a

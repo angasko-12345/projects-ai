@@ -24,7 +24,9 @@ The following is stored locally in the app's private storage on your device and 
 removed if you clear the app's data or uninstall the app:
 
 - The text you type and the QR codes you generate
-- QR codes you save to your library and eligible generation history
+- QR codes you save to your library, and generation history while Premium is
+  active (history is not recorded for free use; entries kept from an earlier
+  Premium period stay until you clear them)
 - App settings, such as your theme preference
 - Any image you choose from your photos to place inside a QR code
 
@@ -34,6 +36,12 @@ confirmation first. AsyncStorage is app-private local storage, not an encrypted
 credential vault; Android app backup is disabled, but someone with access to
 the unlocked device or app data may still be able to read saved values. Avoid
 saving sensitive credentials on a device you do not trust.
+
+History is a Premium feature. The app records generation history only while
+Premium is active; codes you build in free use are not added to it. Entries
+stored during a Premium period are kept if Premium lapses so they are available
+again after resubscribing, and you can delete them at any time with "Clear
+stored history" in the Library sheet.
 
 Nothing in this list is transmitted by the app to its own servers (the app has
 none). User-initiated sharing/export and purchase validation are described

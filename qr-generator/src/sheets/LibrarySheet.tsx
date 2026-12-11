@@ -146,7 +146,11 @@ export function LibrarySheet({
   const historyTab = !isPremium ? (
     <LockedSection
       title="QR history"
-      detail="Premium reopens the codes you built earlier, stored only on this device."
+      detail={
+        history.length > 0
+          ? 'Premium reopens the codes stored on this device.'
+          : 'Premium keeps the codes you build so you can reopen them. Free use does not store history.'
+      }
       onUnlock={onUnlock}
     />
   ) : (
@@ -243,6 +247,39 @@ export function LibrarySheet({
         </Pressable>
       </View>
       {tab === 'saved' ? savedTab : historyTab}
+      {!isPremium && history.length > 0 ? (
+        <View
+          style={[
+            styles.storedHistory,
+            { borderColor: colors.border, backgroundColor: colors.surfaceMuted },
+          ]}
+        >
+          <View style={styles.storedHistoryHeader}>
+            <Ionicons name="time-outline" size={18} color={colors.textMuted} />
+            <Text style={[styles.storedHistoryTitle, { color: colors.text }]}>
+              {history.length === 1 ? '1 stored history entry' : `${history.length} stored history entries`}
+            </Text>
+          </View>
+          <Text style={[styles.storedHistoryDetail, { color: colors.textMuted }]}>
+            History is a premium feature, so you cannot open these yet. Clearing deletes them from
+            this device.
+          </Text>
+          <Pressable
+            onPress={confirmClearHistory}
+            accessibilityRole="button"
+            accessibilityLabel="Clear stored history"
+            accessibilityHint="Deletes every history entry stored on this device"
+            style={({ pressed }) => [
+              styles.dangerButton,
+              { borderColor: colors.danger, opacity: pressed ? 0.7 : 1 },
+            ]}
+          >
+            <Text style={[styles.dangerButtonText, { color: colors.danger }]}>
+              Clear stored history
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
       <Pressable
         onPress={sendFeedback}
         accessibilityRole="link"
@@ -373,5 +410,26 @@ const styles = StyleSheet.create({
   dangerButtonText: {
     fontSize: TYPE.label,
     fontWeight: '700',
+  },
+  storedHistory: {
+    marginTop: SPACING.lg,
+    borderWidth: 1,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
+    gap: SPACING.sm,
+  },
+  storedHistoryHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+  },
+  storedHistoryTitle: {
+    flex: 1,
+    fontSize: TYPE.label,
+    fontWeight: '700',
+  },
+  storedHistoryDetail: {
+    fontSize: TYPE.caption,
+    lineHeight: TYPE.caption * 1.5,
   },
 });

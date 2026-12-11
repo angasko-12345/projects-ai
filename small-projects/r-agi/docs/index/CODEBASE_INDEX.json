@@ -8,15 +8,15 @@
     "python_files_evaluation": 5,
     "python_files_scripts": 2,
     "python_files_root": 3,
-    "source_lines": 48005,
-    "source_lines_production": 34907,
-    "source_lines_tests": 8253,
-    "source_lines_evaluation": 2188,
+    "source_lines": 48864,
+    "source_lines_production": 34960,
+    "source_lines_tests": 8877,
+    "source_lines_evaluation": 2273,
     "classes": 225,
-    "methods": 1061,
+    "methods": 1069,
     "functions": 359,
     "test_files": 54,
-    "test_functions": 562,
+    "test_functions": 596,
     "knowledge_entries": 200,
     "knowledge_notes": 200,
     "knowledge_tags": 39,
@@ -52,7 +52,7 @@
     "schema_version": 4,
     "migrations": 4,
     "semantic_modules": 11,
-    "semantic_lines": 3705,
+    "semantic_lines": 3732,
     "evaluation_suites": 18
   },
   "fact_kinds": {
@@ -130,11 +130,11 @@
     {
       "path": "bridge/core_api.py",
       "group": "other",
-      "lines": 800,
+      "lines": 860,
       "docstring": "Routes' other half: plain Python methods over the existing core.",
       "classes": 2,
       "methods": 52,
-      "functions": 7,
+      "functions": 8,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [
@@ -160,6 +160,7 @@
         "datetime",
         "logging",
         "pathlib",
+        "sqlite3",
         "threading",
         "typing"
       ],
@@ -167,272 +168,272 @@
         "classes": [
           {
             "name": "ApiError",
-            "line": 53,
+            "line": 54,
             "methods": [
               {
                 "name": "__init__",
-                "line": 56,
+                "line": 57,
                 "decorators": []
               }
             ]
           },
           {
             "name": "Core",
-            "line": 141,
+            "line": 201,
             "methods": [
               {
                 "name": "__init__",
-                "line": 144,
+                "line": 204,
                 "decorators": []
               },
               {
                 "name": "close",
-                "line": 169,
+                "line": 229,
                 "decorators": []
               },
               {
                 "name": "bootstrap",
-                "line": 173,
+                "line": 233,
                 "decorators": []
               },
               {
                 "name": "conversations",
-                "line": 202,
+                "line": 262,
                 "decorators": []
               },
               {
                 "name": "create_conversation",
-                "line": 205,
+                "line": 265,
                 "decorators": []
               },
               {
                 "name": "conversation_detail",
-                "line": 209,
+                "line": 269,
                 "decorators": []
               },
               {
                 "name": "rename_conversation",
-                "line": 218,
+                "line": 278,
                 "decorators": []
               },
               {
                 "name": "delete_conversation",
-                "line": 227,
+                "line": 287,
                 "decorators": []
               },
               {
                 "name": "trash",
-                "line": 239,
+                "line": 299,
                 "decorators": []
               },
               {
                 "name": "restore_conversation",
-                "line": 248,
+                "line": 308,
                 "decorators": []
               },
               {
                 "name": "purge_conversation",
-                "line": 258,
+                "line": 318,
                 "decorators": []
               },
               {
                 "name": "empty_trash",
-                "line": 263,
+                "line": 323,
                 "decorators": []
               },
               {
                 "name": "export_archive",
-                "line": 266,
+                "line": 326,
                 "decorators": []
               },
               {
                 "name": "import_archive",
-                "line": 271,
+                "line": 331,
                 "decorators": []
               },
               {
                 "name": "export_conversation",
-                "line": 281,
+                "line": 341,
                 "decorators": []
               },
               {
                 "name": "chat",
-                "line": 295,
+                "line": 355,
                 "decorators": []
               },
               {
                 "name": "_lock_for",
-                "line": 311,
+                "line": 371,
                 "decorators": []
               },
               {
                 "name": "speak",
-                "line": 321,
-                "decorators": []
-              },
-              {
-                "name": "stop_speaking",
-                "line": 339,
-                "decorators": []
-              },
-              {
-                "name": "documents",
-                "line": 345,
-                "decorators": []
-              },
-              {
-                "name": "import_document",
-                "line": 348,
-                "decorators": []
-              },
-              {
-                "name": "delete_document",
                 "line": 381,
                 "decorators": []
               },
               {
-                "name": "activate_document",
-                "line": 393,
+                "name": "stop_speaking",
+                "line": 399,
                 "decorators": []
               },
               {
-                "name": "_document_record",
-                "line": 402,
+                "name": "documents",
+                "line": 405,
                 "decorators": []
               },
               {
-                "name": "search_document",
+                "name": "import_document",
                 "line": 408,
                 "decorators": []
               },
               {
-                "name": "summarize_document",
-                "line": 422,
-                "decorators": []
-              },
-              {
-                "name": "document_text",
-                "line": 427,
-                "decorators": []
-              },
-              {
-                "name": "rename_document",
+                "name": "delete_document",
                 "line": 441,
                 "decorators": []
               },
               {
-                "name": "knowledge_summary",
+                "name": "activate_document",
                 "line": 453,
                 "decorators": []
               },
               {
+                "name": "_document_record",
+                "line": 462,
+                "decorators": []
+              },
+              {
+                "name": "search_document",
+                "line": 468,
+                "decorators": []
+              },
+              {
+                "name": "summarize_document",
+                "line": 482,
+                "decorators": []
+              },
+              {
+                "name": "document_text",
+                "line": 487,
+                "decorators": []
+              },
+              {
+                "name": "rename_document",
+                "line": 501,
+                "decorators": []
+              },
+              {
+                "name": "knowledge_summary",
+                "line": 513,
+                "decorators": []
+              },
+              {
                 "name": "knowledge_topic",
-                "line": 476,
+                "line": 536,
                 "decorators": []
               },
               {
                 "name": "knowledge_packs",
-                "line": 510,
+                "line": 570,
                 "decorators": []
               },
               {
                 "name": "import_pack_bytes",
-                "line": 526,
-                "decorators": []
-              },
-              {
-                "name": "set_pack_enabled",
-                "line": 546,
-                "decorators": []
-              },
-              {
-                "name": "delete_pack",
-                "line": 552,
-                "decorators": []
-              },
-              {
-                "name": "save_override",
-                "line": 561,
-                "decorators": []
-              },
-              {
-                "name": "delete_override",
-                "line": 580,
-                "decorators": []
-              },
-              {
-                "name": "analyze_code",
                 "line": 586,
                 "decorators": []
               },
               {
+                "name": "set_pack_enabled",
+                "line": 606,
+                "decorators": []
+              },
+              {
+                "name": "delete_pack",
+                "line": 612,
+                "decorators": []
+              },
+              {
+                "name": "save_override",
+                "line": 621,
+                "decorators": []
+              },
+              {
+                "name": "delete_override",
+                "line": 640,
+                "decorators": []
+              },
+              {
+                "name": "analyze_code",
+                "line": 646,
+                "decorators": []
+              },
+              {
                 "name": "code_impact",
-                "line": 616,
+                "line": 676,
                 "decorators": []
               },
               {
                 "name": "code_proposals",
-                "line": 628,
+                "line": 688,
                 "decorators": []
               },
               {
                 "name": "save_code_report",
-                "line": 635,
+                "line": 695,
                 "decorators": []
               },
               {
                 "name": "diagnostics",
-                "line": 642,
+                "line": 702,
                 "decorators": []
               },
               {
                 "name": "settings",
-                "line": 650,
+                "line": 710,
                 "decorators": []
               },
               {
                 "name": "settings_schema",
-                "line": 663,
+                "line": 723,
                 "decorators": []
               },
               {
                 "name": "update_settings",
-                "line": 668,
+                "line": 728,
                 "decorators": []
               },
               {
                 "name": "_apply_feature_changes",
-                "line": 704,
+                "line": 764,
                 "decorators": []
               },
               {
                 "name": "data_action",
-                "line": 721,
+                "line": 781,
                 "decorators": []
               },
               {
                 "name": "answer_gaps",
-                "line": 737,
+                "line": 797,
                 "decorators": []
               },
               {
                 "name": "clear_answer_gaps",
-                "line": 754,
+                "line": 814,
                 "decorators": []
               },
               {
                 "name": "memories",
-                "line": 758,
+                "line": 818,
                 "decorators": []
               },
               {
                 "name": "delete_memory",
-                "line": 771,
+                "line": 831,
                 "decorators": []
               },
               {
                 "name": "plot_path",
-                "line": 777,
+                "line": 837,
                 "decorators": []
               }
             ]
@@ -441,37 +442,42 @@
         "functions": [
           {
             "name": "_now",
-            "line": 62,
+            "line": 63,
             "decorators": []
           },
           {
             "name": "_jsonable",
-            "line": 66,
+            "line": 67,
             "decorators": []
           },
           {
             "name": "_conversation",
-            "line": 78,
+            "line": 79,
             "decorators": []
           },
           {
             "name": "_message",
-            "line": 89,
+            "line": 90,
             "decorators": []
           },
           {
             "name": "_document",
-            "line": 101,
+            "line": 102,
+            "decorators": []
+          },
+          {
+            "name": "_document_summaries",
+            "line": 135,
             "decorators": []
           },
           {
             "name": "reply_payload",
-            "line": 118,
+            "line": 178,
             "decorators": []
           },
           {
             "name": "decode_upload",
-            "line": 789,
+            "line": 849,
             "decorators": []
           }
         ]
@@ -638,7 +644,7 @@
     {
       "path": "config.py",
       "group": "root",
-      "lines": 224,
+      "lines": 223,
       "docstring": "Application metadata, filesystem layout and persisted defaults for R-AGI.",
       "classes": 1,
       "methods": 0,
@@ -662,49 +668,49 @@
         "classes": [
           {
             "name": "AppPaths",
-            "line": 122,
+            "line": 121,
             "methods": []
           }
         ],
         "functions": [
           {
             "name": "feature_setting",
-            "line": 101,
+            "line": 100,
             "decorators": []
           },
           {
             "name": "feature_flags",
-            "line": 107,
+            "line": 106,
             "decorators": []
           },
           {
             "name": "paths",
-            "line": 133,
+            "line": 132,
             "decorators": []
           },
           {
             "name": "ensure_directories",
-            "line": 146,
+            "line": 145,
             "decorators": []
           },
           {
             "name": "uptime_seconds",
-            "line": 162,
+            "line": 161,
             "decorators": []
           },
           {
             "name": "format_duration",
-            "line": 168,
+            "line": 167,
             "decorators": []
           },
           {
             "name": "boolish",
-            "line": 184,
+            "line": 183,
             "decorators": []
           },
           {
             "name": "configure_logging",
-            "line": 194,
+            "line": 193,
             "decorators": []
           }
         ]
@@ -782,7 +788,7 @@
     {
       "path": "core/archive.py",
       "group": "production",
-      "lines": 215,
+      "lines": 218,
       "docstring": "A portable JSON backup of everything this app stores.",
       "classes": 1,
       "methods": 0,
@@ -1898,7 +1904,7 @@
     {
       "path": "core/router.py",
       "group": "production",
-      "lines": 1821,
+      "lines": 1827,
       "docstring": "Explicit, inspectable turn routing.",
       "classes": 4,
       "methods": 72,
@@ -2209,126 +2215,126 @@
               },
               {
                 "name": "_refusal_reply",
-                "line": 1258,
+                "line": 1261,
                 "decorators": []
               },
               {
                 "name": "_time_reply",
-                "line": 1283,
+                "line": 1289,
                 "decorators": []
               },
               {
                 "name": "_date_reply",
-                "line": 1294,
+                "line": 1300,
                 "decorators": []
               },
               {
                 "name": "_follow_up",
-                "line": 1302,
+                "line": 1308,
                 "decorators": []
               },
               {
                 "name": "_joke_reply",
-                "line": 1377,
+                "line": 1383,
                 "decorators": []
               },
               {
                 "name": "set_riddle",
-                "line": 1395,
+                "line": 1401,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "clear_riddle",
-                "line": 1402,
+                "line": 1408,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "_riddle_interaction",
-                "line": 1408,
+                "line": 1414,
                 "decorators": []
               },
               {
                 "name": "_register_commands",
-                "line": 1509,
+                "line": 1515,
                 "decorators": []
               },
               {
                 "name": "_handle_command",
-                "line": 1626,
+                "line": 1632,
                 "decorators": []
               },
               {
                 "name": "_cmd_help",
-                "line": 1639,
+                "line": 1645,
                 "decorators": []
               },
               {
                 "name": "_cmd_about",
-                "line": 1642,
+                "line": 1648,
                 "decorators": []
               },
               {
                 "name": "_cmd_time",
-                "line": 1655,
-                "decorators": []
-              },
-              {
-                "name": "_cmd_date",
-                "line": 1658,
-                "decorators": []
-              },
-              {
-                "name": "_cmd_math",
                 "line": 1661,
                 "decorators": []
               },
               {
+                "name": "_cmd_date",
+                "line": 1664,
+                "decorators": []
+              },
+              {
+                "name": "_cmd_math",
+                "line": 1667,
+                "decorators": []
+              },
+              {
                 "name": "_cmd_history",
-                "line": 1679,
+                "line": 1685,
                 "decorators": []
               },
               {
                 "name": "_cmd_clear",
-                "line": 1706,
+                "line": 1712,
                 "decorators": []
               },
               {
                 "name": "_cmd_feedback",
-                "line": 1723,
+                "line": 1729,
                 "decorators": []
               },
               {
                 "name": "_cmd_remember",
-                "line": 1767,
+                "line": 1773,
                 "decorators": []
               },
               {
                 "name": "_cmd_recall",
-                "line": 1784,
+                "line": 1790,
                 "decorators": []
               },
               {
                 "name": "_cmd_forget",
-                "line": 1791,
+                "line": 1797,
                 "decorators": []
               },
               {
                 "name": "_cmd_diagnostics",
-                "line": 1802,
+                "line": 1808,
                 "decorators": []
               },
               {
                 "name": "_cmd_settings",
-                "line": 1810,
+                "line": 1816,
                 "decorators": []
               },
               {
                 "name": "_cmd_exit",
-                "line": 1816,
+                "line": 1822,
                 "decorators": []
               }
             ]
@@ -2593,7 +2599,7 @@
     {
       "path": "core/semantics/execute.py",
       "group": "production",
-      "lines": 781,
+      "lines": 808,
       "docstring": "Deterministic execution of resolved semantic requests.",
       "classes": 2,
       "methods": 21,
@@ -2677,62 +2683,62 @@
               },
               {
                 "name": "_compare",
-                "line": 295,
+                "line": 322,
                 "decorators": []
               },
               {
                 "name": "_rank",
-                "line": 386,
+                "line": 413,
                 "decorators": []
               },
               {
                 "name": "_list",
-                "line": 480,
+                "line": 507,
                 "decorators": []
               },
               {
                 "name": "_convert",
-                "line": 549,
+                "line": 576,
                 "decorators": []
               },
               {
                 "name": "_calculate",
-                "line": 593,
+                "line": 620,
                 "decorators": []
               },
               {
                 "name": "_summarize",
-                "line": 622,
+                "line": 649,
                 "decorators": []
               },
               {
                 "name": "_search",
-                "line": 660,
+                "line": 687,
                 "decorators": []
               },
               {
                 "name": "_recall",
-                "line": 695,
+                "line": 722,
                 "decorators": []
               },
               {
                 "name": "_diagnostics",
-                "line": 720,
+                "line": 747,
                 "decorators": []
               },
               {
                 "name": "_infer_metric",
-                "line": 739,
+                "line": 766,
                 "decorators": []
               },
               {
                 "name": "_unsupported",
-                "line": 756,
+                "line": 783,
                 "decorators": []
               },
               {
                 "name": "_needs_topic",
-                "line": 770,
+                "line": 797,
                 "decorators": []
               }
             ]
@@ -3545,10 +3551,10 @@
     {
       "path": "database/database.py",
       "group": "production",
-      "lines": 1023,
+      "lines": 1063,
       "docstring": "SQLite persistence for R-AGI.",
       "classes": 9,
-      "methods": 63,
+      "methods": 64,
       "functions": 8,
       "test_functions": 0,
       "fixtures": 0,
@@ -3682,252 +3688,257 @@
               },
               {
                 "name": "empty_trash",
-                "line": 296,
+                "line": 308,
                 "decorators": []
               },
               {
                 "name": "clear_conversations",
-                "line": 304,
+                "line": 323,
                 "decorators": []
               },
               {
                 "name": "conversation_count",
-                "line": 310,
+                "line": 333,
                 "decorators": []
               },
               {
                 "name": "add_message",
-                "line": 318,
+                "line": 341,
                 "decorators": []
               },
               {
                 "name": "messages_for",
-                "line": 355,
+                "line": 378,
                 "decorators": []
               },
               {
                 "name": "clear_messages",
-                "line": 371,
-                "decorators": []
-              },
-              {
-                "name": "message_count",
-                "line": 383,
-                "decorators": []
-              },
-              {
-                "name": "last_conversation",
                 "line": 394,
                 "decorators": []
               },
               {
+                "name": "message_count",
+                "line": 406,
+                "decorators": []
+              },
+              {
+                "name": "last_conversation",
+                "line": 417,
+                "decorators": []
+              },
+              {
                 "name": "set_preference",
-                "line": 399,
+                "line": 422,
                 "decorators": []
               },
               {
                 "name": "get_preference",
-                "line": 412,
+                "line": 435,
                 "decorators": []
               },
               {
                 "name": "get_bool",
-                "line": 419,
+                "line": 442,
                 "decorators": []
               },
               {
                 "name": "get_int",
-                "line": 424,
-                "decorators": []
-              },
-              {
-                "name": "get_float",
-                "line": 430,
-                "decorators": []
-              },
-              {
-                "name": "all_preferences",
-                "line": 436,
-                "decorators": []
-              },
-              {
-                "name": "delete_preference",
-                "line": 441,
-                "decorators": []
-              },
-              {
-                "name": "add_memory",
                 "line": 447,
                 "decorators": []
               },
               {
+                "name": "get_float",
+                "line": 453,
+                "decorators": []
+              },
+              {
+                "name": "all_preferences",
+                "line": 459,
+                "decorators": []
+              },
+              {
+                "name": "delete_preference",
+                "line": 464,
+                "decorators": []
+              },
+              {
+                "name": "add_memory",
+                "line": 470,
+                "decorators": []
+              },
+              {
                 "name": "list_memories",
-                "line": 476,
+                "line": 499,
                 "decorators": []
               },
               {
                 "name": "search_memories",
-                "line": 484,
+                "line": 515,
                 "decorators": []
               },
               {
                 "name": "find_memory",
-                "line": 494,
+                "line": 525,
                 "decorators": []
               },
               {
                 "name": "get_memory",
-                "line": 501,
+                "line": 532,
                 "decorators": []
               },
               {
                 "name": "delete_memory",
-                "line": 508,
+                "line": 539,
                 "decorators": []
               },
               {
                 "name": "delete_memories_matching",
-                "line": 516,
+                "line": 547,
                 "decorators": []
               },
               {
                 "name": "clear_memories",
-                "line": 528,
+                "line": 559,
                 "decorators": []
               },
               {
                 "name": "memory_count",
-                "line": 534,
+                "line": 565,
                 "decorators": []
               },
               {
                 "name": "save_document",
-                "line": 540,
+                "line": 571,
+                "decorators": []
+              },
+              {
+                "name": "document_path_exists",
+                "line": 599,
                 "decorators": []
               },
               {
                 "name": "list_documents",
-                "line": 568,
+                "line": 608,
                 "decorators": []
               },
               {
                 "name": "get_document",
-                "line": 576,
+                "line": 616,
                 "decorators": []
               },
               {
                 "name": "delete_document",
-                "line": 583,
+                "line": 623,
                 "decorators": []
               },
               {
                 "name": "rename_document",
-                "line": 591,
+                "line": 631,
                 "decorators": []
               },
               {
                 "name": "document_count",
-                "line": 600,
+                "line": 640,
                 "decorators": []
               },
               {
                 "name": "save_override",
-                "line": 606,
+                "line": 646,
                 "decorators": []
               },
               {
                 "name": "list_overrides",
-                "line": 655,
+                "line": 695,
                 "decorators": []
               },
               {
                 "name": "get_override",
-                "line": 664,
+                "line": 704,
                 "decorators": []
               },
               {
                 "name": "set_override_active",
-                "line": 672,
-                "decorators": []
-              },
-              {
-                "name": "delete_override",
-                "line": 681,
-                "decorators": []
-              },
-              {
-                "name": "record_pack_file",
-                "line": 690,
-                "decorators": []
-              },
-              {
-                "name": "list_pack_files",
                 "line": 712,
                 "decorators": []
               },
               {
+                "name": "delete_override",
+                "line": 721,
+                "decorators": []
+              },
+              {
+                "name": "record_pack_file",
+                "line": 730,
+                "decorators": []
+              },
+              {
+                "name": "list_pack_files",
+                "line": 752,
+                "decorators": []
+              },
+              {
                 "name": "set_pack_enabled",
-                "line": 719,
+                "line": 759,
                 "decorators": []
               },
               {
                 "name": "delete_pack_file",
-                "line": 728,
+                "line": 768,
                 "decorators": []
               },
               {
                 "name": "save_context_state",
-                "line": 737,
+                "line": 777,
                 "decorators": []
               },
               {
                 "name": "load_context_state",
-                "line": 750,
+                "line": 790,
                 "decorators": []
               },
               {
                 "name": "delete_context_state",
-                "line": 760,
+                "line": 800,
                 "decorators": []
               },
               {
                 "name": "add_feedback",
-                "line": 770,
+                "line": 810,
                 "decorators": []
               },
               {
                 "name": "list_feedback",
-                "line": 815,
+                "line": 855,
                 "decorators": []
               },
               {
                 "name": "feedback_counts",
-                "line": 823,
+                "line": 863,
                 "decorators": []
               },
               {
                 "name": "add_answer_gap",
-                "line": 834,
-                "decorators": []
-              },
-              {
-                "name": "answer_gap_groups",
-                "line": 854,
-                "decorators": []
-              },
-              {
-                "name": "clear_answer_gaps",
                 "line": 874,
                 "decorators": []
               },
               {
+                "name": "answer_gap_groups",
+                "line": 894,
+                "decorators": []
+              },
+              {
+                "name": "clear_answer_gaps",
+                "line": 914,
+                "decorators": []
+              },
+              {
                 "name": "delete_feedback",
-                "line": 880,
+                "line": 920,
                 "decorators": []
               },
               {
                 "name": "stats",
-                "line": 889,
+                "line": 929,
                 "decorators": []
               }
             ]
@@ -3941,37 +3952,37 @@
           },
           {
             "name": "_conversation_from_row",
-            "line": 912,
+            "line": 952,
             "decorators": []
           },
           {
             "name": "_message_from_row",
-            "line": 930,
+            "line": 970,
             "decorators": []
           },
           {
             "name": "_memory_from_row",
-            "line": 946,
+            "line": 986,
             "decorators": []
           },
           {
             "name": "_override_from_row",
-            "line": 957,
+            "line": 997,
             "decorators": []
           },
           {
             "name": "_pack_from_row",
-            "line": 971,
+            "line": 1011,
             "decorators": []
           },
           {
             "name": "_feedback_from_row",
-            "line": 982,
+            "line": 1022,
             "decorators": []
           },
           {
             "name": "_document_from_row",
-            "line": 998,
+            "line": 1038,
             "decorators": []
           }
         ]
@@ -3980,11 +3991,11 @@
     {
       "path": "database/migrations.py",
       "group": "production",
-      "lines": 618,
+      "lines": 678,
       "docstring": "Versioned, transactional migrations for R-AGI's SQLite database.",
       "classes": 2,
       "methods": 0,
-      "functions": 19,
+      "functions": 20,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [],
@@ -4004,109 +4015,114 @@
         "classes": [
           {
             "name": "MigrationError",
-            "line": 63,
+            "line": 65,
             "methods": []
           },
           {
             "name": "Migration",
-            "line": 72,
+            "line": 74,
             "methods": []
           }
         ],
         "functions": [
           {
             "name": "_v1_baseline",
-            "line": 85,
+            "line": 93,
             "decorators": []
           },
           {
             "name": "_v2_upgrade_group",
-            "line": 160,
+            "line": 168,
             "decorators": []
           },
           {
             "name": "_v3_answer_gaps",
-            "line": 235,
+            "line": 243,
             "decorators": []
           },
           {
             "name": "_v4_conversation_trash",
-            "line": 263,
+            "line": 278,
             "decorators": []
           },
           {
             "name": "registry",
-            "line": 308,
+            "line": 330,
             "decorators": []
           },
           {
             "name": "validate_registry",
-            "line": 314,
+            "line": 336,
             "decorators": []
           },
           {
             "name": "checksum",
-            "line": 342,
+            "line": 364,
             "decorators": []
           },
           {
             "name": "_utc_now",
-            "line": 351,
+            "line": 383,
             "decorators": []
           },
           {
             "name": "_has_table",
-            "line": 355,
+            "line": 387,
+            "decorators": []
+          },
+          {
+            "name": "_has_column",
+            "line": 394,
             "decorators": []
           },
           {
             "name": "ensure_history",
-            "line": 362,
+            "line": 401,
             "decorators": []
           },
           {
             "name": "history",
-            "line": 375,
+            "line": 414,
             "decorators": []
           },
           {
             "name": "current_version",
-            "line": 386,
+            "line": 425,
             "decorators": []
           },
           {
             "name": "pending",
-            "line": 398,
+            "line": 437,
             "decorators": []
           },
           {
             "name": "_table_counts",
-            "line": 415,
+            "line": 454,
             "decorators": []
           },
           {
             "name": "backup",
-            "line": 428,
+            "line": 467,
             "decorators": []
           },
           {
             "name": "_begin",
-            "line": 465,
+            "line": 504,
             "decorators": []
           },
           {
             "name": "_apply_one",
-            "line": 481,
+            "line": 520,
             "decorators": []
           },
           {
             "name": "migrate",
-            "line": 525,
+            "line": 564,
             "decorators": []
           },
           {
             "name": "verify_history",
-            "line": 577,
+            "line": 616,
             "decorators": []
           }
         ]
@@ -6611,10 +6627,10 @@
     {
       "path": "engines/knowledge.py",
       "group": "production",
-      "lines": 2118,
+      "lines": 2106,
       "docstring": "Curated, offline knowledge base.",
       "classes": 3,
-      "methods": 17,
+      "methods": 16,
       "functions": 3,
       "test_functions": 0,
       "fixtures": 0,
@@ -6708,35 +6724,28 @@
                 "decorators": []
               },
               {
-                "name": "negated",
-                "line": 2036,
-                "decorators": [
-                  "staticmethod"
-                ]
-              },
-              {
                 "name": "suggestions",
-                "line": 2047,
+                "line": 2035,
                 "decorators": []
               },
               {
                 "name": "random_fact",
-                "line": 2069,
+                "line": 2057,
                 "decorators": []
               },
               {
                 "name": "count",
-                "line": 2072,
+                "line": 2060,
                 "decorators": []
               },
               {
                 "name": "topics",
-                "line": 2075,
+                "line": 2063,
                 "decorators": []
               },
               {
                 "name": "normalise",
-                "line": 2080,
+                "line": 2068,
                 "decorators": [
                   "staticmethod"
                 ]
@@ -6757,7 +6766,7 @@
           },
           {
             "name": "_best_ratio",
-            "line": 2101,
+            "line": 2089,
             "decorators": []
           }
         ]
@@ -7032,11 +7041,11 @@
     {
       "path": "engines/knowledge_overrides.py",
       "group": "production",
-      "lines": 113,
+      "lines": 54,
       "docstring": "Apply, preview and remove knowledge overrides (U3).",
-      "classes": 1,
+      "classes": 0,
       "methods": 0,
-      "functions": 3,
+      "functions": 1,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [
@@ -7047,31 +7056,14 @@
       "stdlib_imports": [
         "__future__",
         "collections.abc",
-        "dataclasses",
-        "difflib"
+        "dataclasses"
       ],
       "symbols": {
-        "classes": [
-          {
-            "name": "OverridePreview",
-            "line": 30,
-            "methods": []
-          }
-        ],
+        "classes": [],
         "functions": [
           {
             "name": "apply_overrides",
-            "line": 40,
-            "decorators": []
-          },
-          {
-            "name": "restore_entries",
-            "line": 72,
-            "decorators": []
-          },
-          {
-            "name": "preview_override",
-            "line": 86,
+            "line": 25,
             "decorators": []
           }
         ]
@@ -7080,11 +7072,11 @@
     {
       "path": "engines/knowledge_packs.py",
       "group": "production",
-      "lines": 298,
+      "lines": 287,
       "docstring": "Optional user knowledge packs: validated JSON, never code.",
       "classes": 1,
       "methods": 0,
-      "functions": 7,
+      "functions": 6,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [
@@ -7137,11 +7129,6 @@
           {
             "name": "apply_packs",
             "line": 227,
-            "decorators": []
-          },
-          {
-            "name": "pack_keys",
-            "line": 279,
             "decorators": []
           }
         ]
@@ -7331,7 +7318,7 @@
     {
       "path": "engines/mathematics.py",
       "group": "production",
-      "lines": 1915,
+      "lines": 1947,
       "docstring": "Symbolic mathematics engine built on SymPy.",
       "classes": 4,
       "methods": 28,
@@ -7375,154 +7362,154 @@
           },
           {
             "name": "MathEngine",
-            "line": 211,
+            "line": 231,
             "methods": [
               {
                 "name": "calculate",
-                "line": 215,
+                "line": 235,
                 "decorators": []
               },
               {
                 "name": "plot",
-                "line": 271,
+                "line": 291,
                 "decorators": []
               },
               {
                 "name": "_prepare_plot",
-                "line": 313,
+                "line": 333,
                 "decorators": []
               },
               {
                 "name": "_parse_plot_expression",
-                "line": 345,
+                "line": 365,
                 "decorators": []
               },
               {
                 "name": "_evaluate",
-                "line": 367,
+                "line": 387,
                 "decorators": []
               },
               {
                 "name": "_solve",
-                "line": 398,
+                "line": 418,
                 "decorators": []
               },
               {
                 "name": "_derivative",
-                "line": 563,
+                "line": 583,
                 "decorators": []
               },
               {
                 "name": "_integral",
-                "line": 607,
+                "line": 627,
                 "decorators": []
               },
               {
                 "name": "_transform",
-                "line": 673,
+                "line": 693,
                 "decorators": []
               },
               {
                 "name": "_substitute",
-                "line": 709,
+                "line": 729,
                 "decorators": []
               },
               {
                 "name": "_solve_symbol",
-                "line": 751,
+                "line": 771,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "_pick_symbol",
-                "line": 768,
+                "line": 788,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "_solve_inequality",
-                "line": 785,
+                "line": 805,
                 "decorators": []
               },
               {
                 "name": "_solve_system",
-                "line": 868,
+                "line": 888,
                 "decorators": []
               },
               {
                 "name": "_limit",
-                "line": 934,
+                "line": 954,
                 "decorators": []
               },
               {
                 "name": "_domain_or_range",
-                "line": 977,
+                "line": 997,
                 "decorators": []
               },
               {
                 "name": "_number_theory",
-                "line": 1011,
+                "line": 1031,
                 "decorators": []
               },
               {
                 "name": "_statistics",
-                "line": 1115,
+                "line": 1135,
                 "decorators": []
               },
               {
                 "name": "_parse_matrix",
-                "line": 1203,
+                "line": 1223,
                 "decorators": []
               },
               {
                 "name": "_matrix",
-                "line": 1218,
+                "line": 1238,
                 "decorators": []
               },
               {
                 "name": "_compare",
-                "line": 1270,
+                "line": 1290,
                 "decorators": []
               },
               {
                 "name": "_approximate_expression",
-                "line": 1319,
+                "line": 1339,
                 "decorators": []
               },
               {
                 "name": "_integral_definite",
-                "line": 1342,
+                "line": 1362,
                 "decorators": []
               },
               {
                 "name": "_sanitise",
-                "line": 1388,
+                "line": 1408,
                 "decorators": []
               },
               {
                 "name": "_parse",
-                "line": 1445,
+                "line": 1466,
                 "decorators": []
               },
               {
                 "name": "_symbol_for",
-                "line": 1488,
-                "decorators": [
-                  "staticmethod"
-                ]
-              },
-              {
-                "name": "_sample",
                 "line": 1509,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
+                "name": "_sample",
+                "line": 1530,
+                "decorators": [
+                  "staticmethod"
+                ]
+              },
+              {
                 "name": "_render_figure",
-                "line": 1544,
+                "line": 1565,
                 "decorators": []
               }
             ]
@@ -7536,77 +7523,77 @@
           },
           {
             "name": "_format",
-            "line": 1601,
+            "line": 1622,
             "decorators": []
           },
           {
             "name": "_parse_relations",
-            "line": 1644,
+            "line": 1667,
             "decorators": []
           },
           {
             "name": "_format_relations",
-            "line": 1668,
+            "line": 1691,
             "decorators": []
           },
           {
             "name": "_limit_point",
-            "line": 1672,
+            "line": 1695,
             "decorators": []
           },
           {
             "name": "_format_set",
-            "line": 1683,
+            "line": 1706,
             "decorators": []
           },
           {
             "name": "_solution_text",
-            "line": 1713,
-            "decorators": []
-          },
-          {
-            "name": "_format_matrix",
             "line": 1736,
             "decorators": []
           },
           {
+            "name": "_format_matrix",
+            "line": 1759,
+            "decorators": []
+          },
+          {
             "name": "_format_factorint",
-            "line": 1744,
+            "line": 1767,
             "decorators": []
           },
           {
             "name": "_approximate",
-            "line": 1757,
+            "line": 1780,
             "decorators": []
           },
           {
             "name": "_num",
-            "line": 1771,
+            "line": 1794,
             "decorators": []
           },
           {
             "name": "_has_nested_factorial",
-            "line": 1777,
+            "line": 1800,
             "decorators": []
           },
           {
             "name": "_guard_expression",
-            "line": 1808,
+            "line": 1831,
             "decorators": []
           },
           {
             "name": "_break_discontinuities",
-            "line": 1844,
+            "line": 1876,
             "decorators": []
           },
           {
             "name": "_robust_ylim",
-            "line": 1880,
+            "line": 1912,
             "decorators": []
           },
           {
             "name": "_rule_name",
-            "line": 1895,
+            "line": 1927,
             "decorators": []
           }
         ]
@@ -7615,7 +7602,7 @@
     {
       "path": "engines/reasoning/__init__.py",
       "group": "production",
-      "lines": 30,
+      "lines": 29,
       "docstring": "Deterministic reasoning over typed premises (U6).",
       "classes": 0,
       "methods": 0,
@@ -7785,9 +7772,9 @@
     {
       "path": "engines/reasoning/model.py",
       "group": "production",
-      "lines": 68,
+      "lines": 58,
       "docstring": "Typed premises, rules and derivations for the reasoning engine (U6).",
-      "classes": 4,
+      "classes": 3,
       "methods": 3,
       "functions": 0,
       "test_functions": 0,
@@ -7822,17 +7809,12 @@
             "methods": []
           },
           {
-            "name": "NumericOrderRule",
-            "line": 49,
-            "methods": []
-          },
-          {
             "name": "Derivation",
-            "line": 59,
+            "line": 49,
             "methods": [
               {
                 "name": "premises_described",
-                "line": 67,
+                "line": 57,
                 "decorators": []
               }
             ]
@@ -7963,11 +7945,11 @@
     {
       "path": "engines/reasoning/rules_builtin.py",
       "group": "production",
-      "lines": 75,
+      "lines": 45,
       "docstring": "The built-in rule set (U6).",
       "classes": 0,
       "methods": 0,
-      "functions": 1,
+      "functions": 0,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [
@@ -7975,18 +7957,11 @@
       ],
       "external_imports": [],
       "stdlib_imports": [
-        "__future__",
-        "collections.abc"
+        "__future__"
       ],
       "symbols": {
         "classes": [],
-        "functions": [
-          {
-            "name": "numeric_rules",
-            "line": 63,
-            "decorators": []
-          }
-        ]
+        "functions": []
       }
     },
     {
@@ -8407,7 +8382,7 @@
     {
       "path": "evaluation/report.py",
       "group": "evaluation",
-      "lines": 509,
+      "lines": 516,
       "docstring": "Reproducibility record for an evaluation run (P0, R5).",
       "classes": 1,
       "methods": 1,
@@ -8531,12 +8506,12 @@
           },
           {
             "name": "write_markdown",
-            "line": 468,
+            "line": 475,
             "decorators": []
           },
           {
             "name": "baseline_payload",
-            "line": 476,
+            "line": 483,
             "decorators": []
           }
         ]
@@ -8545,11 +8520,11 @@
     {
       "path": "evaluation/runner.py",
       "group": "evaluation",
-      "lines": 1302,
+      "lines": 1380,
       "docstring": "Functional evaluation runner for R-AGI (P0).",
       "classes": 2,
       "methods": 7,
-      "functions": 33,
+      "functions": 34,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [
@@ -8584,49 +8559,49 @@
         "classes": [
           {
             "name": "SuiteResult",
-            "line": 76,
+            "line": 84,
             "methods": [
               {
                 "name": "status",
-                "line": 88,
+                "line": 96,
                 "decorators": [
                   "property"
                 ]
               },
               {
                 "name": "as_dict",
-                "line": 93,
+                "line": 101,
                 "decorators": []
               }
             ]
           },
           {
             "name": "_BrainHarness",
-            "line": 610,
+            "line": 623,
             "methods": [
               {
                 "name": "__init__",
-                "line": 613,
-                "decorators": []
-              },
-              {
-                "name": "conversation",
                 "line": 626,
                 "decorators": []
               },
               {
+                "name": "conversation",
+                "line": 639,
+                "decorators": []
+              },
+              {
                 "name": "close",
-                "line": 629,
+                "line": 642,
                 "decorators": []
               },
               {
                 "name": "__enter__",
-                "line": 634,
+                "line": 647,
                 "decorators": []
               },
               {
                 "name": "__exit__",
-                "line": 637,
+                "line": 650,
                 "decorators": []
               }
             ]
@@ -8635,167 +8610,172 @@
         "functions": [
           {
             "name": "_feature_flags",
-            "line": 105,
+            "line": 113,
             "decorators": []
           },
           {
             "name": "_thresholds",
-            "line": 116,
-            "decorators": []
-          },
-          {
-            "name": "_apply_gates",
             "line": 124,
             "decorators": []
           },
           {
+            "name": "_apply_gates",
+            "line": 132,
+            "decorators": []
+          },
+          {
             "name": "run_intent",
-            "line": 144,
+            "line": 152,
             "decorators": []
           },
           {
             "name": "run_knowledge",
-            "line": 174,
+            "line": 182,
             "decorators": []
           },
           {
             "name": "run_knowledge_paraphrase",
-            "line": 211,
+            "line": 219,
             "decorators": []
           },
           {
             "name": "run_knowledge_relations",
-            "line": 238,
+            "line": 246,
             "decorators": []
           },
           {
             "name": "run_reasoning",
-            "line": 307,
+            "line": 315,
             "decorators": []
           },
           {
             "name": "run_knowledge_adversarial",
-            "line": 386,
+            "line": 394,
             "decorators": []
           },
           {
             "name": "run_facts",
-            "line": 411,
+            "line": 419,
             "decorators": []
           },
           {
             "name": "run_documents",
-            "line": 455,
+            "line": 463,
             "decorators": []
           },
           {
             "name": "run_logic",
-            "line": 535,
+            "line": 543,
             "decorators": []
           },
           {
             "name": "run_math",
-            "line": 566,
+            "line": 574,
             "decorators": []
           },
           {
             "name": "_check_reply",
-            "line": 641,
+            "line": 654,
             "decorators": []
           },
           {
             "name": "run_semantics",
-            "line": 662,
+            "line": 675,
             "decorators": []
           },
           {
             "name": "run_determinism",
-            "line": 681,
+            "line": 694,
             "decorators": []
           },
           {
             "name": "_jsonable",
-            "line": 713,
+            "line": 726,
             "decorators": []
           },
           {
             "name": "_normalise_clock_stamp",
-            "line": 737,
+            "line": 750,
             "decorators": []
           },
           {
             "name": "_parity_comparable",
-            "line": 741,
+            "line": 754,
             "decorators": []
           },
           {
             "name": "reply_signature",
-            "line": 749,
+            "line": 762,
             "decorators": []
           },
           {
             "name": "_apply_parity_setup",
-            "line": 767,
+            "line": 780,
             "decorators": []
           },
           {
             "name": "replay_parity",
-            "line": 789,
+            "line": 802,
             "decorators": []
           },
           {
             "name": "run_parity",
-            "line": 810,
+            "line": 823,
             "decorators": []
           },
           {
             "name": "load_parity_golden",
-            "line": 870,
+            "line": 883,
             "decorators": []
           },
           {
             "name": "capture_parity",
-            "line": 877,
+            "line": 890,
             "decorators": []
           },
           {
             "name": "run_semantic_quality",
-            "line": 900,
+            "line": 913,
             "decorators": []
           },
           {
             "name": "_check_semantic_expectations",
-            "line": 969,
+            "line": 982,
             "decorators": []
           },
           {
             "name": "_suite_cases",
-            "line": 1036,
+            "line": 1049,
             "decorators": []
           },
           {
             "name": "run_suites",
-            "line": 1044,
+            "line": 1057,
+            "decorators": []
+          },
+          {
+            "name": "_is_regression",
+            "line": 1102,
             "decorators": []
           },
           {
             "name": "compare_to_baseline",
-            "line": 1084,
+            "line": 1110,
             "decorators": []
           },
           {
             "name": "_parse_args",
-            "line": 1114,
-            "decorators": []
-          },
-          {
-            "name": "record_dataset_hashes",
             "line": 1178,
             "decorators": []
           },
           {
+            "name": "record_dataset_hashes",
+            "line": 1242,
+            "decorators": []
+          },
+          {
             "name": "main",
-            "line": 1203,
+            "line": 1267,
             "decorators": []
           }
         ]
@@ -9598,7 +9578,7 @@
     {
       "path": "features/documents.py",
       "group": "production",
-      "lines": 687,
+      "lines": 694,
       "docstring": "Safe local document reading, search and extractive summarisation.",
       "classes": 7,
       "methods": 18,
@@ -9737,31 +9717,31 @@
           },
           {
             "name": "_TextExtractor",
-            "line": 613,
+            "line": 620,
             "methods": [
               {
                 "name": "__init__",
-                "line": 616,
+                "line": 623,
                 "decorators": []
               },
               {
                 "name": "handle_starttag",
-                "line": 622,
+                "line": 629,
                 "decorators": []
               },
               {
                 "name": "handle_endtag",
-                "line": 628,
+                "line": 635,
                 "decorators": []
               },
               {
                 "name": "handle_data",
-                "line": 634,
+                "line": 641,
                 "decorators": []
               },
               {
                 "name": "flush",
-                "line": 638,
+                "line": 645,
                 "decorators": []
               }
             ]
@@ -9780,37 +9760,37 @@
           },
           {
             "name": "rank_passages",
-            "line": 480,
+            "line": 487,
             "decorators": []
           },
           {
             "name": "_sentence_windows",
-            "line": 555,
+            "line": 562,
             "decorators": []
           },
           {
             "name": "_chunk",
-            "line": 575,
+            "line": 582,
             "decorators": []
           },
           {
             "name": "_decode",
-            "line": 593,
+            "line": 600,
             "decorators": []
           },
           {
             "name": "_normalise_text",
-            "line": 643,
-            "decorators": []
-          },
-          {
-            "name": "_split_sentences",
             "line": 650,
             "decorators": []
           },
           {
+            "name": "_split_sentences",
+            "line": 657,
+            "decorators": []
+          },
+          {
             "name": "_words",
-            "line": 668,
+            "line": 675,
             "decorators": []
           }
         ]
@@ -10446,7 +10426,7 @@
     {
       "path": "interface/documents.py",
       "group": "production",
-      "lines": 679,
+      "lines": 680,
       "docstring": "Documents page: import, preview, search and summarise local files.",
       "classes": 2,
       "methods": 31,
@@ -10541,102 +10521,102 @@
               },
               {
                 "name": "select_document",
-                "line": 401,
+                "line": 402,
                 "decorators": []
               },
               {
                 "name": "_show_record",
-                "line": 406,
+                "line": 407,
                 "decorators": []
               },
               {
                 "name": "_render_page",
-                "line": 434,
+                "line": 435,
                 "decorators": []
               },
               {
                 "name": "_previous_page",
-                "line": 454,
+                "line": 455,
                 "decorators": []
               },
               {
                 "name": "_next_page",
-                "line": 459,
+                "line": 460,
                 "decorators": []
               },
               {
                 "name": "_refresh_preview_theme",
-                "line": 463,
+                "line": 464,
                 "decorators": []
               },
               {
                 "name": "_import",
-                "line": 467,
+                "line": 468,
                 "decorators": []
               },
               {
                 "name": "_on_imported",
-                "line": 499,
+                "line": 500,
                 "decorators": []
               },
               {
                 "name": "_rename_active",
-                "line": 515,
+                "line": 516,
                 "decorators": []
               },
               {
                 "name": "_export_active",
-                "line": 536,
+                "line": 537,
                 "decorators": []
               },
               {
                 "name": "_on_import_error",
-                "line": 560,
+                "line": 561,
                 "decorators": []
               },
               {
                 "name": "_remove_active",
-                "line": 566,
+                "line": 567,
                 "decorators": []
               },
               {
                 "name": "_remove_by_id",
-                "line": 570,
+                "line": 571,
                 "decorators": []
               },
               {
                 "name": "_queue_search",
-                "line": 590,
+                "line": 591,
                 "decorators": []
               },
               {
                 "name": "_run_search",
-                "line": 593,
+                "line": 594,
                 "decorators": []
               },
               {
                 "name": "_summarise",
-                "line": 636,
+                "line": 637,
                 "decorators": []
               },
               {
                 "name": "_show_summary",
-                "line": 651,
+                "line": 652,
                 "decorators": []
               },
               {
                 "name": "_on_summary_error",
-                "line": 664,
+                "line": 665,
                 "decorators": []
               },
               {
                 "name": "_use_in_chat",
-                "line": 670,
+                "line": 671,
                 "decorators": []
               },
               {
                 "name": "showEvent",
-                "line": 674,
+                "line": 675,
                 "decorators": []
               }
             ]
@@ -10648,7 +10628,7 @@
     {
       "path": "interface/gaps.py",
       "group": "production",
-      "lines": 160,
+      "lines": 162,
       "docstring": "Gaps page: questions no rule answered, kept locally for curation.",
       "classes": 2,
       "methods": 5,
@@ -10696,14 +10676,14 @@
               },
               {
                 "name": "total",
-                "line": 141,
+                "line": 143,
                 "decorators": [
                   "property"
                 ]
               },
               {
                 "name": "_clear",
-                "line": 144,
+                "line": 146,
                 "decorators": []
               }
             ]
@@ -10715,7 +10695,7 @@
     {
       "path": "interface/knowledge.py",
       "group": "production",
-      "lines": 490,
+      "lines": 488,
       "docstring": "Knowledge page: browse the curated offline library.",
       "classes": 1,
       "methods": 16,
@@ -10782,49 +10762,49 @@
               },
               {
                 "name": "_toggle_pack",
-                "line": 312,
+                "line": 310,
                 "decorators": []
               },
               {
                 "name": "_override_active",
-                "line": 332,
+                "line": 330,
                 "decorators": []
               },
               {
                 "name": "_remove_override",
-                "line": 361,
+                "line": 359,
                 "decorators": []
               },
               {
                 "name": "_haystack",
-                "line": 375,
+                "line": 373,
                 "decorators": [
                   "staticmethod"
                 ]
               },
               {
                 "name": "_populate",
-                "line": 388,
+                "line": 386,
                 "decorators": []
               },
               {
                 "name": "_filter",
-                "line": 426,
+                "line": 424,
                 "decorators": []
               },
               {
                 "name": "_selection_changed",
-                "line": 429,
+                "line": 427,
                 "decorators": []
               },
               {
                 "name": "_show_entry",
-                "line": 441,
+                "line": 439,
                 "decorators": []
               },
               {
                 "name": "_ask_active",
-                "line": 485,
+                "line": 483,
                 "decorators": []
               }
             ]
@@ -11366,7 +11346,7 @@
     {
       "path": "interface/trash.py",
       "group": "production",
-      "lines": 225,
+      "lines": 234,
       "docstring": "Trash page: soft-deleted conversations until they are restored or purged.",
       "classes": 2,
       "methods": 8,
@@ -11390,54 +11370,54 @@
         "classes": [
           {
             "name": "TrashRow",
-            "line": 34,
+            "line": 39,
             "methods": [
               {
                 "name": "__init__",
-                "line": 40,
+                "line": 45,
                 "decorators": []
               }
             ]
           },
           {
             "name": "TrashPage",
-            "line": 91,
+            "line": 96,
             "methods": [
               {
                 "name": "__init__",
-                "line": 96,
+                "line": 101,
                 "decorators": []
               },
               {
                 "name": "refresh",
-                "line": 146,
+                "line": 152,
                 "decorators": []
               },
               {
                 "name": "total",
-                "line": 168,
+                "line": 177,
                 "decorators": [
                   "property"
                 ]
               },
               {
                 "name": "_restore",
-                "line": 171,
+                "line": 180,
                 "decorators": []
               },
               {
                 "name": "_purge",
-                "line": 181,
+                "line": 190,
                 "decorators": []
               },
               {
                 "name": "_empty_trash",
-                "line": 199,
+                "line": 208,
                 "decorators": []
               },
               {
                 "name": "_find",
-                "line": 218,
+                "line": 227,
                 "decorators": []
               }
             ]
@@ -11446,7 +11426,7 @@
         "functions": [
           {
             "name": "_display_title",
-            "line": 30,
+            "line": 35,
             "decorators": []
           }
         ]
@@ -11821,11 +11801,11 @@
     {
       "path": "scripts/docs_index.py",
       "group": "scripts",
-      "lines": 1090,
+      "lines": 1127,
       "docstring": "Generate `docs/index` from the repository (P0).",
       "classes": 2,
       "methods": 2,
-      "functions": 23,
+      "functions": 24,
       "test_functions": 0,
       "fixtures": 0,
       "project_imports": [
@@ -11857,23 +11837,23 @@
         "classes": [
           {
             "name": "SymbolInfo",
-            "line": 44,
+            "line": 81,
             "methods": []
           },
           {
             "name": "ModuleInfo",
-            "line": 53,
+            "line": 90,
             "methods": [
               {
                 "name": "methods",
-                "line": 67,
+                "line": 104,
                 "decorators": [
                   "property"
                 ]
               },
               {
                 "name": "as_dict",
-                "line": 70,
+                "line": 107,
                 "decorators": []
               }
             ]
@@ -11881,118 +11861,123 @@
         ],
         "functions": [
           {
+            "name": "is_source_path",
+            "line": 66,
+            "decorators": []
+          },
+          {
             "name": "_first_line",
-            "line": 105,
+            "line": 142,
             "decorators": []
           },
           {
             "name": "_decorator_names",
-            "line": 109,
+            "line": 146,
             "decorators": []
           },
           {
             "name": "_group_of",
-            "line": 119,
+            "line": 156,
             "decorators": []
           },
           {
             "name": "_module_name",
-            "line": 135,
+            "line": 172,
             "decorators": []
           },
           {
             "name": "_module_exists",
-            "line": 139,
+            "line": 176,
             "decorators": []
           },
           {
             "name": "_runtime_nodes",
-            "line": 144,
+            "line": 181,
             "decorators": []
           },
           {
             "name": "scan_module",
-            "line": 164,
+            "line": 201,
             "decorators": []
           },
           {
             "name": "inventory",
-            "line": 243,
+            "line": 280,
             "decorators": []
           },
           {
             "name": "measure",
-            "line": 254,
+            "line": 291,
             "decorators": []
           },
           {
             "name": "_table",
-            "line": 382,
+            "line": 419,
             "decorators": []
           },
           {
             "name": "render_codebase_json",
-            "line": 390,
+            "line": 427,
             "decorators": []
           },
           {
             "name": "render_codebase_md",
-            "line": 412,
+            "line": 449,
             "decorators": []
           },
           {
             "name": "render_symbol_index",
-            "line": 594,
+            "line": 631,
             "decorators": []
           },
           {
             "name": "_fan_in",
-            "line": 652,
+            "line": 689,
             "decorators": []
           },
           {
             "name": "_cycles",
-            "line": 660,
+            "line": 697,
             "decorators": []
           },
           {
             "name": "render_dependency_map",
-            "line": 696,
+            "line": 733,
             "decorators": []
           },
           {
             "name": "_read_requirements",
-            "line": 784,
+            "line": 821,
             "decorators": []
           },
           {
             "name": "render_test_index",
-            "line": 802,
+            "line": 839,
             "decorators": []
           },
           {
             "name": "render_knowledge_audit",
-            "line": 880,
+            "line": 917,
             "decorators": []
           },
           {
             "name": "render_all",
-            "line": 1031,
+            "line": 1068,
             "decorators": []
           },
           {
             "name": "write_all",
-            "line": 1045,
+            "line": 1082,
             "decorators": []
           },
           {
             "name": "check",
-            "line": 1056,
+            "line": 1093,
             "decorators": []
           },
           {
             "name": "main",
-            "line": 1066,
+            "line": 1103,
             "decorators": []
           }
         ]
@@ -12052,7 +12037,7 @@
     {
       "path": "settings_registry.py",
       "group": "root",
-      "lines": 242,
+      "lines": 234,
       "docstring": "One declarative list of every stored setting.",
       "classes": 1,
       "methods": 1,
@@ -12085,12 +12070,12 @@
         "functions": [
           {
             "name": "defaults",
-            "line": 209,
+            "line": 201,
             "decorators": []
           },
           {
             "name": "schema",
-            "line": 215,
+            "line": 207,
             "decorators": []
           }
         ]
@@ -12197,14 +12182,15 @@
     {
       "path": "tests/test_archive.py",
       "group": "tests",
-      "lines": 63,
+      "lines": 170,
       "docstring": "A backup carries conversations, messages, documents, memories and settings.",
       "classes": 0,
       "methods": 0,
-      "functions": 2,
-      "test_functions": 2,
+      "functions": 6,
+      "test_functions": 6,
       "fixtures": 0,
       "project_imports": [
+        "config",
         "core.archive",
         "database.database"
       ],
@@ -12229,6 +12215,26 @@
             "decorators": [
               "pytest.mark.parametrize('payload', [[], {}, {'format': 'something-else', 'version': 1}, {'format': ARCHIVE_FORMAT, 'version': 99}])"
             ]
+          },
+          {
+            "name": "test_importing_two_documents_with_the_same_name_keeps_both",
+            "line": 66,
+            "decorators": []
+          },
+          {
+            "name": "test_export_carries_every_memory_not_only_the_first_page",
+            "line": 95,
+            "decorators": []
+          },
+          {
+            "name": "test_round_trip_keeps_two_documents_with_the_same_name",
+            "line": 113,
+            "decorators": []
+          },
+          {
+            "name": "test_reimporting_the_same_archive_copies_documents_instead_of_overwriting",
+            "line": 143,
+            "decorators": []
           }
         ]
       }
@@ -12399,12 +12405,12 @@
     {
       "path": "tests/test_bridge_api.py",
       "group": "tests",
-      "lines": 834,
+      "lines": 890,
       "docstring": "The bridge is tested against a real server on port 0, not a mock.",
       "classes": 0,
       "methods": 0,
-      "functions": 39,
-      "test_functions": 37,
+      "functions": 41,
+      "test_functions": 39,
       "fixtures": 1,
       "project_imports": [
         "core.answer"
@@ -12535,98 +12541,108 @@
             "decorators": []
           },
           {
-            "name": "test_unsupported_upload_is_refused",
+            "name": "test_document_listing_does_not_load_document_text",
             "line": 333,
             "decorators": []
           },
           {
+            "name": "test_document_summaries_match_the_full_records",
+            "line": 365,
+            "decorators": []
+          },
+          {
+            "name": "test_unsupported_upload_is_refused",
+            "line": 389,
+            "decorators": []
+          },
+          {
             "name": "test_upload_at_the_advertised_limit_clears_the_body_cap",
-            "line": 340,
+            "line": 396,
             "decorators": []
           },
           {
             "name": "test_html_and_docx_import_extract_only_visible_text",
-            "line": 372,
-            "decorators": []
-          },
-          {
-            "name": "test_document_rename_trims_and_refuses_blank",
-            "line": 407,
-            "decorators": []
-          },
-          {
-            "name": "test_document_text_pages_follow_the_query_string",
             "line": 428,
             "decorators": []
           },
           {
+            "name": "test_document_rename_trims_and_refuses_blank",
+            "line": 463,
+            "decorators": []
+          },
+          {
+            "name": "test_document_text_pages_follow_the_query_string",
+            "line": 484,
+            "decorators": []
+          },
+          {
             "name": "test_conversation_export_is_markdown",
-            "line": 454,
+            "line": 510,
             "decorators": []
           },
           {
             "name": "test_one_web_session_from_refusal_to_export",
-            "line": 476,
+            "line": 532,
             "decorators": []
           },
           {
             "name": "test_knowledge_summary_and_topic",
-            "line": 537,
+            "line": 593,
             "decorators": []
           },
           {
             "name": "test_override_round_trip_restores_the_curated_body",
-            "line": 551,
+            "line": 607,
             "decorators": []
           },
           {
             "name": "test_code_analysis_runs_on_the_project_tree",
-            "line": 580,
+            "line": 636,
             "decorators": []
           },
           {
             "name": "test_settings_round_trip_and_validation",
-            "line": 599,
+            "line": 655,
             "decorators": []
           },
           {
             "name": "test_feature_flag_uses_one_key_and_resets",
-            "line": 615,
+            "line": 671,
             "decorators": []
           },
           {
             "name": "test_one_slow_conversation_does_not_block_another",
-            "line": 654,
+            "line": 710,
             "decorators": []
           },
           {
             "name": "test_an_unanswered_question_reaches_the_gaps_route",
-            "line": 690,
+            "line": 746,
             "decorators": []
           },
           {
             "name": "test_trash_restore_and_purge_round_trip",
-            "line": 732,
+            "line": 788,
             "decorators": []
           },
           {
             "name": "test_emptying_the_trash_only_touches_trashed_rows",
-            "line": 761,
+            "line": 817,
             "decorators": []
           },
           {
             "name": "test_a_backup_can_be_exported_and_imported",
-            "line": 771,
+            "line": 827,
             "decorators": []
           },
           {
             "name": "test_diagnostics_snapshot_is_json_ready",
-            "line": 795,
+            "line": 851,
             "decorators": []
           },
           {
             "name": "test_semantic_fact_answer_keeps_its_sources_at_the_bridge",
-            "line": 803,
+            "line": 859,
             "decorators": []
           }
         ]
@@ -13092,12 +13108,12 @@
     {
       "path": "tests/test_docqa.py",
       "group": "tests",
-      "lines": 198,
+      "lines": 248,
       "docstring": "Tests for cross-document Q&A with sentence and page citations.",
-      "classes": 0,
-      "methods": 0,
-      "functions": 18,
-      "test_functions": 15,
+      "classes": 1,
+      "methods": 5,
+      "functions": 20,
+      "test_functions": 17,
       "fixtures": 1,
       "project_imports": [
         "config",
@@ -13113,7 +13129,39 @@
         "__future__"
       ],
       "symbols": {
-        "classes": [],
+        "classes": [
+          {
+            "name": "_CountingText",
+            "line": 79,
+            "methods": [
+              {
+                "name": "__init__",
+                "line": 82,
+                "decorators": []
+              },
+              {
+                "name": "strip",
+                "line": 86,
+                "decorators": []
+              },
+              {
+                "name": "split",
+                "line": 89,
+                "decorators": []
+              },
+              {
+                "name": "count",
+                "line": 92,
+                "decorators": []
+              },
+              {
+                "name": "__len__",
+                "line": 97,
+                "decorators": []
+              }
+            ]
+          }
+        ],
         "functions": [
           {
             "name": "_handbook",
@@ -13141,72 +13189,82 @@
             "decorators": []
           },
           {
+            "name": "test_split_passages_counts_lines_across_page_breaks",
+            "line": 68,
+            "decorators": []
+          },
+          {
+            "name": "test_split_passages_scans_the_text_once",
+            "line": 101,
+            "decorators": []
+          },
+          {
             "name": "test_rank_prefers_the_sentence_that_answers",
-            "line": 69,
+            "line": 119,
             "decorators": []
           },
           {
             "name": "test_rank_returns_nothing_for_unrelated_query",
-            "line": 77,
+            "line": 127,
             "decorators": []
           },
           {
             "name": "test_rank_prefers_the_active_document_on_a_tie",
-            "line": 82,
+            "line": 132,
             "decorators": []
           },
           {
             "name": "test_document_question_intent",
-            "line": 102,
+            "line": 152,
             "decorators": [
               "pytest.mark.parametrize('text', ['what do my documents say about travel policy', 'what does the file say about receipts', 'according to the files, when are receipts due', 'search my documents for capital budget', 'which file mentions auditors', 'in my documents, what is the travel policy'])"
             ]
           },
           {
             "name": "loaded",
-            "line": 110,
+            "line": 160,
             "decorators": [
               "pytest.fixture()"
             ]
           },
           {
             "name": "test_brain_cites_file_and_page",
-            "line": 129,
-            "decorators": []
-          },
-          {
-            "name": "test_brain_quotes_the_handbook_line",
-            "line": 141,
-            "decorators": []
-          },
-          {
-            "name": "test_missing_topic_is_reported_not_invented",
-            "line": 153,
-            "decorators": []
-          },
-          {
-            "name": "test_no_documents_loaded",
-            "line": 161,
-            "decorators": []
-          },
-          {
-            "name": "test_toggle_off_disables_answers",
-            "line": 169,
-            "decorators": []
-          },
-          {
-            "name": "test_toggle_back_on_answers_again",
             "line": 179,
             "decorators": []
           },
           {
+            "name": "test_brain_quotes_the_handbook_line",
+            "line": 191,
+            "decorators": []
+          },
+          {
+            "name": "test_missing_topic_is_reported_not_invented",
+            "line": 203,
+            "decorators": []
+          },
+          {
+            "name": "test_no_documents_loaded",
+            "line": 211,
+            "decorators": []
+          },
+          {
+            "name": "test_toggle_off_disables_answers",
+            "line": 219,
+            "decorators": []
+          },
+          {
+            "name": "test_toggle_back_on_answers_again",
+            "line": 229,
+            "decorators": []
+          },
+          {
             "name": "test_toggle_is_persisted",
-            "line": 189,
+            "line": 239,
             "decorators": []
           },
           {
             "name": "test_toggle_has_a_default",
-            "line": 197,
+            "line": 247,
             "decorators": []
           }
         ]
@@ -13596,12 +13654,12 @@
     {
       "path": "tests/test_evaluation_runner.py",
       "group": "tests",
-      "lines": 83,
+      "lines": 169,
       "docstring": "Tests for the evaluation runner's gate and baseline logic (P0).",
       "classes": 0,
       "methods": 0,
-      "functions": 7,
-      "test_functions": 7,
+      "functions": 15,
+      "test_functions": 15,
       "fixtures": 0,
       "project_imports": [
         "evaluation.runner"
@@ -13611,6 +13669,7 @@
       ],
       "stdlib_imports": [
         "__future__",
+        "json",
         "pathlib"
       ],
       "symbols": {
@@ -13649,6 +13708,46 @@
           {
             "name": "test_brain_suites_do_not_touch_the_project_database",
             "line": 72,
+            "decorators": []
+          },
+          {
+            "name": "test_default_baseline_covers_every_declared_suite",
+            "line": 87,
+            "decorators": []
+          },
+          {
+            "name": "test_an_increase_in_a_lower_is_better_metric_is_a_regression",
+            "line": 99,
+            "decorators": []
+          },
+          {
+            "name": "test_a_decrease_in_a_lower_is_better_metric_is_not_a_regression",
+            "line": 106,
+            "decorators": []
+          },
+          {
+            "name": "test_a_metric_the_baseline_never_recorded_is_reported",
+            "line": 113,
+            "decorators": []
+          },
+          {
+            "name": "test_a_suite_the_baseline_never_recorded_is_reported",
+            "line": 122,
+            "decorators": []
+          },
+          {
+            "name": "test_a_held_out_suite_is_not_compared",
+            "line": 130,
+            "decorators": []
+          },
+          {
+            "name": "test_math_gate_does_not_pass_when_a_should_answer_case_failed",
+            "line": 136,
+            "decorators": []
+          },
+          {
+            "name": "test_the_coldest_planet_has_one_expectation_across_the_suites",
+            "line": 152,
             "decorators": []
           }
         ]
@@ -13958,7 +14057,7 @@
     {
       "path": "tests/test_holdout.py",
       "group": "tests",
-      "lines": 137,
+      "lines": 178,
       "docstring": "Tests for the frozen-holdout mechanism and the P2 semantic datasets.",
       "classes": 0,
       "methods": 0,
@@ -13995,43 +14094,43 @@
             "decorators": []
           },
           {
-            "name": "test_a_final_run_executes_the_holdout",
+            "name": "test_a_final_run_executes_a_holdout",
             "line": 44,
             "decorators": []
           },
           {
             "name": "test_the_holdout_never_adds_gate_failures_to_a_development_run",
-            "line": 59,
+            "line": 100,
             "decorators": []
           },
           {
             "name": "test_the_verdict_ignores_a_held_out_suite",
-            "line": 64,
+            "line": 105,
             "decorators": []
           },
           {
             "name": "test_the_report_records_which_suites_are_frozen",
-            "line": 84,
+            "line": 125,
             "decorators": []
           },
           {
             "name": "test_the_development_suite_gate_is_met",
-            "line": 90,
+            "line": 131,
             "decorators": []
           },
           {
             "name": "test_semantic_corpora_are_well_formed",
-            "line": 98,
+            "line": 139,
             "decorators": []
           },
           {
             "name": "test_semantic_expectations_use_real_operations_and_statuses",
-            "line": 122,
+            "line": 163,
             "decorators": []
           },
           {
             "name": "test_every_semantic_case_says_where_it_came_from",
-            "line": 134,
+            "line": 175,
             "decorators": []
           }
         ]
@@ -14195,12 +14294,12 @@
     {
       "path": "tests/test_interface_smoke.py",
       "group": "tests",
-      "lines": 103,
+      "lines": 141,
       "docstring": "The desktop client must construct, switch pages and record a refusal.",
       "classes": 0,
       "methods": 0,
-      "functions": 6,
-      "test_functions": 4,
+      "functions": 9,
+      "test_functions": 7,
       "fixtures": 2,
       "project_imports": [
         "core.transcript",
@@ -14253,6 +14352,21 @@
             "name": "test_the_desktop_gaps_page_lists_a_real_refusal",
             "line": 88,
             "decorators": []
+          },
+          {
+            "name": "test_the_documents_badge_counts_the_whole_library",
+            "line": 106,
+            "decorators": []
+          },
+          {
+            "name": "test_the_gaps_badge_counts_every_refusal_not_only_the_rows",
+            "line": 119,
+            "decorators": []
+          },
+          {
+            "name": "test_the_trash_badge_marks_a_capped_page",
+            "line": 131,
+            "decorators": []
           }
         ]
       }
@@ -14260,12 +14374,12 @@
     {
       "path": "tests/test_knowledge.py",
       "group": "tests",
-      "lines": 160,
+      "lines": 155,
       "docstring": "Tests for the expanded offline knowledge base.",
       "classes": 0,
       "methods": 0,
-      "functions": 14,
-      "test_functions": 13,
+      "functions": 13,
+      "test_functions": 12,
       "fixtures": 1,
       "project_imports": [
         "engines.knowledge",
@@ -14345,13 +14459,8 @@
             "decorators": []
           },
           {
-            "name": "test_negation_is_detected",
-            "line": 148,
-            "decorators": []
-          },
-          {
             "name": "test_every_curated_phrasing_names_a_real_topic",
-            "line": 153,
+            "line": 148,
             "decorators": []
           }
         ]
@@ -14516,12 +14625,12 @@
     {
       "path": "tests/test_knowledge_overrides.py",
       "group": "tests",
-      "lines": 167,
+      "lines": 159,
       "docstring": "U3: overrides and pack import, with exact restoration.",
       "classes": 0,
       "methods": 0,
-      "functions": 10,
-      "test_functions": 8,
+      "functions": 9,
+      "test_functions": 7,
       "fixtures": 0,
       "project_imports": [
         "core.brain",
@@ -14572,23 +14681,18 @@
             "decorators": []
           },
           {
-            "name": "test_the_preview_shows_a_diff",
+            "name": "test_a_pack_import_validates_before_writing",
             "line": 128,
             "decorators": []
           },
           {
-            "name": "test_a_pack_import_validates_before_writing",
-            "line": 136,
-            "decorators": []
-          },
-          {
             "name": "test_a_disabled_pack_is_not_read",
-            "line": 145,
+            "line": 137,
             "decorators": []
           },
           {
             "name": "test_importing_the_same_pack_twice_does_not_duplicate_it",
-            "line": 159,
+            "line": 151,
             "decorators": []
           }
         ]
@@ -14973,12 +15077,12 @@
     {
       "path": "tests/test_math_v2.py",
       "group": "tests",
-      "lines": 270,
+      "lines": 308,
       "docstring": "Tests for the typed mathematics layer (notation, dispatch and operations).",
       "classes": 0,
       "methods": 0,
-      "functions": 33,
-      "test_functions": 32,
+      "functions": 39,
+      "test_functions": 38,
       "fixtures": 1,
       "project_imports": [
         "core.intent",
@@ -15176,6 +15280,36 @@
             "decorators": [
               "pytest.mark.parametrize('capability', CAPABILITIES, ids=lambda item: item.operation)"
             ]
+          },
+          {
+            "name": "test_two_separate_powers_are_not_chained_exponents",
+            "line": 274,
+            "decorators": []
+          },
+          {
+            "name": "test_two_symbolic_powers_are_not_refused",
+            "line": 280,
+            "decorators": []
+          },
+          {
+            "name": "test_formatting_keeps_names_that_contain_oo",
+            "line": 285,
+            "decorators": []
+          },
+          {
+            "name": "test_infinity_is_still_formatted_as_the_symbol",
+            "line": 291,
+            "decorators": []
+          },
+          {
+            "name": "test_nested_powers_are_still_refused",
+            "line": 295,
+            "decorators": []
+          },
+          {
+            "name": "test_a_fractional_exponent_is_not_a_chained_exponent",
+            "line": 304,
+            "decorators": []
           }
         ]
       }
@@ -15317,12 +15451,12 @@
     {
       "path": "tests/test_migrations.py",
       "group": "tests",
-      "lines": 372,
+      "lines": 504,
       "docstring": "Schema migration tests.",
-      "classes": 0,
-      "methods": 0,
-      "functions": 14,
-      "test_functions": 11,
+      "classes": 1,
+      "methods": 3,
+      "functions": 22,
+      "test_functions": 18,
       "fixtures": 0,
       "project_imports": [
         "database.database",
@@ -15337,76 +15471,138 @@
         "sqlite3"
       ],
       "symbols": {
-        "classes": [],
+        "classes": [
+          {
+            "name": "_RecordingConnection",
+            "line": 390,
+            "methods": [
+              {
+                "name": "__init__",
+                "line": 393,
+                "decorators": []
+              },
+              {
+                "name": "execute",
+                "line": 397,
+                "decorators": []
+              },
+              {
+                "name": "__getattr__",
+                "line": 401,
+                "decorators": []
+              }
+            ]
+          }
+        ],
         "functions": [
           {
             "name": "_connect",
-            "line": 43,
+            "line": 45,
             "decorators": []
           },
           {
             "name": "_legacy_v1_database",
-            "line": 51,
+            "line": 53,
             "decorators": []
           },
           {
             "name": "_extra",
-            "line": 113,
+            "line": 115,
             "decorators": []
           },
           {
             "name": "test_fresh_database_reaches_head",
-            "line": 121,
+            "line": 123,
             "decorators": []
           },
           {
             "name": "test_reopening_an_upgraded_database_is_a_noop",
-            "line": 142,
+            "line": 144,
             "decorators": []
           },
           {
             "name": "test_migration_records_description_checksum_and_timestamp",
-            "line": 160,
+            "line": 162,
             "decorators": []
           },
           {
             "name": "test_v1_database_upgrades_and_keeps_every_row",
-            "line": 177,
+            "line": 179,
             "decorators": []
           },
           {
             "name": "test_upgrade_writes_a_verified_backup_before_touching_data",
-            "line": 203,
+            "line": 205,
             "decorators": []
           },
           {
             "name": "test_an_empty_file_is_not_backed_up",
-            "line": 231,
+            "line": 233,
             "decorators": []
           },
           {
             "name": "test_failing_migration_rolls_back_and_leaves_the_version_unchanged",
-            "line": 241,
+            "line": 243,
             "decorators": []
           },
           {
             "name": "test_registry_gap_is_rejected_before_any_write",
-            "line": 279,
+            "line": 281,
             "decorators": []
           },
           {
             "name": "test_a_later_phase_receives_all_earlier_versions",
-            "line": 310,
+            "line": 312,
             "decorators": []
           },
           {
             "name": "test_migrating_inside_an_open_transaction_is_refused",
-            "line": 331,
+            "line": 333,
             "decorators": []
           },
           {
             "name": "test_a_concurrent_migrator_raises_instead_of_applying_twice",
-            "line": 345,
+            "line": 347,
+            "decorators": []
+          },
+          {
+            "name": "_migration",
+            "line": 378,
+            "decorators": []
+          },
+          {
+            "name": "test_the_checksum_covers_the_sql_not_only_the_metadata",
+            "line": 405,
+            "decorators": []
+          },
+          {
+            "name": "test_every_registered_migration_declares_the_sql_it_runs",
+            "line": 414,
+            "decorators": []
+          },
+          {
+            "name": "test_the_registry_declares_exactly_the_sql_it_executes",
+            "line": 419,
+            "decorators": []
+          },
+          {
+            "name": "test_verify_history_reports_a_migration_edited_after_it_ran",
+            "line": 436,
+            "decorators": []
+          },
+          {
+            "name": "test_verify_history_reports_a_renamed_migration",
+            "line": 453,
+            "decorators": []
+          },
+          {
+            "name": "test_verify_history_is_clean_after_a_normal_upgrade",
+            "line": 466,
+            "decorators": []
+          },
+          {
+            "name": "test_v4_skips_the_column_when_a_legacy_database_already_has_it",
+            "line": 476,
             "decorators": []
           }
         ]
@@ -15415,12 +15611,12 @@
     {
       "path": "tests/test_migrations_v2.py",
       "group": "tests",
-      "lines": 181,
+      "lines": 244,
       "docstring": "Schema v2: the first upgrade group.",
       "classes": 0,
       "methods": 0,
-      "functions": 7,
-      "test_functions": 6,
+      "functions": 9,
+      "test_functions": 8,
       "fixtures": 0,
       "project_imports": [
         "database.database",
@@ -15470,6 +15666,16 @@
           {
             "name": "test_context_state_requires_a_real_conversation",
             "line": 173,
+            "decorators": []
+          },
+          {
+            "name": "test_feedback_does_not_outlive_the_conversation_it_was_left_on",
+            "line": 184,
+            "decorators": []
+          },
+          {
+            "name": "test_emptying_the_trash_sweeps_feedback_of_missing_conversations",
+            "line": 223,
             "decorators": []
           }
         ]
@@ -15633,12 +15839,12 @@
     {
       "path": "tests/test_reasoning.py",
       "group": "tests",
-      "lines": 226,
+      "lines": 221,
       "docstring": "Tests for the U6 reasoning engine: chaining, caps, refusals and citations.",
       "classes": 0,
       "methods": 0,
-      "functions": 23,
-      "test_functions": 22,
+      "functions": 22,
+      "test_functions": 21,
       "fixtures": 1,
       "project_imports": [
         "core.answer",
@@ -15756,23 +15962,18 @@
             "decorators": []
           },
           {
-            "name": "test_numeric_rules_only_cover_attributes_that_exist",
+            "name": "test_a_disabled_engine_claims_nothing",
             "line": 202,
             "decorators": []
           },
           {
-            "name": "test_a_disabled_engine_claims_nothing",
-            "line": 207,
-            "decorators": []
-          },
-          {
             "name": "test_the_router_defers_on_an_unknown_entity",
-            "line": 213,
+            "line": 208,
             "decorators": []
           },
           {
             "name": "test_the_router_answers_and_cites_premises",
-            "line": 220,
+            "line": 215,
             "decorators": []
           }
         ]
@@ -15930,12 +16131,12 @@
     {
       "path": "tests/test_router.py",
       "group": "tests",
-      "lines": 174,
+      "lines": 190,
       "docstring": "Tests for the explicit routing table (P1).",
       "classes": 0,
       "methods": 0,
-      "functions": 10,
-      "test_functions": 9,
+      "functions": 11,
+      "test_functions": 10,
       "fixtures": 0,
       "project_imports": [
         "core.brain",
@@ -15980,28 +16181,33 @@
             "decorators": []
           },
           {
-            "name": "test_router_raises_when_the_table_cannot_answer",
+            "name": "test_a_refusal_echoes_the_subject_but_queues_the_typed_question",
             "line": 110,
             "decorators": []
           },
           {
+            "name": "test_router_raises_when_the_table_cannot_answer",
+            "line": 126,
+            "decorators": []
+          },
+          {
             "name": "test_the_router_registers_every_command",
-            "line": 123,
+            "line": 139,
             "decorators": []
           },
           {
             "name": "test_a_command_clears_a_pending_clarification",
-            "line": 128,
+            "line": 144,
             "decorators": []
           },
           {
             "name": "test_the_router_flag_is_mirrored_to_preferences",
-            "line": 152,
+            "line": 168,
             "decorators": []
           },
           {
             "name": "test_timings_name_the_stage_and_the_route",
-            "line": 165,
+            "line": 181,
             "decorators": []
           }
         ]
@@ -16319,12 +16525,12 @@
     {
       "path": "tests/test_semantics_execution.py",
       "group": "tests",
-      "lines": 151,
+      "lines": 166,
       "docstring": "Tests for deterministic execution of resolved semantic requests.",
       "classes": 0,
       "methods": 0,
-      "functions": 19,
-      "test_functions": 16,
+      "functions": 21,
+      "test_functions": 18,
       "fixtures": 2,
       "project_imports": [
         "core.context",
@@ -16393,58 +16599,68 @@
             "decorators": []
           },
           {
-            "name": "test_rank_two_entities",
+            "name": "test_attribute_refuses_a_unit_it_cannot_convert",
             "line": 84,
             "decorators": []
           },
           {
+            "name": "test_attribute_keeps_a_unit_it_can_convert",
+            "line": 93,
+            "decorators": []
+          },
+          {
+            "name": "test_rank_two_entities",
+            "line": 99,
+            "decorators": []
+          },
+          {
             "name": "test_rank_scope_uses_the_fact_table",
-            "line": 92,
+            "line": 107,
             "decorators": []
           },
           {
             "name": "test_conversion_reports_a_number",
-            "line": 98,
+            "line": 113,
             "decorators": []
           },
           {
             "name": "test_chained_conversion_uses_the_previous_result",
-            "line": 104,
+            "line": 119,
             "decorators": []
           },
           {
             "name": "test_conversion_without_units_asks",
-            "line": 111,
+            "line": 126,
             "decorators": []
           },
           {
             "name": "test_list_sorted_by_metric",
-            "line": 116,
+            "line": 131,
             "decorators": []
           },
           {
             "name": "test_unsupported_operation",
-            "line": 123,
+            "line": 138,
             "decorators": []
           },
           {
             "name": "test_recall_with_empty_memory_asks",
-            "line": 129,
+            "line": 144,
             "decorators": []
           },
           {
             "name": "test_conversation_summary",
-            "line": 134,
+            "line": 149,
             "decorators": []
           },
           {
             "name": "test_calculation_uses_the_math_engine",
-            "line": 140,
+            "line": 155,
             "decorators": []
           },
           {
             "name": "test_negated_domain_is_excluded",
-            "line": 146,
+            "line": 161,
             "decorators": []
           }
         ]

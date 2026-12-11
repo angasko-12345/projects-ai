@@ -107,6 +107,22 @@ def test_dispatch_records_the_route_it_used(brain: Brain, database: Database) ->
     assert turn.route == "fallback"
 
 
+def test_a_refusal_echoes_the_subject_but_queues_the_typed_question(
+    brain: Brain, database: Database
+) -> None:
+    conversation = database.create_conversation().id
+
+    reply = brain.respond("what is the population of Atlantis", conversation)
+
+    assert reply.kind == "fallback"
+    assert reply.text.startswith(
+        "I don't have a rule for **the population of Atlantis**."
+    )
+    # The Gaps queue, unlike the reply, keeps the user's own words.
+    group = brain.services.gaps.groups()[0]
+    assert group.question == "what is the population of Atlantis"
+
+
 def test_router_raises_when_the_table_cannot_answer(
     brain: Brain, database: Database
 ) -> None:

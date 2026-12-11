@@ -1,5 +1,10 @@
 """Canonical, versioned data engine for SFT v4.
 
+DEPRECATED (2026-12-10): this kernel-side copy belongs to the never-executed
+lfm3-1p7b-sft-v4 experiment. It is not the maintained module (that is
+src/smf_data_v4.py) and it imports smf_data_v3, which is not present in this
+kernel's directory. Kept for history only - do not push. See ../README.md.
+
 This module normalizes heterogeneous public agent datasets into one canonical
 trajectory shape, validates control flow, measures quality, and produces
 reproducible manifests. It is intentionally fail-closed: a source or record

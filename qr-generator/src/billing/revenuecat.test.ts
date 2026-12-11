@@ -244,6 +244,50 @@ describe('RevenueCatBillingProvider', () => {
       });
     });
 
+    it('classifies by the store product, not the RevenueCat package type (reproducer)', async () => {
+      await provider.initialize();
+      // A recurring product mistakenly placed in a Lifetime package.
+      const mismatchedPackage = makePackage({
+        packageId: '$rc_mislabeled',
+        productId: 'qr_pro_monthly:monthly',
+        packageType: PACKAGE_TYPE.LIFETIME,
+        productCategory: 'SUBSCRIPTION',
+        subscriptionPeriod: 'P1M',
+        priceString: '$3.99',
+        title: 'QR Generator Pro Monthly',
+      });
+      mockedPurchases.getOfferings.mockResolvedValue({
+        all: {},
+        current: { identifier: 'default', availablePackages: [mismatchedPackage] } as never,
+      });
+
+      const [option] = await provider.getOptions();
+      expect(option.billing).toBe('subscription');
+      // A recurring product must not be presented as a lifetime purchase.
+      expect(option.kind).toBe('monthly');
+    });
+
+    it('never classifies a subscription as lifetime, even in a LIFETIME package without a period', async () => {
+      await provider.initialize();
+      const packageWithoutPeriod = makePackage({
+        packageId: '$rc_mislabeled',
+        productId: 'qr_pro_monthly:monthly',
+        packageType: PACKAGE_TYPE.LIFETIME,
+        productCategory: 'SUBSCRIPTION',
+        subscriptionPeriod: null,
+        priceString: '$3.99',
+        title: 'QR Generator Pro Monthly',
+      });
+      mockedPurchases.getOfferings.mockResolvedValue({
+        all: {},
+        current: { identifier: 'default', availablePackages: [packageWithoutPeriod] } as never,
+      });
+
+      const [option] = await provider.getOptions();
+      expect(option.billing).toBe('subscription');
+      expect(option.kind).toBe('other');
+    });
+
     it('returns an empty list when no current offering exists', async () => {
       await provider.initialize();
       mockedPurchases.getOfferings.mockResolvedValue({ all: {}, current: null });

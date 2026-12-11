@@ -144,6 +144,26 @@ _TRANSFORMS = standard_transformations + (
     convert_xor,
 )
 
+# `parse_expr(..., evaluate=False)` rewrites arithmetic into explicit
+# constructor calls (`Add`, `Pow`, relationals, ...), so the structural preview
+# needs those builders in its namespace. The sandboxed evaluation namespace
+# deliberately keeps them out of reach of user input; this copy is only ever
+# used for the unevaluated preview that `_guard_expression` inspects.
+_UNEVALUATED_BUILDERS = (
+    "Add", "Mul", "Pow", "And", "Or", "Not",
+    "Eq", "Ne", "Lt", "Le", "Gt", "Ge",
+    "Abs", "im", "re", "sign", "arg", "conjugate",
+    "acos", "acot", "acsc", "asec", "asin", "atan",
+    "acosh", "acoth", "acsch", "asech", "asinh", "atanh",
+    "cos", "cot", "csc", "sec", "sin", "tan",
+    "cosh", "coth", "csch", "sech", "sinh", "tanh",
+    "exp", "log", "sqrt", "cbrt",
+)
+_PREVIEW_NAMESPACE: dict[str, Any] = {
+    **_NAMESPACE,
+    **{name: getattr(sympy, name) for name in _UNEVALUATED_BUILDERS},
+}
+
 # Relations, absolute-value bars and matrix/collective brackets are ordinary
 # mathematical notation; refusing them was the defect this layer replaces.
 _ALLOWED_CHARS = re.compile(r"^[A-Za-z0-9_+\-*/^().,!=%<>|\[\]{};\s]+$")
@@ -1393,10 +1413,11 @@ class MathEngine:
             raise MathError("That expression is too long.")
         if "__" in cleaned:
             raise MathError("Double underscores aren't allowed in expressions.")
-        # Cheap refusals before SymPy sees anything. Parentheses are transparent
-        # here: `2^(9^9)` and `2^(999999)` must trip the same guards as their
-        # unparenthesised forms.
-        if re.search(r"(?:\^|\*\*)\s*\(?[^()]{0,40}?(?:\^|\*\*)", cleaned):
+        # Cheap refusals before SymPy sees anything: a parenthesised power whose
+        # exponent contains another power, e.g. `2^(9^9)`. Two powers side by
+        # side (`x^2 + y^2`) are ordinary expressions; unparenthesised chains
+        # (`9**9**9`) are caught by `_guard_expression` once the tree exists.
+        if re.search(r"(?:\^|\*\*)\s*\([^()]*?(?:\^|\*\*)", cleaned):
             raise MathError("Chained exponents are too large to evaluate safely.")
         for match in re.finditer(r"(?:\^|\*\*)\s*\(?\s*(\d{1,15})", cleaned):
             if int(match.group(1)) > MAX_POWER_EXPONENT:
@@ -1450,7 +1471,7 @@ class MathEngine:
         try:
             preview = parse_expr(
                 cleaned,
-                global_dict=dict(_NAMESPACE),
+                global_dict=dict(_PREVIEW_NAMESPACE),
                 transformations=_TRANSFORMS,
                 evaluate=False,
             )
@@ -1626,7 +1647,9 @@ def _format(value: Any) -> str:
     if "e" not in text and "." in text and set(text) <= set("0123456789.-"):
         # SymPy prints `0.33` as `0.330000000000000`; trailing zeros are noise.
         text = text.rstrip("0").rstrip(".")
-    return text.replace("oo", "∞")
+    # `oo` is SymPy's infinity token. Only the whole token is replaced:
+    # a blind substring replacement would turn `floor` into `fl∞r`.
+    return re.sub(r"\boo\b", "∞", text)
 
 
 _RELATION_SPLIT = re.compile(r"(<=|>=|!=|==|<|>|=)")
@@ -1816,7 +1839,16 @@ def _guard_expression(node: Any) -> None:
     for power in powers:
         exponent = power.exp
         if exponent.has(sympy.Pow):
-            raise MathError("Chained exponents are too large to evaluate safely.")
+            # Unevaluated division is `Mul(..., Pow(denominator, -1))` and
+            # roots are fractional powers; neither grows the exponent. Any
+            # other power nested inside an exponent can explode on evaluation.
+            if any(
+                not (inner.exp.is_number and inner.exp <= 1)
+                for inner in exponent.atoms(sympy.Pow)
+            ):
+                raise MathError(
+                    "Chained exponents are too large to evaluate safely."
+                )
         if exponent.is_Number and exponent.is_real:
             try:
                 magnitude = abs(float(exponent))

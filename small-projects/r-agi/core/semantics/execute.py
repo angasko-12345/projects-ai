@@ -244,29 +244,56 @@ class SemanticExecutor:
         unit = request.unit
         rows: list[tuple[str, ...]] = []
         missing: list[str] = []
+        unconvertible: list[str] = []
         for key in keys:
             values: list[str] = []
+            converted = 0
             for entity in entities:
                 raw = entity.get(key)
                 if raw is None:
                     values.append("not tracked")
                     missing.append(f"{attribute_label(key)} for {entity.name}")
                 elif unit:
-                    values.append(format_attribute(key, raw, unit))
+                    formatted = format_attribute(key, raw, unit)
+                    if formatted == format_value(key, raw):
+                        # format_attribute falls back to the stored unit when
+                        # the attribute cannot be converted, so identical
+                        # output means the requested unit was ignored.
+                        values.append("not convertible")
+                        unconvertible.append(
+                            f"{attribute_label(key)} for {entity.name}"
+                        )
+                    else:
+                        values.append(formatted)
+                        converted += 1
                 else:
                     values.append(format_value(key, raw))
+            if unit and converted == 0 and "not convertible" in values:
+                # Nothing in this row honoured the unit: leave it out rather
+                # than present unconverted values as if they had been.
+                continue
             rows.append((attribute_label(key), *values))
+
+        def unit_refusal() -> str:
+            listed = "; ".join(unconvertible[:3])
+            if len(unconvertible) > 3:
+                listed += "; and more"
+            return f"I can't express {listed} in {unit}."
 
         if not rows:
             return Outcome(
                 request=request,
                 status=Status.UNSUPPORTED,
                 notes=(
-                    f"I don't track {', '.join(requested) or 'that'} for these entities.",
+                    unit_refusal()
+                    if unconvertible
+                    else f"I don't track {', '.join(requested) or 'that'} for these entities.",
                 ),
             )
 
         notes: list[str] = []
+        if unconvertible:
+            notes.append(unit_refusal())
         if missing:
             notes.append(
                 "I don't track " + "; ".join(missing[:3]) + "."

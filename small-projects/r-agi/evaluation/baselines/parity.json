@@ -1,6 +1,6 @@
 {
   "golden_version": 1,
-  "source": "captured from the P0 dispatch chain before core/router.py (P1); refreshed in P2 for parity.083 (a bare reference no longer hijacks a guarded intent); refreshed in the P2 follow-up for parity.068/parity.071 (DOCUMENT_SUMMARY now routes to the documents handler); refreshed in P3 for 18 turns where the BM25 index stopped a false-positive clarification, the '1'/'2' turns after them, and the fallback suggestion lists; refreshed again in P3 for 12 turns whose only difference is the 'Related topics' line, which now uses curated typed relationships instead of shared tags; see docs/plans/P3-STATUS.md",
+  "source": "captured from the P0 dispatch chain before core/router.py (P1); refreshed in P2 for parity.083 (a bare reference no longer hijacks a guarded intent); refreshed in the P2 follow-up for parity.068/parity.071 (DOCUMENT_SUMMARY now routes to the documents handler); refreshed in P3 for 18 turns where the BM25 index stopped a false-positive clarification, the '1'/'2' turns after them, and the fallback suggestion lists; refreshed again in P3 for 12 turns whose only difference is the 'Related topics' line, which now uses curated typed relationships instead of shared tags; parity.099 corrected by hand on 2026-12-11: its golden text had been recorded from the old `oo` -> `∞` formatting bug (zoo rendered as z∞) and the math fix keeps `zoo`, so that one case was updated to the corrected output instead of being regenerated; see docs/plans/P3-STATUS.md",
   "note": "Captured from the implementation the refactor must preserve. Regenerating this file to make a failing parity case pass defeats the gate.",
   "turn_fields": [
     "text",
@@ -1533,7 +1533,7 @@
     ],
     "parity.099": [
       {
-        "text": "**Answer**\n\n```\nz∞\n```\n\n**Steps**\n\n1. **Input** — z∞\n2. **Evaluated** — z∞",
+        "text": "**Answer**\n\n```\nzoo\n```\n\n**Steps**\n\n1. **Input** — zoo\n2. **Evaluated** — zoo",
         "kind": "command",
         "action": null,
         "persist": true,

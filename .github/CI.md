@@ -1,8 +1,9 @@
 # What CI validates
 
-Eleven product workflows, each scoped to one product's paths, plus one workflow
-that checks the recorded verification evidence and one repo-wide ruff lint
-workflow. Ten products run Python suites; four of them are measured in
+Thirteen product workflows, each scoped to one product's paths, plus one
+workflow that checks the recorded verification evidence, one repo-wide ruff
+lint and format workflow, and one secret-scan workflow. Twelve products run
+Python suites; four of them are measured in
 `.agents/evidence/verification.json` (the other Python products are not
 measured there), and `qr-generator/` is an Expo/React Native product whose
 suite is Node/React Native, also not measured in that evidence file. Each
@@ -23,7 +24,10 @@ repository-wide test command.
 | `youtube-niche-scan.yml` | `youtube-niche-scan/` | `python -m pytest tests -q` | `pip install pytest` (product itself is stdlib only) |
 | `r-agi.yml` | `small-projects/r-agi/` | `python -m pytest tests -q` with `QT_QPA_PLATFORM=offscreen` | `pip install -r requirements.txt`; Qt runtime libraries apt-installed (same set as the agentops GUI job) |
 | `small-model-fleet.yml` | `small-model-fleet/` | `python tools/run_local_tests.py` (script-style harnesses; pytest collection cannot run them) | none (stdlib only; `requirements.txt` is the Kaggle kernel runtime and is deliberately not installed); runs on `windows-latest` |
+| `agent-bridge.yml` | `small-projects/agent-bridge/` | `python -m unittest discover -s tests` | none (stdlib only; tests bind loopback port-0 servers) |
+| `obsidian-sync.yml` | `tools/obsidian-sync/` | `python -m unittest discover -s tools/obsidian-sync -t tools/obsidian-sync` | none (stdlib only; the behavioural test needs PowerShell, which the Ubuntu runner provides as `pwsh`, and skips without it) |
 | `evidence.yml` | repository root | `python tools/evidence/check.py` | none (stdlib only); needs full history |
+| `secret-scan.yml` | repository root | `gitleaks` over the working tree and full history | none; full history checkout |
 
 All jobs run on `ubuntu-latest` on CPU, except `small-model-fleet`, whose
 offline harnesses are written for the Windows host and run on
@@ -117,10 +121,11 @@ three suites: those numbers would be a fifth place a count could live.
 
 ## What CI does NOT validate
 
-- No formatter, type-check, or coverage gate: `ruff check .` runs repo-wide
-  in `ruff.yml`, but formatting is not CI-enforced and no product configures
-  a type-check or coverage command, so CI invents none. (`qr-generator`
-  does configure eslint and tsc, and `qr-generator.yml` runs them.)
+- No type-check or coverage gate: `ruff check .` and `ruff format --check .`
+  run repo-wide in `ruff.yml` (format checking covers only the products not
+  excluded in `pyproject.toml`), but no product configures a type-check or
+  coverage command, so CI invents none. (`qr-generator` does configure eslint
+  and tsc, and `qr-generator.yml` runs them.)
 - No Maigret / online username scan for `privacy-audit`: CI installs no optional
   dependency, so the `--online-usernames` path (and the Maigret command builder
   it uses) can only be exercised through the tests' stubs, never against real

@@ -2032,18 +2032,6 @@ class KnowledgeEngine:
 
         return self.index.related(entry, limit)
 
-    @staticmethod
-    def negated(query: str) -> bool:
-        """True when the question is phrased as a negation.
-
-        Detection only: a negated question is still resolved by its own words so
-        the answer keeps its evidence, and the caller can decide whether to say
-        that the search was negated. "not" alone would also fire on "note", so
-        the check is word-bounded.
-        """
-
-        return bool(re.search(r"\b(?:not|never|no longer|none of)\b", (query or "").lower()))
-
     def suggestions(self, query: str, limit: int = 3) -> list[str]:
         """Typo-tolerant title suggestions, best first."""
 

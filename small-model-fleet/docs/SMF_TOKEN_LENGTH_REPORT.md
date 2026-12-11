@@ -3,7 +3,11 @@
 ## Tokenizer
 
 Actual **LFM3 tokenizer**, loaded offline via `transformers.AutoTokenizer.from_pretrained`.
-Candidates (both present, both vocab **124,893**, chat template present):
+Candidates (both present, both with a **124,893-token base BPE vocabulary** and a chat template).
+The model's embedding matrix is larger: `vocab_size` 128,000 in the model config, while the
+tokenizer has 124,893 base tokens + 140 added tokens (max id 125,032, measured 2026-12-10 from
+`tokenizer.json`). Quote 124,893 for the tokenizer and 128,000 for the embedding; they are not
+the same number:
 
 - `D:\tmp\small-model-fleet\lfm3-model-files\tokenizer.json` (+ `chat_template.jinja`) — **used**
 - `D:\admin\code\projects\small-model-fleet\artifacts\agent-worker__lfm3-1p7b-sft-v1\final_adapter`

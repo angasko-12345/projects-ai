@@ -157,11 +157,17 @@ def observation_count(recs: list[dict]) -> int:
     return sum(m["role"] == "tool" for r in recs for m in r["messages"])
 
 
+_ERROR_OBSERVATION_MARKERS = ("error", "failed", "failure", "denied", "permission", "exception", "timeout")
+
+
+def _is_error_observation(text: str) -> bool:
+    low = (text or "").lower()
+    return any(k in low for k in _ERROR_OBSERVATION_MARKERS)
+
+
 def error_observation_count(recs: list[dict]) -> int:
-    def is_error(text: str) -> bool:
-        low = (text or "").lower()
-        return any(k in low for k in ["error", "failed", "failure", "denied", "permission", "exception", "timeout"])
-    return sum(m["role"] == "tool" and is_error(m.get("content", "")) for r in recs for m in r["messages"])
+    return sum(m["role"] == "tool" and _is_error_observation(m.get("content", ""))
+               for r in recs for m in r["messages"])
 
 
 def retry_mentions_count(recs: list[dict]) -> int:
@@ -180,19 +186,60 @@ def multi_step_records(recs: list[dict]) -> int:
 
 
 def recovery_coverage(recs: list[dict]) -> dict:
-    # recovery-like categories from bench/README: failure_detection, arg_correction, recovery, retry
-    rec = [r for r in recs if any(t in final_call_names(r) or r["messages"][-1].get("content") for t in [])]
-    return {"recovery_records": len(rec), "has_retry_patterns": retry_mentions_count(recs) > 0}
+    """Count records that retry a tool call after an error observation.
+
+    A record is a recovery record when a tool observation reports an error and a
+    later assistant turn calls at least one of the tools whose calls are still
+    awaiting a successful observation (recovery-like categories from
+    bench/README: failure_detection, arg_correction, recovery, retry).
+    """
+    recovered = 0
+    for r in recs:
+        pending: set[str] = set()
+        last_calls: list[str] = []
+        for m in r["messages"]:
+            if m["role"] == "assistant":
+                last_calls = [c.get("name") for c in (m.get("tool_calls") or []) if c.get("name")]
+                if pending & set(last_calls):
+                    recovered += 1
+                    break
+            elif m["role"] == "tool":
+                if _is_error_observation(m.get("content", "")):
+                    pending.update(last_calls)
+                else:
+                    pending.difference_update(last_calls)
+    return {"recovery_records": recovered, "has_retry_patterns": retry_mentions_count(recs) > 0}
+
+
+# Rejection reasons emitted by the v4 adapters and dedupe_v4, grouped by stage.
+_PARSE_FAILURE_REASONS = {"malformed_row", "malformed_json", "malformed_session_line"}
+_SCHEMA_FAILURE_REASONS = {
+    "invalid_args", "empty", "first_not_user", "ends_with_tool", "last_not_assistant",
+    "empty_target", "empty_user", "orphan_tool", "no_tools",
+}
+
+
+def _rejection_rate(rejected: list[dict], total: int, reasons: set[str],
+                    prefixes: tuple[str, ...] = ()) -> float:
+    """Share of candidate rows rejected for one stage, or 0.0 when there are none."""
+    n = sum(1 for x in rejected
+            if x.get("reason") in reasons
+            or any(str(x.get("reason") or "").startswith(p) for p in prefixes))
+    return round(n / total, 6) if total else 0.0
 
 
 def data_quality(recs: list[dict], rejected: list[dict], sources: dict[str, dict]) -> dict:
+    # Denominator: every candidate row seen (kept records + rejections), so a
+    # rate is comparable across builds with different acceptance counts.
+    total = len(recs) + len(rejected)
     return {
         "records": len(recs),
         "rejected": len(rejected),
         "rejection_reasons": dict(Counter(x["reason"] for x in rejected)),
-        "duplicate_rate": 0.0,
-        "parse_failure_rate": 0.0,
-        "schema_failure_rate": 0.0,
+        "duplicate_rate": _rejection_rate(rejected, total, {"duplicate"}),
+        "parse_failure_rate": _rejection_rate(rejected, total, _PARSE_FAILURE_REASONS),
+        "schema_failure_rate": _rejection_rate(rejected, total, _SCHEMA_FAILURE_REASONS,
+                                              prefixes=("invalid_args",)),
         "observation_records": observation_count(recs),
         "error_observations": error_observation_count(recs),
         "multi_step_records": multi_step_records(recs),
@@ -262,16 +309,19 @@ def adapt_hermes_v4(path: str, revision: str, license: str | None = None, source
             continue
         conv = [c for c in row.get("conversations", []) if c.get("from") != "system"]
         msgs, calls_out, obs_out = [], [], []
+        invalid_args = False
         for c in conv:
             if c.get("from") == "human":
                 msgs.append({"role": "user", "content": (c.get("value") or "").strip()})
             elif c.get("from") == "gpt":
                 calls = V3.parse_calls_v3(c.get("value") or "")
                 if calls:
-                    for call in calls:
-                        calls_out.append(call)
-                        if D.validate_call(D.tools_by_name(tools), call):
-                            rejected.append({"source": source, "reason": "invalid_args", "row": row.get("id")})
+                    calls_out.extend(calls)
+                    if any(D.validate_call(D.tools_by_name(tools), call) for call in calls):
+                        # Fail closed: the row is rejected and never assembled.
+                        rejected.append({"source": source, "reason": "invalid_args", "row": row.get("id")})
+                        invalid_args = True
+                        break
                     msgs.append({"role": "assistant", "content": D.render_tool_calls(calls), "tool_calls": calls})
                 else:
                     msgs.append({"role": "assistant", "content": (c.get("value") or "").strip()})
@@ -279,6 +329,8 @@ def adapt_hermes_v4(path: str, revision: str, license: str | None = None, source
                 obs = {"role": "tool", "content": (c.get("value") or "").strip()}
                 msgs.append(obs)
                 obs_out.append(obs)
+        if invalid_args:
+            continue
         reasons = V3.validate_conversation_v3([m for m in msgs if m["role"] != "system"]) or validate_final_target_v4(msgs)
         if reasons:
             rejected.append({"source": source, "reason": reasons[0], "row": row.get("id")})
@@ -514,8 +566,16 @@ def prepare_tokenised_v4(records, tokenizer, **kw):
     return out, stats
 
 
+def _split_hash_v4(rows: list[dict]) -> str:
+    h = hashlib.sha256()
+    for r in rows:
+        h.update(record_hash(r).encode())
+    return h.hexdigest()
+
+
 def manifest_v4(train: list[dict], val: list[dict], stats: dict, sources_meta: dict,
                 seed: int = 7, val_ratio: float = 0.06) -> dict:
+    split_hashes = {"train": _split_hash_v4(train), "val": _split_hash_v4(val)}
     return {
         "schema_version": SCHEMA_VERSION,
         "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -524,6 +584,13 @@ def manifest_v4(train: list[dict], val: list[dict], stats: dict, sources_meta: d
         "val_ratio": val_ratio,
         "quality": stats,
         "sources": sources_meta,
+        "file_hashes": {
+            "train.jsonl": {"n_records": len(train), "sha256": split_hashes["train"]},
+            "val.jsonl": {"n_records": len(val), "sha256": split_hashes["val"]},
+        },
+        "split_hashes": split_hashes,
+        "hash_algorithm": "sha256 over canonical JSON of every record "
+                          "(schema_version, source, revision, license, tools, messages, meta)",
         "transformations": [
             "canonicalize tools to OpenAI function schema",
             "parse xLAM and Hermes XML tool calls",

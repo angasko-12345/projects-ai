@@ -381,7 +381,8 @@ class DocumentsPage(QWidget):
             self._rows.append(row)
         self.library_column.add_stretch()
 
-        self.count_badge.setText(str(len(self._records)))
+        # The column shows at most 50 records; the badge counts the library.
+        self.count_badge.setText(str(self.db.document_count()))
         self.library_empty.setVisible(not self._records)
         self.library_scroll.setVisible(bool(self._records))
 

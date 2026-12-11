@@ -2,6 +2,7 @@
 
 import json
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
@@ -318,6 +319,16 @@ def test_dry_run_respects_limit_keywords(capsys):
     assert "Estimated total: ~202 units" in out
 
 
+def test_dry_run_reports_total_keyword_count(capsys):
+    """--limit-keywords must not hide the real total: "1 (of N)", not "1 (of 1)"."""
+    scan.main(["--dry-run", "--limit-keywords", "1"])
+    out = capsys.readouterr().out
+    data = scan.load_keywords(Path(scan.__file__).resolve().parent / "keywords.json")
+    total = sum(len(niche["keywords"]) for niche in data["niches"].values())
+    assert total > 1
+    assert f"Keywords to scan: 1 (of {total})" in out
+
+
 # --- scan_keyword end-to-end with canned responses -----------------------------
 
 
@@ -590,6 +601,45 @@ def test_default_report_arguments_are_safe_and_truthful(tmp_path):
     assert "sort=relevance" in report
     assert "region=US" in report
     assert "bounded, non-random sample" in report
+
+
+def test_write_markdown_one_format_keyword(tmp_path):
+    """A keyword seen in only one format must not crash report generation.
+
+    The side-by-side table formats the missing row's score with :.4f; col()
+    returns "" for a missing row, which raises ValueError.
+    """
+    args = scan.parse_args([])
+    result = {
+        "rows": [
+            {
+                "keyword": "short only",
+                "niche": "Niche A",
+                "niche_key": "niche_1",
+                "format": "short-form",
+                "n": 25,
+                "small_win_rate": 0.4,
+                "big_channel_share": 0.2,
+                "rpm_mid": 10.0,
+                "score": 4.0,
+                "low_confidence": False,
+            }
+        ],
+        "totals": {"excluded_young": 0, "excluded_hidden_channels": 0, "ignored_mid_length": 0},
+        "scanned": 1,
+        "stopped_early": False,
+        "units_used": 0,
+        "calls": {name: 0 for name in scan.QUOTA_COSTS},
+        "cache_hits": 0,
+    }
+    niches = {"niche_1": {"name": "Niche A", "rpm_low": 8, "rpm_high": 15}}
+    path = tmp_path / "report.md"
+
+    scan.write_markdown(result, niches, args, path)
+
+    report = path.read_text(encoding="utf-8")
+    assert "short only" in report
+    assert "4.0000" in report
 
 
 def test_sort_option_rejects_unknown_values():

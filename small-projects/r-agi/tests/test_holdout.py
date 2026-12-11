@@ -41,12 +41,53 @@ def test_a_development_run_does_not_measure_the_holdout() -> None:
     assert result.cases == MANIFEST["suites"]["semantic_holdout"]["cases"]
 
 
-def test_a_final_run_executes_the_holdout() -> None:
+def test_a_final_run_executes_a_holdout(tmp_path: Path) -> None:
+    """`include_holdout` runs a frozen suite - proved on a throwaway copy.
+
+    The real holdout is deliberately never replayed from an ordinary test run:
+    that would undo the freeze. A one-case suite declared as a holdout under
+    ``tmp_path`` exercises the same switch: a development run reports it as
+    held out, a final run measures it.
+    """
+
+    (tmp_path / "cases.jsonl").write_text(
+        json.dumps(
+            {
+                "id": "synthetic.001",
+                "turns": ["hello"],
+                "expect": {"semantic": False},
+                "note": "synthetic case for the holdout mechanism",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    manifest = {
+        "dataset_version": "test",
+        "held_out": True,
+        "suites": {
+            "semantic_quality": {
+                "file": "cases.jsonl",
+                "format": "semantic_quality_v1",
+                "cases": 1,
+                "holdout": True,
+            }
+        },
+        "gates": {},
+    }
+    [held] = runner.run_suites(
+        tmp_path, names=["semantic_quality"], manifest=manifest
+    )
+    assert held.held_out is True
+    assert held.metrics == {}
     [result] = runner.run_suites(
-        PROJECT_ROOT, names=["semantic_holdout"], include_holdout=True
+        tmp_path,
+        names=["semantic_quality"],
+        manifest=manifest,
+        include_holdout=True,
     )
     assert result.held_out is False
-    assert result.cases == MANIFEST["suites"]["semantic_holdout"]["cases"]
+    assert result.cases == 1
     assert set(result.metrics) == {
         "case_accuracy",
         "claim_accuracy",

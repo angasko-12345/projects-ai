@@ -17,11 +17,6 @@ from typing import Any
 VERDICT_SCHEMA_VERSION = 1
 SUPPORTED_SCHEMA_VERSIONS = frozenset({1})
 
-_VERDICT_RE = re.compile(
-    r"^\s*\{.*\"schema_version\"\s*:\s*1.*\"verdict\"\s*:\s*\"(approve|reject)\".*\}\s*$",
-    re.DOTALL,
-)
-
 
 @dataclass(frozen=True)
 class Verdict:

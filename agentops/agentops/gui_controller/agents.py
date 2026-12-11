@@ -117,6 +117,8 @@ class AgentsMixin:
                         if result.succeeded
                         else _ns.AgentRunStatus.TIMED_OUT.value
                         if result.timed_out
+                        else _ns.AgentRunStatus.CANCELLED.value
+                        if result.cancelled
                         else _ns.AgentRunStatus.TERMINATED.value
                         if result.terminated
                         else _ns.AgentRunStatus.FAILED.value

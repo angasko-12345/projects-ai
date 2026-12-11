@@ -173,13 +173,6 @@ def _iter_parquet(path: str, columns: list[str], batch_size: int = 64):
         yield from batch.to_pylist()
 
 
-def _parquet_rows(path: str) -> int:
-    _require_pyarrow()
-    import pyarrow.parquet as pq
-
-    return int(pq.ParquetFile(path).metadata.num_rows)
-
-
 def _input_inventory(path: str) -> dict:
     entry = {"path": os.path.basename(path), "bytes": None, "sha256": None}
     if os.path.isfile(path):

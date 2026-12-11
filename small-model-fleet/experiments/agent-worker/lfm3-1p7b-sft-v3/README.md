@@ -21,6 +21,11 @@ corrected dataset transformation in `src/smf_data_v3.py`. The V2 artifacts remai
 `kernel/run.py`: same multi-stage GPU driver as V2 (data prep, pre-loss, pilot gate,
 full run, adapter reload, frozen specialist-v1 eval), with the v3 dataset builder.
 
+The two driver defects inherited from v1 were fixed on 2026-12-10: stage D subtracts the 60
+pilot steps from the epoch budget and records `effective_steps` / `effective_epochs`, and a
+passing pilot gate no longer keeps the stale `"pilot run failed"` reason. The recorded v3
+result below predates the fix.
+
 ## Preserved V2 training configuration
 
 | Item | Value |

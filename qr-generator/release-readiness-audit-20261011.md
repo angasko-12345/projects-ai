@@ -5,6 +5,8 @@
 **Auditor**: Hermes Agent
 **Method**: Static code/config inspection only. No APK binary exists locally — release builds happen via EAS cloud.
 
+> **Correction (2026-12-10)**: the original audit inferred "Expo SDK 53" from the EAS CLI range in `eas.json`. That inference was wrong: `package.json` pins `expo ~57.0.34` (Expo SDK 57, React Native 0.86, React 19.2). The SDK row in the configuration table below has been corrected; other figures in this audit reflect the 2026-10-11 state.
+
 ## Summary
 
 The app is **near release-ready as a free beta**. Production monetization (Google Play Billing) is **not configured** and requires manual dashboard work before it can generate revenue.
@@ -47,7 +49,7 @@ Tested via code inspection (App.tsx flow):
 |-------|-------|
 | Package | `com.qrgenerator.app` |
 | Version | `1.0.0` (versionCode 5) |
-| SDK | Expo SDK 53 (inferred from `eas.json` cli `>= 13.0.0`) |
+| SDK | Expo SDK 57 (`package.json`: `expo ~57.0.34`; originally mis-inferred as SDK 53 from `eas.json` cli `>= 13.0.0`) |
 | Build config | `eas.json` with profiles: development, preview, beta, production |
 | Signing | EAS-managed or local `release-qr.jks` via `setup_signing.sh` |
 | Git | Tag `beta-1.0.0` exists; 43 commits past it |

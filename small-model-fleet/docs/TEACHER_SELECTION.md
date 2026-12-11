@@ -1,5 +1,8 @@
 # Teacher selection (Phase 8, discovery-first)
 
+> **Superseded as current guidance (2026-12-10).** Historical Phase 8 candidate list. Current
+> data policy: `SMF_DATASET_POLICY_V1.md`; teacher-generated data is not authorized.
+
 Generated 2026-11-22. No teacher was called in this milestone (no GPU, no API credits).
 
 Hosted and open-weight teacher candidates, from `DATASET_CATALOG.json` plus

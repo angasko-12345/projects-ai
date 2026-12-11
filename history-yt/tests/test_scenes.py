@@ -83,6 +83,41 @@ def test_visuals_stage_keeps_pinned_scene_assets(runs, cfg, make_video):
     assert not os.path.isdir(os.path.join(vdir, "images", "scenes"))
 
 
+def test_visuals_stage_keeps_partially_pinned_scene_assets(runs, cfg, make_video):
+    """Cycling assets must never reassign a scene that already has a pinned asset."""
+    vid = _prepared(runs, cfg, make_video)
+    vdir = os.path.join(runs, vid)
+    images = os.path.join(vdir, "images")
+    os.makedirs(images, exist_ok=True)
+    pinned_path = os.path.join(images, "SC001_pinned.png")
+    other_path = os.path.join(images, "SC002_commons.png")
+    for path in (pinned_path, other_path):
+        with open(path, "wb") as f:
+            f.write(b"stub")
+    scenes.save_manifest(runs, vid, {
+        "video_id": vid,
+        "style_lock": "engraved documentary",
+        "total_duration": 0,
+        "scenes": [
+            {"scene_id": "SC001", "asset": pinned_path, "asset_status": "selected"},
+            {"scene_id": "SC002", "asset": None, "asset_status": "pending"},
+        ],
+    })
+    # The pinned asset is not first in assets.json, so index cycling maps
+    # SC001 to other_path.
+    visuals.write_assets(runs, vid, [
+        {"path": other_path, "license": "public domain",
+         "source_url": "https://commons.example/y", "attribution": "Painter",
+         "scene_id": "SC002"},
+        {"path": pinned_path, "license": "public domain",
+         "source_url": "https://commons.example/x", "attribution": "Painter",
+         "scene_id": "SC001"},
+    ])
+    visuals_stage(runs, vid, cfg)
+    reloaded = scenes.load_manifest(runs, vid)
+    assert reloaded["scenes"][0]["asset"] == pinned_path
+
+
 def test_visuals_assign_scene_assets_and_record_style_lock(runs, cfg, make_video):
     vid = _prepared(runs, cfg, make_video)
     scenes.build_manifest(runs, vid, cfg)

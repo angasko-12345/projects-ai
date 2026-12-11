@@ -91,6 +91,12 @@ Case-success deltas below 10 pp are reported as ties, per the project's benchmar
 
 _None: every retrieved run produced a benchmark result._
 
+> Manual note (2026-12-10): this table is generated only from the `results.json` inputs passed to
+> `tools/report.py`. The aborted SFT v1 GPU attempt (`EXPERIMENT_LOG.md` Run 7) has no
+> post-training evaluation and its evidence is archived under
+> `experiments/agent-worker/lfm3-1p7b-sft-v1/evidence/v1-abort/`; it is not one of the inputs, so
+> `None` here does not mean that run was evaluated. `EXPERIMENT_LOG.md` is the run-level record.
+
 
 ## Failing steps
 

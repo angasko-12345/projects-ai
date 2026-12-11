@@ -245,7 +245,7 @@ decision**. A5, A6, and A7 are NOT ordinary backlog and must not be started as r
 
 ## Track C — UX / Product layer (from `chatgpt_addition_recommendations.md`, 3 phases)
 
-> Backs onto the existing event bus + artifacts + failures + controller — no new engine. GUI stays Tkinter (stdlib) until B10 changes the surface; these phases do not touch orchestration semantics.
+> Backs onto the existing event bus + artifacts + failures + controller — no new engine. The GUI is PySide6 (Qt) since the 2026-10-04 migration (see `architecture.md`); the old "GUI stays Tkinter" assumption is historical only. These phases do not touch orchestration semantics.
 
 ### C1 — "Make it feel like an app"
 

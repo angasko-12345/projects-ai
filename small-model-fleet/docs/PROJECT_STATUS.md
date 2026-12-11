@@ -64,18 +64,19 @@ NOT AUTHORIZED. Stop at the preflight gates.
 - **Not training.** V7 floors, benchmarks, checkpoints, adapters, V4/V5/V6 artifacts untouched
   (SHA-256 baseline check). The old `phase-9-v6/v6_corpus.jsonl` remains **not trainable**
   (99.997% quarantined sources); see `docs/DATASET_INVENTORY.md` §1b.
-- **Tests:** `py -3.12 tools/run_local_tests.py` → **17/18 files, 0 failures**; only pre-existing
-  `test_data_v7_real_cache.py` fails (`ModuleNotFoundError: transformers`, not installed).
-  New `tests/test_phase12_corpus.py`.
+- **Tests:** not restated here. `.agents/evidence/verification.json` (repository root) is the only
+  current record, and it holds no `small-model-fleet` entry yet; run
+  `py -3.12 tools/run_local_tests.py` for the current result. New coverage:
+  `tests/test_phase12_corpus.py`.
 
 ## Phase 12 + SMF dataset finalization status (2026-11-30)
 
 - **Phase 12 ready at the data layer; training NOT launched.**
-- **Corpus:** D:\tmp\small-model-fleet\phase-12-approved-corpus-2026-11-29\v6_corpus.jsonl, 15,480 (14,531/949), sha256 3f7da561…, 14 artifacts, erify_manifest_v6+erify_phase12_corpus OK. See docs/DATASET_INVENTORY.md §1b.
+- **Corpus:** D:\tmp\small-model-fleet\phase-12-approved-corpus-2026-11-29\v6_corpus.jsonl, 15,480 (14,531/949), sha256 3f7da561…, 14 artifacts, verify_manifest_v6+verify_phase12_corpus OK. See docs/DATASET_INVENTORY.md §1b.
 - **Policy:** docs/SMF_DATASET_POLICY_V1.md. **Audit:** docs/SMF_PHASE12_QUALITY_AUDIT.md + SMF_PHASE12_INSPECTION_*. **Token:** docs/SMF_TOKEN_LENGTH_REPORT.md. **Preflight:** docs/SMF_TRAINING_PREFLIGHT.md. **Plan:** docs/SMF_TRAINING_PLAN.md. **V7 gaps:** docs/SMF_V7_DATA_GAPS.md.
-- **SMF SFT Mix V1:** docs/SMF_SFT_MIX_V1_REPORT.md — 	ools/build_sft_mix_v1.py; targets 7000/700; **not ready** (insufficient retained Open-SWE/SWE-Hero shards, sweagent unmapped, window_record_v7 CPU-slow).
-- **Tests:** py -3.12 tools/run_local_tests.py **18/18** (pyarrow+transformers+tokenizers+jinja2 installed in py -3.12; torch not in py -3.12).
-- **Verdicts:** NOT READY FOR BASELINE SFT / NOT READY FOR MIX V1 SFT. Blockers: base-checkpoint identity + full-precision 	ransformers LFM3 + peft/	orch + trainer dry-run + baseline run + **approval for GPU/Kaggle quota**. No training.
+- **SMF SFT Mix V1:** docs/SMF_SFT_MIX_V1_REPORT.md — tools/build_sft_mix_v1.py; targets 7000/700; **not ready** (insufficient retained Open-SWE/SWE-Hero shards, sweagent unmapped, window_record_v7 CPU-slow).
+- **Tests:** not restated here (see `.agents/evidence/verification.json`; no `small-model-fleet` entry yet). The suite needs pyarrow+transformers+tokenizers+jinja2 in py -3.12; torch is not installed there.
+- **Verdicts:** NOT READY FOR BASELINE SFT / NOT READY FOR MIX V1 SFT. Blockers: base-checkpoint identity + full-precision transformers LFM3 + peft/torch + trainer dry-run + baseline run + **approval for GPU/Kaggle quota**. No training.
 ## One-paragraph state
 
 The evaluation harness, both frozen suites and the private Kaggle dataset that serves them are
@@ -141,8 +142,7 @@ Every number below came from a Kaggle artifact or a local test run; none is an e
 | GPU quota remaining | 2.10 h of 30.00 h used (27.90 h remaining), resets 2026-11-28 | `kaggle quota`, 2026-11-22 |
 | SFT v1 GPU attempt | aborted in pilot (0.03 h), evidence archived | `experiments/agent-worker/lfm3-1p7b-sft-v1/evidence/v1-abort/` |
 | SFT v2 GPU run | COMPLETE, 117.2 min driver time, 60 pilot + 382 full steps | `results/agent-worker__lfm3-1p7b-sft-v1/` |
-| Offline test files | 8/8 pass, 0 failures | `py -3.12 tools\run_local_tests.py` |
-| V4 offline tests | 8/8 test files pass, 0 failures (`test_data_v4.py` new) | same |
+| Offline test files | not restated; see `.agents/evidence/verification.json` (no `small-model-fleet` entry yet) | `py -3.12 tools\run_local_tests.py` |
 | V4 build on real pinned xLAM + Hermes | 54,682 / 3,490 train/val; 58,172 accepted; 988 ordinary finals, 57,184 tool-call targets; 0 ends_with_tool / orphan / explicit finish / ask_user | `tools/dryrun_v4.py`, `v4_dryrun_summary.json` |
 | V4 final-target check | 58,172 ok / 0 fail | `tools/dryrun_v4.py` |
 | V4 behavioral coverage | tool_call 96.03% (57,184); ordinary_final 3.97% (988); finish 0; ask_user 0; multi-step 0 (obs per rec: 0=57,245, 1=927) | `phase-7/V4_BEHAVIORAL_COVERAGE.json`, `V4_SOURCE_DISTRIBUTIONS.json` |
@@ -336,7 +336,8 @@ planner push happened in this assignment.
 
 ### Actual test results
 
-`py -3.12 tools\run_local_tests.py` → **6/6 test files pass, 0 failures** (2026-11-19). The CPU
+`py -3.12 tools\run_local_tests.py` - the test-file count is not restated; see
+`.agents/evidence/verification.json`. The CPU
 dry-run → **23/23 checks, 0 failed, 49.5 s**, bench 1.0.5, adapter reloaded into a fresh base
 (8 LoRA modules). The environment repair removed torchao 0.10.0 and recorded the action.
 

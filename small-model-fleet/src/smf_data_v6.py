@@ -955,21 +955,6 @@ def _codex_question_string(qid: str, text: str, labels: list[str]) -> str:
     return f"{text} Options: {' / '.join(labels)}"
 
 
-def _codex_answer_obs(answer: Any) -> str:
-    if isinstance(answer, dict) and "answers" in answer:
-        answer = answer["answers"]
-    if isinstance(answer, dict):
-        parts = []
-        for k, v in answer.items():
-            if isinstance(v, dict) and "answers" in v:
-                v = v["answers"]
-            if isinstance(v, (list, tuple)):
-                v = "; ".join(str(x) for x in v)
-            parts.append(f"{k}: {v}")
-        return "\n".join(parts) if parts else ""
-    return str(answer or "")
-
-
 def adapt_codex_ask_user(paths: list[str], revision: str, license: dict,
                          source: str = CODEX_DS,
                          source_type: str = "codex_request_user_input_v6",

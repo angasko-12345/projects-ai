@@ -1,4 +1,19 @@
-from histyt.assemble import build_chapters, build_description
+from histyt.assemble import _fmt_srt_time, build_chapters, build_description
+
+
+def test_srt_time_carries_when_milliseconds_round_up():
+    # 0.9996 s rounds to 1000 ms; the old formatter printed "00:00:00,1000",
+    # which is not a valid SRT timestamp. The millisecond total must carry.
+    assert _fmt_srt_time(0.9996) == "00:00:01,000"
+    assert _fmt_srt_time(59.9996) == "00:01:00,000"
+    assert _fmt_srt_time(3599.9996) == "01:00:00,000"
+
+
+def test_srt_time_formats_ordinary_values():
+    assert _fmt_srt_time(0) == "00:00:00,000"
+    assert _fmt_srt_time(1.5) == "00:00:01,500"
+    assert _fmt_srt_time(62.25) == "00:01:02,250"
+    assert _fmt_srt_time(-1) == "00:00:00,000"
 
 
 def _manifest(sections, scenes_per_section=3):

@@ -25,14 +25,18 @@ limitation of this configuration and is not hidden by re-running with a larger c
 `AutoModelForCausalLM` may not resolve for a `qwen3_5` checkpoint, so the driver tries
 `AutoModelForImageTextToText`, `AutoModelForCausalLM`, then `AutoModelForVision2Seq`, and
 records which class succeeded in `model.json`. A total failure writes `load_failure.json`
-and exits clean so the kernel records `COMPLETE` with a documented failure instead of
-`ERROR` with a stack trace only.
+and exits non-zero, so Kaggle marks the kernel `ERROR` instead of reporting `COMPLETE`
+for a run that never loaded the model.
 
 ## Resume support
 
 `SKIP_CASES` in `kernel/run.py` lists case ids already completed in an earlier session.
-`partial_results.json` is rewritten after every case, so a killed session still leaves
-evidence. This exists because GPU sessions here are scarce, not because the suite is slow.
+On resume, the earlier `partial_results.json` is merged back in (only for matching
+kernel/model/suite, and only for the skipped case ids), so `results.json` covers every case
+run so far rather than just the new ones. `partial_results.json` is rewritten after every
+case, so a killed session still leaves evidence. `metrics.partial_suite` is derived from the
+cases actually missing, and `metrics.missing_case_ids` / `metrics.resumed_case_ids` record
+which. This exists because GPU sessions here are scarce, not because the suite is slow.
 
 ## Reproduce
 

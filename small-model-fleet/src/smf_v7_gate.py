@@ -30,9 +30,6 @@ from collections import Counter
 import smf_data as D
 import smf_data_v7 as V7
 
-SCHEMA_PATH = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "data", "v7_controlled_demo_schema.json")
 PRODUCT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HELD_OUT_BENCH_DIR = os.path.join(PRODUCT_ROOT, "bench")
 
@@ -69,7 +66,6 @@ CONST_FIELDS = {
     "authorship": "human",
 }
 DESTRUCTIVE_TOOLS = {"fs_delete", "fs_move", "proc_kill"}
-TERMINAL_TOOLS = {"finish", "ask_user"}
 
 
 class V7QualityGateError(RuntimeError):

@@ -133,7 +133,7 @@ required for the application to start.
 | `settings_registry.py` | `config` |
 | `tests/conftest.py` | `core.brain`, `database.database` |
 | `tests/test_answer_contract.py` | `core.answer`, `core.brain` |
-| `tests/test_archive.py` | `core.archive`, `database.database` |
+| `tests/test_archive.py` | `config`, `core.archive`, `database.database` |
 | `tests/test_brain.py` | `core.brain`, `database.database`, `engines.conversation`, `engines.knowledge`, `features.documents` |
 | `tests/test_bridge_api.py` | `core.answer` |
 | `tests/test_codeintel.py` | `features.codeintel`, `features.codeintel.discover`, `features.codeintel.heuristics`, `features.codeintel.query`, `features.codeintel.service` |
@@ -193,7 +193,7 @@ required for the application to start.
 | `design.tokens` | 35 |
 | `engines.knowledge` | 31 |
 | `core.brain` | 27 |
-| `config` | 23 |
+| `config` | 24 |
 | `design.theme_manager` | 20 |
 | `engines.facts` | 16 |
 | `features.documents` | 15 |

@@ -2,8 +2,9 @@
 
 ## Repository focus
 
-This repository contains four independent products, plus the process material agents use
-to work on them:
+This repository is a monorepo of independent products, plus the process material
+agents use to work on them. The four Python products measured in
+`.agents/evidence/verification.json` are:
 
 - `agentops/` — a local-first orchestrator for installed coding-agent CLIs.
 - `universal-game-agent/` — a reinforcement-learning agent that plays Pong, including a
@@ -15,14 +16,18 @@ to work on them:
 - `ai-token-tracker/` — a local desktop GUI that tracks AI token usage across providers
   and coding agents from local agent stores.
 
-No product depends on another. The rest of this file covers `agentops/`, whose
-architecture is the more intricate of the four. For work in `universal-game-agent/`,
-read `universal-game-agent/AGENTS.md` instead; for work in `small-projects/mini-llm/`,
-read `small-projects/mini-llm/AGENTS.md` instead; for work in `ai-token-tracker/`,
-read `ai-token-tracker/AGENTS.md` instead.
+No product depends on another. Other products in the monorepo (for example
+`qr-generator/`, `history-yt/`, `small-model-fleet/`, `tiktok-slop-factory/`,
+`small-projects/r-agi/` and `small-projects/privacy_audit_tool/`) have their own
+READMEs and AGENTS.md files. The rest of this file covers `agentops/`, whose
+architecture is the more intricate of the four measured products. For work in
+`universal-game-agent/`, read `universal-game-agent/AGENTS.md` instead; for work in
+`small-projects/mini-llm/`, read `small-projects/mini-llm/AGENTS.md` instead; for work
+in `ai-token-tracker/`, read `ai-token-tracker/AGENTS.md` instead.
 
 Canonical agent instructions are `.agents/AGENTS.md` (universal contract) with
-per-product files at `agentops/AGENTS.md` and `universal-game-agent/AGENTS.md`. The root
+per-product files such as `agentops/AGENTS.md`, `universal-game-agent/AGENTS.md`,
+`small-projects/mini-llm/AGENTS.md` and `ai-token-tracker/AGENTS.md`. The root
 also contains task records under `tasks/` and agent memory under `.agents/`. Read
 `.agents/team.md` and the relevant `.agents/memory/` files when a task touches the
 orchestration workflow or shared project decisions; current source, tests, and explicit
@@ -30,8 +35,9 @@ user instructions take precedence over historical memory.
 
 ## Build, test, and verification commands
 
-There is no single repository-wide test command; the four products differ. Run commands
-from the product's own directory, never from the repository root.
+There is no single repository-wide test command; the products differ. Run commands
+from the product's own directory, never from the repository root (the root
+`tasks.py` is the one entrypoint that dispatches to each product).
 
 | Product | Test command | Runtime |
 |---|---|---|
@@ -57,8 +63,10 @@ python -m unittest tests.test_workflow.WorkflowTests.test_standard_workflow_runs
 ```
 
 The configured verification command is the same unittest discovery command.
-There is no repository-configured lint, formatter, type checker, or coverage
-command; do not invent one as part of normal validation.
+Linting is configured repository-wide in the root `pyproject.toml` (ruff) and
+enforced by `.github/workflows/ruff.yml` (`ruff check .`; `tasks.py lint` runs the
+same locally). There is no type-check or coverage command; do not invent one as
+part of normal validation.
 
 For the Windows desktop executable, install the optional packaging dependency
 and run the existing build script from `agentops/`:
@@ -70,15 +78,15 @@ python scripts/build_windows_exe.py
 
 This produces `agentops/dist/AgentOps.exe` from `AgentOps.spec`. Packaging
 changes require checking that the frozen application contains the `agentops`
-modules, Tk/SQLite support, and `agents/agents.yaml`, followed by a startup
+modules, Qt/SQLite support, and `agents/agents.yaml`, followed by a startup
 smoke test.
 
 ## Architecture
 
-- `agentops/cli.py` and `agentops/gui.py` are entry points. The CLI invokes
-  services directly; the Tkinter desktop client uses
+- `agentops/cli.py` and the `agentops/gui/` package are entry points. The CLI
+  invokes services directly; the PySide6 desktop client uses
   the `gui_controller` package as its threaded facade and keeps long-running work off
-  the Tk event loop.
+  the Qt event loop.
 - `workflow.py` is the orchestration layer. The standard workflow is
   plan → implementation → verification → review, while custom workflows are
   dependency-checked DAGs. Tasks are persisted in SQLite through `state.py`.
@@ -128,7 +136,7 @@ smoke test.
   dataclasses.
 - Keep presentation boundaries explicit. `StateStore` returns DTOs/plain data
   to the controller and CLI; GUI-facing serialization belongs in
-  `gui_controller/serializers.py`, not in Tk widgets or raw SQLite row handling.
+  `gui_controller/serializers.py`, not in Qt widgets or raw SQLite row handling.
 - On Windows, subprocesses launched by the GUI or frozen executable must use
   the existing no-console-window behavior. Follow the shared spawn helper in
   `runtime.py:102-112` (`spawn_options()`, `CREATE_NO_WINDOW` at `:106-110`),

@@ -44,14 +44,6 @@ def human_cost(cost: float | None) -> str:
     return f"${cost:,.2f}"
 
 
-def human_ratio(exact_part: int, total: int) -> str:
-    """Share of a total that is exact, e.g. "96% exact"."""
-    if total <= 0:
-        return "no data"
-    percent = round(100.0 * exact_part / total)
-    return f"{percent}% exact"
-
-
 def cost_summary(totals: dict) -> str:
     """Suffix for a stat card when any event carries reported cost.
 

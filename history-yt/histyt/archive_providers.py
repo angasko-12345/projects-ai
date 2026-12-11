@@ -20,6 +20,7 @@ import time
 from abc import ABC, abstractmethod
 
 import requests
+from PIL import Image
 
 from .state import PipelineError
 from .visuals import hash_distance, image_signature, write_assets
@@ -274,14 +275,11 @@ class MetProvider(ArchiveProvider):
                     "attribution": f"{artist}"[:200]
                     if artist
                     else "The Metropolitan Museum of Art",
-                    "width": int(
-                        detail.get("measurements", [{}])[0]
-                        .get("elementMeasurements", {})
-                        .get("Height", 0)
-                        if detail.get("measurements")
-                        else detail.get("dimensions", "").split(" ")[0] or 0
-                    ),
-                    "height": 0,  # will be filled after download or from dimensions string
+                    # The Met API exposes physical measurements only, never
+                    # pixel size; rank_candidates keeps the candidate and
+                    # fetch_scene_images verifies the downloaded file.
+                    "width": 0,
+                    "height": 0,
                     "file_sha1": "",
                     "provider": self.name,
                 }
@@ -295,14 +293,41 @@ class MetProvider(ArchiveProvider):
 # ── Art Institute of Chicago ────────────────────────────────────────────
 
 AIC_API = "https://api.artic.edu/api/v1"
+IIIF_BASE = "https://www.artic.edu/iiif/2"
+# Match the 1920-wide video frame; the old /843,/ request could never clear
+# the default 1600px minimum no matter what the artwork's real size was.
+IIIF_REQUEST_WIDTH = 1920
+_IIIF_INFO_CACHE: dict[str, tuple[int, int]] = {}
+
+
+def _iiif_dimensions(image_id: str, timeout: int = 30) -> tuple[int, int]:
+    """Pixel size from the IIIF info document; (0, 0) when it is unavailable."""
+    cached = _IIIF_INFO_CACHE.get(image_id)
+    if cached is not None:
+        return cached
+    size = (0, 0)
+    try:
+        resp = requests.get(
+            f"{IIIF_BASE}/{image_id}/info.json",
+            headers={"User-Agent": USER_AGENT},
+            timeout=timeout,
+        )
+        resp.raise_for_status()
+        info = resp.json() or {}
+        size = (int(info.get("width") or 0), int(info.get("height") or 0))
+    except (requests.RequestException, ValueError, TypeError, AttributeError):
+        size = (0, 0)
+    _IIIF_INFO_CACHE[image_id] = size
+    return size
 
 
 class AICProvider(ArchiveProvider):
     """Art Institute of Chicago API (CC0, no key needed).
 
     Images are served via IIIF. The ``image_id`` field in the artwork record
-    gives the base IIIF identifier; the full-size image URL is
-    ``https://www.artic.edu/iiif/2/{image_id}/full/843,/0/default.jpg``.
+    gives the base IIIF identifier; the image URL is
+    ``{IIIF_BASE}/{image_id}/full/{IIIF_REQUEST_WIDTH},/0/default.jpg`` and the
+    real pixel size comes from the matching ``info.json``.
     """
 
     name = "artic"
@@ -333,9 +358,10 @@ class AICProvider(ArchiveProvider):
             image_id = record.get("image_id")
             if not image_id:
                 continue
-            image_url = f"https://www.artic.edu/iiif/2/{image_id}/full/843,/0/default.jpg"
+            image_url = f"{IIIF_BASE}/{image_id}/full/{IIIF_REQUEST_WIDTH},/0/default.jpg"
             title = record.get("title") or ""
             artist = record.get("artist_display") or ""
+            width, height = _iiif_dimensions(image_id, timeout)
             candidates.append(
                 {
                     "title": title,
@@ -344,8 +370,8 @@ class AICProvider(ArchiveProvider):
                     "license": "cc0",
                     "license_name": "CC0",
                     "attribution": f"{artist[:190]}" if artist else "Art Institute of Chicago",
-                    "width": 0,
-                    "height": 0,
+                    "width": width,
+                    "height": height,
                     "file_sha1": "",
                     "provider": self.name,
                 }
@@ -405,26 +431,31 @@ def rank_candidates(
     """Drop unusable images, then order the rest deterministically.
 
     Rejects anything under the minimum size and anything portrait, because a
-    16:9 crop of a tall image cuts the subject. Ordering is keyword overlap then
-    file identity, so the same search always resolves to the same image.
+    16:9 crop of a tall image cuts the subject. A candidate whose size is not
+    known yet (the Met API never reports pixels) is kept and ranked after the
+    sized ones; ``fetch_scene_images`` verifies the downloaded file against the
+    same policy before accepting it. Ordering is keyword overlap then file
+    identity, so the same search always resolves to the same image.
     """
     terms = [word for word in re.findall(r"[a-z0-9]+", (subject or "").lower()) if len(word) > 2]
-    scored: list[tuple[int, str, dict]] = []
+    scored: list[tuple[int, int, str, dict]] = []
     for candidate in candidates:
         width = int(candidate.get("width") or 0)
         height = int(candidate.get("height") or 0)
-        if width < int(min_width) or height < int(min_height):
-            continue
-        if width / max(height, 1) < 1.2:
-            continue
+        sized = width > 0 and height > 0
+        if sized:
+            if width < int(min_width) or height < int(min_height):
+                continue
+            if width / height < 1.2:
+                continue
         haystack = f"{candidate.get('title', '')} {candidate.get('attribution', '')}".lower()
         overlap = sum(1 for term in terms if term in haystack)
         identity = (
             candidate.get("file_sha1") or candidate.get("page_url") or candidate.get("url", "")
         )
-        scored.append((-overlap, identity, candidate))
-    scored.sort(key=lambda row: (row[0], row[1]))
-    return [row[2] for row in scored]
+        scored.append((0 if sized else 1, -overlap, identity, candidate))
+    scored.sort(key=lambda row: (row[0], row[1], row[2]))
+    return [row[3] for row in scored]
 
 
 def _history_signatures(runs_dir: str, video_id: str, window: int = HISTORY_WINDOW) -> list[str]:
@@ -451,11 +482,21 @@ def _history_signatures(runs_dir: str, video_id: str, window: int = HISTORY_WIND
     return signatures
 
 
+def image_dimensions(path: str) -> tuple[int, int]:
+    """Actual pixel size of a local image, or (0, 0) when it cannot be read."""
+    try:
+        with Image.open(path) as img:
+            return img.size
+    except (OSError, ValueError):
+        return (0, 0)
+
+
 def _asset_for_scene(scene: dict, candidate: dict, query: str, path: str, signature: str) -> dict:
     attribution = candidate.get("attribution") or candidate.get("title", "")
     license_name = candidate.get("license_name") or candidate.get("license", "")
     with open(path, "rb") as f:
         file_hash = hashlib.sha256(f.read()).hexdigest()
+    width, height = image_dimensions(path)
     return {
         "path": path,
         "license": candidate["license"],
@@ -467,8 +508,8 @@ def _asset_for_scene(scene: dict, candidate: dict, query: str, path: str, signat
         "visual_type": scene.get("visual_type", "archive"),
         "provider": candidate.get("provider", ""),
         "query": query,
-        "width": int(candidate.get("width") or 0),
-        "height": int(candidate.get("height") or 0),
+        "width": width,
+        "height": height,
         "phash": signature,
         "sha256": file_hash,
         "tier": (
@@ -542,6 +583,22 @@ def fetch_scene_images(
                         scene["asset_error"] = str(exc)[:300]
                         seen_files.add(file_key)
                         continue
+                    if not (candidate.get("width") and candidate.get("height")):
+                        # Provider could not report a pixel size: enforce the
+                        # resolution policy on the real file before accepting.
+                        actual_width, actual_height = image_dimensions(path)
+                        if (
+                            actual_width < min_width
+                            or actual_height < min_height
+                            or actual_width / max(actual_height, 1) < 1.2
+                        ):
+                            scene["asset_error"] = (
+                                f"downloaded image {actual_width}x{actual_height} "
+                                f"below {min_width}x{min_height} or too tall"
+                            )
+                            os.remove(path)
+                            seen_files.add(file_key)
+                            continue
                     signature = image_signature(path)
                     if any(hash_distance(signature, other) < min_distance for other in used):
                         os.remove(path)

@@ -23,11 +23,11 @@ npx expo install --fix      # fix incompatible package versions
 
 Run lint and typecheck before declaring any task done.
 
-## Navigation & Routing
+## App structure
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
+- There is **no navigation library** and no `src/app/` routes. `index.ts` registers `App.tsx`, which renders a single screen (`MainScreen`) inside `SafeAreaProvider > ThemeProvider > PremiumProvider`.
+- The app's "screens" are React Native `Modal` bottom sheets (`src/ui/Sheet.tsx`): Customize, Library and Premium live in `src/sheets/`. Keep new screens as sheets unless a deliberate architecture change is approved; do not introduce Expo Router.
+- Shared UI is in `src/components/` and `src/ui/`; theme tokens/context in `src/theme/`; persistence in `src/data/`; pure logic in `src/qr/`, `src/premium/` and `src/billing/`.
 
 ## Building with EAS
 

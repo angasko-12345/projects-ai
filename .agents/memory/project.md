@@ -13,15 +13,19 @@
   - `feat/histyt-refinement` still exists in the `projects` worktree (HEAD `5660a22` incl. the Dec 6 audit commits) with its original session's uncommitted files (r-agi archive overlay, mini-llm src cleanups, ai-token test) — those contents are now merged via the wave PRs, so the dirty copies are duplicates for that session to reconcile, not lost work. Do not stage broadly or clean the tree without coordinating.
   - Worktrees additionally include `D:/tmp/main-clean` (wave integration; branches `chore/main-baseline`, `fix/tasks-registry`, `fix/ai-token-tracker-hermeticity`, `feat/mini-llm-sync`, `feat/histyt-clean`, `feat/r-agi-2.0`, `chore/smf-reconcile`, `chore/ci-docs-agents-sync`).
   - Stash: none.
-  - Evidence: recorded at `e80755e` (2026-11-02, Linux). Stale for mini-llm and ai-token-tracker since the wave merges (10 files changed); agentops/UGA records still describe unchanged files. Regeneration is a separate wave in the measurement environment — do not regenerate from a dirty or Windows tree.
+  - Evidence: `.agents/evidence/verification.json` is the only current measured result - generated 2026-12-09 at commit `c6bebf3`, Windows 11, Python 3.14.7, clean clone, all four measured products passing. Do not quote test counts from memory. Regeneration is a separate wave in the measurement environment (Wave 5); do not regenerate from a dirty tree. Whether the 2026-12-09 Windows run was authorized is unresolved.
   - `RideANoob_UI_Pack.zip` (5MB) is backed up at `D:\tmp\RideANoob_UI_Pack.zip` and intentionally not in the repo.
 
 ### Repository-level risks
 
 - The `projects` worktree is on `feat/histyt-refinement`, whose reconciled content is merged on main but whose uncommitted duplicates remain; do not merge/rebase/reset it as part of memory maintenance.
-- Evidence for mini-llm/ai-token-tracker is stale after the wave merges until regenerated in the measurement environment (Wave 5).
+- Evidence describes committed state only: no committed product change postdates the measured commits, but the uncommitted working tree is unmeasured (`check.py` currently flags it for all four measured products). Regenerate in the measurement environment (Wave 5) after those changes land.
 - Never stage broadly or clean another session's dirty tree.
 - No memory operation may modify application source, tests, project documentation, configuration, `AGENTS.md`, `pending_tasks.md`, Roblox Studio, or Obsidian.
+
+## Maintenance log
+
+- 2026-12-10: `.agents/pending_tasks.md` reconciled against the working tree (completed rows removed) and stale canonical facts corrected here and in `architecture.md`/`roadmap.md` (tracked evidence date, retired Intercom target names, Tk-era roadmap line); the QR Dependabot count is marked unresolved. See the 2026-12-10 note in the queue.
 
 ## Product index
 
@@ -50,7 +54,7 @@
 - Source: `projects\qr-generator` (Expo/React Native).
 - Public distribution: `D:\admin\code\qr-generator-public`, branch `main`, HEAD `5ab0655`, **1 behind** `origin/main`.
 - The tracked APK is dated 2026-10-09; QR work continues after that date, so the APK is not the current tree.
-- Live Dependabot posture observed 2026-11-13 on `angasko-12345/projects-ai`: **8 high / 16 medium / 8 low** open. High-severity packages include `zod`, six `node-forge` advisories, and `filelock`. This is a security report, not a remediation plan.
+- Dependabot posture is **unresolved**: a 2026-11-13 observation of `angasko-12345/projects-ai` recorded **8 high / 16 medium / 8 low** open (high-severity packages include `zod`, six `node-forge` advisories, and `filelock`), while `.agents/pending_tasks.md` records a 2026-10-25 check scoped to `qr-generator/package-lock.json` with 2 open advisories (both HIGH). Neither source is newer than 2026-11-13 - re-query GitHub before acting. This is a security report, not a remediation plan.
 - Prior dated snapshot: `qr-generator-npm-security-2026-10-17.md`. That file is evidence, not current status.
 - No QR code, dependency, or release change is authorized by this memory migration.
 

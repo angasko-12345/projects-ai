@@ -24,8 +24,10 @@ cd agentops
 python -m unittest discover -s tests
 ```
 
-- Expect the current baseline (224 passing, 3 environment skips as of
-  2026-09-15). Any new failure or skip is yours until proven otherwise.
+- The current measured baseline per product lives in
+  `.agents/evidence/verification.json` (verify with `python tools/evidence/check.py`);
+  read it instead of expecting a number from memory. Any new failure or skip is
+  yours until proven otherwise.
 - Every bug gets a **regression test first** (`tests/test_review_regressions.py`
   convention) — reproduce, then fix, then watch it go green.
 - DB changes must be **additive only** (`CREATE TABLE IF NOT EXISTS`,

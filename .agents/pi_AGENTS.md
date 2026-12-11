@@ -32,7 +32,7 @@ Before substantial work:
 - Do not use an LLM for basic classification, parsing, verification, or success decisions. Agent-reported success is not verification evidence.
 - Do not persist raw prompts, secrets, credentials, tokens, private keys, or sensitive environment values. Reuse the existing redaction and prompt-hash mechanisms.
 - For SQLite changes, migrate additively: use `CREATE TABLE IF NOT EXISTS`, named columns on every migrated-table insert, and `INSERT OR IGNORE` for migration versions. Never rewrite an existing table or rely on positional inserts.
-- After touching migrations, update the hardcoded `[1..8]` migration-version assertions in both `tests/test_events.py:276` and `tests/test_failure_kernel.py:666`.
+- After touching migrations, update the hardcoded `[1..9]` migration-version assertions in both `tests/test_events.py:311` and `tests/test_failure_kernel.py:854`.
 - Add a regression test before fixing a bug, following `tests/test_review_regressions.py`.
 - Preserve legacy behavior and compatibility unless the request explicitly changes it. Keep public constructors and persisted fields backward-compatible where practical.
 - Keep GUI updates on the Qt GUI thread (see `agentops/AGENTS.md`). Do not use Tk APIs; AgentOps is PySide6.

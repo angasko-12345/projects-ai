@@ -1,5 +1,10 @@
 # Public agent-training dataset research
 
+> **Superseded (2026-12-10).** Historical 2026-11-21 research. Later audits re-read every
+> candidate: see `DATASET_EXPANSION_REPORT.md`, `DATASET_INVENTORY.md` and
+> `SMF_DATASET_POLICY_V1.md`. Several candidates recommended here are now quarantined or
+> excluded.
+
 Date: 2026-11-21. No dataset was ingested automatically. All candidates are research only.
 
 ## Current data limitations

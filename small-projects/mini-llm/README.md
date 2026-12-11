@@ -338,6 +338,11 @@ A resumed run takes its config from the checkpoint, so the original warmup and
 cosine schedule continue from the stored step instead of restarting at step 1.
 Model weights, AdamW moments, the step counter and the torch/python/numpy RNG
 states are all restored (plus the per-GPU CUDA RNG when the run is on CUDA).
+The shuffled data stream continues where it stopped as well: a checkpoint
+records the sampler's epoch and offset plus the RNG state the epoch's
+permutation was drawn from, so a resumed run reads the same next windows
+instead of restarting the epoch (checkpoints written before this cursor
+existed still restart the current epoch).
 Any flag you pass explicitly still wins (including `--max-steps`). Checkpoints
 are read with `weights_only=True`; a file that is not a mini-llm checkpoint is
 rejected rather than unpickled.
@@ -479,9 +484,10 @@ fail instead). `TestLlamaCppParity` runs against a real `llama-tokenize` and
   changes the tokenizer and `.bin` digests, so checkpoints trained on the old
   artifacts are refused on `--resume` and by `generate.py --tokenizer`; this is
   the provenance check working as intended. Retrain on the new artifacts.
-- Training does not stop on its own: there is no validation-based early
-  stopping. An interrupted run continues correctly via `--resume`, but a run
-  that is restarted from scratch begins a new schedule at step 1.
+- Training stops early only when asked: `--early-stop-patience N` stops after
+  N consecutive evaluations without a `val_bpb` improvement, keeping `best.pt`.
+  By default a run trains to `--max-steps`; an interrupted run continues via
+  `--resume`, but a run restarted from scratch begins a new schedule at step 1.
 - Byte-level BPE is sensitive to the corpus's line endings: the shipped
   sample yields vocab 515 with LF and 516 with CRLF. `.gitattributes` marks
   `data/` as `-text` so no checkout can rewrite it, and

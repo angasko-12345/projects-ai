@@ -1,7 +1,7 @@
 # Project catalog
 
 A verified map of the software projects in `D:\admin\code` and their GitHub homes.
-Generated 2026-11-18; r-agi and small-model-fleet entries updated 2026-12-07. Machine-readable form: [`project-index.json`](project-index.json).
+Generated 2026-11-18; r-agi and small-model-fleet entries updated 2026-12-07; CI workflow references refreshed 2026-12-10. Machine-readable form: [`project-index.json`](project-index.json).
 
 Status legend: **Active** (maintained, working), **Research** (measured experiments, not a product),
 **Experimental** (prototype or learning project), **Pre-release** (product heading to release),
@@ -64,7 +64,7 @@ Status legend: **Active** (maintained, working), **Research** (measured experime
 - **GitHub:** <https://github.com/angasko-12345/projects-ai/tree/main/history-yt>
 - **Entry points:** `python -m histyt`
 - **Docs:** `history-yt/README.md`, `history-yt/histyt/AGENTS.md`
-- **Tests:** `python -m pytest tests -q`
+- **Tests:** `python -m pytest tests -q` (CI workflow `history-yt.yml`)
 
 ### YouTube niche-scan
 
@@ -75,7 +75,7 @@ Status legend: **Active** (maintained, working), **Research** (measured experime
 - **GitHub:** <https://github.com/angasko-12345/projects-ai/tree/main/youtube-niche-scan>
 - **Entry points:** `python scan.py`, `python analyze.py`
 - **Docs:** `youtube-niche-scan/README.md`
-- **Tests:** `python -m pytest tests -q`
+- **Tests:** `python -m pytest tests -q` (CI workflow `youtube-niche-scan.yml`)
 
 ### TikTok Slop Factory
 
@@ -178,7 +178,7 @@ Status legend: **Active** (maintained, working), **Research** (measured experime
 - **GitHub:** <https://github.com/angasko-12345/projects-ai/tree/main/tools/obsidian-sync>
 - **Entry points:** `sync-agent-memory.ps1`, `install-hook.ps1`
 - **Docs:** `tools/obsidian-sync/README.md`
-- **Tests:** `python -m unittest discover -s tools/obsidian-sync -t tools/obsidian-sync`
+- **Tests:** `python -m unittest discover -s tools/obsidian-sync -t tools/obsidian-sync` (CI workflow `obsidian-sync.yml`)
 
 ## Experiments and archived utilities
 

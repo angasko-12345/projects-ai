@@ -78,8 +78,11 @@ class ThreadModel(QAbstractListModel):
         return None
 
     def set_rows(self, rows: list[dict]) -> None:
+        snapshot = list(rows)
+        if snapshot == self.rows:
+            return  # identical payload: no reset, no scroll/selection churn
         self.beginResetModel()
-        self.rows = rows
+        self.rows = snapshot
         self.endResetModel()
 
 

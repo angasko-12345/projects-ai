@@ -1,5 +1,8 @@
 # SFT v4 training strategy comparison
 
+> **Superseded (2026-12-10).** Historical V4-era comparison (2026-11-21), predating the
+> V6/Phase 12 pipeline. Current training plan: `SMF_TRAINING_PLAN.md`. Kept for the record.
+
 Date: 2026-11-21. No GPU job or training was launched.
 
 ## Recommended primary strategy

@@ -75,7 +75,7 @@ class GuiCloseJoinTests(unittest.TestCase):
         self._wire_worker(thread, joined_timeouts)
         self.controller.cancel = lambda: cancel_event.set()  # noqa: SLF001 - fake seam
         thread.start()
-        self.window._mark_operation(True, "Running...")
+        self.window._mark_operation("Running...")
         started = time.monotonic()
         with (
             patch(
@@ -108,7 +108,7 @@ class GuiCloseJoinTests(unittest.TestCase):
         self._wire_worker(thread, joined_timeouts)
         self.controller.cancel = lambda: None  # stuck worker ignores cancel
         thread.start()
-        self.window._mark_operation(True, "Running...")
+        self.window._mark_operation("Running...")
         try:
             started = time.monotonic()
             with (

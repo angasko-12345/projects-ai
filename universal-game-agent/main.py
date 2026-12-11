@@ -181,6 +181,14 @@ def cmd_train(args) -> int:
     if args.resume is not None:
         if not Path(args.resume).is_file():
             return _fail(f"checkpoint not found: {args.resume} (--resume PATH)")
+        # A checkpoint restores weights, optimizer state and step count, but
+        # no RNG state, and action sampling draws from the global torch RNG.
+        # Seed exactly like the fresh-run branch (_build_env_model) so two
+        # resumes of one checkpoint are the same run.
+        import numpy as np
+        import torch
+        torch.manual_seed(ppo_config.seed)
+        np.random.seed(ppo_config.seed)
         try:
             make_env = make_env_from_config(cfg.get("env", {}))
             trainer = PPOTrainer.load_checkpoint(args.resume, make_env_for_training(make_env, ppo_config.num_envs))

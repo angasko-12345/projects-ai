@@ -1,5 +1,5 @@
 {
-  "dataset_version": "2.1.upgrade",
+  "dataset_version": "2.1.upgrade.1",
   "held_out": true,
   "notes": [
     "P0 datasets were lifted from the human-authored tests that already gate these behaviours, so the first baseline records current behaviour instead of a new target.",
@@ -80,7 +80,7 @@
       "format": "semantic_quality_v1",
       "cases": 40,
       "holdout": true,
-      "sha256": "ce16426bccda9fddac5170eb9cbdb793ae63155f46eaeed6affa3a1167eee303"
+      "sha256": "33329b2a1c6c98dff93792673374a41da5c560bd8a42b26f8c3ec751501dafd8"
     },
     "knowledge_paraphrase": {
       "file": "evaluation/datasets/knowledge_paraphrase.jsonl",

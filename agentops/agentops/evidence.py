@@ -15,7 +15,6 @@ tests read it, rather than being inlined at the assignment site.
 
 from __future__ import annotations
 
-import re
 from enum import StrEnum
 
 
@@ -52,54 +51,3 @@ def expected_evidence(role: str) -> TaskEvidence:
         return TaskEvidence.PROCESS
     return TaskEvidence.PROCESS
 
-
-def evidence_present(
-    role: str,
-    *,
-    files_changed: tuple[str, ...] = (),
-    result_text: str | None = None,
-    observed: bool = True,
-) -> tuple[bool, str]:
-    """``(satisfied, reason_if_not)`` for ``role``.
-
-    ``observed`` says whether the evidence channel was actually readable. It is
-    False when no AgentRunOutcome row exists AND the transcript yielded nothing
-    to parse -- i.e. we could not determine what changed, as opposed to
-    determining that nothing changed. Those are different states and conflating
-    them would fail every custom or stubbed runner that never persists a run
-    row. An unobservable channel is reported as satisfied and left to
-    verification, which is the layer whose job that is; an observed empty
-    worktree is a genuine failure.
-    """
-    requirement = expected_evidence(role)
-    if requirement is TaskEvidence.WORKTREE_CHANGE and observed and not files_changed:
-        return False, (
-            "no_evidence: the agent exited cleanly but changed no files, so it "
-            "did not do the work it was asked to do"
-        )
-    return True, ""
-
-
-_GIT_STATUS_LINE = re.compile(r"^\s*([MADRCU?!]{1,2})\s+(.+?)\s*$")
-
-
-def files_changed_from_transcript(transcript: str | None) -> tuple[str, ...]:
-    """Best-effort recovery of changed paths from an agent's own transcript.
-
-    Used only when no AgentRunOutcome row exists -- a custom or stubbed runner
-    that never persisted one. The runner's metadata collector uses
-    `git status --porcelain --untracked-files=all`, so that shape is what this
-    parses. Anything unparseable yields (), which for a WORKTREE_CHANGE role
-    means "not satisfied": absence of evidence is treated as absence of work,
-    never as a pass.
-    """
-    if not transcript:
-        return ()
-    found: list[str] = []
-    for line in transcript.splitlines():
-        match = _GIT_STATUS_LINE.match(line)
-        if match:
-            path = match.group(2).strip().strip('"')
-            if path and path not in found:
-                found.append(path)
-    return tuple(found)

@@ -8,7 +8,6 @@ import hashlib
 import json
 import os
 
-import requests
 from PIL import Image, ImageDraw, ImageFont
 
 from . import scenes as scenes_mod
@@ -217,29 +216,6 @@ def generate_scene_cards(runs_dir, video_id, manifest, cfg=None):
     return write_assets(runs_dir, video_id, assets)
 
 
-def fetch_asset(url, dest, license, attribution, source_url, timeout=30):
-    """Validate license FIRST, then download. Raises PipelineError on bad license."""
-    validate_asset({"license": license})
-    if not url.startswith("https://"):
-        raise PipelineError(f"only https URLs allowed: {url}")
-    try:
-        resp = requests.get(url, timeout=timeout, headers={"User-Agent": "histyt/0.1.0"})
-        resp.raise_for_status()
-    except requests.RequestException as exc:
-        raise PipelineError(f"asset fetch failed for {url}: {exc}") from exc
-    os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
-    with open(dest, "wb") as f:
-        f.write(resp.content)
-    return dest
-
-
-class DisabledAIImageProvider:
-    """AI image generation is disabled by default (config ai_image.provider)."""
-
-    def generate(self, *args, **kwargs):
-        raise PipelineError("AI image generation disabled by default")
-
-
 def _existing_assets(runs_dir, video_id):
     path = os.path.join(runs_dir, video_id, "assets.json")
     if not os.path.isfile(path):
@@ -259,8 +235,8 @@ def visuals_stage(runs_dir, video_id, cfg, title=None):
     state = state_mod.load(runs_dir, video_id)
     manifest = scenes_mod.load_manifest(runs_dir, video_id)
     assets = _existing_assets(runs_dir, video_id)
+    vdir = os.path.join(runs_dir, video_id)
     if manifest and assets is not None:
-        vdir = os.path.join(runs_dir, video_id)
         scenes_list = manifest.get("scenes") or []
         pinned = [scene for scene in scenes_list
                   if scene.get("asset")
@@ -279,8 +255,14 @@ def visuals_stage(runs_dir, video_id, cfg, title=None):
         paths = [asset.get("path", "") for asset in assets if asset.get("path")]
         if not paths:
             raise PipelineError("assets.json has no image paths for the scene manifest")
-        for index, scene in enumerate(manifest.get("scenes") or []):
-            scene["asset"] = paths[index % len(paths)]
+        next_index = 0
+        for scene in manifest.get("scenes") or []:
+            current = scene.get("asset")
+            if current and os.path.isfile(_scene_asset_path(vdir, current)):
+                # Already pinned to a real file: cycling must never overwrite it.
+                continue
+            scene["asset"] = paths[next_index % len(paths)]
+            next_index += 1
         scenes_mod.save_manifest(runs_dir, video_id, manifest)
     set_stage(runs_dir, video_id, "visuals")
     return assets

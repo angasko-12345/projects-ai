@@ -56,7 +56,7 @@ Root: `D:\admin\code\projects\history-yt\history-youtube-research\` (note: it si
 | `data/video_selection.md`, `data/video_candidates.json` | selection record (63 rows reconciled) |
 | `data/video_meta/*.json` | 60 per-video metadata files |
 | `evidence/` | raw YouTube JSON/txt, about-full captures, youtube-ai-disclosure-2026-11-05.md |
-| `screenshots/` | 21 channel grid screenshots + 2 frames |
+| `screenshots/` | removed from version control (22 PNGs deleted 2026-12-10; no history rewrite) |
 | `scripts/` | browser extraction + normalization scripts |
 
 ## 3. Key research numbers (so the next session does not re-derive them)

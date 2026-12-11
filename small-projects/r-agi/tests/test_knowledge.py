@@ -145,11 +145,6 @@ def test_is_exact_separates_a_name_from_a_mention(knowledge: KnowledgeEngine) ->
     assert not knowledge.is_exact("germany")
 
 
-def test_negation_is_detected(knowledge: KnowledgeEngine) -> None:
-    assert KnowledgeEngine.negated("gravity is not a force")
-    assert not KnowledgeEngine.negated("a note about gravity")
-
-
 def test_every_curated_phrasing_names_a_real_topic() -> None:
     from engines.knowledge import CURATED_ENTRIES
     from engines.knowledge_synonyms import CURATED_SYNONYMS, unknown_keys

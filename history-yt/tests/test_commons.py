@@ -7,7 +7,7 @@ from unittest import mock
 import pytest
 from PIL import Image
 
-from histyt import commons, scenes
+from histyt import archive_providers, commons, scenes
 from histyt.state import PipelineError
 
 SEARCH_PAYLOAD = {
@@ -301,3 +301,44 @@ def test_rank_candidates_filters_and_orders_by_subject_overlap():
     ranked = commons.rank_candidates([unrelated, matching], subject="legion relief")
     assert [c["file_sha1"] for c in ranked] == ["sha1-matching", "sha1-unrelated"]
     assert commons.rank_candidates([_candidate("tall", 900, 1800)]) == []
+
+
+def test_met_and_aic_candidates_survive_ranking():
+    """Met/AIC return real images but zero dimensions, so rank_candidates drops all of them."""
+    met_search = {"objectIDs": [1]}
+    met_detail = {
+        "isPublicDomain": True,
+        "primaryImage": "https://images.example/legion.jpg",
+        "title": "Roman legion relief",
+        "artistDisplayName": "Sculptor",
+        "objectURL": "https://www.metmuseum.org/art/collection/search/1",
+        "measurements": [{"elementMeasurements": {"Height": 40.0}}],
+    }
+    aic_search = {
+        "data": [
+            {
+                "id": 42,
+                "is_public_domain": True,
+                "image_id": "abc-123",
+                "title": "Roman legion relief",
+                "artist_display": "Sculptor",
+                "dimensions": "40 x 30 cm",
+            }
+        ]
+    }
+
+    def fake_get(url, *args, **kwargs):
+        url = str(url)
+        if url.startswith(archive_providers.MET_API):
+            if "/objects/" in url:
+                return FakeResponse(payload=met_detail)
+            return FakeResponse(payload=met_search)
+        return FakeResponse(payload=aic_search)
+
+    with mock.patch("histyt.archive_providers.requests.get", side_effect=fake_get):
+        met = archive_providers.MetProvider().search("roman legion")
+        aic = archive_providers.AICProvider().search("roman legion")
+    assert len(met) == 1 and len(aic) == 1
+    # Generous thresholds isolate the zero-dimension defect from the resolution policy.
+    assert archive_providers.rank_candidates(met, min_width=1, min_height=1) != []
+    assert archive_providers.rank_candidates(aic, min_width=1, min_height=1) != []

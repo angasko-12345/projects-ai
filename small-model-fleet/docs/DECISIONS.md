@@ -89,6 +89,11 @@ dataset is the top data recommendation for the next round (`DATASET_REGISTRY.md`
 `q,k,v,o,in,out,w1,w2,w3`; lr 2e-4, cosine, warmup 5%; fp16 on T4 with fp32 adapters.
 Change only what the data requires: sequence length, completion-only loss, and a bounded
 step budget.
+**Scope (2026-12-10):** this is the **executed** V1 recipe (verified in
+`experiments/agent-worker/lfm3-1p7b-sft-v1/kernel/run.py`: target modules
+`q,k,v,o,in,out,w1,w2,w3`, lr 2e-4, warmup 5%). The template in `SMF_TRAINING_PLAN.md`
+(`q_proj…down_proj`, lr 1e-4, warmup 0.03) is a **planned** recipe for the next runs; no run
+has used it. Do not quote the two as the same baseline.
 **Why:** The vendor tuned these for this exact architecture. Deviating without a reason
 would confound the experiment.
 **Consequence:** Any improvement is attributable to the data and the LoRA, not to a lucky

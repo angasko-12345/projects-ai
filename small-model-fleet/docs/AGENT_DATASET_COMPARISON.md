@@ -1,5 +1,10 @@
 # Agent dataset comparison
 
+> **Superseded (2026-12-10).** Historical 2026-11-21 comparison. Later audits re-read every
+> candidate: see `DATASET_EXPANSION_REPORT.md`, `DATASET_INVENTORY.md` and
+> `SMF_DATASET_POLICY_V1.md`. Several recommendations here (MaxDevv, markov-ai, ToolBench) are
+> now quarantined, excluded or unresolved.
+
 Date: 2026-11-21. Candidate evaluation is qualitative and based on API metadata, dataset cards,
 and representative samples where available. No ingestion or benchmark use.
 

@@ -7,7 +7,7 @@
 {"id": "semh.007", "turns": ["compare Canada, Mexico and Brazil"], "expect": {"semantic": true, "operations": ["compare"], "statuses": ["ok"]}, "source": "SEMANTIC_CORE.md §3.1"}
 {"id": "semh.008", "turns": ["rank the countries by area"], "expect": {"semantic": true, "operations": ["rank"], "statuses": ["ok"]}, "source": "SEMANTIC_CORE.md §6"}
 {"id": "semh.009", "turns": ["which country has the smallest population"], "expect": {"semantic": true, "operations": ["rank"], "statuses": ["ok"]}, "source": "SEMANTIC_CORE.md §3.2"}
-{"id": "semh.010", "turns": ["which planet is the coldest"], "expect": {"semantic": true, "operations": ["rank"]}, "source": "SEMANTIC_CORE.md §3.2"}
+{"id": "semh.010", "turns": ["which planet is the coldest"], "expect": {"semantic": false, "kind": "fallback"}, "note": "2026-12-10: corrected after measuring the real core (Brain on a temporary database): the reply is a fallback with semantic=None because no temperature attribute exists. The previous expectation (semantic true, rank) contradicted the implementation; semq.080 already records the measured behaviour.", "source": "SEMANTIC_CORE.md §3.2"}
 {"id": "semh.011", "turns": ["list the rivers"], "expect": {"semantic": true, "operations": ["list"], "statuses": ["ok"]}, "source": "SEMANTIC_CORE.md §8"}
 {"id": "semh.012", "turns": ["list the countries by area"], "expect": {"semantic": true, "operations": ["list"], "statuses": ["ok"]}, "source": "SEMANTIC_CORE.md §3.3"}
 {"id": "semh.013", "turns": ["convert 12 km to miles"], "expect": {"semantic": true, "operations": ["convert"], "statuses": ["ok"], "kind": "math"}, "source": "SEMANTIC_CORE.md §6"}

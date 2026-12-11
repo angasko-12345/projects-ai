@@ -8,8 +8,8 @@ state. ``paint_pill`` is the one pill painter, shared by :class:`Pill` and
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPolygonF
+from PySide6.QtCore import QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QToolButton, QWidget
 
 from .icons import icon, qicon
@@ -273,66 +273,11 @@ class Chip(QFrame):
         self.setAccessibleName(text)
 
 
-class SectionLabel(QWidget):
-    """Small-caps section title led by a painted four-diamond mark."""
-
-    _MARK = 10
-
-    def __init__(self, text: str, parent: QWidget | None = None, theme: Theme = DARK):
-        super().__init__(parent)
-        self._theme = theme
-        self._text = text
-        self.setAccessibleName(text)
-        self.setFixedHeight(18)
-
-    def text(self) -> str:
-        return self._text
-
-    def _font(self) -> QFont:
-        font = qfont(self._theme, self._theme.size_micro)
-        font.setWeight(QFont.Weight.DemiBold)
-        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.8)
-        return font
-
-    def sizeHint(self) -> QSize:  # noqa: N802 - Qt API
-        advance = QFontMetrics(self._font()).horizontalAdvance(self._text.upper())
-        return QSize(self._MARK + 8 + advance + 2, 18)
-
-    def paintEvent(self, event) -> None:  # noqa: N802 - Qt API
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(self._theme.text_faint))
-        middle = self.height() / 2
-        half = self._MARK / 2
-        size = 2.1  # half-diagonal of each diamond
-        for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):
-            cx, cy = half + dx * 2.6, middle + dy * 2.6
-            painter.drawPolygon(
-                QPolygonF(
-                    [
-                        QPointF(cx, cy - size),
-                        QPointF(cx + size, cy),
-                        QPointF(cx, cy + size),
-                        QPointF(cx - size, cy),
-                    ]
-                )
-            )
-        painter.setPen(QColor(self._theme.text_muted))
-        painter.setFont(self._font())
-        text_box = QRectF(self._MARK + 8, 0, self.width() - self._MARK - 8, self.height())
-        painter.drawText(
-            text_box, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self._text.upper()
-        )
-        painter.end()
-
-
 __all__ = [
     "Chip",
     "IconButton",
     "PILL_HEIGHT",
     "Pill",
-    "SectionLabel",
     "StatusGlyph",
     "glyph_name",
     "paint_pill",

@@ -4,8 +4,10 @@ The database schema grows one version per upgrade group. v1 is the original
 baseline (P0). v2 is the first upgrade group and carries four tables that belong
 together: knowledge overrides, imported pack files, persisted conversation
 context and feedback. v3 adds the answer-gap queue: questions the assistant
-refused, kept locally so they can be curated. Later groups (plans, adaptation,
-acquisition) are not registered here yet and therefore do not exist.
+refused, kept locally so they can be curated. v4 adds the conversation trash: a
+soft-delete column so a deleted conversation can be restored before it is
+purged. Later groups (plans, adaptation, acquisition) are not registered here
+yet and therefore do not exist.
 
 This module is the only place that is allowed to change the schema, and it
 enforces four rules:
@@ -75,11 +77,17 @@ class Migration:
     ``apply`` receives an open connection that is already inside an explicit
     transaction, must not commit or roll back itself, and must only add or
     extend schema objects (no destructive rewrite of existing user data).
+
+    ``statements`` is the SQL the migration is responsible for, kept as data so
+    :func:`checksum` can fingerprint the DDL itself and not only the metadata.
+    ``apply`` runs exactly this SQL; both belong to the same migration and are
+    changed together.
     """
 
     version: int
     description: str
     apply: Callable[[sqlite3.Connection], None]
+    statements: tuple[str, ...] = ()
 
 
 def _v1_baseline(conn: sqlite3.Connection) -> None:
@@ -260,6 +268,13 @@ CREATE INDEX IF NOT EXISTS idx_answer_gaps_question
 """,
 )
 
+_V4_ALTER_CONVERSATIONS = "ALTER TABLE conversations ADD COLUMN deleted_at TEXT"
+_V4_INDEX = (
+    "CREATE INDEX IF NOT EXISTS idx_conversations_deleted "
+    "ON conversations(deleted_at)"
+)
+_V4_STATEMENTS: tuple[str, ...] = (_V4_ALTER_CONVERSATIONS, _V4_INDEX)
+
 def _v4_conversation_trash(conn: sqlite3.Connection) -> None:
     """Deleted conversations move to a trash instead of vanishing.
 
@@ -267,13 +282,16 @@ def _v4_conversation_trash(conn: sqlite3.Connection) -> None:
     keeps ``deleted_at = NULL`` and is therefore active, so an upgrade changes
     no visible row. Purging still deletes for good, which is what the erase
     control promises.
+
+    The column add is guarded because the module promises idempotency: a
+    database written by an older release can already have the column while
+    ``schema_migrations`` has no row for it, and an unconditional ``ALTER``
+    would abort the whole upgrade.
     """
 
-    conn.execute("ALTER TABLE conversations ADD COLUMN deleted_at TEXT")
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_conversations_deleted "
-        "ON conversations(deleted_at)"
-    )
+    if not _has_column(conn, "conversations", "deleted_at"):
+        conn.execute(_V4_ALTER_CONVERSATIONS)
+    conn.execute(_V4_INDEX)
 
 
 #: The registry, in ascending version order. Later groups append here.
@@ -282,6 +300,7 @@ _MIGRATIONS: tuple[Migration, ...] = (
         version=1,
         description="baseline: conversations, messages, memories, preferences, documents",
         apply=_v1_baseline,
+        statements=_V1_STATEMENTS,
     ),
     Migration(
         version=2,
@@ -289,16 +308,19 @@ _MIGRATIONS: tuple[Migration, ...] = (
             "upgrade group 1: knowledge overrides, pack files, context state, feedback"
         ),
         apply=_v2_upgrade_group,
+        statements=_V2_STATEMENTS,
     ),
     Migration(
         version=3,
         description="answer gaps: refused questions kept locally for curation",
         apply=_v3_answer_gaps,
+        statements=_V3_STATEMENTS,
     ),
     Migration(
         version=4,
         description="conversation trash: soft delete with restore and purge",
         apply=_v4_conversation_trash,
+        statements=_V4_STATEMENTS,
     ),
 )
 
@@ -340,11 +362,21 @@ def validate_registry(migrations: Sequence[Migration] | None = None) -> None:
 
 
 def checksum(migration: Migration) -> str:
-    """Stable fingerprint of a migration definition, stored in the history."""
+    """Stable fingerprint of a migration, stored in the history.
+
+    Covers the version, the description and every declared SQL statement, so
+    editing a migration's DDL while keeping its metadata is still detected by
+    :func:`verify_history`.
+    """
 
     import hashlib
 
-    payload = f"{migration.version}:{migration.description}".encode()
+    payload = "\n".join(
+        (
+            f"migration-v2:{migration.version}:{migration.description}",
+            *migration.statements,
+        )
+    ).encode()
     return hashlib.sha256(payload).hexdigest()[:16]
 
 
@@ -355,6 +387,13 @@ def _utc_now() -> str:
 def _has_table(conn: sqlite3.Connection, name: str) -> bool:
     row = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)
+    ).fetchone()
+    return row is not None
+
+
+def _has_column(conn: sqlite3.Connection, table: str, column: str) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM pragma_table_info(?) WHERE name = ?", (table, column)
     ).fetchone()
     return row is not None
 
@@ -574,16 +613,31 @@ def migrate(
         return current_version(conn)
 
 
-def verify_history(conn: sqlite3.Connection) -> list[str]:
+def verify_history(
+    conn: sqlite3.Connection,
+    *,
+    migrations: Sequence[Migration] | None = None,
+) -> list[str]:
     """Report applied versions whose definition no longer matches the registry.
 
-    Used by diagnostics and tests. An empty list means the database was built by
-    this exact set of migrations.
+    Used by diagnostics and tests. A version is a problem when it is no longer
+    registered, when its description or checksum changed (the checksum covers
+    the SQL, so an edited migration is caught), or when the history is
+    internally inconsistent. An empty list means the database was built by this
+    exact set of migrations. ``migrations`` overrides the registry for tests.
     """
 
     problems: list[str] = []
-    by_version = {migration.version: migration for migration in _MIGRATIONS}
-    for version, description, applied_at in history(conn):
+    items = tuple(_MIGRATIONS if migrations is None else migrations)
+    by_version = {migration.version: migration for migration in items}
+    if not _has_table(conn, _HISTORY_TABLE):
+        return problems
+    rows = conn.execute(
+        f"SELECT version, description, checksum, applied_at "
+        f"FROM {_HISTORY_TABLE} ORDER BY version"
+    ).fetchall()
+    for raw_version, description, stored_checksum, applied_at in rows:
+        version = int(raw_version)
         migration = by_version.get(version)
         if migration is None:
             problems.append(f"v{version} applied but no longer in the registry")
@@ -593,9 +647,15 @@ def verify_history(conn: sqlite3.Connection) -> list[str]:
                 f"v{version} description changed after it was applied "
                 f"({description!r} -> {migration.description!r})"
             )
+        expected = checksum(migration)
+        if str(stored_checksum) != expected:
+            problems.append(
+                f"v{version} checksum changed after it was applied "
+                f"({stored_checksum} -> {expected}): its SQL was edited"
+            )
         if not applied_at:
             problems.append(f"v{version} has no applied_at timestamp")
-    if history(conn) and current_version(conn) != len(history(conn)):
+    if rows and current_version(conn) != len(rows):
         problems.append("applied versions are not contiguous")
     return problems
 

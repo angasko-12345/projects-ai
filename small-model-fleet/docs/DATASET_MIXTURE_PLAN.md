@@ -1,5 +1,9 @@
 # Proposed training mixture and integration plan
 
+> **Superseded for the source mixture (2026-12-10).** `SMF_DATASET_POLICY_V1.md` (frozen
+> 2026-11-30, amended 2026-12-10) is the current source/mixture policy; this 2026-11-28 plan is
+> kept for its integration notes and history. Do not read its shares or gates as current.
+
 Date **2026-11-28**. This is a plan, not an authorization. No GPU job is proposed here, and no
 kernel changes are required: every source below enters through the existing V7 builder and the
 existing `tail_v1` windowed converter.
@@ -87,13 +91,13 @@ Expected structural coverage: ≈7,000 `multi_step`, ≈6,600 `observation_actio
 
 | Gate | Check | Current state |
 |---|---|---|
-| G1 licence | every source has a decision + revision in `dataset_decisions.json` | **fails** — no 2026-11-28 source is recorded |
+| G1 licence | every source has a decision + revision in `dataset_decisions.json` | partly passes (2026-12-10): the 2026-11-28 candidates are now recorded (15 dataset entries), but `Reduced-A11y-CUA` is `NOT_INGESTED` |
 | G2 provenance | manifest source counts equal corpus source counts | **fails** on the existing V6 artifact |
 | G3 completion hygiene | 0 `finish` targets on failed runs | not yet enforced; 1,647 known candidates in one Open-SWE shard |
 | G4 duplication | 0 exact / 0 near-duplicate across train and val | pilot clean; full run pending |
 | G5 leakage | 0 bench hits, fail-closed | existing gate passes for V4/V6 |
 | G6 length | p95 total ≤ 2,560 tokens | V4 p95 1,978; new sources unmeasured |
-| G7 balance | no source >35%, synthetic ≤15% | composition above satisfies it |
+| G7 balance | no source >35%, synthetic ≤14% (hard schema maximum 15%) | composition above satisfies it |
 
 ## 7. Explicit non-goals
 

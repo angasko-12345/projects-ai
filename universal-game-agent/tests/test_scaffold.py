@@ -84,6 +84,7 @@ class TestOptionalDependencyGates(unittest.TestCase):
     """
 
     GATED_MODULES = (
+        "tests.test_ppo",
         "tests.test_ppo_objectives",
         "tests.test_external_experiment_orchestration",
     )

@@ -177,7 +177,6 @@ def probe_video_geometry(path: Path) -> dict | None:
     return {"width": w, "height": h, "has_audio": has_audio}
 
 
-_KV_RE = re.compile(r"lavfi\.(\w+?)_(start|end|duration)\s*:\s*(-?[\d.]+)")
 _BLACK_RE = re.compile(r"black_start:\s*(-?[\d.]+)\s+black_end:\s*(-?[\d.]+)")
 
 

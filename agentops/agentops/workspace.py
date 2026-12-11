@@ -1401,14 +1401,42 @@ def _terminal_workflow_ids(state: object | None, explicit: set[str] | None) -> s
     if not callable(list_workflows):
         return terminal
     for status in ("passed", "failed", "blocked"):
-        try:
-            workflows = list_workflows(status=status)
-        except Exception:
-            continue
-        for workflow in workflows or ():
-            workflow_id = getattr(workflow, "id", None)
-            if workflow_id:
-                terminal.add(str(workflow_id))
+        # Page through every workflow of the status: list_workflows defaults
+        # to a newest-first page of 50, so a single call silently misses the
+        # older terminal workflows (and their sandboxes are never swept).
+        page_size = 100
+        offset = 0
+        seen: set[str] = set()
+        while True:
+            try:
+                page = list_workflows(limit=page_size, offset=offset, status=status)
+            except TypeError:
+                # A minimal state object may expose only list_workflows(status=).
+                if offset:
+                    break
+                try:
+                    page = list_workflows(status=status)
+                except Exception:
+                    page = []
+                for workflow in page or ():
+                    workflow_id = getattr(workflow, "id", None)
+                    if workflow_id:
+                        terminal.add(str(workflow_id))
+                break
+            except Exception:
+                break
+            if not page:
+                break
+            page_ids = {
+                str(workflow_id)
+                for workflow_id in (getattr(workflow, "id", None) for workflow in page)
+                if workflow_id
+            }
+            terminal.update(page_ids)
+            if len(page) < page_size or not (page_ids - seen):
+                break
+            seen.update(page_ids)
+            offset += page_size
     return terminal
 
 

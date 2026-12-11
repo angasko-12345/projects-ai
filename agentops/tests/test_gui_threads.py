@@ -163,5 +163,27 @@ class ThreadListTest(unittest.TestCase):
         self.assertEqual(view._threads.model.current, ("D:/repo", "wf-1"))  # auto-opened
 
 
+@requires_qt
+class ThreadModelUpdateTests(unittest.TestCase):
+    """A poll that returns the same threads must not reset the list.
+
+    ``ThreadModel.set_rows`` always called ``beginResetModel``/``endResetModel``,
+    and the workflows view re-feeds it every ~1 s while an operation runs, so
+    the QListView's scroll position and selection were discarded on every poll.
+    """
+
+    def test_identical_rows_do_not_reset_the_model(self):
+        qt_app()
+        from agentops.gui.threads import ThreadModel
+
+        model = ThreadModel()
+        rows = [{"kind": "thread", "repo": "D:/repo", "id": "wf-1", "text": "work"}]
+        model.set_rows(rows)
+        resets = []
+        model.modelAboutToBeReset.connect(lambda: resets.append(True))
+        model.set_rows([dict(rows[0])])
+        self.assertEqual(resets, [], "an unchanged poll payload reset the model")
+
+
 if __name__ == "__main__":
     unittest.main()

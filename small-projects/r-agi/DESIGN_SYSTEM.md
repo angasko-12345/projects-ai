@@ -52,7 +52,7 @@ interface invents its own colour, spacing or type size.
 5. **Quiet motion.** Short fades and subtle presses; no bouncing, parallax or
    attention-seeking loops except loading indicators.
 6. **Density with air.** Dense desktop tooling, but never cramped: 16–32 px
-   section rhythm, 44 px settings rows, 66 px page headers.
+   section rhythm, 44 px settings rows, 60 px page headers.
 7. **Keyboard-first.** Every primary action has a shortcut or a visible focus
    path. Nothing is hover-only.
 8. **No emoji as interface icons.** All glyphs are stroke SVGs tinted per theme.
@@ -350,7 +350,7 @@ badge = Badge("Saved", tone="success", parent=card)
 └──────────────┴──────────────────────────────────────────────┘
 ```
 
-Minimum window 1040×680, default 1300×860. Sidebar collapses to 76 px and keeps
+Minimum window 1040×680, default 1300×860. Sidebar collapses to 68 px and keeps
 icon tooltips. The content column is centered and capped; it never stretches chat
 lines to full-screen width.
 

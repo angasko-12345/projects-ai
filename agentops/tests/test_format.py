@@ -4,7 +4,28 @@ from __future__ import annotations
 
 import unittest
 
-from agentops.gui.format import short_id
+from agentops.gui.format import format_duration, short_id
+
+
+class FormatDurationRegressions(unittest.TestCase):
+    def test_just_under_a_minute_does_not_print_60_seconds(self):
+        # A plain ``value < 60`` check renders 59.96 s as "60.0s", which reads
+        # as a minute without being one. It must carry into "1m 00s".
+        self.assertEqual(format_duration(59.96), "1m 00s")
+        self.assertEqual(format_duration(59.999), "1m 00s")
+
+    def test_ordinary_durations_stay_unchanged(self):
+        self.assertEqual(format_duration(None), "-")
+        self.assertEqual(format_duration(-1), "-")
+        self.assertEqual(format_duration(0), "0.0s")
+        self.assertEqual(format_duration(12.34), "12.3s")
+        self.assertEqual(format_duration(59.9), "59.9s")
+        self.assertEqual(format_duration(60), "1m 00s")
+        self.assertEqual(format_duration(125), "2m 05s")
+        self.assertEqual(format_duration(3599.4), "59m 59s")
+        self.assertEqual(format_duration(3599.6), "1h 00m")
+        self.assertEqual(format_duration(3900), "1h 05m")
+        self.assertEqual(format_duration("bad"), "bad")
 
 
 class ShortIdRegressions(unittest.TestCase):

@@ -336,11 +336,14 @@ def main(argv: list[str] | None = None) -> dict:
     model.to(device)
 
     val_bin = args.val_bin or cfg.val_bin
-    stride = args.stride or cfg.context_length
+    # An explicit 0 (or negative) is a user error, not "unset": it must reach
+    # TokenDataset/evaluate_stats, which refuse it, instead of being replaced
+    # by the default because 0 is falsy.
+    stride = cfg.context_length if args.stride is None else args.stride
     loader = build_dataloader(
         val_bin, cfg.context_length, args.batch_size or cfg.batch_size, shuffle=False, stride=stride
     )
-    batches = args.batches or len(loader)
+    batches = len(loader) if args.batches is None else args.batches
     stats = evaluate_stats(
         model,
         loader,
@@ -366,7 +369,6 @@ def main(argv: list[str] | None = None) -> dict:
     # checkpoint's tokenizer, using the same framing as prepare_data.py
     # (<bos> passage <eos> per "\n\n"-separated passage).
     if args.held_out:
-        from src.dataset import build_dataloader
         from src.tokenizer import encode
 
         eos_id = tok.token_to_id("<eos>")

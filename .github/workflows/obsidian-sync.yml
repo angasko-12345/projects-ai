@@ -1,0 +1,40 @@
+# CI for tools/obsidian-sync. See ../CI.md for what CI does and does not
+# validate.
+#
+# Stdlib-only Python tests. The behavioural test drives install-hook.ps1 and
+# skips when no PowerShell is on PATH; GitHub's ubuntu runner ships `pwsh`, so
+# it runs there instead of only on a developer machine.
+name: obsidian-sync
+
+on:
+  push:
+    paths:
+      - "tools/obsidian-sync/**"
+      - ".github/workflows/obsidian-sync.yml"
+      - ".github/CI.md"
+  pull_request:
+    paths:
+      - "tools/obsidian-sync/**"
+      - ".github/workflows/obsidian-sync.yml"
+      - ".github/CI.md"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Run the obsidian-sync test suite
+        run: python -m unittest discover -s tools/obsidian-sync -t tools/obsidian-sync

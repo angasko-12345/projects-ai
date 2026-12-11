@@ -9,9 +9,9 @@ in the working tree; regenerate after moving code.
 | --- | --- |
 | Python files | 175 |
 | Classes | 225 |
-| Methods | 1061 |
+| Methods | 1069 |
 | Top-level functions (non-test) | 359 |
-| Test functions | 562 |
+| Test functions | 596 |
 
 ## How to read an entry
 
@@ -19,18 +19,18 @@ in the working tree; regenerate after moving code.
 
 ## root
 
-### `config.py` (224 lines)
+### `config.py` (223 lines)
 _Application metadata, filesystem layout and persisted defaults for R-AGI._
 
-- `AppPaths` (line 122)
-- `feature_setting()` (line 101)
-- `feature_flags()` (line 107)
-- `paths()` (line 133)
-- `ensure_directories()` (line 146)
-- `uptime_seconds()` (line 162)
-- `format_duration()` (line 168)
-- `boolish()` (line 184)
-- `configure_logging()` (line 194)
+- `AppPaths` (line 121)
+- `feature_setting()` (line 100)
+- `feature_flags()` (line 106)
+- `paths()` (line 132)
+- `ensure_directories()` (line 145)
+- `uptime_seconds()` (line 161)
+- `format_duration()` (line 167)
+- `boolish()` (line 183)
+- `configure_logging()` (line 193)
 
 ### `main.py` (172 lines)
 _R-AGI (Real AGI) entry point._
@@ -41,13 +41,13 @@ _R-AGI (Real AGI) entry point._
 - `web_main()` (line 131)
 - `main()` (line 140)
 
-### `settings_registry.py` (242 lines)
+### `settings_registry.py` (234 lines)
 _One declarative list of every stored setting._
 
 - `Setting` (line 28)
   - `default` (line 39)
-- `defaults()` (line 209)
-- `schema()` (line 215)
+- `defaults()` (line 201)
+- `schema()` (line 207)
 
 ## production
 
@@ -63,7 +63,7 @@ _The canonical answer contract for R-AGI._
 - `TraceStep` (line 75)
 - `AssistantReply` (line 89)
 
-### `core/archive.py` (215 lines)
+### `core/archive.py` (218 lines)
 _A portable JSON backup of everything this app stores._
 
 - `ArchiveError` (line 31)
@@ -259,7 +259,7 @@ _Response formatting between the engines and the chat surface._
 - `format_clock()` (line 77)
 - `format_date()` (line 82)
 
-### `core/router.py` (1821 lines)
+### `core/router.py` (1827 lines)
 _Explicit, inspectable turn routing._
 
 - `TurnHost` (line 151)
@@ -314,30 +314,30 @@ _Explicit, inspectable turn routing._
   - `_pending_choice` (line 1141)
   - `_clarify_knowledge` (line 1173)
   - `_knowledge_reply` (line 1200)
-  - `_refusal_reply` (line 1258)
-  - `_time_reply` (line 1283)
-  - `_date_reply` (line 1294)
-  - `_follow_up` (line 1302)
-  - `_joke_reply` (line 1377)
-  - `set_riddle` (line 1395)
-  - `clear_riddle` (line 1402)
-  - `_riddle_interaction` (line 1408)
-  - `_register_commands` (line 1509)
-  - `_handle_command` (line 1626)
-  - `_cmd_help` (line 1639)
-  - `_cmd_about` (line 1642)
-  - `_cmd_time` (line 1655)
-  - `_cmd_date` (line 1658)
-  - `_cmd_math` (line 1661)
-  - `_cmd_history` (line 1679)
-  - `_cmd_clear` (line 1706)
-  - `_cmd_feedback` (line 1723)
-  - `_cmd_remember` (line 1767)
-  - `_cmd_recall` (line 1784)
-  - `_cmd_forget` (line 1791)
-  - `_cmd_diagnostics` (line 1802)
-  - `_cmd_settings` (line 1810)
-  - `_cmd_exit` (line 1816)
+  - `_refusal_reply` (line 1261)
+  - `_time_reply` (line 1289)
+  - `_date_reply` (line 1300)
+  - `_follow_up` (line 1308)
+  - `_joke_reply` (line 1383)
+  - `set_riddle` (line 1401)
+  - `clear_riddle` (line 1408)
+  - `_riddle_interaction` (line 1414)
+  - `_register_commands` (line 1515)
+  - `_handle_command` (line 1632)
+  - `_cmd_help` (line 1645)
+  - `_cmd_about` (line 1648)
+  - `_cmd_time` (line 1661)
+  - `_cmd_date` (line 1664)
+  - `_cmd_math` (line 1667)
+  - `_cmd_history` (line 1685)
+  - `_cmd_clear` (line 1712)
+  - `_cmd_feedback` (line 1729)
+  - `_cmd_remember` (line 1773)
+  - `_cmd_recall` (line 1790)
+  - `_cmd_forget` (line 1797)
+  - `_cmd_diagnostics` (line 1808)
+  - `_cmd_settings` (line 1816)
+  - `_cmd_exit` (line 1822)
 - `_compositional_subject()` (line 133)
 
 ### `core/semantics/__init__.py` (72 lines)
@@ -383,7 +383,7 @@ _Dialogue state, reference resolution and conversation summaries._
   - `_push` (line 369)
   - `_push_goal` (line 377)
 
-### `core/semantics/execute.py` (781 lines)
+### `core/semantics/execute.py` (808 lines)
 _Deterministic execution of resolved semantic requests._
 
 - `SemanticServices` (line 42)
@@ -397,18 +397,18 @@ _Deterministic execution of resolved semantic requests._
   - `_describe` (line 181)
   - `_attribute` (line 200)
   - `_attribute_rows` (line 227)
-  - `_compare` (line 295)
-  - `_rank` (line 386)
-  - `_list` (line 480)
-  - `_convert` (line 549)
-  - `_calculate` (line 593)
-  - `_summarize` (line 622)
-  - `_search` (line 660)
-  - `_recall` (line 695)
-  - `_diagnostics` (line 720)
-  - `_infer_metric` (line 739)
-  - `_unsupported` (line 756)
-  - `_needs_topic` (line 770)
+  - `_compare` (line 322)
+  - `_rank` (line 413)
+  - `_list` (line 507)
+  - `_convert` (line 576)
+  - `_calculate` (line 620)
+  - `_summarize` (line 649)
+  - `_search` (line 687)
+  - `_recall` (line 722)
+  - `_diagnostics` (line 747)
+  - `_infer_metric` (line 766)
+  - `_unsupported` (line 783)
+  - `_needs_topic` (line 797)
 - `_comparable()` (line 56)
 
 ### `core/semantics/lexicon.py` (527 lines)
@@ -546,7 +546,7 @@ _A conversation as Markdown, for the export button in both clients._
 _Database package for R-AGI._
 
 
-### `database/database.py` (1023 lines)
+### `database/database.py` (1063 lines)
 _SQLite persistence for R-AGI._
 
 - `Conversation` (line 31)
@@ -571,89 +571,91 @@ _SQLite persistence for R-AGI._
   - `restore_conversation` (line 262)
   - `trash_conversations` (line 272)
   - `purge_conversation` (line 285)
-  - `empty_trash` (line 296)
-  - `clear_conversations` (line 304)
-  - `conversation_count` (line 310)
-  - `add_message` (line 318)
-  - `messages_for` (line 355)
-  - `clear_messages` (line 371)
-  - `message_count` (line 383)
-  - `last_conversation` (line 394)
-  - `set_preference` (line 399)
-  - `get_preference` (line 412)
-  - `get_bool` (line 419)
-  - `get_int` (line 424)
-  - `get_float` (line 430)
-  - `all_preferences` (line 436)
-  - `delete_preference` (line 441)
-  - `add_memory` (line 447)
-  - `list_memories` (line 476)
-  - `search_memories` (line 484)
-  - `find_memory` (line 494)
-  - `get_memory` (line 501)
-  - `delete_memory` (line 508)
-  - `delete_memories_matching` (line 516)
-  - `clear_memories` (line 528)
-  - `memory_count` (line 534)
-  - `save_document` (line 540)
-  - `list_documents` (line 568)
-  - `get_document` (line 576)
-  - `delete_document` (line 583)
-  - `rename_document` (line 591)
-  - `document_count` (line 600)
-  - `save_override` (line 606)
-  - `list_overrides` (line 655)
-  - `get_override` (line 664)
-  - `set_override_active` (line 672)
-  - `delete_override` (line 681)
-  - `record_pack_file` (line 690)
-  - `list_pack_files` (line 712)
-  - `set_pack_enabled` (line 719)
-  - `delete_pack_file` (line 728)
-  - `save_context_state` (line 737)
-  - `load_context_state` (line 750)
-  - `delete_context_state` (line 760)
-  - `add_feedback` (line 770)
-  - `list_feedback` (line 815)
-  - `feedback_counts` (line 823)
-  - `add_answer_gap` (line 834)
-  - `answer_gap_groups` (line 854)
-  - `clear_answer_gaps` (line 874)
-  - `delete_feedback` (line 880)
-  - `stats` (line 889)
+  - `empty_trash` (line 308)
+  - `clear_conversations` (line 323)
+  - `conversation_count` (line 333)
+  - `add_message` (line 341)
+  - `messages_for` (line 378)
+  - `clear_messages` (line 394)
+  - `message_count` (line 406)
+  - `last_conversation` (line 417)
+  - `set_preference` (line 422)
+  - `get_preference` (line 435)
+  - `get_bool` (line 442)
+  - `get_int` (line 447)
+  - `get_float` (line 453)
+  - `all_preferences` (line 459)
+  - `delete_preference` (line 464)
+  - `add_memory` (line 470)
+  - `list_memories` (line 499)
+  - `search_memories` (line 515)
+  - `find_memory` (line 525)
+  - `get_memory` (line 532)
+  - `delete_memory` (line 539)
+  - `delete_memories_matching` (line 547)
+  - `clear_memories` (line 559)
+  - `memory_count` (line 565)
+  - `save_document` (line 571)
+  - `document_path_exists` (line 599)
+  - `list_documents` (line 608)
+  - `get_document` (line 616)
+  - `delete_document` (line 623)
+  - `rename_document` (line 631)
+  - `document_count` (line 640)
+  - `save_override` (line 646)
+  - `list_overrides` (line 695)
+  - `get_override` (line 704)
+  - `set_override_active` (line 712)
+  - `delete_override` (line 721)
+  - `record_pack_file` (line 730)
+  - `list_pack_files` (line 752)
+  - `set_pack_enabled` (line 759)
+  - `delete_pack_file` (line 768)
+  - `save_context_state` (line 777)
+  - `load_context_state` (line 790)
+  - `delete_context_state` (line 800)
+  - `add_feedback` (line 810)
+  - `list_feedback` (line 855)
+  - `feedback_counts` (line 863)
+  - `add_answer_gap` (line 874)
+  - `answer_gap_groups` (line 894)
+  - `clear_answer_gaps` (line 914)
+  - `delete_feedback` (line 920)
+  - `stats` (line 929)
 - `utc_now()` (line 24)
-- `_conversation_from_row()` (line 912)
-- `_message_from_row()` (line 930)
-- `_memory_from_row()` (line 946)
-- `_override_from_row()` (line 957)
-- `_pack_from_row()` (line 971)
-- `_feedback_from_row()` (line 982)
-- `_document_from_row()` (line 998)
+- `_conversation_from_row()` (line 952)
+- `_message_from_row()` (line 970)
+- `_memory_from_row()` (line 986)
+- `_override_from_row()` (line 997)
+- `_pack_from_row()` (line 1011)
+- `_feedback_from_row()` (line 1022)
+- `_document_from_row()` (line 1038)
 
-### `database/migrations.py` (618 lines)
+### `database/migrations.py` (678 lines)
 _Versioned, transactional migrations for R-AGI's SQLite database._
 
-- `MigrationError` (line 63)
-- `Migration` (line 72)
-- `_v1_baseline()` (line 85)
-- `_v2_upgrade_group()` (line 160)
-- `_v3_answer_gaps()` (line 235)
-- `_v4_conversation_trash()` (line 263)
-- `registry()` (line 308)
-- `validate_registry()` (line 314)
-- `checksum()` (line 342)
-- `_utc_now()` (line 351)
-- `_has_table()` (line 355)
-- `ensure_history()` (line 362)
-- `history()` (line 375)
-- `current_version()` (line 386)
-- `pending()` (line 398)
-- `_table_counts()` (line 415)
-- `backup()` (line 428)
-- `_begin()` (line 465)
-- `_apply_one()` (line 481)
-- `migrate()` (line 525)
-- `verify_history()` (line 577)
+- `MigrationError` (line 65)
+- `Migration` (line 74)
+- `_v1_baseline()` (line 93)
+- `_v2_upgrade_group()` (line 168)
+- `_v3_answer_gaps()` (line 243)
+- `_v4_conversation_trash()` (line 278)
+- `registry()` (line 330)
+- `validate_registry()` (line 336)
+- `checksum()` (line 364)
+- `_utc_now()` (line 383)
+- `_has_table()` (line 387)
+- `_has_column()` (line 394)
+- `ensure_history()` (line 401)
+- `history()` (line 414)
+- `current_version()` (line 425)
+- `pending()` (line 437)
+- `_table_counts()` (line 454)
+- `backup()` (line 467)
+- `_begin()` (line 504)
+- `_apply_one()` (line 520)
+- `migrate()` (line 564)
+- `verify_history()` (line 616)
 
 ### `design/__init__.py` (9 lines)
 _R-AGI design system: tokens, theming, icons and reusable components._
@@ -1100,7 +1102,7 @@ _Structured facts and comparisons over a small curated entity set._
 - `known_units()` (line 1364)
 - `convert_units()` (line 1368)
 
-### `engines/knowledge.py` (2118 lines)
+### `engines/knowledge.py` (2106 lines)
 _Curated, offline knowledge base._
 
 - `KnowledgeEntry` (line 105)
@@ -1117,15 +1119,14 @@ _Curated, offline knowledge base._
   - `_specific_edge` (line 2003)
   - `search` (line 2018)
   - `related` (line 2030)
-  - `negated` (line 2036)
-  - `suggestions` (line 2047)
-  - `random_fact` (line 2069)
-  - `count` (line 2072)
-  - `topics` (line 2075)
-  - `normalise` (line 2080)
+  - `suggestions` (line 2035)
+  - `random_fact` (line 2057)
+  - `count` (line 2060)
+  - `topics` (line 2063)
+  - `normalise` (line 2068)
 - `_entry()` (line 170)
 - `_entry_more()` (line 1798)
-- `_best_ratio()` (line 2101)
+- `_best_ratio()` (line 2089)
 
 ### `engines/knowledge_graph.py` (455 lines)
 _Curated typed relationships between knowledge topics._
@@ -1177,15 +1178,12 @@ _Second curated knowledge pack: 69 additional topics._
 
 - `build_entries()` (line 17)
 
-### `engines/knowledge_overrides.py` (113 lines)
+### `engines/knowledge_overrides.py` (54 lines)
 _Apply, preview and remove knowledge overrides (U3)._
 
-- `OverridePreview` (line 30)
-- `apply_overrides()` (line 40)
-- `restore_entries()` (line 72)
-- `preview_override()` (line 86)
+- `apply_overrides()` (line 25)
 
-### `engines/knowledge_packs.py` (298 lines)
+### `engines/knowledge_packs.py` (287 lines)
 _Optional user knowledge packs: validated JSON, never code._
 
 - `PackError` (line 54)
@@ -1195,7 +1193,6 @@ _Optional user knowledge packs: validated JSON, never code._
 - `pack_digest()` (line 198)
 - `import_pack()` (line 204)
 - `apply_packs()` (line 227)
-- `pack_keys()` (line 279)
 
 ### `engines/knowledge_synonyms.py` (318 lines)
 _Curated alternate phrasings per topic._
@@ -1231,59 +1228,59 @@ _The front door to the symbolic engine: notation, tokens and typed requests._
 - `_extract_values()` (line 638)
 - `_split_comparison()` (line 660)
 
-### `engines/mathematics.py` (1915 lines)
+### `engines/mathematics.py` (1947 lines)
 _Symbolic mathematics engine built on SymPy._
 
 - `MathError` (line 51)
 - `MathStep` (line 56)
 - `MathResult` (line 64)
-- `MathEngine` (line 211)
-  - `calculate` (line 215)
-  - `plot` (line 271)
-  - `_prepare_plot` (line 313)
-  - `_parse_plot_expression` (line 345)
-  - `_evaluate` (line 367)
-  - `_solve` (line 398)
-  - `_derivative` (line 563)
-  - `_integral` (line 607)
-  - `_transform` (line 673)
-  - `_substitute` (line 709)
-  - `_solve_symbol` (line 751)
-  - `_pick_symbol` (line 768)
-  - `_solve_inequality` (line 785)
-  - `_solve_system` (line 868)
-  - `_limit` (line 934)
-  - `_domain_or_range` (line 977)
-  - `_number_theory` (line 1011)
-  - `_statistics` (line 1115)
-  - `_parse_matrix` (line 1203)
-  - `_matrix` (line 1218)
-  - `_compare` (line 1270)
-  - `_approximate_expression` (line 1319)
-  - `_integral_definite` (line 1342)
-  - `_sanitise` (line 1388)
-  - `_parse` (line 1445)
-  - `_symbol_for` (line 1488)
-  - `_sample` (line 1509)
-  - `_render_figure` (line 1544)
+- `MathEngine` (line 231)
+  - `calculate` (line 235)
+  - `plot` (line 291)
+  - `_prepare_plot` (line 333)
+  - `_parse_plot_expression` (line 365)
+  - `_evaluate` (line 387)
+  - `_solve` (line 418)
+  - `_derivative` (line 583)
+  - `_integral` (line 627)
+  - `_transform` (line 693)
+  - `_substitute` (line 729)
+  - `_solve_symbol` (line 771)
+  - `_pick_symbol` (line 788)
+  - `_solve_inequality` (line 805)
+  - `_solve_system` (line 888)
+  - `_limit` (line 954)
+  - `_domain_or_range` (line 997)
+  - `_number_theory` (line 1031)
+  - `_statistics` (line 1135)
+  - `_parse_matrix` (line 1223)
+  - `_matrix` (line 1238)
+  - `_compare` (line 1290)
+  - `_approximate_expression` (line 1339)
+  - `_integral_definite` (line 1362)
+  - `_sanitise` (line 1408)
+  - `_parse` (line 1466)
+  - `_symbol_for` (line 1509)
+  - `_sample` (line 1530)
+  - `_render_figure` (line 1565)
 - `_round_value()` (line 77)
-- `_format()` (line 1601)
-- `_parse_relations()` (line 1644)
-- `_format_relations()` (line 1668)
-- `_limit_point()` (line 1672)
-- `_format_set()` (line 1683)
-- `_solution_text()` (line 1713)
-- `_format_matrix()` (line 1736)
-- `_format_factorint()` (line 1744)
-- `_approximate()` (line 1757)
-- `_num()` (line 1771)
-- `_has_nested_factorial()` (line 1777)
-- `_guard_expression()` (line 1808)
-- `_break_discontinuities()` (line 1844)
-- `_robust_ylim()` (line 1880)
-- `_rule_name()` (line 1895)
+- `_format()` (line 1622)
+- `_parse_relations()` (line 1667)
+- `_format_relations()` (line 1691)
+- `_limit_point()` (line 1695)
+- `_format_set()` (line 1706)
+- `_solution_text()` (line 1736)
+- `_format_matrix()` (line 1759)
+- `_format_factorint()` (line 1767)
+- `_approximate()` (line 1780)
+- `_num()` (line 1794)
+- `_has_nested_factorial()` (line 1800)
+- `_guard_expression()` (line 1831)
+- `_break_discontinuities()` (line 1876)
+- `_robust_ylim()` (line 1912)
+- `_rule_name()` (line 1927)
 
-### `engines/reasoning/__init__.py` (30 lines)
+### `engines/reasoning/__init__.py` (29 lines)
 _Deterministic reasoning over typed premises (U6)._
 
 
@@ -1312,16 +1309,15 @@ _Turn a derivation into an inspectable trace (U6 / U10 groundwork)._
 - `describe_derivation()` (line 16)
 - `trace_steps()` (line 21)
 
-### `engines/reasoning/model.py` (68 lines)
+### `engines/reasoning/model.py` (58 lines)
 _Typed premises, rules and derivations for the reasoning engine (U6)._
 
 - `TypedFact` (line 17)
   - `key` (line 31)
   - `describe` (line 34)
 - `Rule` (line 39)
-- `NumericOrderRule` (line 49)
-- `Derivation` (line 59)
-  - `premises_described` (line 67)
+- `Derivation` (line 49)
+  - `premises_described` (line 57)
 
 ### `engines/reasoning/query.py` (414 lines)
 _Answer questions by deriving, not by looking up (U6)._
@@ -1343,10 +1339,9 @@ _Answer questions by deriving, not by looking up (U6)._
 - `_clean()` (line 79)
 - `_number()` (line 91)
 
-### `engines/reasoning/rules_builtin.py` (75 lines)
+### `engines/reasoning/rules_builtin.py` (45 lines)
 _The built-in rule set (U6)._
 
-- `numeric_rules()` (line 63)
 
 ### `engines/reasoning/store.py` (80 lines)
 _A finite fact base with indexes and hard caps (U6)._
@@ -1528,7 +1523,7 @@ _System diagnostics from local sources only._
 - `format_bytes()` (line 213)
 - `_level()` (line 226)
 
-### `features/documents.py` (687 lines)
+### `features/documents.py` (694 lines)
 _Safe local document reading, search and extractive summarisation._
 
 - `DocumentError` (line 123)
@@ -1550,21 +1545,21 @@ _Safe local document reading, search and extractive summarisation._
   - `passages` (line 409)
   - `corpus` (line 424)
   - `keywords` (line 432)
-- `_TextExtractor` (line 613)
-  - `__init__` (line 616)
-  - `handle_starttag` (line 622)
-  - `handle_endtag` (line 628)
-  - `handle_data` (line 634)
-  - `flush` (line 638)
+- `_TextExtractor` (line 620)
+  - `__init__` (line 623)
+  - `handle_starttag` (line 629)
+  - `handle_endtag` (line 635)
+  - `handle_data` (line 641)
+  - `flush` (line 645)
 - `page_text()` (line 442)
 - `split_passages()` (line 455)
-- `rank_passages()` (line 480)
-- `_sentence_windows()` (line 555)
-- `_chunk()` (line 575)
-- `_decode()` (line 593)
-- `_normalise_text()` (line 643)
-- `_split_sentences()` (line 650)
-- `_words()` (line 668)
+- `rank_passages()` (line 487)
+- `_sentence_windows()` (line 562)
+- `_chunk()` (line 582)
+- `_decode()` (line 600)
+- `_normalise_text()` (line 650)
+- `_split_sentences()` (line 657)
+- `_words()` (line 675)
 
 ### `features/voice.py` (318 lines)
 _Optional offline voice input and text-to-speech._
@@ -1676,7 +1671,7 @@ _Diagnostics page: live vitals, runtime statistics and local capabilities._
   - `showEvent` (line 265)
   - `hideEvent` (line 270)
 
-### `interface/documents.py` (679 lines)
+### `interface/documents.py` (680 lines)
 _Documents page: import, preview, search and summarise local files._
 
 - `DocumentListItem` (line 52)
@@ -1692,28 +1687,28 @@ _Documents page: import, preview, search and summarise local files._
   - `_build_empty_page` (line 239)
   - `_build_document_page` (line 254)
   - `refresh_library` (line 368)
-  - `select_document` (line 401)
-  - `_show_record` (line 406)
-  - `_render_page` (line 434)
-  - `_previous_page` (line 454)
-  - `_next_page` (line 459)
-  - `_refresh_preview_theme` (line 463)
-  - `_import` (line 467)
-  - `_on_imported` (line 499)
-  - `_rename_active` (line 515)
-  - `_export_active` (line 536)
-  - `_on_import_error` (line 560)
-  - `_remove_active` (line 566)
-  - `_remove_by_id` (line 570)
-  - `_queue_search` (line 590)
-  - `_run_search` (line 593)
-  - `_summarise` (line 636)
-  - `_show_summary` (line 651)
-  - `_on_summary_error` (line 664)
-  - `_use_in_chat` (line 670)
-  - `showEvent` (line 674)
+  - `select_document` (line 402)
+  - `_show_record` (line 407)
+  - `_render_page` (line 435)
+  - `_previous_page` (line 455)
+  - `_next_page` (line 460)
+  - `_refresh_preview_theme` (line 464)
+  - `_import` (line 468)
+  - `_on_imported` (line 500)
+  - `_rename_active` (line 516)
+  - `_export_active` (line 537)
+  - `_on_import_error` (line 561)
+  - `_remove_active` (line 567)
+  - `_remove_by_id` (line 571)
+  - `_queue_search` (line 591)
+  - `_run_search` (line 594)
+  - `_summarise` (line 637)
+  - `_show_summary` (line 652)
+  - `_on_summary_error` (line 665)
+  - `_use_in_chat` (line 671)
+  - `showEvent` (line 675)
 
-### `interface/gaps.py` (160 lines)
+### `interface/gaps.py` (162 lines)
 _Gaps page: questions no rule answered, kept locally for curation._
 
 - `GapRow` (line 27)
@@ -1721,10 +1716,10 @@ _Gaps page: questions no rule answered, kept locally for curation._
 - `GapsPage` (line 68)
   - `__init__` (line 71)
   - `refresh` (line 121)
-  - `total` (line 141)
-  - `_clear` (line 144)
+  - `total` (line 143)
+  - `_clear` (line 146)
 
-### `interface/knowledge.py` (490 lines)
+### `interface/knowledge.py` (488 lines)
 _Knowledge page: browse the curated offline library._
 
 - `KnowledgePage` (line 37)
@@ -1735,15 +1730,15 @@ _Knowledge page: browse the curated offline library._
   - `_refresh_maintenance` (line 246)
   - `_reload` (line 275)
   - `_import_pack` (line 288)
-  - `_toggle_pack` (line 312)
-  - `_override_active` (line 332)
-  - `_remove_override` (line 361)
-  - `_haystack` (line 375)
-  - `_populate` (line 388)
-  - `_filter` (line 426)
-  - `_selection_changed` (line 429)
-  - `_show_entry` (line 441)
-  - `_ask_active` (line 485)
+  - `_toggle_pack` (line 310)
+  - `_override_active` (line 330)
+  - `_remove_override` (line 359)
+  - `_haystack` (line 373)
+  - `_populate` (line 386)
+  - `_filter` (line 424)
+  - `_selection_changed` (line 427)
+  - `_show_entry` (line 439)
+  - `_ask_active` (line 483)
 
 ### `interface/palette.py` (122 lines)
 _Universal command palette: actions, pages, commands, chats and knowledge._
@@ -1840,20 +1835,20 @@ _Left navigation: brand, new chat, conversation search and pages._
   - `_queue_search` (line 452)
 - `_relative_timestamp()` (line 197)
 
-### `interface/trash.py` (225 lines)
+### `interface/trash.py` (234 lines)
 _Trash page: soft-deleted conversations until they are restored or purged._
 
-- `TrashRow` (line 34)
-  - `__init__` (line 40)
-- `TrashPage` (line 91)
-  - `__init__` (line 96)
-  - `refresh` (line 146)
-  - `total` (line 168)
-  - `_restore` (line 171)
-  - `_purge` (line 181)
-  - `_empty_trash` (line 199)
-  - `_find` (line 218)
-- `_display_title()` (line 30)
+- `TrashRow` (line 39)
+  - `__init__` (line 45)
+- `TrashPage` (line 96)
+  - `__init__` (line 101)
+  - `refresh` (line 152)
+  - `total` (line 177)
+  - `_restore` (line 180)
+  - `_purge` (line 190)
+  - `_empty_trash` (line 208)
+  - `_find` (line 227)
+- `_display_title()` (line 35)
 
 ### `interface/window.py` (608 lines)
 _Main application window and page orchestration._
@@ -1940,7 +1935,7 @@ _Metric helpers for the evaluation runner._
 - `compare_to_gate()` (line 92)
 - `delta()` (line 102)
 
-### `evaluation/report.py` (509 lines)
+### `evaluation/report.py` (516 lines)
 _Reproducibility record for an evaluation run (P0, R5)._
 
 - `RepositoryState` (line 110)
@@ -1962,87 +1957,89 @@ _Reproducibility record for an evaluation run (P0, R5)._
 - `write_json()` (line 343)
 - `_format_metric()` (line 355)
 - `render_markdown()` (line 363)
-- `write_markdown()` (line 468)
-- `baseline_payload()` (line 476)
+- `write_markdown()` (line 475)
+- `baseline_payload()` (line 483)
 
-### `evaluation/runner.py` (1302 lines)
+### `evaluation/runner.py` (1380 lines)
 _Functional evaluation runner for R-AGI (P0)._
 
-- `SuiteResult` (line 76)
-  - `status` (line 88)
-  - `as_dict` (line 93)
-- `_BrainHarness` (line 610)
-  - `__init__` (line 613)
-  - `conversation` (line 626)
-  - `close` (line 629)
-  - `__enter__` (line 634)
-  - `__exit__` (line 637)
-- `_feature_flags()` (line 105)
-- `_thresholds()` (line 116)
-- `_apply_gates()` (line 124)
-- `run_intent()` (line 144)
-- `run_knowledge()` (line 174)
-- `run_knowledge_paraphrase()` (line 211)
-- `run_knowledge_relations()` (line 238)
-- `run_reasoning()` (line 307)
-- `run_knowledge_adversarial()` (line 386)
-- `run_facts()` (line 411)
-- `run_documents()` (line 455)
-- `run_logic()` (line 535)
-- `run_math()` (line 566)
-- `_check_reply()` (line 641)
-- `run_semantics()` (line 662)
-- `run_determinism()` (line 681)
-- `_jsonable()` (line 713)
-- `_normalise_clock_stamp()` (line 737)
-- `_parity_comparable()` (line 741)
-- `reply_signature()` (line 749)
-- `_apply_parity_setup()` (line 767)
-- `replay_parity()` (line 789)
-- `run_parity()` (line 810)
-- `load_parity_golden()` (line 870)
-- `capture_parity()` (line 877)
-- `run_semantic_quality()` (line 900)
-- `_check_semantic_expectations()` (line 969)
-- `_suite_cases()` (line 1036)
-- `run_suites()` (line 1044)
-- `compare_to_baseline()` (line 1084)
-- `_parse_args()` (line 1114)
-- `record_dataset_hashes()` (line 1178)
-- `main()` (line 1203)
+- `SuiteResult` (line 84)
+  - `status` (line 96)
+  - `as_dict` (line 101)
+- `_BrainHarness` (line 623)
+  - `__init__` (line 626)
+  - `conversation` (line 639)
+  - `close` (line 642)
+  - `__enter__` (line 647)
+  - `__exit__` (line 650)
+- `_feature_flags()` (line 113)
+- `_thresholds()` (line 124)
+- `_apply_gates()` (line 132)
+- `run_intent()` (line 152)
+- `run_knowledge()` (line 182)
+- `run_knowledge_paraphrase()` (line 219)
+- `run_knowledge_relations()` (line 246)
+- `run_reasoning()` (line 315)
+- `run_knowledge_adversarial()` (line 394)
+- `run_facts()` (line 419)
+- `run_documents()` (line 463)
+- `run_logic()` (line 543)
+- `run_math()` (line 574)
+- `_check_reply()` (line 654)
+- `run_semantics()` (line 675)
+- `run_determinism()` (line 694)
+- `_jsonable()` (line 726)
+- `_normalise_clock_stamp()` (line 750)
+- `_parity_comparable()` (line 754)
+- `reply_signature()` (line 762)
+- `_apply_parity_setup()` (line 780)
+- `replay_parity()` (line 802)
+- `run_parity()` (line 823)
+- `load_parity_golden()` (line 883)
+- `capture_parity()` (line 890)
+- `run_semantic_quality()` (line 913)
+- `_check_semantic_expectations()` (line 982)
+- `_suite_cases()` (line 1049)
+- `run_suites()` (line 1057)
+- `_is_regression()` (line 1102)
+- `compare_to_baseline()` (line 1110)
+- `_parse_args()` (line 1178)
+- `record_dataset_hashes()` (line 1242)
+- `main()` (line 1267)
 
 ## scripts
 
-### `scripts/docs_index.py` (1090 lines)
+### `scripts/docs_index.py` (1127 lines)
 _Generate `docs/index` from the repository (P0)._
 
-- `SymbolInfo` (line 44)
-- `ModuleInfo` (line 53)
-  - `methods` (line 67)
-  - `as_dict` (line 70)
-- `_first_line()` (line 105)
-- `_decorator_names()` (line 109)
-- `_group_of()` (line 119)
-- `_module_name()` (line 135)
-- `_module_exists()` (line 139)
-- `_runtime_nodes()` (line 144)
-- `scan_module()` (line 164)
-- `inventory()` (line 243)
-- `measure()` (line 254)
-- `_table()` (line 382)
-- `render_codebase_json()` (line 390)
-- `render_codebase_md()` (line 412)
-- `render_symbol_index()` (line 594)
-- `_fan_in()` (line 652)
-- `_cycles()` (line 660)
-- `render_dependency_map()` (line 696)
-- `_read_requirements()` (line 784)
-- `render_test_index()` (line 802)
-- `render_knowledge_audit()` (line 880)
-- `render_all()` (line 1031)
-- `write_all()` (line 1045)
-- `check()` (line 1056)
-- `main()` (line 1066)
+- `SymbolInfo` (line 81)
+- `ModuleInfo` (line 90)
+  - `methods` (line 104)
+  - `as_dict` (line 107)
+- `is_source_path()` (line 66)
+- `_first_line()` (line 142)
+- `_decorator_names()` (line 146)
+- `_group_of()` (line 156)
+- `_module_name()` (line 172)
+- `_module_exists()` (line 176)
+- `_runtime_nodes()` (line 181)
+- `scan_module()` (line 201)
+- `inventory()` (line 280)
+- `measure()` (line 291)
+- `_table()` (line 419)
+- `render_codebase_json()` (line 427)
+- `render_codebase_md()` (line 449)
+- `render_symbol_index()` (line 631)
+- `_fan_in()` (line 689)
+- `_cycles()` (line 697)
+- `render_dependency_map()` (line 733)
+- `_read_requirements()` (line 821)
+- `render_test_index()` (line 839)
+- `render_knowledge_audit()` (line 917)
+- `render_all()` (line 1068)
+- `write_all()` (line 1082)
+- `check()` (line 1093)
+- `main()` (line 1103)
 
 ### `scripts/export_web_tokens.py` (176 lines)
 _Export design tokens to CSS for the web client._
@@ -2059,20 +2056,20 @@ _Export design tokens to CSS for the web client._
 | --- | --- | --- |
 | `tests/conftest.py` | 0 | 2 |
 | `tests/test_answer_contract.py` | 6 | 0 |
-| `tests/test_archive.py` | 2 | 0 |
+| `tests/test_archive.py` | 6 | 0 |
 | `tests/test_brain.py` | 26 | 0 |
-| `tests/test_bridge_api.py` | 37 | 1 |
+| `tests/test_bridge_api.py` | 39 | 1 |
 | `tests/test_codeintel.py` | 42 | 0 |
 | `tests/test_context_persist.py` | 6 | 0 |
 | `tests/test_conversation.py` | 6 | 1 |
 | `tests/test_design_tokens.py` | 4 | 0 |
-| `tests/test_docqa.py` | 15 | 1 |
+| `tests/test_docqa.py` | 17 | 1 |
 | `tests/test_docs_truth.py` | 6 | 1 |
 | `tests/test_document_formats.py` | 5 | 0 |
 | `tests/test_documents.py` | 14 | 2 |
 | `tests/test_errors.py` | 5 | 0 |
 | `tests/test_evaluation_report.py` | 12 | 0 |
-| `tests/test_evaluation_runner.py` | 7 | 0 |
+| `tests/test_evaluation_runner.py` | 15 | 0 |
 | `tests/test_facts.py` | 21 | 1 |
 | `tests/test_feature_flags.py` | 2 | 0 |
 | `tests/test_feedback.py` | 7 | 0 |
@@ -2080,32 +2077,32 @@ _Export design tokens to CSS for the web client._
 | `tests/test_holdout.py` | 10 | 0 |
 | `tests/test_import_graph.py` | 6 | 0 |
 | `tests/test_intent.py` | 11 | 1 |
-| `tests/test_interface_smoke.py` | 4 | 2 |
-| `tests/test_knowledge.py` | 13 | 1 |
+| `tests/test_interface_smoke.py` | 7 | 2 |
+| `tests/test_knowledge.py` | 12 | 1 |
 | `tests/test_knowledge_eval.py` | 4 | 2 |
 | `tests/test_knowledge_graph.py` | 11 | 2 |
-| `tests/test_knowledge_overrides.py` | 8 | 0 |
+| `tests/test_knowledge_overrides.py` | 7 | 0 |
 | `tests/test_knowledge_packs.py` | 8 | 0 |
 | `tests/test_knowledge_recall.py` | 6 | 0 |
 | `tests/test_knowledge_specificity.py` | 10 | 0 |
 | `tests/test_logic.py` | 8 | 0 |
 | `tests/test_math.py` | 12 | 1 |
-| `tests/test_math_v2.py` | 32 | 1 |
+| `tests/test_math_v2.py` | 38 | 1 |
 | `tests/test_memory.py` | 9 | 0 |
 | `tests/test_message_provenance.py` | 4 | 1 |
-| `tests/test_migrations.py` | 11 | 0 |
-| `tests/test_migrations_v2.py` | 6 | 0 |
+| `tests/test_migrations.py` | 18 | 0 |
+| `tests/test_migrations_v2.py` | 8 | 0 |
 | `tests/test_no_network.py` | 4 | 0 |
 | `tests/test_parity_corpus.py` | 6 | 0 |
 | `tests/test_pipeline.py` | 3 | 0 |
-| `tests/test_reasoning.py` | 22 | 1 |
+| `tests/test_reasoning.py` | 21 | 1 |
 | `tests/test_relations.py` | 12 | 1 |
 | `tests/test_richtext.py` | 4 | 0 |
-| `tests/test_router.py` | 9 | 0 |
+| `tests/test_router.py` | 10 | 0 |
 | `tests/test_semantics_brain.py` | 17 | 1 |
 | `tests/test_semantics_compose.py` | 9 | 0 |
 | `tests/test_semantics_dialogue.py` | 11 | 2 |
-| `tests/test_semantics_execution.py` | 16 | 2 |
+| `tests/test_semantics_execution.py` | 18 | 2 |
 | `tests/test_semantics_parser.py` | 18 | 2 |
 | `tests/test_services.py` | 6 | 0 |
 | `tests/test_settings_registry.py` | 6 | 0 |

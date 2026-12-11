@@ -17,11 +17,13 @@ LOUDNESS_TARGET = -14.0
 
 
 def _fmt_srt_time(seconds):
-    seconds = max(seconds, 0)
-    h = int(seconds // 3600)
-    m = int((seconds % 3600) // 60)
-    s = int(seconds % 60)
-    ms = round((seconds - int(seconds)) * 1000)
+    # Round once to whole milliseconds, then decompose: rounding the fractional
+    # part separately can produce ",1000" (an invalid SRT timestamp) for values
+    # like 0.9996 s, and the carry into seconds/minutes/hours is then lost.
+    total_ms = max(int(round(seconds * 1000)), 0)
+    h, rem = divmod(total_ms, 3_600_000)
+    m, rem = divmod(rem, 60_000)
+    s, ms = divmod(rem, 1000)
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
 

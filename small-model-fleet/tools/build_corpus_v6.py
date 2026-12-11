@@ -143,10 +143,6 @@ SOURCE_DEFS = {
 }
 
 
-class BuildGateError(RuntimeError):
-    """A post-build invariant failed; no artifacts were written."""
-
-
 def gate_sources(selected: list[str], catalog_path: str | None = None,
                  decisions_path: str | None = None) -> tuple[dict, dict, dict]:
     """Fail-closed Phase 10A gating, before any source file is resolved.
@@ -170,48 +166,6 @@ def gate_sources(selected: list[str], catalog_path: str | None = None,
 
 def _hf_get(url: str, timeout: int = 180) -> dict | None:
     return H.hf_get(url, timeout=timeout)
-
-
-def _fetch_pages(make_url, rows: list[dict], limit: int | None = None,
-                 max_retries: int = 40, sleep_s: float = 2.0) -> dict:
-    """Page through datasets-server `/rows` or `/filter` endpoints with retries.
-
-    Returns {"total": num_rows_total or None, "last_page": int}.
-    """
-    offset = 0
-    retries = 0
-    total = None
-    last_page = 0
-    while True:
-        d = _hf_get(make_url(offset))
-        if d is None:
-            retries += 1
-            if retries >= max_retries:
-                break
-            time.sleep(sleep_s)
-            continue
-        retries = 0
-        entries = d.get("rows") or []
-        total = d.get("num_rows_total", total)
-        if not entries:
-            if total and offset < total:
-                retries += 1
-                if retries >= max_retries:
-                    break
-                time.sleep(sleep_s)
-                continue
-            break
-        rows.extend(r["row"] for r in entries)
-        offset += len(entries)
-        retries = 0
-        last_page = offset
-        if limit and len(rows) >= limit:
-            break
-        if total and offset >= total:
-            break
-        if len(entries) < 100 and not (total and offset < total):
-            break
-    return {"total": total, "last_page": last_page}
 
 
 def _fetch_pages_parallel(make_url, rows: list[dict], limit: int | None = None,

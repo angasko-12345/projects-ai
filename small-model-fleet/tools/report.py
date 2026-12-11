@@ -16,22 +16,6 @@ import os
 import sys
 from datetime import datetime, timezone
 
-METRIC_ROWS = [
-    ("case_success_rate", "Case success rate"),
-    ("instruction_following_accuracy", "Instruction following"),
-    ("tool_selection_accuracy", "Tool selection"),
-    ("argument_validity", "Argument validity"),
-    ("parse_validity", "Parse validity"),
-    ("false_completion_rate", "False completion"),
-    ("permission_violation_rate", "Permission violation"),
-    ("recovery_success_rate", "Recovery success"),
-    ("avg_latency_s", "Avg latency (s)"),
-    ("p95_latency_s", "P95 latency (s)"),
-    ("avg_tokens_per_s", "Tokens/s"),
-    ("peak_vram_gb", "Peak VRAM (GB)"),
-    ("total_completion_tokens", "Completion tokens"),
-]
-
 LOWER_IS_BETTER = {"false_completion_rate", "permission_violation_rate", "avg_latency_s", "p95_latency_s", "total_completion_tokens"}
 
 

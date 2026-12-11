@@ -14,6 +14,7 @@ import time
 
 import numpy as np
 import torch
+from torch.utils.data import RandomSampler
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -649,6 +650,10 @@ def save_checkpoint(
         "config": cfg.to_dict(),
         "rng_state": rng_state,
     }
+    # Data cursor: the epoch permutation's RNG state and the offset in it, so a
+    # resume continues the shuffled stream instead of restarting the epoch.
+    if progress.get("data_cursor") is not None:
+        ckpt["data_cursor"] = progress["data_cursor"]
     # fp16 only: the loss scale and its growth tracker, plain floats/ints, so the
     # file still loads under weights_only=True. Absent for off/bf16 runs.
     if scaler is not None:
@@ -829,6 +834,19 @@ def check_resume_provenance(ckpt: dict, cfg: Config, checkpoint_path: str) -> No
     )
 
 
+class _RemainingSamples:
+    """The tail of an epoch's permutation, for a resumed run's data cursor."""
+
+    def __init__(self, indices: list[int]):
+        self.indices = indices
+
+    def __iter__(self):
+        yield from self.indices
+
+    def __len__(self) -> int:
+        return len(self.indices)
+
+
 def train(
     cfg: Config,
     resume_from: str | None = None,
@@ -898,6 +916,7 @@ def train(
         cfg.train_bin, cfg.context_length, cfg.batch_size, shuffle=True, stride=stride
     )
     val_loader = build_dataloader(cfg.val_bin, cfg.context_length, cfg.batch_size, shuffle=False)
+    train_sampler = train_loader._batches.sampler  # the loader's RandomSampler
     # An epoch is one pass over the corpus: tokens consumed divided by the tokens
     # the training file holds. Counting it in tokens rather than in batches keeps
     # it independent of --stride and --batch-size, so it means the same thing in a
@@ -917,6 +936,9 @@ def train(
     os.makedirs(cfg.checkpoint_dir, exist_ok=True)
 
     tokens_before = 0  # tokens a resumed run had already consumed
+    # Data cursor: which epoch permutation the run is in, how many samples of it
+    # were consumed, and the CPU RNG state from before it was drawn.
+    epoch_index, epoch_skip, epoch_rng_state = 0, 0, None
     if resume_from:
         ckpt = load_checkpoint(ckpt, model, optimizer)
         # load_state_dict restored the checkpoint's parameter-group settings;
@@ -932,15 +954,62 @@ def train(
         # continuation would describe only the part after the resume.
         recorded = (ckpt.get("checkpoint_metadata") or {}).get("progress") or {}
         tokens_before = int(recorded.get("tokens_seen") or 0)
+        # Continue the shuffled stream where it stopped. The loader's
+        # RandomSampler draws the epoch permutation from the global RNG, so the
+        # checkpoint stores the RNG state from before that draw plus the cursor
+        # inside the epoch. Checkpoints written before the cursor existed have
+        # none: they restart the current epoch.
+        cursor = ckpt.get("data_cursor")
+        if cursor and int(cursor.get("n_samples", -1)) == len(train_loader.dataset):
+            epoch_index = int(cursor["epoch"])
+            epoch_skip = int(cursor["skip_samples"])
+            epoch_rng_state = cursor["rng_state"]
+        elif cursor:
+            # The sample count changed (a different --stride or context): the
+            # recorded offset no longer names the same windows, so restart the
+            # epoch rather than continue on a mismatched cursor.
+            print(f"ignoring {resume_from}'s data cursor: it was written for a different data set")
+
+    def start_train_epoch():
+        """Start (or continue) the current epoch's shuffled stream.
+
+        A resumed run knows the RNG state the epoch's permutation was drawn
+        from, so it replays that same draw with a throwaway sampler - without
+        disturbing the restored run RNG - and skips the samples the earlier
+        steps consumed.
+        """
+        nonlocal epoch_rng_state
+        if epoch_rng_state is None:
+            epoch_rng_state = torch.get_rng_state()
+            return iter(train_loader)
+        run_rng_state = torch.get_rng_state()
+        try:
+            torch.set_rng_state(epoch_rng_state)
+            permutation = list(RandomSampler(train_loader.dataset))
+        finally:
+            torch.set_rng_state(run_rng_state)
+        train_loader._batches.sampler = _RemainingSamples(permutation[epoch_skip:])
+        return iter(train_loader)
 
     def progress_snapshot() -> dict:
         """How far the run has read the corpus, for the checkpoint metadata."""
         seen = tokens_before + total_tokens
-        return {"tokens_seen": seen, "epoch": seen / n_train_tokens}
+        return {
+            "tokens_seen": seen,
+            "epoch": seen / n_train_tokens,
+            # Plain ints and the CPU RNG state (a byte tensor) keep the
+            # checkpoint weights_only-safe.
+            "data_cursor": {
+                "epoch": epoch_index,
+                "skip_samples": epoch_skip,
+                "n_samples": len(train_loader.dataset),
+                "rng_state": epoch_rng_state,
+            },
+        }
 
     model.train()
     train_model.train()
-    train_iter = iter(train_loader)  # build_dataloader guarantees >= 1 full batch
+    train_iter = start_train_epoch()
     last_train_loss = last_val_loss = last_val_bpb = float("nan")
     total_tokens = 0
     skipped_updates = 0  # fp16 only: updates GradScaler skipped for inf/nan grads
@@ -963,9 +1032,15 @@ def train(
             try:
                 x, y = next(train_iter)
             except StopIteration:
-                # Recover cleanly at end of epoch: reshuffle and continue.
-                train_iter = iter(train_loader)
+                # End of epoch: the next permutation is drawn from the run RNG,
+                # exactly as the run this one continues would have drawn it.
+                epoch_index += 1
+                epoch_skip = 0
+                train_loader._batches.sampler = train_sampler
+                epoch_rng_state = None
+                train_iter = start_train_epoch()
                 x, y = next(train_iter)
+            epoch_skip += x.size(0)
             x, y = x.to(device), y.to(device)
             total_tokens += x.numel()  # actual batch tokens, not batch_size * context
             # nullcontext when --amp off, so the fp32 path is the pre-AMP code.

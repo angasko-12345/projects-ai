@@ -1,5 +1,9 @@
 # SFT v4 experiment proposal
 
+> **Superseded (2026-12-10).** Historical V4-era proposal (2026-11-21), predating the
+> V6/Phase 12 pipeline. Current sources: `SMF_DATASET_POLICY_V1.md`, `DATASET_INVENTORY.md`,
+> `PROJECT_STATUS.md`. Kept for the record.
+
 Date: 2026-11-21. No GPU job or kernel push is proposed or authorized.
 
 ## Objective

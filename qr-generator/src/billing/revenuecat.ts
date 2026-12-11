@@ -35,16 +35,31 @@ const KIND_ORDER: Record<PurchaseKind, number> = { monthly: 0, yearly: 1, lifeti
 
 function kindOf(pkg: PurchasesPackage): PurchaseKind {
   const product = pkg.product;
+  // The store product is authoritative: RevenueCat package types are dashboard
+  // configuration and can disagree with what Google Play actually sells, e.g.
+  // a monthly subscription placed in a LIFETIME package.
   if (
-    pkg.packageType === PACKAGE_TYPE.LIFETIME ||
-    product.productCategory === PRODUCT_CATEGORY.NON_SUBSCRIPTION
+    product.productCategory === PRODUCT_CATEGORY.NON_SUBSCRIPTION ||
+    (pkg.packageType === PACKAGE_TYPE.LIFETIME &&
+      product.productCategory !== PRODUCT_CATEGORY.SUBSCRIPTION)
   ) {
     return 'lifetime';
   }
-  if (pkg.packageType === PACKAGE_TYPE.MONTHLY || product.subscriptionPeriod === 'P1M') {
+  if (product.subscriptionPeriod === 'P1M') {
     return 'monthly';
   }
-  if (pkg.packageType === PACKAGE_TYPE.ANNUAL || product.subscriptionPeriod === 'P1Y') {
+  if (product.subscriptionPeriod === 'P1Y') {
+    return 'yearly';
+  }
+  if (product.subscriptionPeriod) {
+    return 'other';
+  }
+  // No store period to classify by: fall back to the package type, which is
+  // only a hint when the product itself says nothing.
+  if (pkg.packageType === PACKAGE_TYPE.MONTHLY) {
+    return 'monthly';
+  }
+  if (pkg.packageType === PACKAGE_TYPE.ANNUAL) {
     return 'yearly';
   }
   return 'other';
@@ -134,7 +149,8 @@ export class RevenueCatBillingProvider implements BillingProvider {
     }
     const options = offering.availablePackages.map((pkg): PurchaseOption => {
       const kind = kindOf(pkg);
-      const isOneTime = pkg.product.productCategory === PRODUCT_CATEGORY.NON_SUBSCRIPTION;
+      // Keep the disclosure consistent with the classification above.
+      const isOneTime = kind === 'lifetime';
       return {
         packageId: pkg.identifier,
         productId: pkg.product.identifier,

@@ -1,0 +1,2 @@
+# Training checkpoint written by tiny_llm.py (torch.save -> tiny_llm.pt).
+*.pt

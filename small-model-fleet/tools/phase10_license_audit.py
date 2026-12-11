@@ -21,7 +21,6 @@ Nothing is deleted or overwritten. No network, no downloads, no training.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import sys
@@ -41,14 +40,6 @@ paths = smf_paths
 paths.configure_local_env()
 
 import smf_license as LIC  # noqa: E402
-
-
-def _shasum(path: str) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def _cache_scan(ds_id: str, data_cache: str, scan: bool) -> dict:
@@ -87,8 +78,6 @@ def main() -> int:
     args = ap.parse_args()
 
     out_dir = args.out or paths.temp_path("phase-10-license-integrity")
-    if "phase-10" not in os.path.basename(os.path.abspath(out_dir)) and not out_dir:
-        raise SystemExit("--out must point into the phase-10-license-integrity directory")
 
     decisions = LIC.load_decisions()
     catalog = LIC.load_catalog()

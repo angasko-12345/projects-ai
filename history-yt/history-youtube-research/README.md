@@ -28,7 +28,7 @@ See `SCOPE.md` for tooling notes and constraints.
 - `data/video_selection.md` — how the Phase 2 sample was chosen
 - `data/video_candidates.json` — 63 candidate rows before reconciliation
 - `evidence/` — raw JSON/txt extracted from YouTube on 2026-11-05
-- `screenshots/` — channel grid screenshots and video frames
+- `screenshots/` — removed from version control (22 PNG screenshots and video frames; deleted 2026-12-10, no history rewrite)
 - `scripts/` — extraction and normalization scripts (PowerShell + Node-less eval JS)
 
 ## Evidence labels

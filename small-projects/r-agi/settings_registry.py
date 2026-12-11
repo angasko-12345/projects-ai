@@ -134,14 +134,6 @@ SETTINGS: Final[tuple[Setting, ...]] = (
         clients=("desktop", "web"),
     ),
     Setting(
-        key="active_document_id",
-        label="Active document",
-        description="The document the transcript attaches questions to. Set by opening a document.",
-        section="Internal",
-        control="none",
-        clients=(),
-    ),
-    Setting(
         key="feature.router",
         label="Router",
         description="Structural dispatch in this build: there is no second path to fall back to.",

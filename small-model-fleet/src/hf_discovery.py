@@ -234,8 +234,6 @@ def catalog_row(ds_id: str, search_row: dict | None = None, first_rows: int = 5)
     hints = trajectory_hints(dataset_first_rows(ds_id, first_rows))
     # compute a rough rank score
     size = size_hint(row)
-    if meta.get("cardData") or meta.get("downloads"):
-        pass
     row_out = {
         "id": ds_id,
         "revision": meta.get("sha") or (row.get("sha") if row else None),

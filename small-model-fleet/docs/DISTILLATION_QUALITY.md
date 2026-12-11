@@ -1,5 +1,9 @@
 # Distillation quality system (Phase 8)
 
+> **Superseded as current guidance (2026-12-10).** Historical Phase 8 design. Current data
+> policy: `SMF_DATASET_POLICY_V1.md`. The verification executor (`tools/sandbox`) remains a
+> design, not an implemented tool.
+
 Generated 2026-11-22.
 
 ## Trajectory scoring — `smf_data_v5.quality_score_trajectory(rec)`
@@ -38,7 +42,8 @@ Investigate for each accepted trajectory:
   namespace that the student already handles (from its current eval per-category
   profile),
 - and a **difficulty-balanced subset selection**: pick the N highest-value trajectories
-  covering the required behavioral buckets (per `BEHAVIOR_COVERAGE.md`) while
+  covering the required behavioral buckets (per `BEHAVIOR_COVERAGE.md`, a Phase 8
+  working-tree artifact not tracked in this repository) while
   prioritizing medium-difficulty ones.
 
 Compare plans in `DATASET_MIXING_STUDY.md`; final mixtures select from:

@@ -1,5 +1,9 @@
 # SFT v4 data quality report
 
+> **Superseded (2026-12-10).** Historical V4-era measurement (2026-11-21) of the xLAM+Hermes
+> build only. Current corpus quality evidence: `SMF_PHASE12_QUALITY_AUDIT.md` and
+> `DATASET_INVENTORY.md`. Kept for the record.
+
 Date: 2026-11-21. Live V4 build against the real pinned xLAM and Hermes blobs in
 `D:\tmp\small-model-fleet\data-cache`.
 

@@ -412,7 +412,9 @@ class ControllerIntegrationTests(_TempCase):
         seeded.close()
         return wf_id, state_path
 
-    def _run_controller(self, wf_id, state_path, *, ready, mutate, cancel=False):
+    def _run_controller(
+        self, wf_id, state_path, *, ready, mutate, cancel=False, confirm_copy_back=False
+    ):
         import agentops.gui_controller as gc
 
         self.write("base.txt", "base\n") if not (self.root / "base.txt").exists() else None
@@ -442,7 +444,13 @@ class ControllerIntegrationTests(_TempCase):
             patch("agentops.gui_controller.create_sandbox", side_effect=_create),
         ):
             engine_cls.return_value.degradation = MagicMock()
-            controller._run_task_operation("task", self.root, cancel_event, events.append)
+            controller._run_task_operation(
+                "task",
+                self.root,
+                cancel_event,
+                events.append,
+                confirm_copy_back=confirm_copy_back,
+            )
         return controller, events, sandboxes
 
     def test_ready_pending_then_confirm_copy_back(self):
@@ -504,6 +512,33 @@ class ControllerIntegrationTests(_TempCase):
         self.assertFalse(sandboxes[0].sandbox_dir.exists())
         self.assertEqual(load_sandbox_registry(self.root), [])
         self.assertEqual((self.root / "base.txt").read_text(), "base\n")
+
+    def test_refused_copy_back_preserves_the_sandbox_for_inspection(self):
+        self.write("base.txt", "base\n")
+        wf_id, state_path = self._seed(
+            [
+                ("implementation", TaskStatus.PASSED, False),
+                ("verification", TaskStatus.PASSED, True),
+                ("review", TaskStatus.PASSED, False),
+            ]
+        )
+
+        def mutate(path: Path):
+            (path / "base.txt").write_text("sandbox change\n")
+            # The user edits the same file in the target after the snapshot,
+            # so copy-back refuses it.
+            (self.root / "base.txt").write_text("user edit\n")
+
+        _controller, events, sandboxes = self._run_controller(
+            wf_id, state_path, ready=True, mutate=mutate, confirm_copy_back=True
+        )
+        final = [event for event in events if event.get("kind") == "workflow-result"][-1]
+        self.assertEqual(final["copy_back_result"]["refused_files"], ["base.txt"])
+        self.assertEqual((self.root / "base.txt").read_text(), "user edit\n")
+        self.assertTrue(
+            sandboxes[0].sandbox_dir.is_dir(),
+            "a refused copy-back must keep the sandbox for inspection",
+        )
 
     def test_cancelled_run_cleans_up_sandbox(self):
         self.write("base.txt", "base\n")
@@ -603,6 +638,62 @@ class RecoverySweepTests(_TempCase):
         removed = sweep_sandboxes(self.root, terminal_workflow_ids={"wf-x"})
         self.assertEqual(len(removed), 1)
         self.assertFalse(sandbox.sandbox_dir.exists())
+
+
+class SweepPaginationTests(_TempCase):
+    """The sweep must see every terminal workflow, not the newest 50/status."""
+
+    def test_sweep_sees_terminal_workflows_beyond_the_first_page(self):
+        state = StateStore(self.root / ".agentops" / "state.sqlite")
+        try:
+            workflow_ids = []
+            for index in range(55):
+                workflow_id = state.create_workflow(f"finished {index}")
+                implementation = state.add_task(Task("work", "implementation", workflow_id))
+                implementation.status = TaskStatus.PASSED
+                state.update_task(implementation)
+                # A terminal (PASSED) header now requires the READY contract,
+                # so seed a real verification + review pair rather than
+                # relying on "every task passed".
+                verification = state.add_task(Task("verify", "verification", workflow_id))
+                verification.status = TaskStatus.PASSED
+                verification.verified = True
+                verification.verification_run_id = f"run-{index}"
+                verification.result = "verification transcript"
+                state.update_task(verification)
+                review = state.add_task(Task("review", "review", workflow_id))
+                review.status = TaskStatus.PASSED
+                state.update_task(review)
+                self.assertEqual(
+                    state.refresh_workflow_status(workflow_id), TaskStatus.PASSED
+                )
+                workflow_ids.append(workflow_id)
+            containers = []
+            records = []
+            for index, workflow_id in enumerate(workflow_ids):
+                container = self.root / ".agentops" / "sandboxes" / f"box-{index}"
+                container.mkdir(parents=True)
+                (container / "workspace.txt").write_text("x", encoding="utf-8")
+                containers.append(container)
+                records.append(
+                    {
+                        "id": f"box-{index}",
+                        "workflow_id": workflow_id,
+                        "sandbox_path": str(container),
+                    }
+                )
+            (self.root / ".agentops" / "sandboxes.json").write_text(
+                json.dumps(records), encoding="utf-8"
+            )
+            sweep_sandboxes(self.root, state=state)
+        finally:
+            state.close()
+        remaining = [container for container in containers if container.exists()]
+        self.assertEqual(
+            remaining,
+            [],
+            f"{len(remaining)} sandbox(es) of terminal workflows were not swept",
+        )
 
 
 @unittest.skipUnless(HAS_GIT, "git is not installed")

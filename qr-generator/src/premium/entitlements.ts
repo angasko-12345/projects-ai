@@ -27,6 +27,13 @@ export function canSaveCode(isPremium: boolean, currentCount: number): boolean {
   return isPremium || currentCount < FREE_SAVED_CODE_LIMIT;
 }
 
+// History is premium-only in the Library, so free users (including anyone
+// whose entitlement lapsed) must not record entries they cannot open. Stored
+// entries from an earlier premium period are kept until the user clears them.
+export function canRecordHistory(isPremium: boolean): boolean {
+  return isPremium;
+}
+
 // Free users render with the default appearance; their stored preferences
 // stay untouched and take effect once premium is active.
 export function effectiveAppearance(isPremium: boolean, appearance: QrAppearance): QrAppearance {

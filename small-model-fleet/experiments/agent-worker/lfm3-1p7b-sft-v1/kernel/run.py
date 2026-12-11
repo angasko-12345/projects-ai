@@ -347,7 +347,7 @@ if pilot_adapter:
 # evaluation that is the point of the experiment.
 pilot_val = pilot_log.get("val_loss_after_pilot")
 pilot_gate = {"pre_val_loss": pre_loss, "pilot_val_loss": pilot_val,
-              "passed": False, "reason": "pilot run failed"}
+              "passed": False, "reason": None}
 if pilot_log["failed"]:
     # v1's gate reason was None because only the success path set it, so the
     # stage D log said "pilot gate blocked full training: None". Carry the real
@@ -363,6 +363,11 @@ elif float(pilot_val) > pre_loss * 1.10:
                             f"({pre_loss:.4f} -> {float(pilot_val):.4f})")
 else:
     pilot_gate["passed"] = True
+    # A passing gate used to keep the "pilot run failed" initialisation string,
+    # so stage_c_pilot.json said the pilot failed while passed was true. Derive
+    # the reason from the decision instead.
+    pilot_gate["reason"] = (f"pilot passed: validation loss did not rise >10% "
+                            f"({pre_loss:.4f} -> {float(pilot_val):.4f})")
 pilot_log["gate"] = pilot_gate
 K.save(OUT, "stage_c_pilot.json", pilot_log)
 print("pilot gate:", json.dumps(pilot_gate))
@@ -370,15 +375,23 @@ print("pilot gate:", json.dumps(pilot_gate))
 if pilot_gate["passed"]:
     steps_per_epoch = max(1, len(train_tok) // (CONFIG["per_device_batch"] * CONFIG["grad_accum"]))
     target_steps = min(CONFIG["max_steps_cap"], steps_per_epoch * CONFIG["target_epochs"])
-    est_secs = target_steps * pilot_log["sec_per_step"]
+    pilot_steps_done = int(pilot_log.get("pilot_steps") or CONFIG["pilot_steps"])
+    # Stage C trained this same adapter in place, so its steps are already part
+    # of the configured epoch budget. Stage D runs only the remainder; otherwise
+    # total exposure is pilot_steps + target_steps (2.31 epochs, not 2.0).
+    remaining_target_steps = max(1, target_steps - pilot_steps_done)
+    est_secs = remaining_target_steps * pilot_log["sec_per_step"]
     remaining_budget_s = CONFIG["time_budget_min"] * 60 - (time.time() - RUN_START)
     # 0.65 leaves room for the post-training eval, which is the whole point of the run
     budget_steps = int(remaining_budget_s * 0.65 / max(pilot_log["sec_per_step"], 0.05))
-    full_steps = int(min(target_steps, max(40, budget_steps)))
+    full_steps = int(min(remaining_target_steps, max(40, budget_steps)))
     print(f"\n### STAGE D: full run  steps_per_epoch={steps_per_epoch} target={target_steps} "
+          f"pilot={pilot_steps_done} remaining_target={remaining_target_steps} "
           f"est={est_secs/60:.1f}min budget_steps={budget_steps} chosen={full_steps}")
     if budget_steps < 40:
         train_log = {"failed": False, "skipped": True,
+                     "pilot_steps": pilot_steps_done,
+                     "effective_steps": pilot_steps_done,
                      "reason": f"only {remaining_budget_s/60:.0f} min left, too few steps to be worth it"}
         print("skipping stage D:", train_log["reason"])
     else:
@@ -394,6 +407,10 @@ if pilot_gate["passed"]:
                 "failed": False,
                 "full_steps": full_steps,
                 "steps_per_epoch": steps_per_epoch,
+                "target_steps": target_steps,
+                "pilot_steps": pilot_steps_done,
+                "effective_steps": pilot_steps_done + full_steps,
+                "effective_epochs": round((pilot_steps_done + full_steps) / steps_per_epoch, 3),
                 "full_secs": round(full_secs, 1),
                 "peak_vram_gb": round(torch.cuda.max_memory_allocated() / 1e9, 2),
                 "val_loss_pre": pre_loss,
@@ -404,7 +421,9 @@ if pilot_gate["passed"]:
                 "effective_batch": CONFIG["per_device_batch"] * CONFIG["grad_accum"],
             }
         except Exception:
-            train_log = {"failed": True, "error": traceback.format_exc()[-3000:], "chosen_steps": full_steps}
+            train_log = {"failed": True, "error": traceback.format_exc()[-3000:], "chosen_steps": full_steps,
+                         "pilot_steps": pilot_steps_done,
+                         "planned_effective_steps": pilot_steps_done + full_steps}
             traceback.print_exc()
             # whatever the last checkpoint wrote is still evaluable
             ckpts = sorted(glob.glob(f"{OUT}/full_ckpt/checkpoint-*"), key=lambda p: int(p.rsplit("-", 1)[-1]))

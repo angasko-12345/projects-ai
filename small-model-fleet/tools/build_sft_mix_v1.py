@@ -87,13 +87,6 @@ def _near_key(rec: dict) -> str:
     return hashlib.sha256(_norm(rendered).encode("utf-8")).hexdigest()
 
 
-def _clean(rec: dict) -> list[str]:
-    """Structural re-validation shared by every source."""
-    problems = V7.validate_record_v7(rec, allow_action_only_terminal=False)
-    hard = [p for p in problems if p != "multi_call_assistant"]
-    return hard
-
-
 def load_phase12(source: str) -> list[dict]:
     out = []
     with open(PHASE12, encoding="utf-8") as fh:
@@ -338,15 +331,17 @@ def main() -> int:
                 window_rejections.append({**rej, "split": split})
             for ex in examples:
                 sink.append(ex)
-                pt = ex.get("n_prompt_tokens")
-                ct = ex.get("n_completion_tokens")
+                # window_record_v7 emits prompt_tokens/completion_tokens/total_tokens,
+                # prompt_messages and target_message (not n_*_tokens or messages).
+                pt = ex.get("prompt_tokens")
+                ct = ex.get("completion_tokens")
                 if isinstance(pt, int):
                     token_lengths["prompt"].append(pt)
                 if isinstance(ct, int):
                     token_lengths["completion"].append(ct)
                 if isinstance(pt, int) and isinstance(ct, int):
                     token_lengths["total"].append(pt + ct)
-                for m in ex.get("messages") or []:
+                for m in [*(ex.get("prompt_messages") or []), ex.get("target_message") or {}]:
                     for c in m.get("tool_calls") or []:
                         nm = c.get("name") or c.get("function", {}).get("name")
                         if nm:

@@ -11,7 +11,6 @@ from .research import load_sources
 from .scenes import load_manifest
 from .state import GateError, PipelineError
 
-YOUTUBE_DOCS_URL = "https://developers.google.com/youtube/v3/docs/videos/insert"
 UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=multipart&part=snippet,status"
 
 
@@ -74,16 +73,6 @@ class RealYouTubeClient(YouTubeClient):
             return resp.json()["id"]
         except (KeyError, TypeError, ValueError) as exc:
             raise PipelineError(f"unexpected YouTube response: {exc}") from exc
-
-
-def check_synthetic_field(timeout=15):
-    """Check the official docs for containsSyntheticMedia; False on failure (no crash)."""
-    try:
-        resp = requests.get(YOUTUBE_DOCS_URL, timeout=timeout)
-        resp.raise_for_status()
-        return "containsSyntheticMedia" in resp.text
-    except Exception:  # noqa: BLE001 - best-effort docs probe must not crash
-        return False
 
 
 def build_body(cfg, title, description):
