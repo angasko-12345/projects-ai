@@ -12,6 +12,7 @@ import os
 import sys
 from typing import Any
 
+from .constants import PATCH_DIFF_MAX_CHARS
 from .store import BridgeStore
 
 SERVER_VERSION = "0.1.0"
@@ -160,7 +161,7 @@ TOOLS: list[dict[str, Any]] = [
                 "conversation_id": _int_prop("Conversation id"),
                 "sender": _str_prop("Sender agent name"),
                 "title": _str_prop("Patch title"),
-                "diff": _str_prop("Unified diff text (max 60000 chars)"),
+                "diff": _str_prop(f"Unified diff text (max {PATCH_DIFF_MAX_CHARS} chars)"),
             },
             ["conversation_id", "sender", "title", "diff"],
         ),
@@ -264,8 +265,8 @@ def _call_tool(name: str, arguments: dict[str, Any], store: BridgeStore) -> Any:
         return {"conversations": store.list_conversations(status=arguments.get("status"))}
     if name == "bridge_propose_patch":
         diff = str(arguments.get("diff") or "")
-        if len(diff) > 60000:
-            raise ValueError("diff exceeds 60000 character limit")
+        if len(diff) > PATCH_DIFF_MAX_CHARS:
+            raise ValueError(f"diff exceeds {PATCH_DIFF_MAX_CHARS} character limit")
         return store.propose_patch(
             int(arguments["conversation_id"]),
             str(arguments.get("sender") or ""),

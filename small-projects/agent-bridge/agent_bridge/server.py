@@ -11,9 +11,7 @@ from __future__ import annotations
 import hmac
 import json
 import logging
-import mimetypes
 import os
-import queue
 import secrets
 import sqlite3
 import sys
@@ -25,8 +23,25 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import channels, gitctx, launcher, site_catalog
 from .compat import apply_batch
-from .constants import DEFAULT_MAX_TURNS, DEFAULT_SERVER_PORT, MAX_TURNS, MIN_TURNS
-from .events import get_event_bus
+from .constants import (
+    DEFAULT_MAX_TURNS,
+    DEFAULT_SERVER_PORT,
+    GIT_DIFF_DEFAULT_MAX_CHARS,
+    MAX_BODY_BYTES,
+    MAX_TURNS,
+    MIN_TURNS,
+    PATCH_DIFF_MAX_CHARS,
+)
+from .http_events import (
+    ApiError,
+    SECURITY_HEADERS,
+    _event_for_mutation as _event_for_mutation,
+    handle_events,
+    handle_pairing_arm,
+    handle_pairing_redeem,
+    publish_mutation_event,
+)
+from .http_static import serve_file, serve_static
 from .launcher import launch_agent_session, read_session_output, stop_session
 from .store import BridgeStore
 
@@ -35,51 +50,7 @@ logger = logging.getLogger(__name__)
 TOKEN_HEADER = "X-Agent-Bridge-Token"
 COOKIE_NAME = "agent_bridge_session"
 STATIC_ROOT = Path(__file__).resolve().parent / "static"
-MAX_BODY_BYTES = 1_000_000
-PAIRING_TTL_SECONDS = 120
-PAIRING_FAILURE_WINDOW_SECONDS = 60
-PAIRING_MAX_FAILURES = 5
-PAIRING_BLOCK_SECONDS = 60
 LOOPBACK_HOSTNAMES: frozenset[str] = frozenset({"127.0.0.1", "localhost", "::1"})
-
-CSP = (
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-    "img-src 'self' data:; font-src 'self'; connect-src 'self'; "
-    "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-)
-SECURITY_HEADERS: tuple[tuple[str, str], ...] = (
-    ("Content-Security-Policy", CSP),
-    ("X-Frame-Options", "DENY"),
-    ("Cross-Origin-Opener-Policy", "same-origin"),
-    ("Cross-Origin-Resource-Policy", "same-origin"),
-    ("X-Content-Type-Options", "nosniff"),
-    ("Referrer-Policy", "no-referrer"),
-    ("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()"),
-)
-
-INDEX_FALLBACK = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>agent-bridge</title>
-<style>
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center;
-         font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }
-  main { max-width: 40rem; padding: 2rem; }
-</style></head>
-<body><main>
-  <h1>agent-bridge is running</h1>
-  <p>The API is live at <code>/api/health</code>. The web client has not been
-  placed in the static directory yet.</p>
-</main></body></html>
-"""
-
-
-class ApiError(Exception):
-    def __init__(self, status: int, message: str) -> None:
-        super().__init__(message)
-        self.status = int(status)
-        self.message = message
-
 
 def _read_token_file(path: Path) -> str | None:
     try:
@@ -265,82 +236,6 @@ def _opt_int(value: object) -> int | None:
         except ValueError as exc:
             raise ApiError(400, "Expected a number.") from exc
     raise ApiError(400, "Expected a number.")
-
-
-def _safe_int(value: object) -> int | None:
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, str):
-        text = value.strip()
-        if text.lstrip("-").isdigit():
-            return int(text)
-    return None
-
-
-def _event_for_mutation(method: str, path: str, body: object) -> tuple[str, dict] | None:
-    """Map a successful mutating call to its live-update event kind.
-
-    Data carries ids only, never bodies or tokens. Returns None for
-    read-style POST routes such as message poll and wait.
-    """
-    if method not in ("POST", "PUT", "PATCH"):
-        return None
-    parts = [part for part in path.strip("/").split("/") if part]
-    if len(parts) < 2 or parts[0] != "api":
-        return None
-    head = parts[1:]
-    payload: dict = body if isinstance(body, dict) else {}
-
-    def identified(key: str, segment: str | None, body_value: object) -> dict:
-        value = _safe_int(segment) if segment is not None else None
-        if value is None:
-            value = _safe_int(body_value)
-        return {key: value} if value is not None else {}
-
-    if head[0] == "conversations":
-        if len(head) == 3 and head[2] == "messages":
-            data = identified("conversation_id", head[1], payload.get("conversation_id"))
-            message_id = _safe_int(payload.get("id"))
-            if message_id is not None:
-                data["message_id"] = message_id
-            return "message", data
-        segment = head[1] if len(head) == 3 else None
-        return "conversation", identified("conversation_id", segment, payload.get("id"))
-    if head[0] == "relay":
-        data: dict = {}
-        if len(head) == 3 and head[2] == "decide":
-            data = identified("message_id", head[1], None)
-        return "relay", data
-    if head[0] == "approvals":
-        segment = head[1] if len(head) == 3 else None
-        return "approval", identified("approval_id", segment, payload.get("id"))
-    if head[0] == "agents" or head == ["tabs", "register"]:
-        name_value = payload.get("name") or payload.get("participant_id")
-        if not name_value and len(head) == 3 and head[0] == "agents":
-            name_value = unquote(head[1])
-        data = {"agent": str(name_value)} if name_value else {}
-        return "agent", data
-    if head[0] == "tasks":
-        segment = head[1] if len(head) == 3 else None
-        return "task", identified("task_id", segment, payload.get("id"))
-    if head == ["remote", "settings"]:
-        return "remote", {}
-    if len(head) == 3 and head[:2] == ["remote", "tunnel"] and head[2] in ("start", "stop"):
-        return "tunnel", {"action": head[2]}
-    if len(head) == 3 and head[0] == "channels" and head[2] == "send":
-        message = payload.get("message")
-        if isinstance(message, dict):
-            data = identified("conversation_id", None, message.get("conversation_id"))
-            message_id = _safe_int(message.get("id"))
-            if message_id is not None:
-                data["message_id"] = message_id
-            return "message", data
-        approval = payload.get("approval")
-        if isinstance(approval, dict):
-            return "approval", identified("approval_id", None, approval.get("id"))
-    return None
 
 
 def _int_field(payload: dict, name: str, default: int) -> int:
@@ -624,158 +519,18 @@ class Handler(BaseHTTPRequestHandler):
     # -- pairing -------------------------------------------------------------
 
     def _pairing_arm_endpoint(self, method: str) -> None:
-        if method != "POST":
-            self._json(405, {"error": "Method not allowed."})
-            return
-        cookie_ok, header_ok = self._auth_flags()
-        if cookie_ok:
-            pass
-        elif header_ok:
-            # Header-only callers may not arm pairing: arming reveals a code
-            # that exchanges for the token, so cookie (GUI) proof is required.
-            self._json(403, {"error": "This endpoint requires the session cookie."})
-            return
-        else:
-            self._json(401, {"error": "Missing or wrong bridge token."})
-            return
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            length = 0
-        if length > 0:
-            try:
-                self._read_json()
-            except ApiError as exc:
-                self._json(exc.status, {"error": exc.message})
-                return
-        server = self.server
-        now = time.time()
-        code = secrets.token_urlsafe(24)
-        with server.pairing_lock:
-            expired = [value for value, expiry in server.pairing_codes.items() if expiry <= now]
-            for value in expired:
-                del server.pairing_codes[value]
-            # Single active code at a time: arming again replaces the old one.
-            server.pairing_codes.clear()
-            server.pairing_codes[code] = now + PAIRING_TTL_SECONDS
-        self._json(200, {"code": code, "expires_in": PAIRING_TTL_SECONDS})
+        handle_pairing_arm(self, method)
 
     def _pairing_redeem_endpoint(self, method: str) -> None:
-        """Exchange a one-time pairing code for the current bridge token.
-
-        No bridge auth is required because the extension has no token yet.
-        This is acceptable only because the server binds loopback only and
-        the code is short lived, single use, and rate limited per instance.
-        """
-        if method != "POST":
-            self._json(405, {"error": "Method not allowed."})
-            return
-        try:
-            payload = self._read_json()
-        except ApiError as exc:
-            self._json(exc.status, {"error": exc.message})
-            return
-        supplied = payload.get("code")
-        supplied_text = "" if supplied is None else str(supplied).strip()
-        server = self.server
-        now = time.time()
-        with server.pairing_lock:
-            # Prune failures outside the window; mutating in place keeps the
-            # pairing_failures / failures aliases pointing at one list.
-            cutoff = now - PAIRING_FAILURE_WINDOW_SECONDS
-            server.pairing_failures[:] = [
-                stamp for stamp in server.pairing_failures if stamp > cutoff
-            ]
-            if server.pairing_blocked_until > now or (
-                len(server.pairing_failures) >= PAIRING_MAX_FAILURES
-            ):
-                if server.pairing_blocked_until <= now:
-                    server.pairing_blocked_until = now + PAIRING_BLOCK_SECONDS
-                self._json(429, {"error": "too_many_pairing_attempts"})
-                return
-            expired = [value for value, expiry in server.pairing_codes.items() if expiry <= now]
-            for value in expired:
-                del server.pairing_codes[value]
-            matched: str | None = None
-            if supplied_text:
-                for value in list(server.pairing_codes):
-                    if hmac.compare_digest(supplied_text, value):
-                        matched = value
-                        break
-            if matched is not None:
-                del server.pairing_codes[matched]
-                server.pairing_failures.clear()
-                server.pairing_blocked_until = 0.0
-                token = server.token
-                self._json(200, {"token": token})
-                return
-            server.pairing_failures.append(now)
-            if len(server.pairing_failures) >= PAIRING_MAX_FAILURES:
-                server.pairing_blocked_until = now + PAIRING_BLOCK_SECONDS
-            self._json(401, {"error": "invalid_pairing_code"})
+        handle_pairing_redeem(self, method)
 
     # -- events --------------------------------------------------------------
 
     def _events_endpoint(self, method: str) -> None:
-        cookie_ok, header_ok = self._auth_flags()
-        if not (cookie_ok or header_ok):
-            self._json(401, {"error": "Missing or wrong bridge token."})
-            return
-        if method != "GET":
-            self._json(405, {"error": "Method not allowed."})
-            return
-        bus = get_event_bus()
-        event_queue = bus.subscribe()
-        try:
-            self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Connection", "keep-alive")
-            for name, value in SECURITY_HEADERS:
-                self.send_header(name, value)
-            self.end_headers()
-            hello = json.dumps({"type": "hello"}, ensure_ascii=False)
-            self.wfile.write(f"data: {hello}\n\n".encode())
-            self.wfile.flush()
-            while True:
-                if getattr(self.server, "_shutdown_event", None) is not None and (
-                    self.server._shutdown_event.is_set()
-                ):
-                    return
-                try:
-                    event = event_queue.get(timeout=5)
-                except queue.Empty:
-                    if getattr(self.server, "_shutdown_event", None) is not None and (
-                        self.server._shutdown_event.is_set()
-                    ):
-                        return
-                    self.wfile.write(b": ping\n\n")
-                    self.wfile.flush()
-                    continue
-                payload = json.dumps(event, ensure_ascii=False, default=str)
-                self.wfile.write(f"data: {payload}\n\n".encode())
-                self.wfile.flush()
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-            return
-        except OSError:
-            return
-        finally:
-            bus.unsubscribe(event_queue)
+        handle_events(self, method)
 
     def _publish_mutation_event(self, method: str, path: str, status: int, body: object) -> None:
-        """Publish a best-effort live-update event for a successful mutation.
-
-        Event data carries ids and counts only, never bodies or tokens.
-        Any failure here is swallowed so publishing can never break a reply.
-        """
-        try:
-            mapped = _event_for_mutation(method, path, body)
-            if mapped is None:
-                return
-            kind, data = mapped
-            get_event_bus().publish(kind, data)
-        except Exception:  # noqa: BLE001 - publishing is best effort
-            logger.debug("event publish failed for %s %s", method, path, exc_info=True)
+        publish_mutation_event(method, path, status, body)
 
     # -- auth ----------------------------------------------------------------
 
@@ -1461,7 +1216,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(400, "project_dir is required.")
             max_chars_raw = data.get("max_chars")
             if max_chars_raw is None:
-                max_chars = 20000
+                max_chars = GIT_DIFF_DEFAULT_MAX_CHARS
             elif isinstance(max_chars_raw, bool) or not isinstance(max_chars_raw, int):
                 raise ApiError(400, "max_chars must be an integer.")
             else:
@@ -1504,8 +1259,8 @@ class Handler(BaseHTTPRequestHandler):
                 )
             if not diff_value.strip():
                 raise ApiError(400, "Patch diff is required.")
-            if len(diff_value) > 60000:
-                raise ApiError(400, "Patch diff exceeds 60000 character limit.")
+            if len(diff_value) > PATCH_DIFF_MAX_CHARS:
+                raise ApiError(400, f"Patch diff exceeds {PATCH_DIFF_MAX_CHARS} character limit.")
             patch_title = title_value
             patch_diff = diff_value
             patch_sender = str(original.get("sender") or "")
@@ -1743,34 +1498,10 @@ class Handler(BaseHTTPRequestHandler):
     # -- static --------------------------------------------------------------
 
     def _static(self, path: str) -> None:
-        root = self.server.static_root
-        if path in ("/", "/index.html"):
-            index = root / "index.html"
-            if not index.is_file():
-                self._send(200, INDEX_FALLBACK.encode("utf-8"), "text/html; charset=utf-8")
-                return
-            self._serve_file(index)
-            return
-        if path.startswith("/static/"):
-            relative = path[len("/static/") :]
-            if not relative:
-                self._json(404, {"error": "Not found."})
-                return
-            candidate = (root / relative).resolve()
-            if not candidate.is_relative_to(root):
-                self._json(404, {"error": "Not found."})
-                return
-            if not candidate.is_file():
-                self._json(404, {"error": "Not found."})
-                return
-            self._serve_file(candidate)
-            return
-        self._json(404, {"error": "Not found."})
+        serve_static(self, path)
 
     def _serve_file(self, candidate: Path) -> None:
-        body = candidate.read_bytes()
-        content_type, _encoding = mimetypes.guess_type(candidate.name)
-        self._send(200, body, content_type or "application/octet-stream")
+        serve_file(self, candidate)
 
 
 def make_server(

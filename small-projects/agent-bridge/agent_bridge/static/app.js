@@ -399,11 +399,6 @@ async function checkHealth() {
   }
 }
 
-function requiredValue(input, label) {
-  void label;
-  return input.value.trim();
-}
-
 // Core keeps only the handlers no component owns: tab keyboard/click,
 // the identity field, and the health retry button. Everything else
 // (sidebar search/pair/hub, chat-stage auto/routing/roles, composer
@@ -682,7 +677,7 @@ export {
   make, clearNode, identity, idValue, formatTime, setNote, setFeedback, showFeedback,
   rebuildSelect, friendlyChannel, friendlySender, buildAgentLabelMap,
   participantLabel, conversationPairText, renderParticipantPills, setDot,
-  nextLoaderSeq, loaderIsCurrent, requiredValue,
+  nextLoaderSeq, loaderIsCurrent,
   loadTabData, loadTabDataOnce, activateTab, handleTabKeydown, checkHealth,
   bindEvents, refreshQuiet, handleLiveEvent, bootstrapSession, wireComponents, init,
   loadConversations, renderConversations, populateConversationSelects, populatePairSelects,

@@ -16,6 +16,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from .constants import REMOTE_TOKEN_TTL_SECONDS, SQLITE_BUSY_TIMEOUT_MS
+
 _V1_STATEMENTS: tuple[str, ...] = (
     """
 CREATE TABLE IF NOT EXISTS oauth_clients (
@@ -98,7 +100,7 @@ class RemoteStore:
             )
             self.connection.row_factory = sqlite3.Row
             self.connection.execute("PRAGMA foreign_keys = ON")
-            self.connection.execute("PRAGMA busy_timeout = 30000")
+            self.connection.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
             self.connection.execute("PRAGMA synchronous = NORMAL")
             if self._path_text != ":memory:":
                 self.connection.execute("PRAGMA journal_mode = WAL")
@@ -242,7 +244,7 @@ class RemoteStore:
     def create_token(
         self,
         client_id: str,
-        ttl_seconds: float = 28800,
+        ttl_seconds: float = REMOTE_TOKEN_TTL_SECONDS,
         scope: str | None = None,
     ) -> str:
         plaintext = secrets.token_urlsafe(32)
