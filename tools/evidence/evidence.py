@@ -48,8 +48,13 @@ PRODUCTS = (
     },
 )
 
-#: Deliberately not measured, and why. Recorded so the exclusion reads as a
-#: decision rather than an oversight.
+#: Products present in the repository that this generator does not measure,
+#: and why. Recorded so the exclusion reads as a decision rather than an
+#: oversight. An entry is either deliberately not measured by this generator
+#: because its runner is not unittest (pytest, a custom harness, or Node) --
+#: where covered, the reason names its workflow -- or a coverage gap: a
+#: unittest suite not yet wired into this generator, which must not be read
+#: as a pass.
 EXCLUSIONS = {
     "tiktok-slop-factory": (
         "Has a product AGENTS.md and an agreed command (pytest from "
@@ -60,6 +65,49 @@ EXCLUSIONS = {
         "in 2026-10-22), so exclusion is about runtime cost, not credentials. "
         "A keyless full run is wired into .github/workflows/"
         "tiktok-slop-factory.yml."
+    ),
+    "history-yt": (
+        "Pytest suite (python -m pytest tests -q from history-yt/); 4 media "
+        "tests require ffmpeg on PATH. This generator records unittest "
+        "summaries, so history-yt is deliberately not measured here. "
+        "Covered by .github/workflows/history-yt.yml."
+    ),
+    "youtube-niche-scan": (
+        "Pytest suite (python -m pytest tests -q from youtube-niche-scan/); "
+        "this generator records unittest summaries, so it is deliberately "
+        "not measured here. Covered by .github/workflows/"
+        "youtube-niche-scan.yml."
+    ),
+    "small-projects/r-agi": (
+        "Pytest suite (~896 tests; python -m pytest tests -q from "
+        "small-projects/r-agi/); this generator records unittest summaries, "
+        "so it is deliberately not measured here. Covered by "
+        ".github/workflows/r-agi.yml."
+    ),
+    "small-model-fleet": (
+        "Custom harness tools/run_local_tests.py (python "
+        "tools/run_local_tests.py from small-model-fleet/), not unittest; "
+        "this generator records unittest summaries, so it is deliberately "
+        "not measured here. Covered by .github/workflows/"
+        "small-model-fleet.yml."
+    ),
+    "small-projects/agent-bridge": (
+        "Coverage gap, not a pass: unittest suite (402 tests; python -m "
+        "unittest discover -s tests from small-projects/agent-bridge/) "
+        "with its own workflow (.github/workflows/agent-bridge.yml), but "
+        "not yet wired into this generator."
+    ),
+    "small-projects/privacy_audit_tool": (
+        "Coverage gap, not a pass: unittest suite (17 tests; python -m "
+        "unittest discover -s tests from small-projects/"
+        "privacy_audit_tool/), but not yet wired into this generator. Its "
+        "own workflow is .github/workflows/privacy-audit.yml."
+    ),
+    "qr-generator": (
+        "Deliberately not measured here: Node/Jest suite (201 tests) plus "
+        "typecheck/lint (npm test, npm run typecheck, and npm run lint "
+        "from qr-generator/); outside this Python-only generator. Covered "
+        "by .github/workflows/qr-generator.yml."
     ),
 }
 

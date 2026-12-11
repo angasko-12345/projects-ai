@@ -50,4 +50,3 @@ def expected_evidence(role: str) -> TaskEvidence:
     if role in ROLES_REQUIRING_PROCESS_ONLY:
         return TaskEvidence.PROCESS
     return TaskEvidence.PROCESS
-

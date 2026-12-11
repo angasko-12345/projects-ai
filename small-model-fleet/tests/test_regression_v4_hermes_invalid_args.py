@@ -5,8 +5,8 @@ an ``invalid_args`` rejection when a Hermes tool call fails ``validate_call``
 but does not ``continue``, so the same record is still assembled and returned
 in ``records``.  The module docstring promises the opposite ("fail-closed").
 
-EXPECTED TO FAIL until the product code is fixed: every check asserts the
-intended behaviour, not the current one.
+These checks pin behavior that the product code now implements; they fail
+if that behavior regresses.
 
 Standalone harness script (see tools/run_local_tests.py); no network, no GPU.
 """

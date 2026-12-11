@@ -664,9 +664,7 @@ class SweepPaginationTests(_TempCase):
                 review = state.add_task(Task("review", "review", workflow_id))
                 review.status = TaskStatus.PASSED
                 state.update_task(review)
-                self.assertEqual(
-                    state.refresh_workflow_status(workflow_id), TaskStatus.PASSED
-                )
+                self.assertEqual(state.refresh_workflow_status(workflow_id), TaskStatus.PASSED)
                 workflow_ids.append(workflow_id)
             containers = []
             records = []

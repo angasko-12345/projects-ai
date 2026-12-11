@@ -109,6 +109,15 @@ def test_a_decrease_in_a_lower_is_better_metric_is_not_a_regression() -> None:
     assert compare_to_baseline(results, baseline) == []
 
 
+def test_a_rise_in_logic_contradictions_is_a_regression() -> None:
+    baseline = {"metrics": {"logic": {"contradictions": 1}}}
+    regressed = [SuiteResult("logic", 10, metrics={"contradictions": 2})]
+    regressions = compare_to_baseline(regressed, baseline)
+    assert [entry["metric"] for entry in regressions] == ["contradictions"]
+    improved = [SuiteResult("logic", 10, metrics={"contradictions": 0})]
+    assert compare_to_baseline(improved, baseline) == []
+
+
 # -- a metric the baseline never recorded cannot pass silently --------------
 def test_a_metric_the_baseline_never_recorded_is_reported() -> None:
     results = [SuiteResult("knowledge", 10, metrics={"top1": 1.0, "leaks": 0})]
