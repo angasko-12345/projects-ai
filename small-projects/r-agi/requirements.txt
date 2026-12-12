@@ -4,7 +4,7 @@
 # Everything below runs locally and offline. No network calls, no model
 # weights, no AI APIs. The "reasoning" is rules, regexes and finite state.
 
-PySide6>=6.6,<7          # Desktop UI toolkit
+PySide6>=6.12.1,<7          # Desktop UI toolkit
 sympy>=1.14.0              # Symbolic mathematics
 matplotlib>=3.11.2          # Graph plotting (rendered locally to PNG)
 psutil>=7.2.2            # System diagnostics
