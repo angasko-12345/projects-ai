@@ -2,7 +2,7 @@
 
 > Canonical state for `D:\admin\code\projects`: shared repository state, product index, repository-level context, and pointers. Product detail lives in the project-specific memory files. `AGENTS.md` remains the instruction layer.
 >
-> Last verified: 2026-12-11. Previous `project.md` archived at `archive/2026-11-13-project-pre-resync.md` (SHA-256 `ec97e472c2908557b699e1bb04a4424676324c5d208cacdc0f347c9bf981fb32`).
+> Last verified: 2026-12-12. Previous `project.md` archived at `archive/2026-11-13-project-pre-resync.md` (SHA-256 `ec97e472c2908557b699e1bb04a4424676324c5d208cacdc0f347c9bf981fb32`).
 
 ## Repository state
 
@@ -26,6 +26,7 @@
 
 - 2026-12-10: `.agents/pending_tasks.md` reconciled against the working tree (completed rows removed) and stale canonical facts corrected here and in `architecture.md`/`roadmap.md` (tracked evidence date, retired Intercom target names, Tk-era roadmap line); the QR Dependabot count is marked unresolved. See the 2026-12-10 note in the queue.
 - 2026-12-11: Phase 1 hygiene correction: refreshed repository HEAD/evidence/worktree claims, added Agent Bridge to the product index, and removed stale kaggle-llm, shorts, and r-agi-divergence claims.
+- 2026-12-12: Phase 2 extractions: QR Generator and the Privacy Audit Tool were extracted standalone (to `D:\admin\code\qr-generator` and `D:\admin\code\privacy-audit-tool`, history preserved, no GitHub remote created yet) and removed from this monorepo; the tinyllm learning demos were archived to `archive/tinyllm-snapshot/`.
 
 ## Product index
 
@@ -38,12 +39,12 @@
 | Mini-LLM | GPT-style causal language model built from scratch. | Evidence; `mini-llm/` runbooks |
 | AI Token Tracker | Local multi-agent token/cost tracker. | Evidence; agent-scoped runbooks |
 | Agent Bridge | Loopback-only local bridge for messages, tasks, project context and approvals. | `small-projects/agent-bridge/AGENTS.md`; evidence |
-| QR Generator | Expo/React Native QR application; public beta distribution. | `#qr-generator` |
+| QR Generator | Expo/React Native QR application; extracted standalone 2026-12-12 at `D:\admin\code\qr-generator` (no GitHub remote yet); public beta distribution remains separate. | `#qr-generator` |
 | TikTok Slop Factory | Procedural vertical-video pipeline. | Evidence; `AGENTS.md` |
 | history-yt | Topic-to-private-upload YouTube history pipeline. | `history-yt.md` |
 | YouTube Niche Scan | Read-only YouTube API niche-research tool. | `side-workspaces.md#youtube-niche-scan` |
 | Ride a Noob | Roblox simulator; separate nested Git repository and Studio place. | `ride-a-noob.md` |
-| VeryTinyLLM | Small experimental language-model directory. | `side-workspaces.md#verytinyllm` |
+| VeryTinyLLM | Archived tinyllm snapshot at `archive\tinyllm-snapshot\verytinyllm` (2026-12-12). | `side-workspaces.md#verytinyllm`; `archive/tinyllm-snapshot/SNAPSHOT.md` |
 | R-AGI | Offline rule-based assistant with cited document Q&A; Python core + bridge + web/Qt clients. | `.agents/outputs/2026-12-06-engineering-audit.md` |
 | Small Model Fleet | Worker-model fleet research/training pipeline; script-style test harnesses run via `tools/run_local_tests.py`. | `.agents/outputs/2026-12-06-engineering-audit.md` |
 
@@ -51,12 +52,9 @@
 
 ## QR Generator
 
-- Source: `projects\qr-generator` (Expo/React Native).
-- Public distribution: `D:\admin\code\qr-generator-public`, branch `main`, HEAD `0b558ae`, equal to `origin/main`.
-- The tracked APK is dated 2026-10-09; QR work continues after that date, so the APK is not the current tree.
-- Dependabot posture is **unresolved**: a 2026-11-13 observation of `angasko-12345/projects-ai` recorded **8 high / 16 medium / 8 low** open (high-severity packages include `zod`, six `node-forge` advisories, and `filelock`), while `.agents/pending_tasks.md` records a 2026-10-25 check scoped to `qr-generator/package-lock.json` with 2 open advisories (both HIGH). Neither source is newer than 2026-11-13 - re-query GitHub before acting. This is a security report, not a remediation plan.
-- Prior dated snapshot: `qr-generator-npm-security-2026-10-17.md`. That file is evidence, not current status.
-- No QR code, dependency, or release change is authorized by this memory migration.
+- Extracted standalone 2026-12-12 to `D:\admin\code\qr-generator` (Expo/React Native; history preserved; no GitHub remote created yet). The monorepo copy is removed; QR work now happens in that standalone repository.
+- Public distribution: `D:\admin\code\qr-generator-public` — unchanged and separate from the extracted repository.
+- Prior dated snapshot: `qr-generator-npm-security-2026-10-17.md`. That file is historical evidence, not current status.
 
 ## Support directories
 
@@ -66,7 +64,7 @@
 | `tools\obsidian-sync` | Obsidian mirror tooling | Its post-commit hook is outside this operation and remains untouched. |
 | `archive` | Static utilities | HTML and quick scripts; not an active product. |
 | `agent-intercom-fix` | Agent Intercom patch/runbook | Historical fix materials; do not reinstall or reconfigure Intercom. |
-| `small-projects\privacy_audit_tool` | Small utility | Active; no dedicated memory. |
+| `D:\admin\code\privacy-audit-tool` | Small utility (standalone) | Extracted standalone 2026-12-12 with history preserved; no GitHub remote yet; no longer in this monorepo. |
 
 ## Memory pointers
 
@@ -87,7 +85,7 @@
 
 1. **history-yt:** continue the active refinement branch without disturbing the uncommitted tree; use `history-yt.md` for implementation detail and verification.
 2. **AgentOps:** use `architecture.md` and `roadmap.md`; do not treat old test counts or the old desktop description as current.
-3. **QR Generator:** review the current security posture separately; no dependency changes are part of memory work.
+3. **QR Generator:** the product now lives in the extracted standalone repository at `D:\admin\code\qr-generator`; review its current security posture there separately.
 4. **Ride a Noob:** the repository is only the Rojo foundation; Studio work is separate and has not been re-opened during this migration.
 
 ## Constraints

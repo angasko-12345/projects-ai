@@ -52,7 +52,7 @@ The script:
 never needs to enumerate the tree:
 
 ```bat
-git ls-files .agents tasks AGENTS.md pi_AGENTS.md agentops/AGENTS.md universal-game-agent/AGENTS.md small-projects/mini-llm/AGENTS.md ai-token-tracker/AGENTS.md qr-generator/AGENTS.md .github/copilot-instructions.md > tools\obsidian-sync\sync-filelist.txt
+git ls-files .agents tasks AGENTS.md pi_AGENTS.md agentops/AGENTS.md universal-game-agent/AGENTS.md small-projects/mini-llm/AGENTS.md ai-token-tracker/AGENTS.md .github/copilot-instructions.md > tools\obsidian-sync\sync-filelist.txt
 ```
 
 Regenerate it when agent-memory files are added, renamed, or removed.

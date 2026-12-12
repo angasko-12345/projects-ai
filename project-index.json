@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated": "2026-12-11",
+  "generated": "2026-12-12",
   "workspace_root": "D:/admin/code",
   "central_repository": "https://github.com/angasko-12345/projects-ai",
   "projects": [
@@ -18,21 +18,6 @@
       "documentation": ["agentops/README.md", "agentops/AGENTS.md"],
       "tests": "python -m unittest discover -s tests",
       "last_indexed": "2026-11-18"
-    },
-    {
-      "name": "QR Generator",
-      "slug": "qr-generator",
-      "description": "Android QR code maker for text, URLs, email, phone and Wi-Fi. On-device only, with PNG/SVG export, history, dark mode and an optional Google Play Pro tier.",
-      "status": "pre-release",
-      "category": "main-products",
-      "path": "qr-generator",
-      "github_url": "https://github.com/angasko-12345/projects-ai/tree/main/qr-generator",
-      "repository_type": "monorepo",
-      "technologies": ["Expo", "React Native", "TypeScript"],
-      "entry_points": ["npx expo start", "App.tsx"],
-      "documentation": ["qr-generator/README.md", "qr-generator/AGENTS.md"],
-      "tests": "npm test, npm run lint, npm run typecheck",
-      "last_indexed": "2026-12-10"
     },
     {
       "name": "AI Token Tracker",
@@ -142,32 +127,32 @@
     {
       "name": "verytinyllm",
       "slug": "verytinyllm",
-      "description": "Minimal character-level GPT-style model with a small sample corpus. A learning project, not a packaged product.",
-      "status": "experimental",
+      "description": "Minimal character-level GPT-style model with a small sample corpus. A learning project, not a packaged product. Archived in the tinyllm snapshot.",
+      "status": "archived",
       "category": "experiments",
-      "path": "small-projects/verytinyllm",
-      "github_url": "https://github.com/angasko-12345/projects-ai/tree/main/small-projects/verytinyllm",
+      "path": "archive/tinyllm-snapshot/verytinyllm",
+      "github_url": "https://github.com/angasko-12345/projects-ai/tree/main/archive/tinyllm-snapshot/verytinyllm",
       "repository_type": "monorepo",
       "technologies": ["Python", "PyTorch"],
       "entry_points": ["python tiny_llm.py"],
-      "documentation": ["small-projects/verytinyllm/README.md"],
+      "documentation": ["archive/tinyllm-snapshot/verytinyllm/README.md", "archive/tinyllm-snapshot/SNAPSHOT.md"],
       "tests": null,
-      "last_indexed": "2026-11-18"
+      "last_indexed": "2026-12-12"
     },
     {
       "name": "tinyllm (script)",
       "slug": "tinyllm",
-      "description": "Standalone single-file version of the from-scratch PyTorch language-model experiment, kept next to verytinyllm as the earlier self-contained form.",
-      "status": "experimental",
+      "description": "Standalone single-file version of the from-scratch PyTorch language-model experiment, archived alongside verytinyllm as the earlier self-contained form.",
+      "status": "archived",
       "category": "experiments",
-      "path": "small-projects/tinyllm.py",
-      "github_url": "https://github.com/angasko-12345/projects-ai/blob/main/small-projects/tinyllm.py",
+      "path": "archive/tinyllm-snapshot/tinyllm.py",
+      "github_url": "https://github.com/angasko-12345/projects-ai/blob/main/archive/tinyllm-snapshot/tinyllm.py",
       "repository_type": "monorepo",
       "technologies": ["Python", "PyTorch"],
       "entry_points": ["python tinyllm.py"],
-      "documentation": [],
+      "documentation": ["archive/tinyllm-snapshot/SNAPSHOT.md"],
       "tests": null,
-      "last_indexed": "2026-11-18"
+      "last_indexed": "2026-12-12"
     },
     {
       "name": "R-AGI",
@@ -198,21 +183,6 @@
       "documentation": ["small-projects/agent-bridge/README.md", "small-projects/agent-bridge/AGENTS.md"],
       "tests": "python -m unittest discover -s tests",
       "last_indexed": "2026-12-11"
-    },
-    {
-      "name": "Privacy Audit Tool",
-      "slug": "privacy-audit-tool",
-      "description": "Read-only local Windows tool that finds forgotten online accounts from Google Takeout mail exports, browser history and usernames. Deletes nothing; offline by default.",
-      "status": "active",
-      "category": "tools-utilities",
-      "path": "small-projects/privacy_audit_tool",
-      "github_url": "https://github.com/angasko-12345/projects-ai/tree/main/small-projects/privacy_audit_tool",
-      "repository_type": "monorepo",
-      "technologies": ["Python"],
-      "entry_points": ["run_audit.ps1", "privacy-audit"],
-      "documentation": ["small-projects/privacy_audit_tool/README.md", "small-projects/privacy_audit_tool/AGENTS.md"],
-      "tests": "python -m unittest discover -s tests",
-      "last_indexed": "2026-11-18"
     },
     {
       "name": "Evidence tooling",

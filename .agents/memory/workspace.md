@@ -2,7 +2,7 @@
 
 > Index of workspaces, repositories, projects, and support directories under `D:\admin\code`. This file owns paths, types, relationships, and pointers only. It does not own repository state or product status.
 >
-> Last verified: 2026-11-13.
+> Last verified: 2026-12-12.
 
 ## Workspace root
 
@@ -24,7 +24,6 @@
 | `projects\ai-token-tracker` | Python/SQLite product | Independent product in the main monorepo | `project.md#product-index`; evidence |
 | `projects\small-projects\agent-bridge` | Python stdlib/SQLite bridge | Independent product in the main monorepo | `project.md#product-index`; `small-projects/agent-bridge/AGENTS.md` |
 | `projects\small-model-fleet` | Python model-training research pipeline | Independent product in the main monorepo | `project.md#product-index` |
-| `projects\qr-generator` | Expo/React Native application | Product in the main monorepo; public distribution is a separate repository | `project.md#qr-generator` |
 | `projects\tiktok-slop-factory` | Python/FFmpeg video pipeline | Independent product in the main monorepo | `project.md#product-index`; evidence |
 | `projects\history-yt` | Python YouTube pipeline | Product in the main monorepo | `history-yt.md` |
 | `projects\rojo\ride-a-noob` | Roblox/Rojo project; nested Git repository | Separate project nested under the main monorepo | `ride-a-noob.md` |
@@ -34,14 +33,15 @@
 | Path | Type | Relationship | Authoritative memory |
 |---|---|---|---|
 | `projects\youtube-niche-scan` | Python standard-library research tool | Research artifact in the main monorepo; read-only YouTube API use | `side-workspaces.md#youtube-niche-scan` |
-| `projects\small-projects\verytinyllm` | Small Python experiment | Experimental directory in the main monorepo | `side-workspaces.md#verytinyllm` |
-| `projects\small-projects\privacy_audit_tool` | Small utility | Active utility in the main monorepo | `project.md#support-directories` |
+| `projects\archive\tinyllm-snapshot\verytinyllm` | Small Python experiment | Archived snapshot in `archive/tinyllm-snapshot/` (2026-12-12) | `side-workspaces.md#verytinyllm` |
 
 ## Related repositories
 
 | Path | Type | Relationship | Authoritative memory |
 |---|---|---|---|
 | `D:\admin\code\qr-generator-public` | Git repository | Public distribution repository for QR Generator | `project.md#qr-generator` |
+| `D:\admin\code\qr-generator` | Git repository | Standalone QR Generator repository extracted from the monorepo 2026-12-12 (history preserved; no GitHub remote yet) | `project.md#qr-generator` |
+| `D:\admin\code\privacy-audit-tool` | Git repository | Standalone Privacy Audit Tool extracted from the monorepo 2026-12-12 (history preserved; no GitHub remote yet) | `project.md#support-directories` |
 | `D:\admin\code\projects\rojo\ride-a-noob` | Git repository | Nested project repository; separate history from `projects` | `ride-a-noob.md` |
 
 ## Independent workspaces

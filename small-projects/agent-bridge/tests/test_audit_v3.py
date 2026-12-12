@@ -959,7 +959,9 @@ class OAuthScopeTests(unittest.TestCase):
         )
         self.assertEqual(remote.validate_token(scoped), "client-1")
         legacy = remote.create_token("client-2")
-        self.assertEqual(remote.validate_token_full(legacy), ("client-2", None))
+        self.assertEqual(
+            remote.validate_token_full(legacy), ("client-2", "readonly")
+        )
 
     def test_existing_access_tokens_table_gains_scope_column(self):
         root = _temp_dir(self)
@@ -1018,7 +1020,7 @@ class OAuthScopeTests(unittest.TestCase):
         self.assertFalse(allowed["result"]["isError"])
         self.assertEqual(len(store.list_messages(conv["id"])), 1)
 
-    def test_mcp_http_readonly_token_blocked_legacy_allowed(self):
+    def test_mcp_http_readonly_token_blocked_legacy_blocked(self):
         main_store = BridgeStore(":memory:")
         remote_store = RemoteStore(":memory:")
         self.addCleanup(main_store.close)
@@ -1088,8 +1090,9 @@ class OAuthScopeTests(unittest.TestCase):
             },
         )
         self.assertEqual(status, 200)
-        self.assertFalse(payload["result"]["isError"], payload)
-        self.assertEqual(len(main_store.list_messages(conv["id"])), 1)
+        self.assertTrue(payload["result"]["isError"], payload)
+        self.assertIn("scope readonly", payload["result"]["content"][0]["text"])
+        self.assertEqual(len(main_store.list_messages(conv["id"])), 0)
 
 
 class TunnelPumpTests(unittest.TestCase):

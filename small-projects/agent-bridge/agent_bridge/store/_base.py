@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import sqlite3
 import threading
@@ -370,6 +371,11 @@ class BridgeStoreBase:
             conversation["auto_relay"],
             conversation["auto_turns_used"],
             conversation["max_turns"],
+        )
+        conversation["auto_send"] = bool(
+            os.environ.get("AGENT_BRIDGE_BROWSER_AUTO_SEND") == "1"
+            and conversation["auto_relay"]
+            and conversation["auto_state"] == "on"
         )
         return conversation
 

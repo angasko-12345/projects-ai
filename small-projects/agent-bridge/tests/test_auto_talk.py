@@ -128,6 +128,36 @@ class AutoTalkStoreTests(unittest.TestCase):
         off = self.store.get_conversation(self.conversation["id"])
         self.assertEqual(off["auto_state"], "off")
 
+    def test_auto_send_defaults_off_without_env(self):
+        self._auto(auto_relay=True, max_turns=5)
+        with mock.patch.dict("os.environ", {}, clear=True):
+            conv = self.store.get_conversation(self.conversation["id"])
+            self.assertTrue(conv["auto_relay"])
+            self.assertEqual(conv["auto_state"], "on")
+            self.assertFalse(conv["auto_send"])
+        with mock.patch.dict(
+            "os.environ", {"AGENT_BRIDGE_BROWSER_AUTO_SEND": "yes"}, clear=True
+        ):
+            conv = self.store.get_conversation(self.conversation["id"])
+            self.assertFalse(conv["auto_send"])
+
+    def test_auto_send_on_requires_env_and_auto_relay_and_not_paused(self):
+        with mock.patch.dict(
+            "os.environ", {"AGENT_BRIDGE_BROWSER_AUTO_SEND": "1"}, clear=True
+        ):
+            off = self.store.get_conversation(self.conversation["id"])
+            self.assertFalse(off["auto_send"])
+
+            self._auto(auto_relay=True, max_turns=1)
+            on = self.store.get_conversation(self.conversation["id"])
+            self.assertEqual(on["auto_state"], "on")
+            self.assertTrue(on["auto_send"])
+
+            self._send(body="spend the one turn")
+            paused = self.store.get_conversation(self.conversation["id"])
+            self.assertEqual(paused["auto_state"], "paused")
+            self.assertFalse(paused["auto_send"])
+
     def test_conversation_auto_budget_reports_fields(self):
         self._auto(auto_relay=True, max_turns=4)
         self._send()

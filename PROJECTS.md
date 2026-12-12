@@ -1,7 +1,7 @@
 # Project catalog
 
 A verified map of the software projects in `D:\admin\code` and their GitHub homes.
-Generated 2026-11-18; last refreshed 2026-12-11. Machine-readable form: [`project-index.json`](project-index.json).
+Generated 2026-11-18; last refreshed 2026-12-12. Machine-readable form: [`project-index.json`](project-index.json).
 
 Status legend: **Active** (maintained, working), **Research** (measured experiments, not a product),
 **Experimental** (prototype or learning project), **Pre-release** (product heading to release),
@@ -19,17 +19,6 @@ Status legend: **Active** (maintained, working), **Research** (measured experime
 - **Entry points:** `python -m agentops`, `agentops-gui`
 - **Docs:** `agentops/README.md`, `agentops/AGENTS.md`
 - **Tests:** `python -m unittest discover -s tests` and `python tests/acceptance_test.py` from `agentops/` (CI workflow `agentops.yml`)
-
-### QR Generator
-
-- **Status:** Pre-release
-- **Purpose:** Android QR code maker for text, URLs, email, phone and Wi-Fi. On-device only, with PNG/SVG export, history, dark mode and an optional Google Play Pro tier.
-- **Stack:** Expo, React Native, TypeScript
-- **Directory:** `qr-generator/`
-- **GitHub:** monorepo copy at <https://github.com/angasko-12345/projects-ai/tree/main/qr-generator>; a separate public repository also exists at <https://github.com/angasko-12345/qr-generator> (see "Divergent copies" below)
-- **Entry points:** `npx expo start`, `App.tsx`
-- **Docs:** `qr-generator/README.md`, `qr-generator/AGENTS.md`
-- **Tests:** `npm test`, `npm run lint`, `npm run typecheck` (CI workflow `qr-generator.yml`)
 
 ### AI Token Tracker
 
@@ -112,26 +101,15 @@ Status legend: **Active** (maintained, working), **Research** (measured experime
 - **Docs:** `small-projects/mini-llm/README.md`, `AGENTS.md`
 - **Tests:** `python -m unittest discover -s tests` (CI workflow `mini-llm.yml`)
 
-### verytinyllm
+### tinyllm snapshot (archived)
 
-- **Status:** Experimental
-- **Purpose:** Minimal character-level GPT-style model (`tiny_llm.py`) with a small sample corpus. A learning project, not a packaged product.
+- **Status:** Archived
+- **Purpose:** Archived snapshot of the two near-duplicate character-level GPT learning demos formerly under `small-projects/`: the single-file `tinyllm.py` and the `verytinyllm/` directory. Untested learning demos, superseded by `mini-llm`.
 - **Stack:** Python, PyTorch
-- **Directory:** `small-projects/verytinyllm/`
-- **GitHub:** <https://github.com/angasko-12345/projects-ai/tree/main/small-projects/verytinyllm>
-- **Entry points:** `python tiny_llm.py`
-- **Docs:** `small-projects/verytinyllm/README.md`
-- **Tests:** none
-
-### tinyllm (script)
-
-- **Status:** Experimental
-- **Purpose:** Standalone single-file version of the same from-scratch PyTorch language-model experiment. Kept next to `verytinyllm/` because it is the earlier, self-contained form.
-- **Stack:** Python, PyTorch
-- **Directory:** `small-projects/tinyllm.py`
-- **GitHub:** <https://github.com/angasko-12345/projects-ai/blob/main/small-projects/tinyllm.py>
-- **Entry points:** `python tinyllm.py`
-- **Docs:** source docstring
+- **Directory:** `archive/tinyllm-snapshot/` (see its `SNAPSHOT.md`)
+- **GitHub:** <https://github.com/angasko-12345/projects-ai/tree/main/archive/tinyllm-snapshot>
+- **Entry points:** `python tinyllm.py`, `python verytinyllm/tiny_llm.py` (both from `archive/tinyllm-snapshot/`)
+- **Docs:** `archive/tinyllm-snapshot/SNAPSHOT.md`, `archive/tinyllm-snapshot/verytinyllm/README.md`
 - **Tests:** none
 
 ### R-AGI
@@ -158,17 +136,6 @@ Status legend: **Active** (maintained, working), **Research** (measured experime
 - **Docs:** `small-projects/agent-bridge/README.md`, `small-projects/agent-bridge/AGENTS.md`
 - **Tests:** `python -m unittest discover -s tests` (CI workflow `agent-bridge.yml`)
 
-### Privacy Audit Tool
-
-- **Status:** Active
-- **Purpose:** Read-only local Windows tool that finds forgotten online accounts from Google Takeout mail exports, browser history and usernames. Deletes nothing; offline by default.
-- **Stack:** Python 3.10+, standard library
-- **Directory:** `small-projects/privacy_audit_tool/`
-- **GitHub:** <https://github.com/angasko-12345/projects-ai/tree/main/small-projects/privacy_audit_tool>
-- **Entry points:** `run_audit.ps1`, `privacy-audit` console script
-- **Docs:** `small-projects/privacy_audit_tool/README.md`, `AGENTS.md`
-- **Tests:** `python -m unittest discover -s tests` (CI workflow `privacy-audit.yml`)
-
 ### Evidence tooling
 
 - **Status:** Active (internal)
@@ -192,6 +159,26 @@ Status legend: **Active** (maintained, working), **Research** (measured experime
 - **Tests:** `python -m unittest discover -s tools/obsidian-sync -t tools/obsidian-sync` (CI workflow `obsidian-sync.yml`)
 
 ## Experiments and archived utilities
+
+### QR Generator (standalone repository)
+
+- **Status:** Pre-release (standalone local)
+- **Purpose:** Android QR code maker for text, URLs, email, phone and Wi-Fi. On-device only, with PNG/SVG export, history, dark mode and an optional Google Play Pro tier.
+- **Stack:** Expo, React Native, TypeScript
+- **Directory:** `D:\admin\code\qr-generator` (local standalone, extracted 2026-12-12, not part of monorepo history, no remote yet)
+- **GitHub:** none yet (no GitHub remote created)
+- **Entry points:** `npx expo start`, `App.tsx`
+- **Tests:** `npm test`, `npm run lint`, `npm run typecheck` (in the standalone repository)
+
+### Privacy Audit Tool (standalone repository)
+
+- **Status:** Active (standalone local)
+- **Purpose:** Read-only local Windows tool that finds forgotten online accounts from Google Takeout mail exports, browser history and usernames. Deletes nothing; offline by default.
+- **Stack:** Python 3.10+, standard library
+- **Directory:** `D:\admin\code\privacy-audit-tool` (local standalone, extracted 2026-12-12, not part of monorepo history, no remote yet)
+- **GitHub:** none yet (no GitHub remote created)
+- **Entry points:** `run_audit.ps1`, `privacy-audit` console script
+- **Tests:** `python -m unittest discover -s tests` (in the standalone repository)
 
 ### ride-a-noob (standalone repository)
 
@@ -240,7 +227,7 @@ Status legend: **Active** (maintained, working), **Research** (measured experime
 ### qr-generator (standalone copy)
 
 - **Status:** Pre-release
-- **Purpose:** Standalone public repository for the QR app, with `docs/`, `marketing/` and `PRIVACY_POLICY_CORRECTIONS.md` that the monorepo copy does not have. The monorepo copy has newer `src/util/feedback*.ts` and `review*.ts` that the standalone copy does not.
+- **Purpose:** Standalone public repository for the QR app, with `docs/`, `marketing/` and `PRIVACY_POLICY_CORRECTIONS.md` that the extracted copy does not have. The extracted copy at `D:\admin\code\qr-generator` (from the former monorepo copy, extracted 2026-12-12) has newer `src/util/feedback*.ts` and `review*.ts` that this public copy does not.
 - **Directory:** `D:\admin\code\qr-generator-public`
 - **GitHub:** <https://github.com/angasko-12345/qr-generator>
 - **Note:** The two copies have diverged. They were **not** merged or overwritten. Reconciliation needs an explicit decision about which copy is canonical.

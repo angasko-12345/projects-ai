@@ -54,13 +54,6 @@ PRODUCTS: dict[str, dict] = {
         "tests": [("universal-game-agent", ["-m", "unittest", "discover", "-s", "tests"])],
         "evidence": "universal-game-agent",
     },
-    "privacy-audit": {
-        "directory": "small-projects/privacy_audit_tool",
-        "tests": [
-            ("small-projects/privacy_audit_tool", ["-m", "unittest", "discover", "-s", "tests"])
-        ],
-        "evidence": None,
-    },
     "tiktok-slop-factory": {
         "directory": "tiktok-slop-factory",
         "tests": [("tiktok-slop-factory", ["-m", "pytest", "tests", "-q"])],
@@ -99,8 +92,6 @@ PRODUCTS: dict[str, dict] = {
 ALIASES = {
     "tracker": "ai-token-tracker",
     "uga": "universal-game-agent",
-    "privacy": "privacy-audit",
-    "privacy_audit_tool": "privacy-audit",
     "slop": "tiktok-slop-factory",
     "small-projects/mini-llm": "mini-llm",
     "small-projects/agent-bridge": "agent-bridge",

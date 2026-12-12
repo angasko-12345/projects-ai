@@ -19,15 +19,13 @@ needs correcting.
   - `small-projects/mini-llm/` — a small GPT-style causal language model built from scratch with PyTorch. See `small-projects/mini-llm/AGENTS.md`.
   - `ai-token-tracker/` — a local desktop GUI that tracks AI token usage across providers and coding agents from local agent stores. See `ai-token-tracker/AGENTS.md`.
   - `tiktok-slop-factory/` — a procedural generator that renders vertical TikTok-style videos from fictional scripts: a Gemini or keyless local text backend plus locally generated FFmpeg visuals, plus `clipcheck.py`, a read-only linter that checks any finished vertical clip and its post text against a campaign brief. Its suite is pytest, includes real FFmpeg renders, and is excluded from measurement in `verification.json` — read `tiktok-slop-factory/AGENTS.md` before invoking it.
-  - `small-projects/privacy_audit_tool/` — a read-only, local-first privacy footprint audit for Windows that scans locally obtained mail archives and browser data and writes evidence reports. Its suite is unittest and it is not measured in `verification.json`; see `small-projects/privacy_audit_tool/AGENTS.md`.
-  - `qr-generator/` — an Expo/React Native Android QR code app (not Python): on-device generation, PNG/SVG export, and an optional Pro tier through Google Play. Its suite is Jest and it is not measured in `verification.json`; see `qr-generator/AGENTS.md`.
+  - External products (extracted standalone 2026-12-12, not in this monorepo): QR Generator at `D:\admin\code\qr-generator` and the Privacy Audit Tool at `D:\admin\code\privacy-audit-tool`. Neither has a GitHub remote yet; read that standalone repository's own `AGENTS.md` before working in either.
   - `history-yt/` — a topic-to-private-upload YouTube history pipeline. Its instructions are one level down, at `history-yt/histyt/AGENTS.md`, because that is where the package lives; `history-yt/AGENTS.md` is a discovery shim for agents launched at the product root.
   - `youtube-niche-scan/` — a read-only YouTube Data API niche-research tool. See `youtube-niche-scan/README.md`.
   - `small-projects/r-agi/` — a local offline assistant with cited document Q&A: rule-based Python core, loopback bridge, React web and PySide6 desktop clients. Its suite is pytest; see `small-projects/r-agi/README.md`.
   - `small-model-fleet/` — worker-model fleet research and training pipeline. Its tests are script-style harnesses run via `tools/run_local_tests.py` (not pytest); see `small-model-fleet/README.md`.
   - `small-projects/agent-bridge/` — a loopback-only bridge for messages, tasks, project context, and approvals between local agents, a browser companion, and an MCP client. Its suite is unittest and it is not measured in `verification.json`; see `small-projects/agent-bridge/AGENTS.md`.
-  - `small-projects/verytinyllm/` — a character-level GPT learning demo, not a maintained product; see `small-projects/verytinyllm/README.md`.
-  - `small-projects/tinyllm.py` — the earlier single-file form of the same character-level GPT demo.
+  - Archived snapshot: the character-level GPT learning demos (`verytinyllm/` and `tinyllm.py`, formerly under `small-projects/`) are archived at `archive/tinyllm-snapshot/` (see its `SNAPSHOT.md`); not maintained products.
 - `rojo/ride-a-noob/` is not part of this monorepo's history: it is a separate nested Git repository, gitignored here, with its own instructions at `rojo/ride-a-noob/AGENTS.md`. Read `.agents/memory/ride-a-noob.md` before working in it.
 
 ## Canonical locations
@@ -78,8 +76,6 @@ from its own directory rather than from the repository root. Read the local
 | `small-model-fleet/` | `cd small-model-fleet` then `python tools/run_local_tests.py` (script-style harnesses, not pytest) |
 | `small-projects/agent-bridge/` | `cd small-projects/agent-bridge` then `python -m unittest discover -s tests` |
 | `tiktok-slop-factory/` | `cd tiktok-slop-factory` then `python -m pytest tests -q` (pytest, not unittest; real FFmpeg renders; `--backend local` needs no key but is not an offline mode — see `tiktok-slop-factory/AGENTS.md` before running) |
-| `small-projects/privacy_audit_tool/` | `cd small-projects/privacy_audit_tool` then `python -m unittest discover -s tests` |
-| `qr-generator/` | `cd qr-generator` then `npm test` (Jest, not Python; run `npm run typecheck` and `npm run lint` too — see `qr-generator/AGENTS.md`) |
 | `history-yt/` | `cd history-yt` then `python -m pytest tests -q` (fake providers only; see `history-yt/histyt/AGENTS.md`) |
 
 Treat any new failure or skip as attributable to the current work until proven otherwise.
@@ -90,8 +86,7 @@ pinned ruff 0.17.2).
 A formatter **is** configured — `[tool.ruff.format]` in the root `pyproject.toml`,
 line-length 100, double quotes. It covers `agentops/`, `ai-token-tracker/`,
 `small-projects/mini-llm/`, `tools/` and the root `.py` files, and deliberately excludes
-`universal-game-agent/`, `qr-generator/`, `tiktok-slop-factory/` and
-`small-projects/privacy_audit_tool/` via its `exclude` list. CI enforces it with
+`universal-game-agent/` and `tiktok-slop-factory/` via its `exclude` list. CI enforces it with
 `ruff format --check .` in `.github/workflows/ruff.yml`; run `ruff format` only on files
 you changed, in their own formatting-only commit, and never reformat an excluded product. There is no configured type-check or coverage command — do not
 invent one.

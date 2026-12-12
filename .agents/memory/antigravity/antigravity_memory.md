@@ -31,7 +31,7 @@ often touches.
 3. **`small-projects/mini-llm/`** — Self-contained causal GPT language model built from scratch with PyTorch.
    * Entry points: `prepare_data.py`, `src/train.py`, `src/generate.py`.
    * Test command: `cd small-projects/mini-llm && python -m unittest discover -s tests`.
-4. **`tiktok-slop-factory/`**, **`ai-token-tracker/`**, **`history-yt/`**, **`qr-generator/`**, and **`small-projects/privacy_audit_tool/`** are products here too. Read the product's own `AGENTS.md` before working in any of them.
+4. **`tiktok-slop-factory/`**, **`ai-token-tracker/`**, and **`history-yt/`** are products here too. Read the product's own `AGENTS.md` before working in any of them. (QR Generator and the Privacy Audit Tool were extracted standalone on 2026-12-12 to `D:\admin\code\qr-generator` and `D:\admin\code\privacy-audit-tool`.)
 
 > **Critical Rule**: Products are strictly isolated. No cross-product imports. A change in one product is not a change in another. There is no root-level test command.
 

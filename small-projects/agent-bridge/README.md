@@ -11,9 +11,13 @@ behind an approval gate.
 ## Hard limits (read first)
 
 - Consumer chats (ChatGPT, Claude, Gemini, AI Studio web pages) are
-  manual-only. Agent Bridge never scrapes them, never reads page content,
-  never touches browser cookies or sessions, and never auto-sends inside a
-  chat page. You copy text yourself and paste it yourself.
+  manual by default. Agent Bridge never touches browser cookies or
+  sessions. It auto-sends inside a chat page only when all three opt-ins
+  are set: `AGENT_BRIDGE_BROWSER_AUTO_SEND=1` in the server environment,
+  auto-relay on for the conversation, and the per-tab auto-relay toggle
+  in the companion. Using auto-DOM relay can violate site ToS; do not use
+  it on your primary Google account. Otherwise you copy text yourself and
+  paste it yourself.
 - Automation is allowed only through official provider APIs (OpenAI,
   Anthropic, Gemini) with your own API keys, on the server side.
 - Loopback only. The server binds 127.0.0.1 and refuses non-loopback hosts.
@@ -39,7 +43,10 @@ Defaults (verified against `serve --help`):
   It changes only when you rotate it (GUI Connections tab "Rotate token",
   or `POST /api/token/rotate`).
 - The GUI URL is printed and opened in your browser unless `--no-browser`
-  is given.
+  is given. The opened URL carries a one-time bootstrap code
+  (`?bootstrap=...`, also printed in the terminal next to the GUI URL);
+  the page exchanges it once for the session cookie and strips it from
+  the address bar. Restarting the server prints a new bootstrap code.
 - Stop the server with Ctrl+C in that terminal.
 
 Useful serve flags: `--port 6769`, `--db D:\tmp\agent-bridge-demo\demo.db`,
@@ -60,8 +67,8 @@ The page at `/` has a header (server connection state with retry, and
   `shared`, `consumer:chatgpt`, `consumer:claude`, `consumer:gemini`,
   `consumer:aistudio`, or `api:<provider>`.
 - Waiting on You: pending approvals with approve/reject. The tab badge
-  shows the pending count. Paused auto-relay loops will list here in
-  Step 4.
+  shows the pending count. Paused auto-relay loops also list here, where
+  you resume them.
 - Connections: registered agents with server-reported online/offline
   state plus a register form; bridge token panel (show/copy/load) with
   "Rotate token" (two-click confirm; paste the new token into the
@@ -77,10 +84,14 @@ The page at `/` has a header (server connection state with retry, and
 
 ## Chrome companion setup
 
-The companion in `extension/` is a manual copy/paste helper. Plainly: it
-never reads page content, never reads or writes cookies, and never sends
-anything inside a chat tab. Channel detection uses only the tab URL
-hostname.
+The companion in `extension/` is a manual copy/paste helper by default:
+it never reads page content, never reads or writes cookies, and never
+sends anything inside a chat tab. The opt-in auto-relay (Step 4) reads
+the assistant reply and fills and clicks Send inside the tab, but only
+when `AGENT_BRIDGE_BROWSER_AUTO_SEND=1` is set on the server, auto-relay
+is on for the conversation, and you turned auto-relay on for that tab.
+Using auto-DOM relay can violate site ToS; do not use it on your primary
+Google account. Channel detection uses only the tab URL hostname.
 
 1. Open `chrome://extensions`, turn on Developer mode, choose Load
    unpacked, and select the `small-projects\agent-bridge\extension`
@@ -237,10 +248,22 @@ Approval-first flow:
   server port is allowed; `chrome-extension://` origins are allowed (the
   extension still needs the token header); any other web Origin gets 403.
   No CORS headers are ever sent.
+- Remote MCP (port 6768) host rule: only a loopback host on its own port
+  or the exact configured tunnel host (`AGENT_BRIDGE_TUNNEL_HOST`, else
+  the `tunnel_host` remote setting, compared case-insensitively with any
+  trailing dot stripped) is accepted. Any other `*.trycloudflare.com`
+  host is rejected with 403, and with no tunnel configured every
+  non-loopback host is rejected. Its base URL is the configured tunnel
+  host, or loopback when none is configured, never the raw Host header.
 - Token: a per-run secret. Callers present it as the
   `X-Agent-Bridge-Token` header or as the HttpOnly, SameSite=Strict
-  `agent_bridge_session` cookie set by `/api/session-bootstrap` (and by
-  fetching the page). `GET /api/token` returns the token to cookie holders
+  `agent_bridge_session` cookie. The cookie is issued by
+  `/api/session-bootstrap` only to a caller already presenting the token
+  (header or cookie), or exchanging the single-use, short-lived startup
+  bootstrap code printed by the CLI (see Quick start); a tokenless
+  request gets 401 and no cookie, whatever its Origin. The bootstrap
+  exchange sets the cookie without ever putting the token in page
+  JavaScript. `GET /api/token` returns the token to cookie holders
   only; header-only callers are rejected there so an extension cannot be
   looped into handing the token out. The token lives in the token file,
   the environment, or the extension's local storage, and never in SQLite

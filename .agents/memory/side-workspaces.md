@@ -8,7 +8,7 @@
 
 - `outreach` — independent manual Facebook outreach workspace.
 - `youtube-niche-scan` — read-only YouTube API research tool inside the main monorepo.
-- `verytinyllm` — small experimental language-model directory.
+- `verytinyllm` — archived tinyllm snapshot at `archive/tinyllm-snapshot/verytinyllm/` (2026-12-12).
 - `shorts` and `kaggle-llm` were removed from the workspace; the historical sections below are retained for context only.
 
 Locations and repository types: see `workspace.md`. For `youtube-niche-scan` and `verytinyllm`, main-monorepo Git state is in `project.md#repository-state`.
@@ -102,6 +102,7 @@ The last analysis scanned 30 keywords / 60 keyword-format rows. **28 of 60 rows 
 
 ## verytinyllm
 
+- Archived 2026-12-12 to `archive/tinyllm-snapshot/verytinyllm/` (with `tinyllm.py` alongside it in `archive/tinyllm-snapshot/`); see that directory's `SNAPSHOT.md`.
 - A small character-level GPT-style model built from scratch with PyTorch (`tiny_llm.py`).
 - Trains on `input.txt` if present, otherwise a built-in sample; CPU-friendly, 300 iterations by default.
 - Experimental learning/utility code, not a production product. No dedicated test suite or packaging.

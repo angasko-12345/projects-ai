@@ -1159,6 +1159,70 @@ test("E8 pollTab stops after five consecutive poll failures", async function () 
   assert.equal(state.autoOn, false);
 });
 
+test("auto-send gate pollTab marks stopped and sends no inject when auto_send is false", async function () {
+  const loaded = loadBackground({
+    fetchImpl: async function (url) {
+      const text = String(url);
+      if (text.includes("/api/messages/poll")) {
+        return jsonResponse({
+          messages: [{
+            id: 7, conversation_id: "42", sender: "agent-a", body: "hi tab",
+            created_at: new Date().toISOString()
+          }]
+        });
+      }
+      if (text.includes("/api/conversations/42")) {
+        return jsonResponse({ auto_relay: true, auto_send: false, auto_state: "on" });
+      }
+      return jsonResponse({});
+    }
+  });
+  const state = loaded.api.stateFor(12);
+  state.autoOn = true;
+  state.conversationId = "42";
+  state.tabKey = "tab:chatgpt-1";
+  state.autoStartedAt = Date.now() - 1000;
+  await loaded.api.pollTab(12);
+  const injects = loaded.tabSentMessages.filter(function (entry) {
+    return entry.message && entry.message.type === "inject-message";
+  });
+  assert.equal(injects.length, 0);
+  assert.equal(state.autoOn, false);
+});
+
+test("auto-send gate pollTab injects once with autoSend when auto_send is true", async function () {
+  const loaded = loadBackground({
+    fetchImpl: async function (url) {
+      const text = String(url);
+      if (text.includes("/api/messages/poll")) {
+        return jsonResponse({
+          messages: [{
+            id: 8, conversation_id: "42", sender: "agent-a", body: "hi tab",
+            created_at: new Date().toISOString()
+          }]
+        });
+      }
+      if (text.includes("/api/conversations/42")) {
+        return jsonResponse({ auto_relay: true, auto_send: true, auto_state: "on" });
+      }
+      return jsonResponse({});
+    }
+  });
+  const state = loaded.api.stateFor(13);
+  state.autoOn = true;
+  state.conversationId = "42";
+  state.tabKey = "tab:chatgpt-1";
+  state.autoStartedAt = Date.now() - 1000;
+  await loaded.api.pollTab(13);
+  const injects = loaded.tabSentMessages.filter(function (entry) {
+    return entry.message && entry.message.type === "inject-message";
+  });
+  assert.equal(injects.length, 1);
+  assert.equal(injects[0].message.message.autoSend, true);
+  assert.equal(state.autoOn, true);
+  assert.equal(state.cursor, 8);
+});
+
 test("E8 panel-set-auto is blocked when registerTab fails", async function () {
   const loaded = loadBackground({
     fetchImpl: async function (url) {

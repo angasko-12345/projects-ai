@@ -335,6 +335,7 @@
   const seenMessageIds = new Set();
 
   async function handleInjectMessage(message) {
+    if (!message || message.autoSend !== true) return { ok: false, reason: 'Auto-send was not authorized for this message.' };
     if (!state.autoOn) return { ok: false, reason: 'Auto-relay is off for this tab.' };
     const marker = markerReason();
     if (marker) {

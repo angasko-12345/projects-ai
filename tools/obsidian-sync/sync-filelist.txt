@@ -175,7 +175,6 @@ AGENTS.md
 agentops/AGENTS.md
 ai-token-tracker/AGENTS.md
 pi_AGENTS.md
-qr-generator/AGENTS.md
 small-projects/mini-llm/AGENTS.md
 tasks/after-task.md
 tasks/task-ignorethis.md

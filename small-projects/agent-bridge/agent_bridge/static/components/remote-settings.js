@@ -418,6 +418,17 @@ async function bootstrapSessionFallback() {
     try { await fn(); return; } catch { void 0; }
   }
   try {
+    const search = (typeof window !== "undefined" && window.location && window.location.search) || "";
+    const code = new URLSearchParams(search).get("bootstrap");
+    if (code) {
+      await fetch("/api/session-bootstrap", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: code })
+      });
+      return;
+    }
     await fetch("/api/session-bootstrap", { credentials: "same-origin" });
   } catch {
     const node = el("connectionService");

@@ -889,12 +889,12 @@ function evaluateConversation(tabId, conversation) {
     markStopped(tabId, "That conversation was deleted in Agent Bridge.");
     return false;
   }
-  if (conv.auto_relay === false) {
-    markStopped(tabId, "Auto-relay was turned off in Agent Bridge.");
-    return false;
-  }
   if (String(conv.auto_state || "").toLowerCase() === "paused") {
     markStopped(tabId, "Auto-relay is paused in Agent Bridge. Resume it there, then turn auto-relay on again here.");
+    return false;
+  }
+  if (!(conv.auto_relay === true && conv.auto_send === true)) {
+    markStopped(tabId, "Auto-relay was turned off in Agent Bridge, or browser auto-send is not enabled on the server.");
     return false;
   }
   return true;
@@ -978,7 +978,7 @@ async function pollTab(tabId) {
       if (!stillAuto || !state.autoOn) break;
       const ack = await sendToTabWithAck(key, {
         type: "inject-message",
-        message: { id: message.id, body: message.body, sender: message.sender }
+        message: { id: message.id, body: message.body, sender: message.sender, autoSend: true }
       }, INJECT_ACK_TIMEOUT_MS);
       if (ack && ack.ok) {
         state.cursor = id;

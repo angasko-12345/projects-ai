@@ -1,16 +1,16 @@
 # What CI validates
 
-Twelve product workflows, each scoped to one product's paths, plus the
+Ten product workflows, each scoped to one product's paths, plus the
 `obsidian-sync` tool workflow, one workflow that checks the recorded
 verification evidence, one repo-wide ruff lint and format workflow, and one
-secret-scan workflow. Eleven products run Python suites; four of them are
-measured in
+secret-scan workflow — fourteen workflows in total. Ten products run Python
+suites; four of them are measured in
 `.agents/evidence/verification.json` (the other Python products are not
-measured there), and `qr-generator/` is an Expo/React Native product whose
-suite is Node/React Native, also not measured in that evidence file. Each
-product workflow triggers only on its own paths and runs that product's
-supported commands from that product's directory. There is no
-repository-wide test command.
+measured there). QR Generator and the Privacy Audit Tool were extracted to
+standalone local repositories on 2026-12-12 and no longer have monorepo CI
+workflows. Each product workflow triggers only on its own paths and runs
+that product's supported commands from that product's directory. There is
+no repository-wide test command.
 
 | Workflow | Directory | Command | Extra setup |
 |---|---|---|---|
@@ -18,8 +18,6 @@ repository-wide test command.
 | `universal-game-agent.yml` | `universal-game-agent/` | `python -m unittest discover -s tests` | `pip install -r requirements.txt` |
 | `mini-llm.yml` | `small-projects/mini-llm/` | `python -m unittest discover -s tests` (with `MINI_LLM_REQUIRE_GGUF=1`) | `pip install -r requirements.txt`, then `pip install -r requirements-gguf.txt` (the optional `gguf` package, so the GGUF export tests run instead of skipping) |
 | `ai-token-tracker.yml` | `ai-token-tracker/` | `python -m unittest discover -s tests -v`, on Python 3.10 (the declared floor) and 3.11 | none (stdlib only) |
-| `privacy-audit.yml` | `small-projects/privacy_audit_tool/` | `python -m unittest discover -s tests` | none (stdlib only; `maigret` is optional, online-scan-only, and deliberately not installed) |
-| `qr-generator.yml` | `qr-generator/` | `npm run typecheck`, `npm run lint`, `npm test` | `npm ci` (installs from the lockfile); Node 24 |
 | `tiktok-slop-factory.yml` | `tiktok-slop-factory/` | `python -m pytest tests -q` (pytest, not unittest) | `pip install -r requirements.txt` and the optional `requirements-qc.txt` (numpy, so clipcheck's logo tests run instead of skipping); `ffmpeg` apt-installed; ~10-minute suite; no key, see below |
 | `history-yt.yml` | `history-yt/` | `python -m pytest tests -q` (fake providers only) | `pip install -e ".[test]"`; `ffmpeg` apt-installed (several tests skip without it) |
 | `youtube-niche-scan.yml` | `youtube-niche-scan/` | `python -m pytest tests -q` | `pip install pytest` (product itself is stdlib only) |
@@ -33,14 +31,7 @@ repository-wide test command.
 All jobs run on `ubuntu-latest` on CPU, except `small-model-fleet`, whose
 offline harnesses are written for the Windows host and run on
 `windows-latest`. The four measured Python products use
-Python 3.11; `ai-token-tracker` also runs on 3.10, its declared floor. The `privacy-audit` job also uses
-Python 3.11, matching the other Python product jobs; the product itself
-declares `requires-python = ">=3.10"`, so that declared floor is not the
-version CI runs. The `qr-generator` job uses Node 24,
-one of the ranges `react-native@0.86`'s engines field supports
-(`^20.19.4 || ^22.13.0 || ^24.3.0 || >= 25.0.0`) — npm pins the dependency
-tree from `package-lock.json`, so the suite runs the versions the developer
-runs, with the cache keyed on `qr-generator/package-lock.json`.
+Python 3.11; `ai-token-tracker` also runs on 3.10, its declared floor.
 
 ## Headless GUI policy (agentops)
 
@@ -125,12 +116,7 @@ three suites: those numbers would be a fifth place a count could live.
 - No type-check or coverage gate: `ruff check .` and `ruff format --check .`
   run repo-wide in `ruff.yml` (format checking covers only the products not
   excluded in `pyproject.toml`), but no product configures a type-check or
-  coverage command, so CI invents none. (`qr-generator` does configure eslint
-  and tsc, and `qr-generator.yml` runs them.)
-- No Maigret / online username scan for `privacy-audit`: CI installs no optional
-  dependency, so the `--online-usernames` path (and the Maigret command builder
-  it uses) can only be exercised through the tests' stubs, never against real
-  external sites.
+  coverage command, so CI invents none.
 - No live Gemini or Edge TTS call for `tiktok-slop-factory`: no key is set in
   CI and no test needs one. The workflow row above documents the FFmpeg
   requirement and the ~10-minute runtime. The exclusion of this product from

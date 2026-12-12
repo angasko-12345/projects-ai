@@ -50,10 +50,35 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(result["service"], "agent-bridge")
 
     def test_bootstrap_cookie_then_token(self):
+        # Tokenless plus an approved Origin alone must not mint a cookie.
         status, body, headers = self._raw(
             "GET",
             "/api/session-bootstrap",
             headers={"Origin": f"http://127.0.0.1:{self.port}"},
+        )
+        self.assertEqual(status, 401)
+        self.assertNotIn("Set-Cookie", headers)
+
+        # A wrong token is likewise refused, with no cookie issued.
+        status, body, headers = self._raw(
+            "GET",
+            "/api/session-bootstrap",
+            headers={
+                "Origin": f"http://127.0.0.1:{self.port}",
+                "X-Agent-Bridge-Token": "wrong-token",
+            },
+        )
+        self.assertEqual(status, 401)
+        self.assertNotIn("Set-Cookie", headers)
+
+        # The header token earns the cookie.
+        status, body, headers = self._raw(
+            "GET",
+            "/api/session-bootstrap",
+            headers={
+                "Origin": f"http://127.0.0.1:{self.port}",
+                "X-Agent-Bridge-Token": self.token,
+            },
         )
         self.assertEqual(status, 200)
         self.assertTrue(body["ok"])
@@ -124,7 +149,10 @@ class ServerTests(unittest.TestCase):
             _, _, boot_headers = self._raw(
                 "GET",
                 "/api/session-bootstrap",
-                headers={"Origin": f"http://127.0.0.1:{port}"},
+                headers={
+                    "Origin": f"http://127.0.0.1:{port}",
+                    "X-Agent-Bridge-Token": old_token,
+                },
                 port=port,
             )
             old_cookie = boot_headers["Set-Cookie"].split(";")[0]

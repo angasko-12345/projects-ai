@@ -3,8 +3,8 @@
 Streamable-HTTP subset: POST /mcp only (GET /mcp returns 405), minimal
 OAuth 2.1 (dynamic registration, authorization code with PKCE, bearer
 tokens). Every route is gated first by the enabled setting and then by
-the Host rule: loopback on the listening port, the configured tunnel
-host, or any *.trycloudflare.com host. When remote mode is disabled the
+the Host rule: loopback on the listening port, or the exact configured
+tunnel host. When remote mode is disabled the
 whole server answers 503 {"error": "remote_disabled"}.
 """
 
@@ -193,10 +193,10 @@ def _rpc_error(req_id: Any, code: int, message: str) -> dict[str, Any]:
 
 
 def _scope_allows_write(scope: Any) -> bool:
-    """Null/empty scope is legacy full access; otherwise write is required."""
+    """Null/empty scope is read-only; otherwise write is required."""
     text = str(scope or "").strip().lower()
     if not text:
-        return True
+        return False
     if "readonly" in text:
         return False
     return "write" in text
@@ -264,7 +264,9 @@ def handle_remote_message(
                 },
             )
         try:
-            result = _call_remote_tool(tool_name, arguments, main_store)
+            result = _call_remote_tool(
+                tool_name, arguments, main_store, token_scope=token_scope
+            )
             payload: dict[str, Any] = {
                 "content": [
                     {"type": "text", "text": json.dumps(result, ensure_ascii=False)}
@@ -501,7 +503,7 @@ class RemoteHandler(BaseHTTPRequestHandler):
         tunnel = self._tunnel_host()
         if tunnel:
             return f"https://{tunnel}"
-        return f"https://{(self.headers.get('Host') or '').strip()}"
+        return f"http://127.0.0.1:{self.server.server_address[1]}"
 
     def _host_allowed(self) -> bool:
         raw = self.headers.get("Host") or ""
@@ -512,7 +514,7 @@ class RemoteHandler(BaseHTTPRequestHandler):
         tunnel = self._tunnel_host()
         if tunnel and hostname == _hostname_of(tunnel):
             return True
-        return hostname.endswith(".trycloudflare.com")
+        return False
 
     def _token_ok(self, supplied: str) -> bool:
         try:

@@ -262,14 +262,29 @@ class RemoteServerTests(unittest.TestCase):
         )
         self.assertEqual(status, 401)
 
-        # Any trycloudflare subdomain is an allowed host.
+        # Only the exact configured tunnel host is allowed; any other
+        # trycloudflare subdomain is rejected even though it looks similar.
         status, _, _ = self._remote(
             "POST",
             "/mcp",
             body={"jsonrpc": "2.0", "id": 1, "method": "ping"},
             host="other-name.trycloudflare.com",
         )
-        self.assertEqual(status, 401)
+        self.assertEqual(status, 403)
+
+    def test_rejects_trycloudflare_host_when_no_tunnel_configured(self):
+        self.main_store.set_remote_settings(enabled=True, tunnel_host=None)
+        status, body, _ = self._remote(
+            "GET",
+            "/.well-known/oauth-protected-resource",
+            host="other-name.trycloudflare.com",
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(body, {"error": "forbidden_host"})
+        # Loopback still works and the base URL never trusts the Host header.
+        status, body, _ = self._remote("GET", "/.well-known/oauth-protected-resource")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["resource"], f"http://127.0.0.1:{self.remote_port}")
 
     def test_wellknown_uses_tunnel_base_never_loopback(self):
         self._enable()
@@ -308,8 +323,14 @@ class RemoteServerTests(unittest.TestCase):
                 "/.well-known/oauth-protected-resource",
                 host="env-host.trycloudflare.com",
             )
-        self.assertEqual(status, 200)
-        self.assertEqual(body["resource"], "https://env-host.trycloudflare.com")
+            self.assertEqual(status, 200)
+            self.assertEqual(body["resource"], "https://env-host.trycloudflare.com")
+            status, _, _ = self._remote(
+                "GET",
+                "/.well-known/oauth-protected-resource",
+                host="meta-host.trycloudflare.com",
+            )
+            self.assertEqual(status, 403)
 
     def test_dcr_register_and_redirect_rejections(self):
         self._enable()
@@ -685,6 +706,64 @@ class RemoteServerTests(unittest.TestCase):
         self._enable()
         status, body, _ = self._remote("GET", "/mcp", host=TUNNEL_HOST)
         self.assertEqual(status, 405)
+
+    def test_empty_scope_token_is_readonly(self):
+        self._enable()
+        client = self._register()
+        verifier, challenge = _pkce()
+        params = self._authorize_params(client, challenge)
+        params.pop("scope", None)
+        status, _, headers = self._remote(
+            "POST",
+            "/authorize",
+            form={**params, "bridge_token": self.gui_token, "decision": "approve"},
+            host=TUNNEL_HOST,
+        )
+        self.assertEqual(status, 302, headers)
+        code = parse_qs(urlsplit(headers["Location"]).query)["code"][0]
+        status, body, _ = self._exchange(code, verifier, client)
+        self.assertEqual(status, 200, body)
+        token = body["access_token"]
+        # No scope was requested, so the minted token records read-only.
+        self.assertEqual(
+            self.remote_store.validate_token_full(token),
+            (client["client_id"], "readonly"),
+        )
+
+        conv = self.main_store.create_conversation("Empty scope chat")
+        status, body, _ = self._mcp(
+            token,
+            "tools/call",
+            {
+                "name": "bridge_propose_message",
+                "arguments": {"conversation_id": conv["id"], "body": "nope"},
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(body["result"]["isError"], body)
+        self.assertIn("scope readonly", body["result"]["content"][0]["text"])
+        self.assertEqual(self.main_store.list_messages(conv["id"]), [])
+
+        status, body, _ = self._mcp(token, "tools/call", {"name": "bridge_list_conversations", "arguments": {}})
+        self.assertEqual(status, 200)
+        self.assertFalse(body["result"]["isError"], body)
+
+    def test_explicit_write_scope_token_can_propose(self):
+        self._enable()
+        access_token, _client = self._access_token()
+        conv = self.main_store.create_conversation("Write scope chat")
+        status, body, _ = self._mcp(
+            access_token,
+            "tools/call",
+            {
+                "name": "bridge_propose_message",
+                "arguments": {"conversation_id": conv["id"], "body": "allowed"},
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertFalse(body["result"]["isError"], body)
+        proposed = json.loads(body["result"]["content"][0]["text"])
+        self.assertEqual(proposed["status"], "pending_approval")
 
 
 if __name__ == "__main__":
