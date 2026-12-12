@@ -84,6 +84,10 @@ rojo/Rokit/
 # submodule of this repo, so its files must not be flattened in here.
 rojo/ride-a-noob/
 
+# roblox-game (Mail a Monster) is likewise a nested Git repository with its
+# own history; keep it out of the monorepo the same way.
+rojo/roblox-game/
+
 # Local agent chat transcripts and throwaway probe files.
 freebuff-chat-*.md
 /small-projects/mini-llm/test.txt
