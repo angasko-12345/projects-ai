@@ -25,7 +25,10 @@ needs correcting.
   - `youtube-niche-scan/` — a read-only YouTube Data API niche-research tool. See `youtube-niche-scan/README.md`.
   - `small-projects/r-agi/` — a local offline assistant with cited document Q&A: rule-based Python core, loopback bridge, React web and PySide6 desktop clients. Its suite is pytest; see `small-projects/r-agi/README.md`.
   - `small-model-fleet/` — worker-model fleet research and training pipeline. Its tests are script-style harnesses run via `tools/run_local_tests.py` (not pytest); see `small-model-fleet/README.md`.
-  - `rojo/ride-a-noob/` — a Roblox simulator in a separate nested Git repository with its own history and commit rules. Its entry point is `rojo/ride-a-noob/AGENTS.md`; read `.agents/memory/ride-a-noob.md` before working in it.
+  - `small-projects/agent-bridge/` — a loopback-only bridge for messages, tasks, project context, and approvals between local agents, a browser companion, and an MCP client. Its suite is unittest and it is not measured in `verification.json`; see `small-projects/agent-bridge/AGENTS.md`.
+  - `small-projects/verytinyllm/` — a character-level GPT learning demo, not a maintained product; see `small-projects/verytinyllm/README.md`.
+  - `small-projects/tinyllm.py` — the earlier single-file form of the same character-level GPT demo.
+- `rojo/ride-a-noob/` is not part of this monorepo's history: it is a separate nested Git repository, gitignored here, with its own instructions at `rojo/ride-a-noob/AGENTS.md`. Read `.agents/memory/ride-a-noob.md` before working in it.
 
 ## Canonical locations
 
@@ -71,7 +74,10 @@ from its own directory rather than from the repository root. Read the local
 | `universal-game-agent/` | `cd universal-game-agent` then `python -m unittest discover -s tests` |
 | `small-projects/mini-llm/` | `cd small-projects/mini-llm` then `python -m unittest discover -s tests` |
 | `ai-token-tracker/` | `cd ai-token-tracker` then `python -m unittest discover -s tests` |
-| `tiktok-slop-factory/` | `cd tiktok-slop-factory` then `python -m pytest tests -q` (pytest, not unittest; real FFmpeg renders; fully keyless/offline — see `tiktok-slop-factory/AGENTS.md` before running) |
+| `small-projects/r-agi/` | `cd small-projects/r-agi` then `python -m pytest tests -q` |
+| `small-model-fleet/` | `cd small-model-fleet` then `python tools/run_local_tests.py` (script-style harnesses, not pytest) |
+| `small-projects/agent-bridge/` | `cd small-projects/agent-bridge` then `python -m unittest discover -s tests` |
+| `tiktok-slop-factory/` | `cd tiktok-slop-factory` then `python -m pytest tests -q` (pytest, not unittest; real FFmpeg renders; `--backend local` needs no key but is not an offline mode — see `tiktok-slop-factory/AGENTS.md` before running) |
 | `small-projects/privacy_audit_tool/` | `cd small-projects/privacy_audit_tool` then `python -m unittest discover -s tests` |
 | `qr-generator/` | `cd qr-generator` then `npm test` (Jest, not Python; run `npm run typecheck` and `npm run lint` too — see `qr-generator/AGENTS.md`) |
 | `history-yt/` | `cd history-yt` then `python -m pytest tests -q` (fake providers only; see `history-yt/histyt/AGENTS.md`) |
@@ -85,9 +91,9 @@ A formatter **is** configured — `[tool.ruff.format]` in the root `pyproject.to
 line-length 100, double quotes. It covers `agentops/`, `ai-token-tracker/`,
 `small-projects/mini-llm/`, `tools/` and the root `.py` files, and deliberately excludes
 `universal-game-agent/`, `qr-generator/`, `tiktok-slop-factory/` and
-`small-projects/privacy_audit_tool/` via its `exclude` list. It is not CI-enforced: run
-`ruff format` only on files you changed, in their own formatting-only commit, and never
-reformat an excluded product. There is no configured type-check or coverage command — do not
+`small-projects/privacy_audit_tool/` via its `exclude` list. CI enforces it with
+`ruff format --check .` in `.github/workflows/ruff.yml`; run `ruff format` only on files
+you changed, in their own formatting-only commit, and never reformat an excluded product. There is no configured type-check or coverage command — do not
 invent one.
 
 CLI entry points are also per-product and are documented in the local files.

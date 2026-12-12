@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated": "2026-12-10",
+  "generated": "2026-12-11",
   "workspace_root": "D:/admin/code",
   "central_repository": "https://github.com/angasko-12345/projects-ai",
   "projects": [
@@ -150,7 +150,7 @@
       "repository_type": "monorepo",
       "technologies": ["Python", "PyTorch"],
       "entry_points": ["python tiny_llm.py"],
-      "documentation": [],
+      "documentation": ["small-projects/verytinyllm/README.md"],
       "tests": null,
       "last_indexed": "2026-11-18"
     },
@@ -183,6 +183,21 @@
       "documentation": ["small-projects/r-agi/README.md", "small-projects/r-agi/DESIGN.md", "small-projects/r-agi/docs/index/CODEBASE_INDEX.md"],
       "tests": "python -m pytest tests -q",
       "last_indexed": "2026-12-07"
+    },
+    {
+      "name": "Agent Bridge",
+      "slug": "agent-bridge",
+      "description": "Loopback-only local bridge for messages, tasks, project context and approvals between coding agents, a browser companion, and an MCP client, backed by a local SQLite database.",
+      "status": "active",
+      "category": "developer-infrastructure",
+      "path": "small-projects/agent-bridge",
+      "github_url": "https://github.com/angasko-12345/projects-ai/tree/main/small-projects/agent-bridge",
+      "repository_type": "monorepo",
+      "technologies": ["Python", "SQLite"],
+      "entry_points": ["python -m agent_bridge serve", "python -m agent_bridge.mcp_server"],
+      "documentation": ["small-projects/agent-bridge/README.md", "small-projects/agent-bridge/AGENTS.md"],
+      "tests": "python -m unittest discover -s tests",
+      "last_indexed": "2026-12-11"
     },
     {
       "name": "Privacy Audit Tool",

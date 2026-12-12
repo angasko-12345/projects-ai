@@ -30,7 +30,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "agentops"))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from agentops.agent_result import AgentResult, AgentResultStatus  # noqa: E402
 from agentops.config import AgentConfig, AppConfig  # noqa: E402
 from agentops.agent_run import AgentRunMetadata  # noqa: E402

@@ -33,6 +33,10 @@ also contains task records under `tasks/` and agent memory under `.agents/`. Rea
 orchestration workflow or shared project decisions; current source, tests, and explicit
 user instructions take precedence over historical memory.
 
+Universal process rules — scope, secrets, migrations, evidence, and test commands — live
+in `.agents/AGENTS.md`; this file covers Copilot-specific repo context and AgentOps
+conventions.
+
 ## Build, test, and verification commands
 
 There is no single repository-wide test command; the products differ. Run commands
@@ -43,7 +47,7 @@ from the product's own directory, never from the repository root (the root
 |---|---|---|
 | `agentops/` | `cd agentops` then `python -m unittest discover -s tests` | Python 3.11+, no required third-party runtime dependencies |
 | `universal-game-agent/` | `cd universal-game-agent` then `python -m unittest discover -s tests` | requires `torch`, `gymnasium`, `numpy`, `pyyaml`, `mss` |
-| `small-projects/mini-llm/` | `cd small-projects/mini-llm` then `python -m unittest discover -s tests` | CPU only; requires `torch`, `tokenizers`, `numpy` |
+| `small-projects/mini-llm/` | `cd small-projects/mini-llm` then `python -m unittest discover -s tests` | CI runs CPU only; local training can use CUDA when available; requires `torch`, `tokenizers`, `numpy` |
 | `ai-token-tracker/` | `cd ai-token-tracker` then `python -m unittest discover -s tests` | Python 3.10+; GUI requires PySide6 |
 
 The sections below apply to `agentops/`. Commands there run in `agentops/`:
@@ -122,14 +126,8 @@ smoke test.
   dependencies. Existing tests rely heavily on fake runners, mocked registries,
   in-memory SQLite, and `unittest`; preserve those seams instead of introducing
   global services.
-- Spawn configured commands with explicit argument arrays, never a shell.
-  Agent configuration is allowlisted in `agents/agents.yaml`; prompts are
-  substituted into `{prompt}` arguments, process environments are reduced by
-  the runner, and sensitive prompt/environment data must not be persisted.
-- Treat verification output as the source of truth. An agent reporting success
-  does not verify a task; a verification task needs a passed report and
-  evidence. Do not turn interrupted, unknown, empty, or all-skipped work into
-  success.
+- Spawn configured commands with explicit argument arrays and treat verification
+  output as the source of truth, per `.agents/AGENTS.md`.
 - Preserve compatibility when changing persistence or public constructors:
   SQLite migrations are additive, legacy records remain readable, and existing
   positional constructor behavior is intentionally maintained in several

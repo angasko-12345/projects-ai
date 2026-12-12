@@ -59,7 +59,7 @@
 - `project.md` owns main-monorepo Git state and the product index.
 - `history-yt.md` owns history-yt implementation, architecture, verification, product risks, product-specific working-tree changes, and next inspection targets. It references `project.md` for shared repository state.
 - `ride-a-noob.md` owns the separate Roblox repository's Git state, Studio context, architecture, constraints, and queue.
-- `side-workspaces.md` owns `shorts`, `outreach`, `youtube-niche-scan`, `verytinyllm`, and `kaggle-llm` detail. It links to `workspace.md` for paths/types.
+- `side-workspaces.md` owns `outreach`, `youtube-niche-scan`, and `verytinyllm` detail, plus historical notes for removed workspaces. It links to `workspace.md` for paths/types.
 - `architecture.md` owns AgentOps technical architecture only.
 - `roadmap.md` owns the AgentOps roadmap only.
 - `decisions.md` and `lessons.md` are append-only historical records, not current-state authorities.

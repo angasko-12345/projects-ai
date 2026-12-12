@@ -14,13 +14,13 @@ on:
       - "agentops/**"
       - ".github/workflows/agentops.yml"
       - ".github/CI.md"
-      - "acceptance_test.py"
+      - "agentops/tests/acceptance_test.py"
   pull_request:
     paths:
       - "agentops/**"
       - ".github/workflows/agentops.yml"
       - ".github/CI.md"
-      - "acceptance_test.py"
+      - "agentops/tests/acceptance_test.py"
   workflow_dispatch:
 
 concurrency:
@@ -82,8 +82,7 @@ jobs:
         # End-to-end WorkflowEngine runs with scripted agents: clean success,
         # verification repair, review-rejection repair, persistent rejection,
         # cancellation. Exits non-zero if any scenario fails.
-        working-directory: .
-        run: python acceptance_test.py
+        run: python tests/acceptance_test.py
 
   # U1: the Linux jobs simulate Windows prompt transport with injected seams.
   # This job runs the same module plus real cmd.exe shim checks

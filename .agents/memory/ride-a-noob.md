@@ -16,7 +16,7 @@
 This section is the sole owner of the Ride a Noob repository state.
 
 - Branch: `main`.
-- HEAD: `31207bd`.
+- HEAD: `8203b4d`.
 - Worktree: clean at the 2026-11-13 check.
 - History: 2 commits.
 - Contents: foundation only — `default.project.json`, `build/*.rbxlx`, and placeholder `src/`, `tests/`, `tools/`, and `assets/` containers. The playable Studio place is **not** stored in this repository.
@@ -101,7 +101,7 @@ Legend: ☐ not started · ◐ in progress · ☑ done · ✗ blocked.
 ## Next inspection targets
 
 1. Read `HANDOFF.md` and `TASK_QUEUE.md` in full; confirm P0 counts against the checkboxes.
-2. Re-check the nested repository state with `git -C rojo/ride-a-noob status` before relying on the clean/`31207bd` snapshot.
+2. Re-check the nested repository state with `git -C rojo/ride-a-noob status` before relying on the clean/`8203b4d` snapshot.
 3. Use `list_roblox_studios` and `get_studio_state` before any Studio action; do not trust the 2026-11-06 snapshot as live.
 4. Verify the binary place backup and the test-universe DataStore name before any code or map work.
 5. Read `PROJECT_ARCHITECTURE.md`, `TECHNICAL_AUDIT.md`, and `ACCEPTANCE_TESTS.md` before changing systems.

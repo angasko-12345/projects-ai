@@ -34,8 +34,8 @@ PRODUCTS: dict[str, dict] = {
         "directory": "agentops",
         "tests": [
             ("agentops", ["-m", "unittest", "discover", "-s", "tests"]),
-            # The Issue #4 acceptance suite runs from the repo root (CI does too).
-            (".", ["acceptance_test.py"]),
+            # The Issue #4 acceptance suite runs from the product root (CI does too).
+            ("agentops", ["tests/acceptance_test.py"]),
         ],
         "evidence": "agentops",
     },

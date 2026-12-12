@@ -14,12 +14,19 @@ expo-env.d.ts
 *.orig.*
 *.jks
 *.keystore
+keystore.properties
+*.keystore.properties
 *.p8
 *.p12
 *.key
 *.mobileprovision
 *.apk
 *.aab
+
+# Firebase / Google services credentials
+google-services.json
+GoogleService-Info.plist
+credentials.json
 
 # Metro
 .metro-health-check*
@@ -37,6 +44,8 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
+.env.*
 .env*.local
 local.properties
 

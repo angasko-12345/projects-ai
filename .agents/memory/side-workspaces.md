@@ -2,19 +2,20 @@
 
 > Product/workspace detail for independent or side initiatives. Paths and repository types are owned by `workspace.md`; shared main-monorepo state is owned by `project.md#repository-state`. This file owns operational detail and risks.
 >
-> Last verified: 2026-11-13.
+> Last verified: 2026-12-11.
 
 ## Scope
 
-- `shorts` — independent vertical-video engine and projects.
 - `outreach` — independent manual Facebook outreach workspace.
 - `youtube-niche-scan` — read-only YouTube API research tool inside the main monorepo.
 - `verytinyllm` — small experimental language-model directory.
-- `kaggle-llm` — empty directory, not a project.
+- `shorts` and `kaggle-llm` were removed from the workspace; the historical sections below are retained for context only.
 
 Locations and repository types: see `workspace.md`. For `youtube-niche-scan` and `verytinyllm`, main-monorepo Git state is in `project.md#repository-state`.
 
-## shorts
+## shorts (historical, removed)
+
+**This workspace no longer exists at `D:\admin\code\shorts`; the details below describe the removed directory and are not current state.**
 
 ### What it is
 
@@ -106,10 +107,10 @@ The last analysis scanned 30 keywords / 60 keyword-format rows. **28 of 60 rows 
 - Experimental learning/utility code, not a production product. No dedicated test suite or packaging.
 - Main-monorepo Git state: `project.md#repository-state`. Do not treat the directory as a stable API.
 
-## kaggle-llm
+## kaggle-llm (historical, removed)
 
-- Empty directory. Not a project, not an experiment, and not a product.
-- Do not create files there as part of memory maintenance.
+- Removed: this directory no longer exists. It was an empty directory, not a project, experiment, or product.
+- Do not recreate it as part of memory maintenance.
 
 ## Boundaries
 

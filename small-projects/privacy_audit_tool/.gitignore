@@ -2,4 +2,14 @@ output/
 __pycache__/
 *.pyc
 .venv/
-inputs/usernames.txt
+.env
+
+# Personal inputs: Takeout archives, mail exports, browser databases.
+inputs/
+*.zip
+*.mbox
+*.eml
+*.sqlite
+*.db
+History
+Cookies
