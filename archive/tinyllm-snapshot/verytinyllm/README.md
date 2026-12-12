@@ -10,7 +10,7 @@ lives in `tiny_llm.py`; there is no package, dependency file, or test suite.
 
 This is a learning demo, not a maintained product. It duplicates the same
 exercise as [`../tinyllm.py`](../tinyllm.py) and overlaps conceptually with
-[`../mini-llm/`](../mini-llm/), which is the maintained, tested
+[`../../../small-projects/mini-llm/`](../../../small-projects/mini-llm/), which is the maintained, tested
 implementation in this repository.
 
 ## Run
