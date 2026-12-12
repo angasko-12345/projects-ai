@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-12T08:49:30+00:00",
-  "commit": "cc5855771657321490bb77591daca5167988018d",
+  "generated_at": "2026-12-12T09:12:23+00:00",
+  "commit": "394686de158fbeded7cdd42b83a795a6a1ce3dd6",
   "python": "3.14.7",
   "platform": "Windows 11 (AMD64)",
-  "measured_in": "a clean clone of cc5855771657",
+  "measured_in": "a clean clone of 394686de158f",
   "clean_checkout": true,
   "command_note": "Every command runs from its own product directory with the interpreter that ran this script. There is no repository-wide test command and these products share no dependencies.",
   "excluded": {
@@ -19,7 +19,7 @@
     {
       "product": "agentops",
       "directory": "agentops",
-      "commit": "ce89ed056e604a2596dc817d0e2680f23ba86cfa",
+      "commit": "394686de158fbeded7cdd42b83a795a6a1ce3dd6",
       "command": [
         "C:\\Python314\\python.exe",
         "-m",
@@ -30,12 +30,12 @@
       ],
       "dirty_paths": [],
       "total": 1477,
-      "duration_seconds": 496.364,
+      "duration_seconds": 500.48,
       "skipped": 10,
       "failures": 0,
       "errors": 0,
       "summary": [
-        "Ran 1477 tests in 496.364s",
+        "Ran 1477 tests in 500.480s",
         "OK (skipped=10)"
       ],
       "result": "pass"
@@ -43,7 +43,7 @@
     {
       "product": "universal-game-agent",
       "directory": "universal-game-agent",
-      "commit": "098f8490d5fd5920d9cb94ab5abb93117e5d1f88",
+      "commit": "394686de158fbeded7cdd42b83a795a6a1ce3dd6",
       "command": [
         "C:\\Python314\\python.exe",
         "-m",
@@ -54,12 +54,12 @@
       ],
       "dirty_paths": [],
       "total": 513,
-      "duration_seconds": 40.161,
+      "duration_seconds": 31.63,
       "skipped": 1,
       "failures": 0,
       "errors": 0,
       "summary": [
-        "Ran 513 tests in 40.161s",
+        "Ran 513 tests in 31.630s",
         "OK (skipped=1)"
       ],
       "result": "pass"
@@ -67,7 +67,7 @@
     {
       "product": "small-projects/mini-llm",
       "directory": "small-projects/mini-llm",
-      "commit": "098f8490d5fd5920d9cb94ab5abb93117e5d1f88",
+      "commit": "394686de158fbeded7cdd42b83a795a6a1ce3dd6",
       "command": [
         "C:\\Python314\\python.exe",
         "-m",
@@ -78,12 +78,12 @@
       ],
       "dirty_paths": [],
       "total": 339,
-      "duration_seconds": 113.772,
+      "duration_seconds": 116.105,
       "skipped": 4,
       "failures": 0,
       "errors": 0,
       "summary": [
-        "Ran 339 tests in 113.772s",
+        "Ran 339 tests in 116.105s",
         "OK (skipped=4)"
       ],
       "result": "pass"
