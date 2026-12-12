@@ -108,7 +108,10 @@ class LaunchPairingEventsTests(unittest.TestCase):
         status, _, headers = self._raw(
             "GET",
             "/api/session-bootstrap",
-            headers={"Origin": f"http://127.0.0.1:{self.port}"},
+            headers={
+                "Origin": f"http://127.0.0.1:{self.port}",
+                "X-Agent-Bridge-Token": self.token,
+            },
         )
         self.assertEqual(status, 200)
         cookie = headers.get("Set-Cookie", "").split(";")[0]
@@ -214,6 +217,41 @@ class LaunchPairingEventsTests(unittest.TestCase):
         status, body, _ = self._raw("POST", "/api/pairing/redeem", {"code": code})
         self.assertEqual(status, 401)
         self.assertEqual(body, {"error": "invalid_pairing_code"})
+
+    def test_bootstrap_code_single_use(self):
+        code = self.server.bootstrap_code
+        self.assertTrue(code)
+        status, body, headers = self._raw(
+            "POST", "/api/session-bootstrap", {"code": code}
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(body["ok"])
+        self.assertIn("agent_bridge_session=", headers.get("Set-Cookie", ""))
+        cookie = headers["Set-Cookie"].split(";")[0]
+        status, body, _ = self._raw(
+            "GET", "/api/token", headers={"Cookie": cookie}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["token"], self.token)
+
+        # Second use of the same code is refused and mints no cookie.
+        status, _body, headers = self._raw(
+            "POST", "/api/session-bootstrap", {"code": code}
+        )
+        self.assertEqual(status, 401)
+        self.assertNotIn("Set-Cookie", headers)
+
+    def test_bootstrap_code_expired_rejected(self):
+        code = self.server.bootstrap_code
+        self.assertTrue(code)
+        with self.server.bootstrap_lock:
+            self.server.bootstrap_codes[code] = time.time() - 1
+
+        status, _body, headers = self._raw(
+            "POST", "/api/session-bootstrap", {"code": code}
+        )
+        self.assertEqual(status, 401)
+        self.assertNotIn("Set-Cookie", headers)
 
     def test_pairing_expired_code_rejected(self):
         code = self._arm_code()

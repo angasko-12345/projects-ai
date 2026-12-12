@@ -97,18 +97,6 @@ EXCLUSIONS = {
         "with its own workflow (.github/workflows/agent-bridge.yml), but "
         "not yet wired into this generator."
     ),
-    "small-projects/privacy_audit_tool": (
-        "Coverage gap, not a pass: unittest suite (17 tests; python -m "
-        "unittest discover -s tests from small-projects/"
-        "privacy_audit_tool/), but not yet wired into this generator. Its "
-        "own workflow is .github/workflows/privacy-audit.yml."
-    ),
-    "qr-generator": (
-        "Deliberately not measured here: Node/Jest suite (201 tests) plus "
-        "typecheck/lint (npm test, npm run typecheck, and npm run lint "
-        "from qr-generator/); outside this Python-only generator. Covered "
-        "by .github/workflows/qr-generator.yml."
-    ),
 }
 
 #: Files that must point readers at the evidence file rather than quote a count.

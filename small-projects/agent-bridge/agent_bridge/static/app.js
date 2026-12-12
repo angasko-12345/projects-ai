@@ -485,9 +485,34 @@ function handleLiveEvent(payload) {
 
 async function bootstrapSession() {
   try {
+    const params = new URLSearchParams(
+      (typeof window !== "undefined" && window.location && window.location.search) || ""
+    );
+    const code = params.get("bootstrap");
+    if (code) {
+      const response = await fetch("/api/session-bootstrap", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: code })
+      });
+      params.delete("bootstrap");
+      const query = params.toString();
+      if (typeof window !== "undefined" && window.location && window.history && window.history.replaceState) {
+        window.history.replaceState(
+          null,
+          "",
+          window.location.pathname + (query ? "?" + query : "")
+        );
+      }
+      if (!response.ok) throw new Error("bootstrap rejected");
+      return;
+    }
     await fetch("/api/session-bootstrap", { credentials: "same-origin" });
   } catch {
-    elements.connectionService.textContent = "Session bootstrap did not reach the server. The health check below shows the current connection state.";
+    if (elements.connectionService) {
+      elements.connectionService.textContent = "Session bootstrap did not reach the server. The health check below shows the current connection state.";
+    }
   }
 }
 

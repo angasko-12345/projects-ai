@@ -111,7 +111,7 @@ If `sync-filelist.txt` is stale (files were added/renamed/removed), refresh
 it first:
 
 ```bat
-git ls-files .agents tasks AGENTS.md pi_AGENTS.md agentops/AGENTS.md universal-game-agent/AGENTS.md small-projects/mini-llm/AGENTS.md ai-token-tracker/AGENTS.md qr-generator/AGENTS.md .github/copilot-instructions.md > tools\obsidian-sync\sync-filelist.txt
+git ls-files .agents tasks AGENTS.md pi_AGENTS.md agentops/AGENTS.md universal-game-agent/AGENTS.md small-projects/mini-llm/AGENTS.md ai-token-tracker/AGENTS.md .github/copilot-instructions.md > tools\obsidian-sync\sync-filelist.txt
 ```
 
 Rules: the repository's `.agents/` remains authoritative; the Obsidian copy

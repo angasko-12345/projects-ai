@@ -409,6 +409,7 @@ class PatchStoreAndMcpTests(unittest.TestCase):
                 },
             },
             self.store,
+            token_scope="write",
         )
         payload = response["result"]
         self.assertFalse(payload["isError"], payload)

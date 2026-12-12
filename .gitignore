@@ -46,8 +46,7 @@ Thumbs.db
 .idea/
 
 # Build / signing artifacts. Binaries ship as GitHub Release assets, never as
-# commits (see tasks/after-task.md section 3). qr-generator/.gitignore carries
-# the in-product copy of these patterns; these cover the container root.
+# commits (see tasks/after-task.md section 3).
 *.apk
 *.aab
 

@@ -46,7 +46,7 @@
 |---|---|
 | ROOT-033 -- Windows termination classification | No Windows termination contract exists. Do not implement the high-bit heuristic. Needs an explicit platform decision first |
 | D3 -- diff viewer implementation (`git diff` shell-out vs bundled parser) | Gates the C1 diff viewer. Roadmap recommends shell-out first, but no decision is recorded in `decisions.md` |
-| D5 follow-up -- GitHub Actions under the local-only repo policy | CI itself shipped at `2cb2413`; the repository now has 16 workflows (12 product test workflows, the `obsidian-sync` tool workflow, evidence, repo-wide ruff/format, and secret-scan). What remains undecided is whether it should **gate** PRs, which needs a user decision on secrets/auth |
+| D5 follow-up -- GitHub Actions under the local-only repo policy | CI itself shipped at `2cb2413`; the repository now has 14 workflows (10 product test workflows, the `obsidian-sync` tool workflow, evidence, repo-wide ruff/format, and secret-scan). What remains undecided is whether it should **gate** PRs, which needs a user decision on secrets/auth |
 | D6 -- exe rebuild cadence after each Track A milestone vs batched | standing constraint, unresolved; see the `dist/AgentOps.exe` rebuild-cadence row above for its current consequence |
 
 ## Universal-game-agent -- open
@@ -106,18 +106,23 @@ backlog item and must not be picked up as ordinary work.
 
 ## QR Generator -- open (user action required)
 
+> **Extracted standalone 2026-12-12** to `D:\admin\code\qr-generator`
+> (history preserved; no GitHub remote created yet). The items below now
+> apply in that standalone repository, not in this monorepo.
+
 The app work is done and `QR Generator Beta 1.0.0` is published. The product code needs
 nothing further. See `.agents/memory/project.md` (2026-10-09, "QR Generator public
 repository + zero-budget launch"). The public repo is `angasko-12345/qr-generator`
 (working copy `D:/admin/code/qr-generator-public`, local `0b558ae` equal to
-`origin/main`).
+`origin/main`); the extracted standalone working copy is
+`D:\admin\code\qr-generator`.
 
 | ID | Item | Evidence |
 |---|---|---|
-| -- | `LICENSE` carries the Expo/650 Industries boilerplate copyright line | Identical first lines in the parent (`qr-generator/LICENSE`) and public (`qr-generator-public/LICENSE`) copies: `Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)`. Decide the correct copyright line before publishing widely — it is the only license file in the public repository |
+| -- | `LICENSE` carries the Expo/650 Industries boilerplate copyright line | Identical first lines in the extracted standalone copy (`D:\admin\code\qr-generator\LICENSE`) and the public copy (`D:\admin\code\qr-generator-public\LICENSE`): `Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)`. Decide the correct copyright line before publishing widely — it is the only license file in the public repository |
 | -- | Released APK predates the current code | Beta `beta-1.0.0` was published 2026-10-09 (`gh release list` in the public repo: `QR Generator Beta 1.0.0 (Android)`, Latest, 2026-10-09T12:59:20Z). The SVG export (`e2bbe33`) was ported into the public repo on 2026-10-16 (`be52ea7`), so the shipped APK does not contain it. Rebuild + re-release when the user wants the current code shipped |
 | -- | Nothing has been posted; first 10 genuine testers not recruited | `marketing/marketing-checklist.md` in the public repo is **24 unchecked / 0 checked**. Count a tester only when they report an actual scan result. Posting requires reading each community's rules first. Machine-fillable placeholders are gone: the only remaining tokens are `[YOUR_NAME_OR_HANDLE]` and a legend line naming `[LINK_TO_REPO]` (both intentional, `small-business-outreach.md:46,59,60`). Repo has 0 issues |
-| -- | 2 open Dependabot advisories for the packed QR app deps (both HIGH) | Re-checked 2026-10-25 via `gh api repos/angasko-12345/projects-ai/dependabot/alerts?state=open`, both in `qr-generator/package-lock.json` (parent repo): `zod` **high** alert #5 (vulnerable `< 4.6.6` — upstream fix exists, so an npm lock refresh in the QR product closes it) and `node-forge` **high** alert #2 (`<= 1.4.0`, still without an upstream fix — monitor only). Since the 2026-10-20 pass: `braces` and `sprintf-js` no longer appear open, and `uuid` has moved to `fixed`. These also fire as the GitHub "2 high" banner on every push of this repo. Fixes ship when the user takes the QR rebuild/re-release decision — the QR product is user-action-gated in this queue. Prior tracking: `.agents/memory/qr-generator-npm-security-2026-10-17.md` |
+| -- | 2 open Dependabot advisories for the packed QR app deps (both HIGH) | Re-checked 2026-10-25 via `gh api repos/angasko-12345/projects-ai/dependabot/alerts?state=open`, both in `D:\admin\code\qr-generator\package-lock.json` (extracted standalone repo; formerly tracked in this monorepo): `zod` **high** alert #5 (vulnerable `< 4.6.6` — upstream fix exists, so an npm lock refresh in the QR product closes it) and `node-forge` **high** alert #2 (`<= 1.4.0`, still without an upstream fix — monitor only). Since the 2026-10-20 pass: `braces` and `sprintf-js` no longer appear open, and `uuid` has moved to `fixed`. Fixes ship when the user takes the QR rebuild/re-release decision in the standalone repository — the QR product is user-action-gated in this queue. Prior tracking: `.agents/memory/qr-generator-npm-security-2026-10-17.md` |
 
 ## Superseded / historical pointer
 

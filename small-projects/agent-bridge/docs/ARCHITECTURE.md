@@ -147,8 +147,14 @@ never rewrites existing rows.
 - Token: per-run `secrets.token_urlsafe(32)`. Accepted as the
   `X-Agent-Bridge-Token` header or the HttpOnly, SameSite=Strict
   `agent_bridge_session` cookie. `GET /api/session-bootstrap` sets the
-  cookie. `GET /api/token` returns the token to cookie holders only, so a
-  header-only caller (for example the extension) cannot be looped into
+  cookie only for a caller already presenting the token (header or
+  cookie); `POST /api/session-bootstrap` exchanges the single-use,
+  short-lived startup bootstrap code (generated per server start,
+  printed by the CLI, carried once in the opened GUI URL) for the cookie
+  without exposing the token to page JavaScript. A tokenless request
+  gets 401 and no cookie, whatever its Origin. `GET /api/token` returns
+  the token to cookie holders only, so a header-only caller (for example
+  the extension) cannot be looped into
   disclosing it. The token is written only to the token file the operator
   configures (default `<db>.token`, gitignored), never to SQLite and
   never to logs (the server logs minimally to stderr and never logs
@@ -172,9 +178,13 @@ never rewrites existing rows.
 
 ### Explicit non-goals
 
-- No consumer-chat automation: no scraping, no DOM reading, no cookie or
-  session access, no auto-send in ChatGPT/Claude/Gemini/AI Studio pages.
-  The human pastes both ways.
+- No consumer-chat automation by default: no scraping and no cookie or
+  session access. The one exception is the Step 4 auto-DOM relay in
+  ChatGPT/Claude/Gemini/AI Studio pages, which runs only when
+  `AGENT_BRIDGE_BROWSER_AUTO_SEND=1` is set on the server, auto-relay is
+  on for the conversation, and the user toggled auto-relay on for the
+  tab; the content script refuses any inject without its `autoSend`
+  flag. Otherwise the human pastes both ways.
 - No computer-use or desktop control.
 - No cloud, no remote access, no multi-user accounts. One operator, one
   machine, loopback only.
@@ -182,8 +192,10 @@ never rewrites existing rows.
 ## Tool evaluation
 
 Requirement: reach consumer chats and coding agents somehow. Options were
-evaluated against the hard limits above (manual-only for consumer chats,
-no cookie/session access, stdlib runtime, no paid services).
+evaluated against the hard limits above (manual by default for consumer
+chats, with Step 4 auto-relay only behind the
+`AGENT_BRIDGE_BROWSER_AUTO_SEND` env gate plus conversation and per-tab
+opt-ins, no cookie/session access, stdlib runtime, no paid services).
 
 | Tool | Fit | Allowed use here | Risks | Verdict |
 | --- | --- | --- | --- | --- |

@@ -31,7 +31,7 @@ The background logs the reason, shows a notification, and sets a red `!` badge o
 1. Poll `POST /api/messages/poll` every 5000 ms while auto-relay is on.
 2. Skip messages sent by this chat site or by `user`, messages in another conversation, messages older than the moment auto-relay was switched on, and messages already handled.
 3. Enforce a hard minimum of 5000 ms between two sends. A message held back by the cooldown is retried on the next poll instead of being dropped.
-4. Before filling the box, fetch `GET /api/conversations/{id}`. Stop without sending when `auto_relay` is false or `auto_state` is `paused`. A paused loop is notified and turned off locally.
+4. Before filling the box, fetch `GET /api/conversations/{id}`. Stop without sending unless `auto_relay` and `auto_send` are both true and `auto_state` is not `paused`; `auto_send` is true only when `AGENT_BRIDGE_BROWSER_AUTO_SEND=1` in the server environment. The content script also refuses any inject message without `autoSend: true`. A paused loop is notified and turned off locally.
 5. Fill the message box: for a text area, set the value and fire an input event; for an editable box, focus it and insert the text, with a plain text fallback. Then click the first enabled Send button candidate.
 
 ## Turn limit and pause

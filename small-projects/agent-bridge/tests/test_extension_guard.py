@@ -90,6 +90,13 @@ class ExtensionGuardTests(unittest.TestCase):
         panel_html = (EXTENSION_DIR / "sidepanel.html").read_text(encoding="utf-8")
         self.assertIn("secondary Google account", panel_html)
 
+    def test_auto_send_gate_fail_closed(self):
+        background_js = (EXTENSION_DIR / "background-relay.js").read_text(encoding="utf-8")
+        self.assertIn("conv.auto_relay === true && conv.auto_send === true", background_js)
+        self.assertIn("autoSend: true", background_js)
+        content_js = (EXTENSION_DIR / "content.js").read_text(encoding="utf-8")
+        self.assertIn("message.autoSend !== true", content_js)
+
     def test_side_panel_default_path_exists(self):
         side_panel = self.manifest.get("side_panel") or {}
         default_path = side_panel.get("default_path")

@@ -36,7 +36,7 @@ Gate: suite green including token-reuse and rotate tests; browser click-through 
 
 1. Remote MCP runs as a separate loopback server on port 6768 (own token file and credential store), never on the GUI/admin port 6767. `POST /mcp` Streamable HTTP, minimal spec subset (initialize, tools/list, tools/call, ping). The 6767 server exposes no `/mcp` route and no OAuth routes.
 2. Minimal local OAuth 2.1 on the 6768 server only: authorization code with PKCE, RFC 7591 dynamic client registration, local browser approve page. `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server` are served with the active HTTPS tunnel URL as the resource/issuer base (never `127.0.0.1`), because remote clients only see the tunnel URL. The `/authorize` page is gated by the local bridge token/passphrase: no valid local credential, no approve page. Access tokens stored hashed only.
-3. Exposed behind a free `cloudflared` quick tunnel that forwards to 6768 only. The tunnel must never target 6767, so the GUI/admin API is unreachable from the internet by construction. The bridge never dials out and never binds beyond loopback. Remote mode is off until the user enables it in the GUI.
+3. Exposed behind a free `cloudflared` quick tunnel that forwards to 6768 only. The tunnel must never target 6767, so the GUI/admin API is unreachable from the internet by construction. The bridge never dials out and never binds beyond loopback. Remote mode is off until the user enables it in the GUI. Host validation accepts only loopback on port 6768 or the exact configured tunnel host (`AGENT_BRIDGE_TUNNEL_HOST` or the `tunnel_host` setting); unconfigured `*.trycloudflare.com` hosts are rejected with 403.
 4. Tools: read tools (list conversations, read messages, poll) plus `bridge_propose_message`. Proposals land as drafts; Tab 2 approval or an explicit Auto toggle in the GUI promotes them.
 5. Gate: Gemini connects through the tunnel with OAuth, reads a real conversation, proposes a message, and the message reaches a coding agent only after Tab 2 approval (or Auto on). Unauthenticated calls get 401.
 
@@ -52,6 +52,7 @@ User authorised 2026-12-08: automatic DOM reading and auto-sending inside their 
 4. Breakers: max auto-turns cap (default 5, then pause for a user click), minimum 5 second send cooldown, global Pause/Kill button in the panel, immediate pause plus notification on any CAPTCHA, login prompt, or missing selector. No retry tricks, no stealth.
 5. Settings shows one line verbatim: "Using auto-DOM relay can violate site ToS; do not use on your primary Google account."
 6. Paused loops surface in GUI Tab 2 (Waiting on You) with a resume click.
+7. Browser auto-send env gate: `AGENT_BRIDGE_BROWSER_AUTO_SEND=1` in the server environment (anything else is off). The conversation payload reports `auto_send` only when the env gate, conversation auto-relay, and a non-paused auto state all hold; the background worker fails closed unless `auto_relay` and `auto_send` are both true, and the content script refuses injects without `autoSend: true`.
 
 Gate: per site, manual browser checklist (toggle on, one full turn each way, cap pauses at the configured turns, kill button stops everything, missing-selector and captcha simulations pause instead of acting). Sites failing the checklist keep `fill_assist`-style enablement off for that site.
 

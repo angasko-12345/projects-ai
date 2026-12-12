@@ -12,8 +12,9 @@ this file and `.agents/AGENTS.md` disagree on AgentOps product facts, this file 
   PyYAML and PyInstaller are optional extras (`.[yaml]`, `.[windows]`).
 - The repository root is a container. This package is one of six Python products here; see
   `universal-game-agent/AGENTS.md`, `small-projects/mini-llm/AGENTS.md`, `ai-token-tracker/AGENTS.md`,
-  `tiktok-slop-factory/AGENTS.md`, and `small-projects/privacy_audit_tool/AGENTS.md`
-  for the others, plus the Node app in `qr-generator/AGENTS.md`. No product is a subproject of
+  `tiktok-slop-factory/AGENTS.md`
+  for the others. The QR Generator and Privacy Audit Tool were extracted to
+  standalone repositories on 2026-12-12 (see the root README). No product is a subproject of
   another, and a change in one is not a change in another.
 
 ## Tests

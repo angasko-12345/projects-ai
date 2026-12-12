@@ -219,6 +219,7 @@ except AttributeError:  # non-Windows ctypes has no WINFUNCTYPE/wintypes HWND
 def tray_main(
     on_quit: Any = None,
     gui_url: str = f"http://127.0.0.1:{DEFAULT_SERVER_PORT}/",
+    bootstrap_code: str = "",
 ) -> int:
     """Run a blocking Windows tray message loop. Returns 0 on clean quit.
 
@@ -235,6 +236,9 @@ def tray_main(
         return 1
 
     url = str(gui_url or f"http://127.0.0.1:{DEFAULT_SERVER_PORT}/")
+    code_text = bootstrap_code if isinstance(bootstrap_code, str) else ""
+    if code_text and "bootstrap=" not in url:
+        url = url + ("&" if "?" in url else "?") + "bootstrap=" + code_text
     class_name = "AgentBridgeTrayWindow"
     state: dict[str, Any] = {"hwnd": None, "added": False, "quitting": False}
     user32 = ctypes.WinDLL("user32", use_last_error=True)

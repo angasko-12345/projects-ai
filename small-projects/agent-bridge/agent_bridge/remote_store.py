@@ -257,7 +257,9 @@ class RemoteStore:
                     str(client_id),
                     _expiry(ttl_seconds),
                     _utc_now(),
-                    str(scope) if scope else None,
+                    str(scope).strip()
+                    if scope and str(scope).strip()
+                    else "readonly",
                 ),
             )
         return plaintext
@@ -273,7 +275,9 @@ class RemoteStore:
     ) -> tuple[str, str | None] | None:
         """Return ``(client_id, scope)`` for a valid token, or None.
 
-        A null or empty stored scope means a legacy/full-access token.
+        A null or empty stored scope is a legacy token; the scope check
+        treats it as read-only. Newly minted tokens always record an
+        explicit scope (read-only when none was requested).
         """
         if not plaintext:
             return None

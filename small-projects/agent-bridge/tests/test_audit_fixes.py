@@ -316,11 +316,37 @@ class ServerAuditTests(unittest.TestCase):
         status, parsed, hdrs, _data = _raw(self.port, method, path, body, headers, raw_body)
         return status, parsed, hdrs
 
-    def test_f11_bootstrap_requires_origin_unless_authenticated(self):
+    def test_f11_bootstrap_requires_token_or_bootstrap_code(self):
         self.client.register_agent("alice")
-        status, body, _ = self._raw("GET", "/api/session-bootstrap")
-        self.assertEqual(status, 403)
-        self.assertEqual(body, {"error": "session bootstrap requires a browser origin"})
+        # No Origin and no token: refused, and no cookie is issued.
+        status, body, headers = self._raw("GET", "/api/session-bootstrap")
+        self.assertEqual(status, 401)
+        self.assertEqual(body, {"error": "Missing or wrong bridge token."})
+        self.assertNotIn("Set-Cookie", headers)
+        # An approved Origin alone no longer earns a cookie.
+        status, _body, headers = self._raw(
+            "GET",
+            "/api/session-bootstrap",
+            headers={"Origin": f"http://127.0.0.1:{self.port}"},
+        )
+        self.assertEqual(status, 401)
+        self.assertNotIn("Set-Cookie", headers)
+        status, _body, headers = self._raw(
+            "GET",
+            "/api/session-bootstrap",
+            headers={"Origin": "chrome-extension://abcdef"},
+        )
+        self.assertEqual(status, 401)
+        self.assertNotIn("Set-Cookie", headers)
+        # A wrong token gets 401 and no cookie.
+        status, _body, headers = self._raw(
+            "GET",
+            "/api/session-bootstrap",
+            headers={"X-Agent-Bridge-Token": "wrong-token"},
+        )
+        self.assertEqual(status, 401)
+        self.assertNotIn("Set-Cookie", headers)
+        # The header token earns the cookie.
         status, body, headers = self._raw(
             "GET",
             "/api/session-bootstrap",
@@ -328,18 +354,6 @@ class ServerAuditTests(unittest.TestCase):
         )
         self.assertEqual(status, 200)
         self.assertIn("agent_bridge_session=", headers.get("Set-Cookie", ""))
-        status, _body, _ = self._raw(
-            "GET",
-            "/api/session-bootstrap",
-            headers={"Origin": f"http://127.0.0.1:{self.port}"},
-        )
-        self.assertEqual(status, 200)
-        status, _body, _ = self._raw(
-            "GET",
-            "/api/session-bootstrap",
-            headers={"Origin": "chrome-extension://abcdef"},
-        )
-        self.assertEqual(status, 200)
 
     def test_f11_token_whitespace_stripped(self):
         padded = f"  {self.token}  "
@@ -355,7 +369,10 @@ class ServerAuditTests(unittest.TestCase):
         status, _b, headers = self._raw(
             "GET",
             "/api/session-bootstrap",
-            headers={"Origin": f"http://127.0.0.1:{self.port}"},
+            headers={
+                "Origin": f"http://127.0.0.1:{self.port}",
+                "X-Agent-Bridge-Token": self.token,
+            },
         )
         self.assertEqual(status, 200)
         cookie = headers["Set-Cookie"].split(";")[0]
@@ -429,7 +446,10 @@ class ServerAuditTests(unittest.TestCase):
         status, _b, headers = self._raw(
             "GET",
             "/api/session-bootstrap",
-            headers={"Origin": f"http://127.0.0.1:{self.port}"},
+            headers={
+                "Origin": f"http://127.0.0.1:{self.port}",
+                "X-Agent-Bridge-Token": self.token,
+            },
         )
         self.assertEqual(status, 200)
         cookie = headers["Set-Cookie"].split(";")[0]

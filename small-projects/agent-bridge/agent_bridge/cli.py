@@ -343,6 +343,7 @@ def _start_tray_thread(
     tunnel_manager: Any,
     gui_url: str,
     holder: dict[str, Any] | None = None,
+    bootstrap_code: str = "",
 ) -> threading.Thread | None:
     """Start the tray loop on a daemon thread, or warn and return None.
 
@@ -379,9 +380,12 @@ def _start_tray_thread(
             pass
         os._exit(0)
 
+    tray_kwargs: dict[str, Any] = {"on_quit": _on_quit, "gui_url": gui_url}
+    if isinstance(bootstrap_code, str) and bootstrap_code:
+        tray_kwargs["bootstrap_code"] = bootstrap_code
     thread = threading.Thread(
         target=tray_main,
-        kwargs={"on_quit": _on_quit, "gui_url": gui_url},
+        kwargs=tray_kwargs,
         daemon=True,
         name="agent-bridge-tray",
     )
@@ -435,7 +439,18 @@ def _run_server(
     )
     remote_thread.start()
     url = f"http://127.0.0.1:{server.server_address[1]}/"
+    bootstrap_code = getattr(server, "bootstrap_code", "")
+    gui_url = (
+        f"{url}?bootstrap={bootstrap_code}"
+        if isinstance(bootstrap_code, str) and bootstrap_code
+        else url
+    )
+    if tunnel_holder is not None and isinstance(bootstrap_code, str):
+        tunnel_holder["bootstrap_code"] = bootstrap_code
+        tunnel_holder["gui_url"] = gui_url
     print(url, flush=True)
+    if gui_url != url:
+        print(f"GUI bootstrap URL: {gui_url}", flush=True)
     print(
         f"remote MCP: http://127.0.0.1:{remote_server.server_address[1]}/mcp "
         "(disabled until enabled in remote settings)",
@@ -458,7 +473,7 @@ def _run_server(
         ).start()
     if not getattr(args, "no_browser", False):
         try:
-            webbrowser.open(url)
+            webbrowser.open(gui_url)
         except Exception:  # noqa: BLE001 - opening a browser is best effort
             pass
     try:
@@ -503,7 +518,14 @@ def _launch(args: argparse.Namespace) -> int:
             # Assign into the holder before the tray thread starts so
             # its quit handler can always resolve the manager.
             tunnel_holder["manager"] = started_manager
-            _start_tray_thread(started_manager, _url, holder=tunnel_holder)
+            effective_url = str(tunnel_holder.get("gui_url") or _url)
+            code_value = tunnel_holder.get("bootstrap_code")
+            _start_tray_thread(
+                started_manager,
+                effective_url,
+                holder=tunnel_holder,
+                bootstrap_code=code_value if isinstance(code_value, str) else "",
+            )
 
         tray_on_started = _tray_on_started
 

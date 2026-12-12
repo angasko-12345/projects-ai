@@ -49,6 +49,7 @@ logger = logging.getLogger(__name__)
 
 TOKEN_HEADER = "X-Agent-Bridge-Token"
 COOKIE_NAME = "agent_bridge_session"
+BOOTSTRAP_TTL_SECONDS = 120
 STATIC_ROOT = Path(__file__).resolve().parent / "static"
 LOOPBACK_HOSTNAMES: frozenset[str] = frozenset({"127.0.0.1", "localhost", "::1"})
 
@@ -115,6 +116,15 @@ class BridgeHTTPServer(ThreadingHTTPServer):
         self.pairing_blocked_until: float = 0.0
         self.pairing_lock = threading.Lock()
         self._pairing_lock = self.pairing_lock
+        # One startup bootstrap code, exchanged once for the session
+        # cookie by the GUI page the CLI opens. Single use, short TTL,
+        # in memory only, mirroring the pairing-code pattern.
+        self.bootstrap_lock = threading.Lock()
+        self.bootstrap_code = secrets.token_urlsafe(32)
+        self.bootstrap_expires_at = time.time() + BOOTSTRAP_TTL_SECONDS
+        self.bootstrap_codes: dict[str, float] = {
+            self.bootstrap_code: self.bootstrap_expires_at
+        }
         if self._token_file is not None:
             self._write_token_file(resolved)
 
@@ -138,7 +148,48 @@ class BridgeHTTPServer(ThreadingHTTPServer):
         if pairing_lock is not None:
             with pairing_lock:
                 self.pairing_codes.clear()
+        bootstrap_lock = getattr(self, "bootstrap_lock", None)
+        if bootstrap_lock is not None:
+            with bootstrap_lock:
+                codes = getattr(self, "bootstrap_codes", None)
+                if codes is not None:
+                    codes.clear()
+                self.bootstrap_code = ""
+                self.bootstrap_expires_at = 0.0
         return new_token
+
+    def consume_bootstrap_code(self, code: str) -> bool:
+        """Exchange the one-time startup bootstrap code, consuming it."""
+        text = str(code or "").strip()
+        if not text:
+            return False
+        lock = getattr(self, "bootstrap_lock", None) or getattr(
+            self, "pairing_lock", None
+        )
+        if lock is None:
+            return False
+        now = time.time()
+        with lock:
+            codes = getattr(self, "bootstrap_codes", {}) or {}
+            for value, expiry in list(codes.items()):
+                if expiry <= now:
+                    del codes[value]
+            matched: str | None = None
+            for value in list(codes):
+                if hmac.compare_digest(text, value):
+                    matched = value
+                    break
+            if matched is None:
+                return False
+            if getattr(self, "bootstrap_expires_at", 0.0) and (
+                self.bootstrap_expires_at <= now
+            ):
+                del codes[matched]
+                return False
+            del codes[matched]
+            self.bootstrap_code = ""
+            self.bootstrap_expires_at = 0.0
+            return True
 
     def server_close(self) -> None:
         event = getattr(self, "_shutdown_event", None)
@@ -403,15 +454,30 @@ class Handler(BaseHTTPRequestHandler):
                 },
             )
             return
-        if method == "GET" and path == "/api/session-bootstrap":
-            if not self.headers.get("Origin"):
-                cookie_ok, header_ok = self._auth_flags()
-                if not (cookie_ok or header_ok):
-                    self._json(
-                        403,
-                        {"error": "session bootstrap requires a browser origin"},
-                    )
+        if path == "/api/session-bootstrap" and method in ("GET", "POST"):
+            cookie_ok, header_ok = self._auth_flags()
+            authorised = cookie_ok or header_ok
+            if not authorised and method == "POST":
+                try:
+                    payload = self._read_json()
+                except ApiError as exc:
+                    self._json(exc.status, {"error": exc.message})
                     return
+                supplied = payload.get("code")
+                if supplied is None:
+                    supplied = payload.get("bootstrap")
+                code_text = "" if supplied is None else str(supplied).strip()
+                consume = getattr(self.server, "consume_bootstrap_code", None)
+                authorised = bool(code_text) and callable(consume) and consume(code_text)
+            if not authorised and method == "GET":
+                code_text = _query_value(query, "bootstrap") or _query_value(
+                    query, "code"
+                )
+                consume = getattr(self.server, "consume_bootstrap_code", None)
+                authorised = bool(code_text) and callable(consume) and consume(code_text)
+            if not authorised:
+                self._json(401, {"error": "Missing or wrong bridge token."})
+                return
             cookie = (
                 f"{COOKIE_NAME}={self.server.token}; Path=/; HttpOnly; SameSite=Strict"
             )
@@ -1554,6 +1620,7 @@ def serve(
 
 
 __all__ = [
+    "BOOTSTRAP_TTL_SECONDS",
     "COOKIE_NAME",
     "LOOPBACK_HOSTNAMES",
     "MAX_BODY_BYTES",
