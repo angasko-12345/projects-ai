@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-11T09:30:00+00:00",
-  "commit": "ce89ed056e604a2596dc817d0e2680f23ba86cfa",
+  "generated_at": "2026-12-12T08:49:30+00:00",
+  "commit": "cc5855771657321490bb77591daca5167988018d",
   "python": "3.14.7",
   "platform": "Windows 11 (AMD64)",
-  "measured_in": "a clean clone of ce89ed056e60",
+  "measured_in": "a clean clone of cc5855771657",
   "clean_checkout": true,
   "command_note": "Every command runs from its own product directory with the interpreter that ran this script. There is no repository-wide test command and these products share no dependencies.",
   "excluded": {
@@ -13,9 +13,7 @@
     "youtube-niche-scan": "Pytest suite (python -m pytest tests -q from youtube-niche-scan/); this generator records unittest summaries, so it is deliberately not measured here. Covered by .github/workflows/youtube-niche-scan.yml.",
     "small-projects/r-agi": "Pytest suite (~896 tests; python -m pytest tests -q from small-projects/r-agi/); this generator records unittest summaries, so it is deliberately not measured here. Covered by .github/workflows/r-agi.yml.",
     "small-model-fleet": "Custom harness tools/run_local_tests.py (python tools/run_local_tests.py from small-model-fleet/), not unittest; this generator records unittest summaries, so it is deliberately not measured here. Covered by .github/workflows/small-model-fleet.yml.",
-    "small-projects/agent-bridge": "Coverage gap, not a pass: unittest suite (402 tests; python -m unittest discover -s tests from small-projects/agent-bridge/) with its own workflow (.github/workflows/agent-bridge.yml), but not yet wired into this generator.",
-    "small-projects/privacy_audit_tool": "Coverage gap, not a pass: unittest suite (17 tests; python -m unittest discover -s tests from small-projects/privacy_audit_tool/), but not yet wired into this generator. Its own workflow is .github/workflows/privacy-audit.yml.",
-    "qr-generator": "Deliberately not measured here: Node/Jest suite (201 tests) plus typecheck/lint (npm test, npm run typecheck, and npm run lint from qr-generator/); outside this Python-only generator. Covered by .github/workflows/qr-generator.yml."
+    "small-projects/agent-bridge": "Coverage gap, not a pass: unittest suite (402 tests; python -m unittest discover -s tests from small-projects/agent-bridge/) with its own workflow (.github/workflows/agent-bridge.yml), but not yet wired into this generator."
   },
   "products": [
     {
@@ -93,7 +91,7 @@
     {
       "product": "ai-token-tracker",
       "directory": "ai-token-tracker",
-      "commit": "098f8490d5fd5920d9cb94ab5abb93117e5d1f88",
+      "commit": "cc5855771657321490bb77591daca5167988018d",
       "command": [
         "C:\\Python314\\python.exe",
         "-m",
@@ -104,12 +102,12 @@
       ],
       "dirty_paths": [],
       "total": 131,
-      "duration_seconds": 11.564,
+      "duration_seconds": 20.868,
       "skipped": 0,
       "failures": 0,
       "errors": 0,
       "summary": [
-        "Ran 131 tests in 11.564s",
+        "Ran 131 tests in 20.868s",
         "OK"
       ],
       "result": "pass"
