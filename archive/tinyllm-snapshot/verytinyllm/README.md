@@ -16,7 +16,7 @@ implementation in this repository.
 ## Run
 
 ```powershell
-cd small-projects/verytinyllm
+cd archive/tinyllm-snapshot/verytinyllm
 python -m pip install torch
 python tiny_llm.py
 ```

@@ -9,41 +9,20 @@ Python environment for the directory.
 A maintained GPT-style language-model project with its own README, dependency
 files, test suite, and CI workflow. See [`mini-llm/README.md`](mini-llm/README.md).
 
-## verytinyllm
+## tinyllm snapshot (archived)
 
-A small character-level GPT experiment. It requires PyTorch and reads
-`input.txt` from the current directory (the included `input.txt` is loaded
-when run from this project directory; otherwise a built-in sample is used).
+The former `verytinyllm/` and `tinyllm.py` character-level GPT learning demos
+were archived on 2026-12-12 into
+[`archive/tinyllm-snapshot/`](../archive/tinyllm-snapshot/SNAPSHOT.md). They
+train interactively on CPU, have no automated test suite, and are retained as
+educational experiments rather than supported products; `mini-llm/` above is
+the maintained language-model project.
 
-```powershell
-cd small-projects/verytinyllm
-python -m pip install torch
-python tiny_llm.py
-```
+## privacy_audit_tool (extracted)
 
-This script trains interactively and is a learning demo, not a packaged
-application. It has no automated test suite; the source file documents its
-model and training loop.
-
-## tinyllm.py
-
-An earlier standalone character-level version with the same PyTorch
-requirement and a built-in sample fallback. Run it from `small-projects/`:
-
-```powershell
-cd small-projects
-python -m pip install torch
-python tinyllm.py
-```
-
-It trains for more iterations than `verytinyllm/tiny_llm.py`, so CPU runs can
-take longer. This script also has no automated test suite and is retained as an
-educational experiment rather than a supported product.
-
-## privacy_audit_tool
-
-A read-only, local-first privacy footprint discovery tool for Windows. See
-[`privacy_audit_tool/README.md`](privacy_audit_tool/README.md).
+A read-only, local-first privacy footprint discovery tool for Windows. It was
+extracted to the standalone repository at `D:\admin\code\privacy-audit-tool`
+on 2026-12-12 and is no longer part of this monorepo.
 
 ## r-agi
 
