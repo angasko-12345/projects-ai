@@ -1,16 +1,13 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-12T09:12:23+00:00",
-  "commit": "394686de158fbeded7cdd42b83a795a6a1ce3dd6",
+  "generated_at": "2026-12-13T10:57:21+00:00",
+  "commit": "ffb0d1ad571a713873097aeebc9c80152061b40c",
   "python": "3.14.7",
   "platform": "Windows 11 (AMD64)",
-  "measured_in": "a clean clone of 394686de158f",
+  "measured_in": "a clean clone of ffb0d1ad571a",
   "clean_checkout": true,
   "command_note": "Every command runs from its own product directory with the interpreter that ran this script. There is no repository-wide test command and these products share no dependencies.",
   "excluded": {
-    "tiktok-slop-factory": "Has a product AGENTS.md and an agreed command (pytest from tiktok-slop-factory/), but remains excluded: the suite spends ~10 minutes on real FFmpeg renders. Every test is offline and keyless (HTTP behavior runs behind faked transports; the former credential-gated test was made hermetic at the _json_request seam in 2026-10-22), so exclusion is about runtime cost, not credentials. A keyless full run is wired into .github/workflows/tiktok-slop-factory.yml.",
-    "history-yt": "Pytest suite (python -m pytest tests -q from history-yt/); 4 media tests require ffmpeg on PATH. This generator records unittest summaries, so history-yt is deliberately not measured here. Covered by .github/workflows/history-yt.yml.",
-    "youtube-niche-scan": "Pytest suite (python -m pytest tests -q from youtube-niche-scan/); this generator records unittest summaries, so it is deliberately not measured here. Covered by .github/workflows/youtube-niche-scan.yml.",
     "small-projects/r-agi": "Pytest suite (~896 tests; python -m pytest tests -q from small-projects/r-agi/); this generator records unittest summaries, so it is deliberately not measured here. Covered by .github/workflows/r-agi.yml.",
     "small-model-fleet": "Custom harness tools/run_local_tests.py (python tools/run_local_tests.py from small-model-fleet/), not unittest; this generator records unittest summaries, so it is deliberately not measured here. Covered by .github/workflows/small-model-fleet.yml.",
     "small-projects/agent-bridge": "Coverage gap, not a pass: unittest suite (402 tests; python -m unittest discover -s tests from small-projects/agent-bridge/) with its own workflow (.github/workflows/agent-bridge.yml), but not yet wired into this generator."
@@ -19,7 +16,7 @@
     {
       "product": "agentops",
       "directory": "agentops",
-      "commit": "394686de158fbeded7cdd42b83a795a6a1ce3dd6",
+      "commit": "ffb0d1ad571a713873097aeebc9c80152061b40c",
       "command": [
         "C:\\Python314\\python.exe",
         "-m",
@@ -30,12 +27,12 @@
       ],
       "dirty_paths": [],
       "total": 1477,
-      "duration_seconds": 500.48,
+      "duration_seconds": 410.483,
       "skipped": 10,
       "failures": 0,
       "errors": 0,
       "summary": [
-        "Ran 1477 tests in 500.480s",
+        "Ran 1477 tests in 410.483s",
         "OK (skipped=10)"
       ],
       "result": "pass"
@@ -43,7 +40,7 @@
     {
       "product": "universal-game-agent",
       "directory": "universal-game-agent",
-      "commit": "394686de158fbeded7cdd42b83a795a6a1ce3dd6",
+      "commit": "ffb0d1ad571a713873097aeebc9c80152061b40c",
       "command": [
         "C:\\Python314\\python.exe",
         "-m",
@@ -54,12 +51,12 @@
       ],
       "dirty_paths": [],
       "total": 513,
-      "duration_seconds": 31.63,
+      "duration_seconds": 40.762,
       "skipped": 1,
       "failures": 0,
       "errors": 0,
       "summary": [
-        "Ran 513 tests in 31.630s",
+        "Ran 513 tests in 40.762s",
         "OK (skipped=1)"
       ],
       "result": "pass"
@@ -67,7 +64,7 @@
     {
       "product": "small-projects/mini-llm",
       "directory": "small-projects/mini-llm",
-      "commit": "394686de158fbeded7cdd42b83a795a6a1ce3dd6",
+      "commit": "ffb0d1ad571a713873097aeebc9c80152061b40c",
       "command": [
         "C:\\Python314\\python.exe",
         "-m",
@@ -78,12 +75,12 @@
       ],
       "dirty_paths": [],
       "total": 339,
-      "duration_seconds": 116.105,
+      "duration_seconds": 99.262,
       "skipped": 4,
       "failures": 0,
       "errors": 0,
       "summary": [
-        "Ran 339 tests in 116.105s",
+        "Ran 339 tests in 99.262s",
         "OK (skipped=4)"
       ],
       "result": "pass"
