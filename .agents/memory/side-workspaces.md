@@ -2,16 +2,16 @@
 
 > Product/workspace detail for independent or side initiatives. Paths and repository types are owned by `workspace.md`; shared main-monorepo state is owned by `project.md#repository-state`. This file owns operational detail and risks.
 >
-> Last verified: 2026-12-11.
+> Last verified: 2026-12-13.
 
 ## Scope
 
 - `outreach` — independent manual Facebook outreach workspace.
-- `youtube-niche-scan` — read-only YouTube API research tool inside the main monorepo.
+- `youtube-niche-scan` — read-only YouTube API research tool; extracted standalone 2026-12-13 to `D:\admin\code\content-experiments` (history preserved; no GitHub remote yet).
 - `verytinyllm` — archived tinyllm snapshot at `archive/tinyllm-snapshot/verytinyllm/` (2026-12-12).
 - `shorts` and `kaggle-llm` were removed from the workspace; the historical sections below are retained for context only.
 
-Locations and repository types: see `workspace.md`. For `youtube-niche-scan` and `verytinyllm`, main-monorepo Git state is in `project.md#repository-state`.
+Locations and repository types: see `workspace.md`. For `youtube-niche-scan` (extracted product) and `verytinyllm`, main-monorepo Git state is in `project.md#repository-state`.
 
 ## shorts (historical, removed)
 
@@ -68,6 +68,11 @@ A manual Facebook outreach toolkit using OpenStreetMap, an optional LiteLLM endp
 - The operator’s sender name and offer price are configuration values, not memory facts. Keep them out of this file.
 
 ## youtube-niche-scan
+
+> **Extracted standalone 2026-12-13** to `D:\admin\code\content-experiments`
+> (history preserved; no GitHub remote created yet). The detail below is
+> historical monorepo-era context; current work happens in that standalone
+> repository.
 
 ### What it is
 

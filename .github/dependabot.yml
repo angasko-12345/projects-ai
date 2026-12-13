@@ -2,8 +2,8 @@
 # ecosystem and directory; major bumps stay separate so each gets its own review,
 # except /small-projects/r-agi, where CI installs and tests the full requirements
 # set, so its majors are grouped and rate-limited instead of reviewed one by one.
-# universal-game-agent and tiktok-slop-factory are deliberately not listed yet:
-# UGA has a draft PR stack in flight, and slop-factory's home is undecided.
+# universal-game-agent is deliberately not listed yet: UGA has a draft PR
+# stack in flight.
 version: 2
 updates:
   - package-ecosystem: "pip"
@@ -31,14 +31,6 @@ updates:
         update-types: ["minor", "patch"]
 
   - package-ecosystem: "pip"
-    directory: "/history-yt"
-    schedule:
-      interval: "weekly"
-    groups:
-      minor-and-patch:
-        update-types: ["minor", "patch"]
-
-  - package-ecosystem: "pip"
     directory: "/small-projects/r-agi"
     schedule:
       interval: "weekly"
@@ -54,6 +46,9 @@ updates:
 
   - package-ecosystem: "pip"
     directory: "/small-model-fleet"
+    # Pins are overridden by inline Kaggle kernel installs and cannot be
+    # validated offline/CI (see #181/#186); re-enable when kernel pins unify.
+    open-pull-requests-limit: 0
     schedule:
       interval: "weekly"
     cooldown:

@@ -76,9 +76,13 @@ open.
 
 ## tiktok-slop-factory -- open
 
+> **Extracted standalone 2026-12-13** to `D:\admin\code\content-experiments`
+> (history preserved; no GitHub remote created yet). The item below now
+> applies in that standalone repository, not in this monorepo.
+
 | ID | Item | Evidence |
 |---|---|---|
-| -- | Evidence-record follow-up from granting the product discoverability | `check_documents`' `BASELINE_FILES` (now 8 files) does not audit `tiktok-slop-factory/AGENTS.md`; extending it needs its own regression test first, same shape as the completed root-README audit addition. The pre-2026-10-22 `excluded` text is resolved: the tracked `.agents/evidence/verification.json` now records hermeticity (runtime-only exclusion, no credential reason). |
+| -- | Evidence-record follow-up from granting the product discoverability | In the standalone repository: `check_documents`' `BASELINE_FILES` (now 8 files) does not audit `tiktok-slop-factory/AGENTS.md`; extending it needs its own regression test first, same shape as the completed root-README audit addition. The pre-2026-10-22 `excluded` text is resolved: the tracked `.agents/evidence/verification.json` now records hermeticity (runtime-only exclusion, no credential reason). |
 
 ## Frozen
 

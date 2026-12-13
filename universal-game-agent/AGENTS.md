@@ -11,8 +11,7 @@ correct.
   environment; the experimental path plays a real external Pong window on Windows through
   screen capture and real keyboard input.
 - The repository root is a container. This package is one of six Python products here; see
-  `agentops/AGENTS.md`, `small-projects/mini-llm/AGENTS.md`, `ai-token-tracker/AGENTS.md`,
-  `tiktok-slop-factory/AGENTS.md`
+  `agentops/AGENTS.md`, `small-projects/mini-llm/AGENTS.md` and `ai-token-tracker/AGENTS.md`
   for the others. The QR Generator and Privacy Audit Tool were extracted to
   standalone repositories on 2026-12-12 (see the root README). No product is a subproject of
   another, and a change in one is not a change in another.

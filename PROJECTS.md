@@ -1,7 +1,7 @@
 # Project catalog
 
 A verified map of the software projects in `D:\admin\code` and their GitHub homes.
-Generated 2026-11-18; last refreshed 2026-12-12. Machine-readable form: [`project-index.json`](project-index.json).
+Generated 2026-11-18; last refreshed 2026-12-13. Machine-readable form: [`project-index.json`](project-index.json).
 
 Status legend: **Active** (maintained, working), **Research** (measured experiments, not a product),
 **Experimental** (prototype or learning project), **Pre-release** (product heading to release),
@@ -41,41 +41,6 @@ Status legend: **Active** (maintained, working), **Research** (measured experime
 - **Entry points:** `python main.py`
 - **Docs:** `universal-game-agent/README.md`, `universal-game-agent/AGENTS.md`
 - **Tests:** `python -m unittest discover -s tests` (CI workflow `universal-game-agent.yml`)
-
-## Content and research products
-
-### histyt (Crouton Alpha)
-
-- **Status:** Active
-- **Purpose:** History-focused YouTube video pipeline: topic → research → script → approval gate → voice → scenes → visuals → assemble → thumbnail → variation → QA → render gate → private upload.
-- **Stack:** Python 3.10+, PyYAML, Pillow, requests, FFmpeg
-- **Directory:** `history-yt/`
-- **GitHub:** <https://github.com/angasko-12345/projects-ai/tree/main/history-yt>
-- **Entry points:** `python -m histyt`
-- **Docs:** `history-yt/README.md`, `history-yt/histyt/AGENTS.md`
-- **Tests:** `python -m pytest tests -q` (CI workflow `history-yt.yml`)
-
-### YouTube niche-scan
-
-- **Status:** Active
-- **Purpose:** Read-only YouTube Data API v3 tool that ranks niche keywords by RPM tier × small-channel win rate. No OAuth, uploads or scraping.
-- **Stack:** Python 3.10+ standard library
-- **Directory:** `youtube-niche-scan/`
-- **GitHub:** <https://github.com/angasko-12345/projects-ai/tree/main/youtube-niche-scan>
-- **Entry points:** `python scan.py`, `python analyze.py`
-- **Docs:** `youtube-niche-scan/README.md`
-- **Tests:** `python -m pytest tests -q` (CI workflow `youtube-niche-scan.yml`)
-
-### TikTok Slop Factory
-
-- **Status:** Experimental
-- **Purpose:** One-command generator that turns short fictional scripts into vertical (1080×1920) videos with narration and burned-in captions.
-- **Stack:** Python 3.10+, FFmpeg, Gemini API or local text backend
-- **Directory:** `tiktok-slop-factory/`
-- **GitHub:** <https://github.com/angasko-12345/projects-ai/tree/main/tiktok-slop-factory>
-- **Entry points:** `python make_videos.py`
-- **Docs:** `tiktok-slop-factory/README.md`, `tiktok-slop-factory/AGENTS.md`
-- **Tests:** `python -m pytest tests -q` (CI workflow `tiktok-slop-factory.yml`)
 
 ## AI and machine learning
 
@@ -179,6 +144,13 @@ Status legend: **Active** (maintained, working), **Research** (measured experime
 - **GitHub:** none yet (no GitHub remote created)
 - **Entry points:** `run_audit.ps1`, `privacy-audit` console script
 - **Tests:** `python -m unittest discover -s tests` (in the standalone repository)
+
+### Content Experiments (standalone repository)
+
+- **Status:** Active (standalone local)
+- **Purpose:** Standalone local repository at `D:\admin\code\content-experiments`, extracted 2026-12-13 with history preserved; no GitHub remote created yet. It holds three former monorepo products: tiktok-slop-factory (one-command vertical video generator), history-yt (history-focused YouTube video pipeline), and youtube-niche-scan (read-only YouTube Data API niche-research tool).
+- **Directory:** `D:\admin\code\content-experiments` (local standalone, extracted 2026-12-13, not part of monorepo history, no remote yet)
+- **GitHub:** none yet (no GitHub remote created)
 
 ### ride-a-noob (standalone repository)
 
