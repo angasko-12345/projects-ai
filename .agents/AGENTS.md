@@ -18,10 +18,8 @@ needs correcting.
   - `universal-game-agent/` — a reinforcement-learning agent that plays Pong, including a Windows-only path that plays a real external game window through screen capture and real keyboard input. See `universal-game-agent/AGENTS.md`.
   - `small-projects/mini-llm/` — a small GPT-style causal language model built from scratch with PyTorch. See `small-projects/mini-llm/AGENTS.md`.
   - `ai-token-tracker/` — a local desktop GUI that tracks AI token usage across providers and coding agents from local agent stores. See `ai-token-tracker/AGENTS.md`.
-  - `tiktok-slop-factory/` — a procedural generator that renders vertical TikTok-style videos from fictional scripts: a Gemini or keyless local text backend plus locally generated FFmpeg visuals, plus `clipcheck.py`, a read-only linter that checks any finished vertical clip and its post text against a campaign brief. Its suite is pytest, includes real FFmpeg renders, and is excluded from measurement in `verification.json` — read `tiktok-slop-factory/AGENTS.md` before invoking it.
   - External products (extracted standalone 2026-12-12, not in this monorepo): QR Generator at `D:\admin\code\qr-generator` and the Privacy Audit Tool at `D:\admin\code\privacy-audit-tool`. Neither has a GitHub remote yet; read that standalone repository's own `AGENTS.md` before working in either.
-  - `history-yt/` — a topic-to-private-upload YouTube history pipeline. Its instructions are one level down, at `history-yt/histyt/AGENTS.md`, because that is where the package lives; `history-yt/AGENTS.md` is a discovery shim for agents launched at the product root.
-  - `youtube-niche-scan/` — a read-only YouTube Data API niche-research tool. See `youtube-niche-scan/README.md`.
+  - External products (extracted standalone 2026-12-13, not in this monorepo): TikTok Slop Factory, history-yt, and YouTube niche-scan now live in the Content Experiments repository at `D:\admin\code\content-experiments` (history preserved; no GitHub remote created yet). Read that repository's own instructions before working in any of them.
   - `small-projects/r-agi/` — a local offline assistant with cited document Q&A: rule-based Python core, loopback bridge, React web and PySide6 desktop clients. Its suite is pytest; see `small-projects/r-agi/README.md`.
   - `small-model-fleet/` — worker-model fleet research and training pipeline. Its tests are script-style harnesses run via `tools/run_local_tests.py` (not pytest); see `small-model-fleet/README.md`.
   - `small-projects/agent-bridge/` — a loopback-only bridge for messages, tasks, project context, and approvals between local agents, a browser companion, and an MCP client. Its suite is unittest and it is not measured in `verification.json`; see `small-projects/agent-bridge/AGENTS.md`.
@@ -37,7 +35,7 @@ needs correcting.
 - Oh My Pi instructions: `.agents/memory/oh-my-pi/ohmypiagents.md`
 - Team and collaboration policy: `.agents/team.md`
 - Canonical memory: `.agents/memory/`
-- Canonical memory entry points, in read order: `.agents/memory/global.md` → `.agents/memory/workspace.md` → `.agents/memory/project.md` → the product file (`history-yt.md`, `ride-a-noob.md`, or `side-workspaces.md`). `global.md` owns user preferences, environment, and global constraints; `workspace.md` owns the path/inventory map; `project.md` owns monorepo state.
+- Canonical memory entry points, in read order: `.agents/memory/global.md` → `.agents/memory/workspace.md` → `.agents/memory/project.md` → the product file (`history-yt.md` (extracted product), `ride-a-noob.md`, or `side-workspaces.md`). `global.md` owns user preferences, environment, and global constraints; `workspace.md` owns the path/inventory map; `project.md` owns monorepo state.
 - Instructions versus memory: instruction files — this one and the product files — say **how to work**. Memory files say **what is true**. Never put a mutable fact in an instruction file, and never put a rule in a memory file.
 - Live bug ledger: `.agents/memory/opencode/bugfinding/master-bug-synthesis.md` §0
 - Live task queue: `.agents/pending_tasks.md`
@@ -54,7 +52,7 @@ Read the local `AGENTS.md` for whichever product the task touches, in addition t
 Before substantial work:
 
 1. Read `.agents/AGENTS.md`, `.agents/pi_AGENTS.md` when applicable, `.agents/team.md`, `tasks/after-task.md`, and `.agents/pending_tasks.md` — the live task queue. `tasks/task.md` is the active-task slot: a file there containing a completed record is history (archived under `.agents/memory/archive/`), not work to do.
-2. Read canonical memory in order: `global.md`, `workspace.md`, `project.md`, then the product file — `history-yt.md`, `ride-a-noob.md`, `side-workspaces.md`, or `architecture.md` plus `roadmap.md` for AgentOps. `decisions.md` and `lessons.md` are append-only history: read them for context, never as current state.
+2. Read canonical memory in order: `global.md`, `workspace.md`, `project.md`, then the product file — `history-yt.md` (extracted product), `ride-a-noob.md`, `side-workspaces.md`, or `architecture.md` plus `roadmap.md` for AgentOps. `decisions.md` and `lessons.md` are append-only history: read them for context, never as current state.
 3. Inspect current source, tests, `git status`, and the current diff. Current source, tests, and explicit user instructions outrank memory.
 4. Back up the dirty tree before substantial work, including relevant untracked files.
 5. Identify which product the task touches, read that product's `AGENTS.md`, and use its test command. There is no single repository-wide test command; the products differ.
@@ -75,8 +73,6 @@ from its own directory rather than from the repository root. Read the local
 | `small-projects/r-agi/` | `cd small-projects/r-agi` then `python -m pytest tests -q` |
 | `small-model-fleet/` | `cd small-model-fleet` then `python tools/run_local_tests.py` (script-style harnesses, not pytest) |
 | `small-projects/agent-bridge/` | `cd small-projects/agent-bridge` then `python -m unittest discover -s tests` |
-| `tiktok-slop-factory/` | `cd tiktok-slop-factory` then `python -m pytest tests -q` (pytest, not unittest; real FFmpeg renders; `--backend local` needs no key but is not an offline mode — see `tiktok-slop-factory/AGENTS.md` before running) |
-| `history-yt/` | `cd history-yt` then `python -m pytest tests -q` (fake providers only; see `history-yt/histyt/AGENTS.md`) |
 
 Treat any new failure or skip as attributable to the current work until proven otherwise.
 An empty, interrupted, all-skipped, or unknown run is never a pass. CI runs one lint,
@@ -86,7 +82,7 @@ pinned ruff 0.17.2).
 A formatter **is** configured — `[tool.ruff.format]` in the root `pyproject.toml`,
 line-length 100, double quotes. It covers `agentops/`, `ai-token-tracker/`,
 `small-projects/mini-llm/`, `tools/` and the root `.py` files, and deliberately excludes
-`universal-game-agent/` and `tiktok-slop-factory/` via its `exclude` list. CI enforces it with
+`universal-game-agent/` via its `exclude` list. CI enforces it with
 `ruff format --check .` in `.github/workflows/ruff.yml`; run `ruff format` only on files
 you changed, in their own formatting-only commit, and never reformat an excluded product. There is no configured type-check or coverage command — do not
 invent one.
@@ -216,8 +212,7 @@ root, and finds nested files on read. Copilot uses the nearest file.
 
 **A file inside `.agents/` is auto-loaded by nobody** — several agents explicitly ignore that
 directory. Anything that must load without being asked has to sit in a directory an agent
-starts in. That is why `AGENTS.md` exists at the repository root and at each product root,
-and why `history-yt/AGENTS.md` exists as a shim.
+starts in. That is why `AGENTS.md` exists at the repository root and at each product root.
 
 **Historical versus current.** A file with a date in its name, a "Last verified" line older
 than the current work, a commit hash, or a place under `archive/` is history. Never read a

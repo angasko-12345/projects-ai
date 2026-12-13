@@ -17,8 +17,8 @@ agents use to work on them. The four Python products measured in
   and coding agents from local agent stores.
 
 No product depends on another. Other products in the monorepo (for example
-`history-yt/`, `small-model-fleet/`, `tiktok-slop-factory/` and
-`small-projects/r-agi/`) have their own READMEs and AGENTS.md files. The rest
+`small-model-fleet/` and `small-projects/r-agi/`) have their own READMEs and
+AGENTS.md files. The rest
 of this file covers `agentops/`, whose
 architecture is the more intricate of the four measured products. For work in
 `universal-game-agent/`, read `universal-game-agent/AGENTS.md` instead; for work in

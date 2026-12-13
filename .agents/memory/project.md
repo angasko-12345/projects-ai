@@ -2,7 +2,7 @@
 
 > Canonical state for `D:\admin\code\projects`: shared repository state, product index, repository-level context, and pointers. Product detail lives in the project-specific memory files. `AGENTS.md` remains the instruction layer.
 >
-> Last verified: 2026-12-12. Previous `project.md` archived at `archive/2026-11-13-project-pre-resync.md` (SHA-256 `ec97e472c2908557b699e1bb04a4424676324c5d208cacdc0f347c9bf981fb32`).
+> Last verified: 2026-12-13. Previous `project.md` archived at `archive/2026-11-13-project-pre-resync.md` (SHA-256 `ec97e472c2908557b699e1bb04a4424676324c5d208cacdc0f347c9bf981fb32`).
 
 ## Repository state
 
@@ -27,6 +27,7 @@
 - 2026-12-10: `.agents/pending_tasks.md` reconciled against the working tree (completed rows removed) and stale canonical facts corrected here and in `architecture.md`/`roadmap.md` (tracked evidence date, retired Intercom target names, Tk-era roadmap line); the QR Dependabot count is marked unresolved. See the 2026-12-10 note in the queue.
 - 2026-12-11: Phase 1 hygiene correction: refreshed repository HEAD/evidence/worktree claims, added Agent Bridge to the product index, and removed stale kaggle-llm, shorts, and r-agi-divergence claims.
 - 2026-12-12: Phase 2 extractions: QR Generator and the Privacy Audit Tool were extracted standalone (to `D:\admin\code\qr-generator` and `D:\admin\code\privacy-audit-tool`, history preserved, no GitHub remote created yet) and removed from this monorepo; the tinyllm learning demos were archived to `archive/tinyllm-snapshot/`.
+- 2026-12-13: Phase 3 extraction: TikTok Slop Factory, history-yt, and YouTube niche-scan were extracted standalone to `D:\admin\code\content-experiments` (history preserved, no GitHub remote created yet) and removed from this monorepo.
 
 ## Product index
 
@@ -40,9 +41,9 @@
 | AI Token Tracker | Local multi-agent token/cost tracker. | Evidence; agent-scoped runbooks |
 | Agent Bridge | Loopback-only local bridge for messages, tasks, project context and approvals. | `small-projects/agent-bridge/AGENTS.md`; evidence |
 | QR Generator | Expo/React Native QR application; extracted standalone 2026-12-12 at `D:\admin\code\qr-generator` (no GitHub remote yet); public beta distribution remains separate. | `#qr-generator` |
-| TikTok Slop Factory | Procedural vertical-video pipeline. | Evidence; `AGENTS.md` |
-| history-yt | Topic-to-private-upload YouTube history pipeline. | `history-yt.md` |
-| YouTube Niche Scan | Read-only YouTube API niche-research tool. | `side-workspaces.md#youtube-niche-scan` |
+| TikTok Slop Factory | Procedural vertical-video pipeline; extracted standalone 2026-12-13 at `D:\admin\code\content-experiments` (no GitHub remote yet). | Standalone repository |
+| history-yt | Topic-to-private-upload YouTube history pipeline; extracted standalone 2026-12-13 at `D:\admin\code\content-experiments` (no GitHub remote yet). | `history-yt.md` (extracted product); standalone repository |
+| YouTube Niche Scan | Read-only YouTube API niche-research tool; extracted standalone 2026-12-13 at `D:\admin\code\content-experiments` (no GitHub remote yet). | `side-workspaces.md#youtube-niche-scan` (extracted product); standalone repository |
 | Ride a Noob | Roblox simulator; separate nested Git repository and Studio place. | `ride-a-noob.md` |
 | VeryTinyLLM | Archived tinyllm snapshot at `archive\tinyllm-snapshot\verytinyllm` (2026-12-12). | `side-workspaces.md#verytinyllm`; `archive/tinyllm-snapshot/SNAPSHOT.md` |
 | R-AGI | Offline rule-based assistant with cited document Q&A; Python core + bridge + web/Qt clients. | `.agents/outputs/2026-12-06-engineering-audit.md` |
@@ -74,7 +75,7 @@
 | Workspace/repository map | `workspace.md` |
 | AgentOps architecture | `architecture.md` |
 | AgentOps roadmap | `roadmap.md` |
-| history-yt | `history-yt.md` |
+| history-yt | `history-yt.md` (extracted product; standalone at `D:\admin\code\content-experiments`) |
 | Ride a Noob | `ride-a-noob.md` |
 | Shorts, outreach, niche scan, VeryTinyLLM, Kaggle LLM | `side-workspaces.md` |
 | Dated decisions and lessons | `decisions.md`; `lessons.md` (append-only) |
@@ -83,7 +84,7 @@
 
 ## Current cross-project priorities
 
-1. **history-yt:** continue the active refinement branch without disturbing the uncommitted tree; use `history-yt.md` for implementation detail and verification.
+1. **history-yt:** extracted standalone 2026-12-13 at `D:\admin\code\content-experiments`; use `history-yt.md` (extracted product) for historical implementation detail and verification context, and work in the standalone repository.
 2. **AgentOps:** use `architecture.md` and `roadmap.md`; do not treat old test counts or the old desktop description as current.
 3. **QR Generator:** the product now lives in the extracted standalone repository at `D:\admin\code\qr-generator`; review its current security posture there separately.
 4. **Ride a Noob:** the repository is only the Rojo foundation; Studio work is separate and has not been re-opened during this migration.

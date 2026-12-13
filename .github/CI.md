@@ -1,16 +1,18 @@
 # What CI validates
 
-Ten product workflows, each scoped to one product's paths, plus the
+Seven product workflows, each scoped to one product's paths, plus the
 `obsidian-sync` tool workflow, one workflow that checks the recorded
 verification evidence, one repo-wide ruff lint and format workflow, and one
-secret-scan workflow — fourteen workflows in total. Ten products run Python
+secret-scan workflow — eleven workflows in total. Seven products run Python
 suites; four of them are measured in
 `.agents/evidence/verification.json` (the other Python products are not
 measured there). QR Generator and the Privacy Audit Tool were extracted to
 standalone local repositories on 2026-12-12 and no longer have monorepo CI
-workflows. Each product workflow triggers only on its own paths and runs
-that product's supported commands from that product's directory. There is
-no repository-wide test command.
+workflows. TikTok Slop Factory, history-yt, and YouTube niche-scan were
+extracted to the standalone Content Experiments repository on 2026-12-13 and
+no longer have monorepo CI workflows. Each product workflow triggers only on
+its own paths and runs that product's supported commands from that product's
+directory. There is no repository-wide test command.
 
 | Workflow | Directory | Command | Extra setup |
 |---|---|---|---|
@@ -18,9 +20,6 @@ no repository-wide test command.
 | `universal-game-agent.yml` | `universal-game-agent/` | `python -m unittest discover -s tests` | `pip install -r requirements.txt` |
 | `mini-llm.yml` | `small-projects/mini-llm/` | `python -m unittest discover -s tests` (with `MINI_LLM_REQUIRE_GGUF=1`) | `pip install -r requirements.txt`, then `pip install -r requirements-gguf.txt` (the optional `gguf` package, so the GGUF export tests run instead of skipping) |
 | `ai-token-tracker.yml` | `ai-token-tracker/` | `python -m unittest discover -s tests -v`, on Python 3.10 (the declared floor) and 3.11 | none (stdlib only) |
-| `tiktok-slop-factory.yml` | `tiktok-slop-factory/` | `python -m pytest tests -q` (pytest, not unittest) | `pip install -r requirements.txt` and the optional `requirements-qc.txt` (numpy, so clipcheck's logo tests run instead of skipping); `ffmpeg` apt-installed; ~10-minute suite; no key, see below |
-| `history-yt.yml` | `history-yt/` | `python -m pytest tests -q` (fake providers only) | `pip install -e ".[test]"`; `ffmpeg` apt-installed (several tests skip without it) |
-| `youtube-niche-scan.yml` | `youtube-niche-scan/` | `python -m pytest tests -q` | `pip install pytest` (product itself is stdlib only) |
 | `r-agi.yml` | `small-projects/r-agi/` | `python -m pytest tests -q` with `QT_QPA_PLATFORM=offscreen` | `pip install -r requirements.txt`; Qt runtime libraries apt-installed (same set as the agentops GUI job) |
 | `small-model-fleet.yml` | `small-model-fleet/` | `python tools/run_local_tests.py` (script-style harnesses; pytest collection cannot run them) | none (stdlib only; `requirements.txt` is the Kaggle kernel runtime and is deliberately not installed); runs on `windows-latest` |
 | `agent-bridge.yml` | `small-projects/agent-bridge/` | `python -m unittest discover -s tests` | none (stdlib only; tests bind loopback port-0 servers) |
@@ -54,26 +53,9 @@ This is a testing-only policy. Production GUI code is unchanged and still
 fails loudly when it cannot start; AgentOps never fabricates a GUI success
 condition.
 
-## FFmpeg requirements and runtime (tiktok-slop-factory)
-
-The tiktok-slop-factory suite is one of four pytest products (with
-`history-yt`, `youtube-niche-scan` and `r-agi`) and the only suite that
-shells out to real FFmpeg for full 1080x1920 renders:
-
-- **Requirement:** `ffmpeg`/`ffprobe` binaries. The render tier's skip
-  condition resolves `FFMPEG_PATH`/`FFPROBE_PATH` through `app.config`
-  (project-root `.env` included, falling back to `PATH` when unset), so it
-  never runs hidden-but-interactive. The CI workflow installs FFmpeg with apt
-  explicitly instead of trusting the runner image, so a missing binary fails
-  the install step rather than silently skipping the render tier.
-- **Runtime:** the full suite takes on the order of ten minutes, dominated by
-  real 1080x1920 H.264/AAC renders; the job carries a 30-minute timeout.
-- **Credentials:** none. No `GEMINI_API_KEY` is set in CI and no test needs
-  one: HTTP behavior is exercised behind faked transports, and CLI tests are
-  dry-run only, so no Edge TTS synthesis happens either. The former
-  credential-gated test (`test_generate_ideas_rejects_duplicate_padding`,
-  which failed offline with `ConfigError` and made a real Gemini API call
-  with a key set) was made hermetic at the `_json_request` seam.
+TikTok Slop Factory, history-yt, and YouTube niche-scan were extracted to the
+standalone Content Experiments repository at `D:\admin\code\content-experiments`
+on 2026-12-13; their CI requirements (including FFmpeg) now live there.
 
 ## Verification evidence
 
@@ -117,13 +99,6 @@ three suites: those numbers would be a fifth place a count could live.
   run repo-wide in `ruff.yml` (format checking covers only the products not
   excluded in `pyproject.toml`), but no product configures a type-check or
   coverage command, so CI invents none.
-- No live Gemini or Edge TTS call for `tiktok-slop-factory`: no key is set in
-  CI and no test needs one. The workflow row above documents the FFmpeg
-  requirement and the ~10-minute runtime. The exclusion of this product from
-  `.agents/evidence/verification.json` remains about the render cost, no
-  longer about credentials: the former credential-gated test is hermetic at
-  the `_json_request` seam (2026-10-22), so a full keyless run is measured by
-  `tiktok-slop-factory.yml` itself.
 - No GPU training (mini-llm real-corpus runs, UGA training): CPU only.
 - No llama.cpp runtime for mini-llm: `TestLlamaCppParity` (real `llama-tokenize`
   and `llama-server` against the exported GGUF) runs only when `LLAMA_CPP_DIR`

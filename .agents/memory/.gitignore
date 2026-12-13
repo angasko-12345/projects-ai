@@ -1,0 +1,20 @@
+# Ephemeral agent-session material. Canonical memory is the concise root
+# docs and product memories; completed records live in archive/.
+# sessions/ .md notes stay tracked; machine exports and scratch do not.
+**/sessions/*.json
+**/sessions/*.jsonl
+**/sessions/*.log
+**/sessions/*.tmp
+**/transcripts/
+**/snapshots/
+**/scratch/
+*.tmp
+*.bak
+*.orig
+*.rej
+.DS_Store
+Thumbs.db
+
+# archive/ is required by tools/obsidian-sync/sync-filelist.txt (35 entries).
+# Guard only: nothing above matches it.
+!archive/

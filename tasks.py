@@ -54,21 +54,6 @@ PRODUCTS: dict[str, dict] = {
         "tests": [("universal-game-agent", ["-m", "unittest", "discover", "-s", "tests"])],
         "evidence": "universal-game-agent",
     },
-    "tiktok-slop-factory": {
-        "directory": "tiktok-slop-factory",
-        "tests": [("tiktok-slop-factory", ["-m", "pytest", "tests", "-q"])],
-        "evidence": None,
-    },
-    "history-yt": {
-        "directory": "history-yt",
-        "tests": [("history-yt", ["-m", "pytest", "tests", "-q"])],
-        "evidence": None,
-    },
-    "youtube-niche-scan": {
-        "directory": "youtube-niche-scan",
-        "tests": [("youtube-niche-scan", ["-m", "pytest", "tests", "-q"])],
-        "evidence": None,
-    },
     "r-agi": {
         "directory": "small-projects/r-agi",
         "tests": [("small-projects/r-agi", ["-m", "pytest", "tests", "-q"])],
@@ -92,11 +77,8 @@ PRODUCTS: dict[str, dict] = {
 ALIASES = {
     "tracker": "ai-token-tracker",
     "uga": "universal-game-agent",
-    "slop": "tiktok-slop-factory",
     "small-projects/mini-llm": "mini-llm",
     "small-projects/agent-bridge": "agent-bridge",
-    "histyt": "history-yt",
-    "niche": "youtube-niche-scan",
     "ragi": "r-agi",
     "smf": "small-model-fleet",
 }

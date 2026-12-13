@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated": "2026-12-12",
+  "generated": "2026-12-13",
   "workspace_root": "D:/admin/code",
   "central_repository": "https://github.com/angasko-12345/projects-ai",
   "projects": [
@@ -48,51 +48,6 @@
       "documentation": ["universal-game-agent/README.md", "universal-game-agent/AGENTS.md"],
       "tests": "python -m unittest discover -s tests",
       "last_indexed": "2026-11-18"
-    },
-    {
-      "name": "histyt (Crouton Alpha)",
-      "slug": "histyt",
-      "description": "History-focused YouTube video pipeline from topic and research through script approval, voice, scenes, visuals, assembly, QA, render approval and private upload.",
-      "status": "active",
-      "category": "content-creation",
-      "path": "history-yt",
-      "github_url": "https://github.com/angasko-12345/projects-ai/tree/main/history-yt",
-      "repository_type": "monorepo",
-      "technologies": ["Python", "PyYAML", "Pillow", "requests", "FFmpeg"],
-      "entry_points": ["python -m histyt"],
-      "documentation": ["history-yt/README.md", "history-yt/histyt/AGENTS.md"],
-      "tests": "python -m pytest tests -q",
-      "last_indexed": "2026-11-18"
-    },
-    {
-      "name": "YouTube niche-scan",
-      "slug": "youtube-niche-scan",
-      "description": "Read-only YouTube Data API v3 tool that ranks niche keywords by RPM tier and small-channel win rate. No OAuth, uploads or scraping.",
-      "status": "active",
-      "category": "content-creation",
-      "path": "youtube-niche-scan",
-      "github_url": "https://github.com/angasko-12345/projects-ai/tree/main/youtube-niche-scan",
-      "repository_type": "monorepo",
-      "technologies": ["Python"],
-      "entry_points": ["python scan.py", "python analyze.py"],
-      "documentation": ["youtube-niche-scan/README.md"],
-      "tests": "python -m pytest tests -q",
-      "last_indexed": "2026-11-18"
-    },
-    {
-      "name": "TikTok Slop Factory",
-      "slug": "tiktok-slop-factory",
-      "description": "One-command generator that turns short fictional scripts into vertical 1080x1920 videos with narration and burned-in captions.",
-      "status": "experimental",
-      "category": "content-creation",
-      "path": "tiktok-slop-factory",
-      "github_url": "https://github.com/angasko-12345/projects-ai/tree/main/tiktok-slop-factory",
-      "repository_type": "monorepo",
-      "technologies": ["Python", "FFmpeg", "Gemini API", "Local text backend"],
-      "entry_points": ["python make_videos.py"],
-      "documentation": ["tiktok-slop-factory/README.md", "tiktok-slop-factory/AGENTS.md"],
-      "tests": "python -m pytest tests -q",
-      "last_indexed": "2026-12-10"
     },
     {
       "name": "Small Model Fleet",

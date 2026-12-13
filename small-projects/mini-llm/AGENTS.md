@@ -12,8 +12,6 @@ facts, this file is correct.
   Transformer (`nn.Module`s, no Hugging Face), AdamW + warmup/cosine training loop.
 - The repository root is a container. This package is one of ten Python products here; see
   `agentops/AGENTS.md`, `universal-game-agent/AGENTS.md`, `ai-token-tracker/AGENTS.md`,
-  `tiktok-slop-factory/AGENTS.md`,
-  `history-yt/histyt/AGENTS.md`, `youtube-niche-scan/README.md`,
   `small-projects/r-agi/README.md` and `small-model-fleet/README.md`
   for the others. The QR Generator and Privacy Audit Tool were extracted to
   standalone repositories on 2026-12-12 (see the root README). No product is a subproject of

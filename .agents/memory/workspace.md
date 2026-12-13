@@ -2,7 +2,7 @@
 
 > Index of workspaces, repositories, projects, and support directories under `D:\admin\code`. This file owns paths, types, relationships, and pointers only. It does not own repository state or product status.
 >
-> Last verified: 2026-12-12.
+> Last verified: 2026-12-13.
 
 ## Workspace root
 
@@ -24,15 +24,15 @@
 | `projects\ai-token-tracker` | Python/SQLite product | Independent product in the main monorepo | `project.md#product-index`; evidence |
 | `projects\small-projects\agent-bridge` | Python stdlib/SQLite bridge | Independent product in the main monorepo | `project.md#product-index`; `small-projects/agent-bridge/AGENTS.md` |
 | `projects\small-model-fleet` | Python model-training research pipeline | Independent product in the main monorepo | `project.md#product-index` |
-| `projects\tiktok-slop-factory` | Python/FFmpeg video pipeline | Independent product in the main monorepo | `project.md#product-index`; evidence |
-| `projects\history-yt` | Python YouTube pipeline | Product in the main monorepo | `history-yt.md` |
+| `D:\admin\code\content-experiments\tiktok-slop-factory` | Python/FFmpeg video pipeline | Extracted standalone 2026-12-13 from the main monorepo (history preserved; no GitHub remote yet) | `project.md#product-index`; standalone repository |
+| `D:\admin\code\content-experiments\history-yt` | Python YouTube pipeline | Extracted standalone 2026-12-13 from the main monorepo (history preserved; no GitHub remote yet) | `history-yt.md` (extracted product) |
 | `projects\rojo\ride-a-noob` | Roblox/Rojo project; nested Git repository | Separate project nested under the main monorepo | `ride-a-noob.md` |
 
 ## Research, experiments, and inactive directories
 
 | Path | Type | Relationship | Authoritative memory |
 |---|---|---|---|
-| `projects\youtube-niche-scan` | Python standard-library research tool | Research artifact in the main monorepo; read-only YouTube API use | `side-workspaces.md#youtube-niche-scan` |
+| `D:\admin\code\content-experiments\youtube-niche-scan` | Python standard-library research tool | Extracted standalone 2026-12-13 from the main monorepo (history preserved; no GitHub remote yet); read-only YouTube API use | `side-workspaces.md#youtube-niche-scan` (extracted product) |
 | `projects\archive\tinyllm-snapshot\verytinyllm` | Small Python experiment | Archived snapshot in `archive/tinyllm-snapshot/` (2026-12-12) | `side-workspaces.md#verytinyllm` |
 
 ## Related repositories
@@ -42,6 +42,7 @@
 | `D:\admin\code\qr-generator-public` | Git repository | Public distribution repository for QR Generator | `project.md#qr-generator` |
 | `D:\admin\code\qr-generator` | Git repository | Standalone QR Generator repository extracted from the monorepo 2026-12-12 (history preserved; no GitHub remote yet) | `project.md#qr-generator` |
 | `D:\admin\code\privacy-audit-tool` | Git repository | Standalone Privacy Audit Tool extracted from the monorepo 2026-12-12 (history preserved; no GitHub remote yet) | `project.md#support-directories` |
+| `D:\admin\code\content-experiments` | Git repository | Standalone Content Experiments repository extracted from the monorepo 2026-12-13 (tiktok-slop-factory, history-yt, youtube-niche-scan; history preserved; no GitHub remote yet) | `project.md#product-index` |
 | `D:\admin\code\projects\rojo\ride-a-noob` | Git repository | Nested project repository; separate history from `projects` | `ride-a-noob.md` |
 
 ## Independent workspaces

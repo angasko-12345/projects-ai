@@ -56,28 +56,6 @@ PRODUCTS = (
 #: unittest suite not yet wired into this generator, which must not be read
 #: as a pass.
 EXCLUSIONS = {
-    "tiktok-slop-factory": (
-        "Has a product AGENTS.md and an agreed command (pytest from "
-        "tiktok-slop-factory/), but remains excluded: the suite spends ~10 "
-        "minutes on real FFmpeg renders. Every test is offline and keyless "
-        "(HTTP behavior runs behind faked transports; the former "
-        "credential-gated test was made hermetic at the _json_request seam "
-        "in 2026-10-22), so exclusion is about runtime cost, not credentials. "
-        "A keyless full run is wired into .github/workflows/"
-        "tiktok-slop-factory.yml."
-    ),
-    "history-yt": (
-        "Pytest suite (python -m pytest tests -q from history-yt/); 4 media "
-        "tests require ffmpeg on PATH. This generator records unittest "
-        "summaries, so history-yt is deliberately not measured here. "
-        "Covered by .github/workflows/history-yt.yml."
-    ),
-    "youtube-niche-scan": (
-        "Pytest suite (python -m pytest tests -q from youtube-niche-scan/); "
-        "this generator records unittest summaries, so it is deliberately "
-        "not measured here. Covered by .github/workflows/"
-        "youtube-niche-scan.yml."
-    ),
     "small-projects/r-agi": (
         "Pytest suite (~896 tests; python -m pytest tests -q from "
         "small-projects/r-agi/); this generator records unittest summaries, "

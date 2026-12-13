@@ -461,7 +461,7 @@ class StalenessTests(unittest.TestCase):
                 )
 
     def test_an_excluded_product_is_never_named_as_stale(self):
-        """tiktok-slop-factory is excluded from measurement, so its changes can
+        """small-projects/r-agi is excluded from measurement, so its changes can
         neither invalidate measured evidence nor appear in a staleness report.
 
         Asserted across real history rather than a synthetic commit: for every
@@ -471,7 +471,7 @@ class StalenessTests(unittest.TestCase):
         directories = [entry["directory"] for entry in PRODUCTS]
         head = self._head()
         checked = 0
-        for commit in self._commits_touching(["tiktok-slop-factory"]):
+        for commit in self._commits_touching(["small-projects/r-agi"]):
             if commit == head:
                 continue
             for problem in check_staleness(self._document_at(commit)):
@@ -481,7 +481,7 @@ class StalenessTests(unittest.TestCase):
                 )
             checked += 1
         if not checked:
-            self.skipTest("no tiktok-slop-factory history to compare")
+            self.skipTest("no small-projects/r-agi history to compare")
 
     def test_a_partial_regeneration_cannot_date_stale_records_as_current(self):
         """`generate.py <product>` re-dates the document but carries the other

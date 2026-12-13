@@ -20,7 +20,7 @@
 - Workspace root: `D:\admin\code`.
 - Main Git repository: `D:\admin\code\projects`.
 - Temporary files and caches: `D:\tmp`.
-- Python is available in product-local virtual environments; `projects\history-yt\.venv\Scripts\python.exe` is Python 3.14.7.
+- Python is available in product-local virtual environments; `D:\admin\code\content-experiments\history-yt\.venv\Scripts\python.exe` is Python 3.14.7 (history-yt was extracted standalone 2026-12-13).
 - Chrome is installed.
 - Live agent-home root: `D:\admin\code\cli_files`. Several `~` paths are symlinks into it; treat those as live storage, not mirrors.
 
@@ -37,7 +37,7 @@
 
 ## Long-term context
 
-- The workspace is a multi-project container, not a single application. The main monorepo holds several independent Python products, QR Generator, TikTok Slop Factory, history-yt, a research tool, and a nested Roblox repository.
+- The workspace is a multi-project container, not a single application. The main monorepo holds several independent Python products and a nested Roblox repository; QR Generator, TikTok Slop Factory, history-yt, and the YouTube niche-scan research tool were extracted to standalone repositories (`D:\admin\code\qr-generator` and `D:\admin\code\content-experiments`).
 - AgentOps is the largest product and the source of most architecture and roadmap history; see `architecture.md` and `roadmap.md`.
 - Side workspaces and the separate QR public distribution repository are indexed in `workspace.md`.
 - The memory system was resynchronized on 2026-11-13. Older `buffy.md` and `project.md` content is preserved in `.agents/memory/archive/`.
@@ -49,7 +49,7 @@
 1. `global.md` — shared preferences, environment, constraints, protocol.
 2. `workspace.md` — where each workspace/repository is and which memory owns it.
 3. `project.md` — main-monorepo state and product index.
-4. The project-specific file: `history-yt.md`, `ride-a-noob.md`, or `side-workspaces.md`.
+4. The project-specific file: `history-yt.md` (extracted product), `ride-a-noob.md`, or `side-workspaces.md`.
 5. The relevant `AGENTS.md` for instructions and commands. Instructions outrank memory for how to work; live source/tests outrank both for what is true.
 
 ### Ownership
@@ -57,9 +57,9 @@
 - `global.md` owns durable user preferences, environment, global constraints, long-term context, memory protocol, and dated runtime snapshots.
 - `workspace.md` owns workspace/repository paths, types, relationships, and authoritative-memory pointers. It does not own detailed Git status.
 - `project.md` owns main-monorepo Git state and the product index.
-- `history-yt.md` owns history-yt implementation, architecture, verification, product risks, product-specific working-tree changes, and next inspection targets. It references `project.md` for shared repository state.
+- `history-yt.md` (extracted product) owns historical history-yt implementation, architecture, verification, product risks, product-specific working-tree changes, and next inspection targets. It references `project.md` for shared repository state; current work happens in the standalone repository at `D:\admin\code\content-experiments`.
 - `ride-a-noob.md` owns the separate Roblox repository's Git state, Studio context, architecture, constraints, and queue.
-- `side-workspaces.md` owns `outreach`, `youtube-niche-scan`, and `verytinyllm` detail, plus historical notes for removed workspaces. It links to `workspace.md` for paths/types.
+- `side-workspaces.md` owns `outreach`, `youtube-niche-scan` (extracted product, standalone at `D:\admin\code\content-experiments`), and `verytinyllm` detail, plus historical notes for removed workspaces. It links to `workspace.md` for paths/types.
 - `architecture.md` owns AgentOps technical architecture only.
 - `roadmap.md` owns the AgentOps roadmap only.
 - `decisions.md` and `lessons.md` are append-only historical records, not current-state authorities.
