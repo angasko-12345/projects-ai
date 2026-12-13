@@ -10,7 +10,7 @@ matplotlib>=3.11.2          # Graph plotting (rendered locally to PNG)
 psutil>=7.2.2            # System diagnostics
 pypdf>=7.3.0             # PDF text extraction
 pyttsx3>=2.99            # Offline text-to-speech (Windows SAPI5)
-pytest>=8.0              # Automated tests
+pytest>=9.2.0              # Automated tests
 
 # ---------------------------------------------------------------------------
 # OPTIONAL voice input (offline speech-to-text). Not installed by default and
