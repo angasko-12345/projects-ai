@@ -4,6 +4,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -21,7 +22,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 # suite, not quietly skip every GUI test.
 try:
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QLabel, QProgressBar
 
     _HAS_QT = True
 except ImportError:  # PySide6 is optional: the GUI is the only consumer
@@ -30,7 +31,8 @@ except ImportError:  # PySide6 is optional: the GUI is the only consumer
 from token_tracker import db  # Qt-free
 
 if _HAS_QT:
-    from token_tracker.gui import PALETTE, MainWindow
+    from token_tracker.gui import PALETTE, MainWindow, QSystemTrayIcon
+    from token_tracker import handoff, limits
 
 
 class DatabasePathTest(unittest.TestCase):
@@ -230,6 +232,184 @@ class WindowLifetimeTest(unittest.TestCase):
                 del window
             finally:
                 conn.close()
+
+
+@unittest.skipUnless(_HAS_QT, "PySide6 is not installed")
+class AccountLimitsGuiTest(unittest.TestCase):
+    """Limits pane, tray notifications, and handoff choices."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.accounts_path = Path(self.tmp.name) / "accounts.toml"
+        self.db_path = Path(self.tmp.name) / "usage.db"
+        self.conn = db.connect(self.db_path)
+        self.addCleanup(self.conn.close)
+        self.window = MainWindow(self.conn)
+        self.addCleanup(self._close_window)
+
+    def _close_window(self):
+        self.window.close()
+        self.window.deleteLater()
+        QApplication.processEvents()
+
+    @staticmethod
+    def _account(**overrides):
+        values = {
+            "name": "Claude",
+            "tool": "Claude Code",
+            "window": "5h",
+            "match_path": None,
+            "session_dir": None,
+            "limit_tokens": 10000,
+            "limit_messages": 100,
+            "warn_percent": 70.0,
+            "critical_percent": 90.0,
+            "anchor": None,
+        }
+        values.update(overrides)
+        return limits.Account(**values)
+
+    @staticmethod
+    def _usage(**overrides):
+        values = {
+            "account_name": "Claude",
+            "tool": "Claude Code",
+            "window": "5h",
+            "state": "warning",
+            "window_start": datetime.now(timezone.utc) - timedelta(hours=1),
+            "resets_at": datetime.now(timezone.utc) + timedelta(hours=2, minutes=15),
+            "used_tokens": 8000,
+            "used_messages": 80,
+            "limit_tokens": 10000,
+            "limit_messages": 100,
+            "token_pct": 80.0,
+            "message_pct": 80.0,
+            "pct": 80.0,
+            "warn_percent": 70.0,
+            "critical_percent": 90.0,
+            "events_total": 80,
+            "limit_is_estimate": False,
+        }
+        values.update(overrides)
+        return limits.WindowUsage(**values)
+
+    def _row_texts(self):
+        texts = []
+        for row in self.window.limits_rows:
+            texts.extend(label.text() for label in row.findChildren(QLabel))
+        return texts
+
+    def test_tray_unavailable_refresh_does_not_raise_and_stays_none(self):
+        account = self._account()
+        usage = self._usage()
+        with (
+            mock.patch.object(limits, "load_accounts", return_value=[account]),
+            mock.patch.object(limits, "usage_in_window", return_value=usage),
+            mock.patch.object(QSystemTrayIcon, "isSystemTrayAvailable", return_value=False),
+        ):
+            self.window.refresh()
+        self.assertIsNone(self.window._tray)
+        self.assertEqual(len(self.window._limit_usages), 1)
+
+    def test_limits_pane_builds_row_for_account(self):
+        account = self._account()
+        usage = self._usage()
+        env = {
+            "AI_TOKEN_TRACKER_ACCOUNTS": str(self.accounts_path),
+            "AI_TOKEN_TRACKER_DB": str(self.db_path),
+        }
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(limits, "load_accounts", return_value=[account]),
+            mock.patch.object(limits, "usage_in_window", return_value=usage),
+            mock.patch.object(QSystemTrayIcon, "isSystemTrayAvailable", return_value=False),
+        ):
+            self.window.refresh()
+        texts = self._row_texts()
+        self.assertIn("Claude", texts)
+        self.assertIn("Claude Code · 5h", texts)
+        self.assertTrue(any("8K / 10K tokens" in text for text in texts))
+        self.assertTrue(any("80 / 100 messages" in text for text in texts))
+        self.assertIn("Warning", texts)
+        self.assertTrue(any(text.startswith("resets in ") for text in texts))
+        bars = [bar for row in self.window.limits_rows for bar in row.findChildren(QProgressBar)]
+        self.assertEqual(len(bars), 1)
+        self.assertFalse(bars[0].isHidden())
+        self.assertEqual(bars[0].value(), 80)
+        self.assertEqual(self.window.handoff_button.text(), "Handoff note…")
+
+    def test_handoff_choices_without_accounts_lists_detected_sources(self):
+        env = {"AI_TOKEN_TRACKER_ACCOUNTS": str(self.accounts_path)}
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(limits, "load_accounts", return_value=[]),
+            mock.patch.object(limits, "default_accounts_path", return_value=self.accounts_path),
+            mock.patch.object(handoff, "detect_sources", return_value=["codex", "claude"]),
+        ):
+            entries, hint = self.window._handoff_choices()
+        self.assertEqual([key for _label, _kind, key in entries], ["codex", "claude"])
+        self.assertTrue(all(kind == "source" for _label, kind, _key in entries))
+        self.assertIn(str(self.accounts_path), hint)
+        self.assertIn("No accounts configured", hint)
+
+    def test_handoff_choices_with_accounts_lists_accounts_first(self):
+        account = self._account(name="Work", tool="Codex")
+        env = {"AI_TOKEN_TRACKER_ACCOUNTS": str(self.accounts_path)}
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(limits, "load_accounts", return_value=[account]),
+            mock.patch.object(limits, "default_accounts_path", return_value=self.accounts_path),
+            mock.patch.object(handoff, "detect_sources", return_value=["codex", "claude"]),
+        ):
+            entries, hint = self.window._handoff_choices()
+        self.assertEqual(entries[0], ("Work (Codex)", "account", "Work"))
+        self.assertEqual(
+            [(kind, key) for _label, kind, key in entries[1:]],
+            [("source", "claude")],
+        )
+        self.assertIn("Limits: 1 account(s)", hint)
+        self.assertIn(str(self.accounts_path), hint)
+
+    def test_notification_dedup_sends_one_message_for_repeated_refresh(self):
+        class FakeTray:
+            def __init__(self):
+                self.messages = []
+                self.tooltip = ""
+
+            def setToolTip(self, text):
+                self.tooltip = text
+
+            def showMessage(self, title, body):
+                self.messages.append((title, body))
+
+            def show(self):
+                pass
+
+            def hide(self):
+                pass
+
+        tray = FakeTray()
+        self.window._tray = tray
+        account = self._account()
+        usage = self._usage()
+        env = {"AI_TOKEN_TRACKER_ACCOUNTS": str(self.accounts_path)}
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(limits, "load_accounts", return_value=[account]),
+            mock.patch.object(limits, "usage_in_window", return_value=usage),
+        ):
+            self.window.refresh()
+            self.window.refresh()
+        self.assertEqual(len(tray.messages), 1)
+        title, body = tray.messages[0]
+        self.assertIn("Claude", f"{title} {body}")
+        self.assertIn("80%", f"{title} {body}")
+        self.assertIn("Claude", tray.tooltip)
 
 
 @unittest.skipUnless(_HAS_QT, "PySide6 is not installed")

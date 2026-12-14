@@ -19,11 +19,23 @@ All tests must pass. The test command is deterministic: fixtures are built in te
 ```
 ai-token-tracker/
   token_tracker/
-    __main__.py   -> launches the PySide6 GUI; `headroom` subcommand goes to cli.py (no Qt import)
-    cli.py        -> headless CLI: `headroom [--json]`
+    __main__.py   -> headless subcommands (`headroom`/`usage`/`handoff`) go to cli.py,
+                     no Qt import; default launches GUI
+    cli.py        -> headless CLI: `headroom [--json]`, `usage [--json]`,
+                     `handoff --account NAME | --source TOOL` (all no-Qt)
     headroom.py   -> headroom ledger: Codex rollout rate_limits, Claude status line ledger, OpenRouter /api/v1/key
     statusline_tee.py -> opt-in, stdlib-only Claude Code status line tee (records rate_limits locally)
-    gui.py        -> MainWindow, DailyChart, theme toggle, import/export actions
+    limits.py     -> per-account limits from accounts.toml (user-estimate limits only),
+                     rolling 5h/weekly/monthly and fixed weekly/monthly window math,
+                     due-notifications dedup, usage JSON report (schema ai-token-tracker/usage v1);
+                     no Qt import
+    handoff.py    -> newest-session transcript extraction per collector source
+                     (Claude/Codex/Pi/OhMyPi/Cline/DSH files, OpenCode/Kilo SQLite,
+                     Hermes metadata-only, Copilot files), read-only git context,
+                     markdown handoff-note builder + atomic write;
+                     graceful `transcript: unavailable` fallback when match.path gives git context
+    gui.py        -> MainWindow, DailyChart, theme toggle, import/export actions,
+                     account-limits pane, tray alerts, handoff dialog
     db.py         -> SQLite storage, insert_events upsert/dedup, totals, breakdown, export/import
     model.py      -> UsageEvent dataclass, normalize_event, make_event_id, make_dedup_key
     collectors.py -> REGISTRY, find_*/collect_* functions, sync_all
@@ -37,6 +49,10 @@ ai-token-tracker/
     test_db.py         -> storage, totals, breakdown, export/import round-trips
     test_format.py     -> human formatters
     test_headroom.py   -> headroom sources, schema shape, statusline tee, headless CLI
+    test_limits.py     -> rolling/fixed windows, states incl. idle/no-data/no-limit,
+                          TOML validation, path-boundary matching, notification dedup
+    test_handoff.py    -> Claude/Codex transcripts, fallback, git context, session-root boundary
+    test_gui.py        -> limits pane/tray guard/handoff choices headless
 ```
 
 Data flow: collectors read local agent stores read-only -> `normalize_event` validates and produces `UsageEvent` -> `db.insert_events` upserts with idempotency -> GUI queries `db.totals`, `db.breakdown`, `db.daily_series`, `db.all_events`.

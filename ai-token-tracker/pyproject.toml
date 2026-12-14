@@ -15,7 +15,7 @@ name = "ai-token-tracker"
 version = "0.1.0"
 description = "Local usage and headroom tracker for coding-agent CLIs"
 requires-python = ">=3.10"
-dependencies = ["PySide6"]
+dependencies = ["PySide6", "tomli; python_version<'3.11'"]
 
 [project.optional-dependencies]
 # DeepSeek Harness sessions are zstd-compressed. Python 3.14+ decodes them with
