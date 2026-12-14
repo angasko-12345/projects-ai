@@ -1,0 +1,144 @@
+"""Tier 1 slow planner: propose, validate, retry, fall back.
+
+Game-agnostic by construction. A ``planner`` extracts candidate tokens
+from an observation, an ``encoder`` turns the chosen token into the
+bridge's action type, and an optional ``MoveModel`` proposes tokens. The
+agent imports no browser, no game and no Playwright; chess wiring lives in
+``agent.chess_planner``.
+"""
+
+from __future__ import annotations
+
+import random
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Any, Protocol, TypeVar, runtime_checkable
+
+ObsT = TypeVar("ObsT")
+ActT = TypeVar("ActT")
+
+
+class TerminalStateError(RuntimeError):
+    """There is no candidate action left for this observation."""
+
+
+class MoveModelError(RuntimeError):
+    """A move model failed in a way the planner may recover from."""
+
+
+@dataclass(frozen=True)
+class PlanContext:
+    """Everything a model or fallback needs to choose one token."""
+
+    candidates: tuple[str, ...]
+    prompt: str = ""
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        candidates = tuple(self.candidates)
+        for token in candidates:
+            if not isinstance(token, str) or not token:
+                raise ValueError(f"candidates must be non-empty strings, got {token!r}")
+        object.__setattr__(self, "candidates", candidates)
+        if not isinstance(self.prompt, str):
+            raise ValueError(f"prompt must be a string, got {type(self.prompt)}")
+        if not isinstance(self.metadata, Mapping):
+            raise ValueError(f"metadata must be a mapping, got {type(self.metadata)}")
+
+
+@runtime_checkable
+class MoveModel(Protocol):
+    """A slow proposer (LLM, search, oracle) the planner may consult."""
+
+    def propose(self, prompt: str, candidates: tuple[str, ...], attempt: int) -> str | None:
+        """Return one candidate token, or None to give up on this attempt."""
+
+
+@dataclass(frozen=True)
+class PlanTrace:
+    """What the last ``act`` call did; read by tests and the CLI."""
+
+    source: str  # "model" | "fallback"
+    token: str
+    model_calls: int = 0
+    rejected: tuple[str, ...] = ()
+
+
+class SlowPlannerAgent:
+    """One decision per ``act``: model first, bounded retries, then fallback."""
+
+    def __init__(
+        self,
+        *,
+        planner: Callable[[ObsT], PlanContext],
+        encoder: Callable[[ObsT, str], ActT],
+        model: MoveModel | None = None,
+        fallback: Callable[[PlanContext, random.Random], str] | None = None,
+        validator: Callable[[PlanContext, str], bool] | None = None,
+        max_retries: int = 2,
+        seed: int = 0,
+    ):
+        if not callable(planner):
+            raise ValueError("planner must be callable")
+        if not callable(encoder):
+            raise ValueError("encoder must be callable")
+        if model is not None and not callable(getattr(model, "propose", None)):
+            raise ValueError("model must expose propose(prompt, candidates, attempt)")
+        if fallback is not None and not callable(fallback):
+            raise ValueError("fallback must be callable or None")
+        if validator is not None and not callable(validator):
+            raise ValueError("validator must be callable or None")
+        if isinstance(max_retries, bool) or not isinstance(max_retries, int) or max_retries < 0:
+            raise ValueError(f"max_retries must be a non-negative int, got {max_retries!r}")
+        if isinstance(seed, bool) or not isinstance(seed, int):
+            raise ValueError(f"seed must be an int, got {seed!r}")
+        self._planner = planner
+        self._encoder = encoder
+        self._model = model
+        self._fallback = fallback
+        self._validator = validator
+        self.max_retries = max_retries
+        self.seed = seed
+        self._rng = random.Random(seed)
+        self.last_trace: PlanTrace | None = None
+
+    def reset(self) -> None:
+        self._rng = random.Random(self.seed)
+        self.last_trace = None
+
+    def _accept(self, context: PlanContext, token: str) -> bool:
+        if token not in context.candidates:
+            return False
+        return self._validator is None or bool(self._validator(context, token))
+
+    def act(self, obs: ObsT) -> ActT:
+        context = self._planner(obs)
+        if not isinstance(context, PlanContext):
+            raise TypeError(f"planner must return PlanContext, got {type(context)}")
+        if not context.candidates:
+            raise TerminalStateError("no candidate action for this observation")
+
+        rejected: list[str] = []
+        model_calls = 0
+        if self._model is not None:
+            for attempt in range(self.max_retries + 1):
+                model_calls += 1
+                try:
+                    proposal = self._model.propose(context.prompt, context.candidates, attempt)
+                except MoveModelError:
+                    proposal = None
+                if proposal is None:
+                    continue
+                token = str(proposal).strip()
+                if self._accept(context, token):
+                    self.last_trace = PlanTrace("model", token, model_calls, tuple(rejected))
+                    return self._encoder(obs, token)
+                rejected.append(token)
+
+        if self._fallback is None:
+            raise TerminalStateError("no model move accepted and no fallback configured")
+        token = self._fallback(context, self._rng)
+        if token not in context.candidates:
+            raise ValueError(f"fallback proposed {token!r}, which is not a candidate")
+        self.last_trace = PlanTrace("fallback", token, model_calls, tuple(rejected))
+        return self._encoder(obs, token)

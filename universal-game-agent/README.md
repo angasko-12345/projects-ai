@@ -154,6 +154,43 @@ keep training (new episode started; counters preserved). Via CLI:
 - `adapter.py`: `GameInterface(capture, controller, window?)` with
   exactly `capture()` / `execute(action)`.
 
+## Browser games (`environment/browser_env.py`, Slice 1)
+
+Optional Playwright bridge shared by browser games: screenshot pixels (optionally
+cropped to a CSS selector), optional DOM/state extraction, and normalized
+click-sequence/keyboard actions. Agents sit behind the generic
+`Agent.act(obs) -> Action` contract (`agent/base.py`); the bridge imports no game
+and no agent.
+
+```bat
+python -m pip install -r requirements-browser.txt
+python -m playwright install chromium
+```
+
+If the bundled Chromium is absent, `BrowserGameEnv` falls back to an installed
+Microsoft Edge or Google Chrome (`channel="msedge"`/`"chrome"`), honors
+`PLAYWRIGHT_BROWSERS_PATH`, and raises `BrowserUnavailableError` with an install
+hint when none launches. Live browser tests skip cleanly when no browser exists.
+
+Chess demo: `games/web/chess.html` is a self-contained offline board (no server,
+no external assets) with a built-in Black opponent.
+
+```bat
+python -m agent.chess_planner --html games/web/chess.html --plies 40
+```
+
+Tier 1 (`SlowPlannerAgent`) is game-agnostic: it validates a model proposal
+against the page's legal moves, retries at most `max_retries` times, then falls
+back to a deterministic heuristic. With no model configured it runs fully
+offline. An OpenAI-compatible endpoint is opt-in:
+
+```bat
+python -m agent.chess_planner --api-base https://host/v1 --model model-name
+```
+
+or `UGA_API_BASE`/`UGA_MODEL`/`UGA_API_KEY` (an API key is never printed or
+stored).
+
 ## Experiment system (`training/experiment.py`, `experiments/`)
 
 - `python -m training.experiment --config experiments/<name>.yaml` runs
@@ -282,4 +319,6 @@ alone. `train`/`evaluate`/`smoke-test` select the env through `--config`.
 
 ## Dependencies
 
-torch, gymnasium, numpy, pyyaml, mss (screen capture only).
+torch, gymnasium, numpy, pyyaml, mss (screen capture only). The optional browser
+path additionally needs playwright (and pillow for faster screenshot decoding):
+see `requirements-browser.txt`.

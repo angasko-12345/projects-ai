@@ -114,6 +114,12 @@ The dependency direction is deliberate. Preserve it.
 - `agent/`, `environment/`, `interface/`, and `training/` re-export through lazy
   `__getattr__` in their `__init__.py` so torch stays out of import paths. Keep that
   pattern when adding exports.
+- `environment/browser_env.py` is the shared Playwright bridge: it imports Playwright
+  lazily (optional dependency), knows no game, and imports no agent.
+  `environment/browser_chess.py` is the chess adapter; `agent/slow_planner.py` is the
+  game-agnostic Tier 1 planner and `agent/chess_planner.py` is the chess wiring.
+  Live browser tests gate on `browser_available()` and skip when no browser exists;
+  `requirements-browser.txt` lists the optional packages.
 
 ## Configuration
 

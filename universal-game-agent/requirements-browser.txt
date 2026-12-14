@@ -1,0 +1,8 @@
+# Optional browser-game bridge dependencies (universal-game-agent).
+# Install: python -m pip install -r requirements-browser.txt
+#          python -m playwright install chromium
+# A bundled Chromium is not required if Microsoft Edge or Google Chrome is
+# installed: BrowserGameEnv falls back to the msedge/chrome channels.
+playwright
+# Optional: faster screenshot decoding. The numpy fallback works without it.
+pillow
