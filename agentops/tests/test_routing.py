@@ -8,6 +8,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
 
+try:
+    from tests.support import async_fn, async_returning
+except ImportError:
+    from support import async_fn, async_returning
+
 from agentops.config import AgentConfig, AppConfig, load_config
 from agentops.events import EventType
 from agentops.registry import AgentHealth, AgentRegistry, DetectedAgent
@@ -463,7 +468,7 @@ class WorkflowRoutingTests(unittest.TestCase):
         which.side_effect = lambda command: f"/bin/{command}"
         run.return_value = MagicMock(stdout="1.0.0\n", stderr="")
         passed = MagicMock(succeeded=True, output="tests passed")
-        self.verifier.run = MagicMock(return_value=asyncio.sleep(0, result=[passed]))
+        self.verifier.run = async_returning([passed])
         engine = WorkflowEngine(self.config, self.state, self.registry, self.runner, self.verifier)
         result = asyncio.run(engine.run_high_level("Add routing", Path.cwd()))
         self.assertTrue(result.ready)
@@ -481,7 +486,7 @@ class WorkflowRoutingTests(unittest.TestCase):
         which.side_effect = lambda command: f"/bin/{command}"
         run.return_value = MagicMock(stdout="1.0.0\n", stderr="")
         passed = MagicMock(succeeded=True, output="tests passed")
-        self.verifier.run = MagicMock(return_value=asyncio.sleep(0, result=[passed]))
+        self.verifier.run = async_returning([passed])
         engine = WorkflowEngine(self.config, self.state, self.registry, self.runner, self.verifier)
         real_flags = engine.repo_inspector.routing_flags
         threads: list[threading.Thread] = []
@@ -506,7 +511,7 @@ class WorkflowRoutingTests(unittest.TestCase):
         which.side_effect = lambda command: f"/bin/{command}"
         run.return_value = MagicMock(stdout="1.0.0\n", stderr="")
         passed = MagicMock(succeeded=True, output="tests passed")
-        self.verifier.run = MagicMock(side_effect=lambda *a, **k: asyncio.sleep(0, result=[passed]))
+        self.verifier.run = async_fn([passed])
         engine = WorkflowEngine(self.config, self.state, self.registry, self.runner, self.verifier)
         engine._repository_characteristics = MagicMock(
             side_effect=RuntimeError("inspection exploded")
@@ -555,7 +560,7 @@ class WorkflowRoutingTests(unittest.TestCase):
             routing_enabled=False,
         )
         passed = MagicMock(succeeded=True, output="tests passed")
-        self.verifier.run = MagicMock(return_value=asyncio.sleep(0, result=[passed]))
+        self.verifier.run = async_returning([passed])
         engine = WorkflowEngine(self.config, self.state, self.registry, self.runner, self.verifier)
         self.assertIsNone(engine.router)
         result = asyncio.run(engine.run_high_level("Add routing", Path.cwd()))

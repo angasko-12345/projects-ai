@@ -10,6 +10,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock
 
+try:
+    from tests.support import async_returning, make_git_repo
+except ImportError:
+    from support import async_returning, make_git_repo
+
 from agentops import cli as cli_module
 from agentops.config import AppConfig, AgentConfig
 from agentops.execution_model import (
@@ -450,10 +455,7 @@ class RetryMergeContractTests(unittest.TestCase):
     """retry_merge() is an explicit manual recovery path, not a readiness gate."""
 
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp(prefix="agentops-retry-"))
-        self._git("init", "-b", "main")
-        self._git("config", "user.email", "test@example.invalid")
-        self._git("config", "user.name", "test")
+        self.root = make_git_repo(Path(tempfile.mkdtemp(prefix="agentops-retry-")))
         (self.root / "README.md").write_text("seed", encoding="utf-8")
         self._git("add", "-A")
         self._git("commit", "-m", "init")
@@ -538,10 +540,7 @@ class FreshRepositoryTests(unittest.TestCase):
     """A repo with no AgentOps ignore rules must still reach its own merge."""
 
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp(prefix="agentops-fresh-"))
-        self._git("init", "-b", "main")
-        self._git("config", "user.email", "test@example.invalid")
-        self._git("config", "user.name", "test")
+        self.root = make_git_repo(Path(tempfile.mkdtemp(prefix="agentops-fresh-")))
         (self.root / "README.md").write_text("seed", encoding="utf-8")
         self._git("add", "-A")
         self._git("commit", "-m", "init")
@@ -629,7 +628,7 @@ class TaskResultRedactionTests(unittest.TestCase):
     def test_secret_in_legacy_verification_output_is_redacted(self):
         passed_check = MagicMock(succeeded=True, output=f"tests ok {FAKE_SECRET}")
         verifier = MagicMock()
-        verifier.run = MagicMock(return_value=asyncio.sleep(0, result=[passed_check]))
+        verifier.run = async_returning([passed_check])
         engine = _engine(self.state, verifier=verifier)
         workflow_id = self.state.create_workflow("legacy verification")
         task_id = self.state.add_task(Task("verify", "verification", workflow_id)).id

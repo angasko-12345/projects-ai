@@ -19,6 +19,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock
 
+try:
+    from tests.support import async_returning
+except ImportError:
+    from support import async_returning
+
 from agentops.agent_run import AgentRunMetadata
 from agentops.config import AppConfig, AgentConfig
 from agentops.failure import (
@@ -75,13 +80,10 @@ class _Harness(unittest.TestCase):
         self.runner = MagicMock()
         self.runner.run_agent = self._run_agent
         self.verifier = MagicMock()
-        # A fresh coroutine per call: a MagicMock `return_value` hands out the
-        # same coroutine object every time and an awaited coroutine cannot be
-        # reused, so a second verification would raise instead of running.
-        self.verifier.run = MagicMock(
-            side_effect=lambda *a, **k: asyncio.sleep(
-                0, result=[MagicMock(succeeded=True, output="verification transcript")]
-            )
+        # An AsyncMock hands out a fresh coroutine per call, so a second
+        # verification runs instead of re-awaiting a spent coroutine.
+        self.verifier.run = async_returning(
+            [MagicMock(succeeded=True, output="verification transcript")]
         )
         self.metadata_collector = MagicMock(
             return_value=AgentRunMetadata(files_changed=("src/app.py",))

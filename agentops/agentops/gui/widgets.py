@@ -787,12 +787,18 @@ class TableFilterProxy(QSortFilterProxyModel):
         self.setSortRole(Qt.ItemDataRole.UserRole)
         self.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
 
+    def _refilter(self) -> None:
+        # Qt 6.10+ deprecates invalidateFilter()/invalidateRowsFilter() in
+        # favour of this pair; only rows are filtered here.
+        self.beginFilterChange()
+        self.endFilterChange()
+
     def set_search(self, text: str) -> None:
         normalized = str(text).strip().lower()
         if normalized == self._search:
             return
         self._search = normalized
-        self.invalidateFilter()
+        self._refilter()
 
     def set_column_filter(self, key: str, value: str) -> None:
         normalized = str(value).strip().lower()
@@ -803,7 +809,7 @@ class TableFilterProxy(QSortFilterProxyModel):
             self._column_filters[key] = normalized
         else:
             self._column_filters.pop(key, None)
-        self.invalidateFilter()
+        self._refilter()
 
     def filterAcceptsRow(self, source_row: int, source_parent: QModelIndex) -> bool:  # noqa: N802
         model = self.sourceModel()

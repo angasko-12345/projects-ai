@@ -8,6 +8,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock
 
+try:
+    from tests.support import async_returning, async_sequence, make_git_repo
+except ImportError:
+    from support import async_returning, async_sequence, make_git_repo
+
 from agentops.agent_run import AgentRunMetadata
 from agentops.config import AppConfig, AgentConfig
 from agentops.agent_result import AgentResult, AgentResultStatus
@@ -83,7 +88,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_standard_workflow_runs_to_ready(self):
         passed_check = MagicMock(succeeded=True, output="tests passed")
-        self.verifier.run = MagicMock(return_value=asyncio.sleep(0, result=[passed_check]))
+        self.verifier.run = async_returning([passed_check])
         engine = WorkflowEngine(
             self.config,
             self.state,
@@ -100,12 +105,7 @@ class WorkflowTests(unittest.TestCase):
     def test_failed_verification_creates_repair_flow(self):
         failed_check = MagicMock(succeeded=False, output="one test failed")
         passed_check = MagicMock(succeeded=True, output="tests passed")
-        self.verifier.run = MagicMock(
-            side_effect=[
-                asyncio.sleep(0, result=[failed_check]),
-                asyncio.sleep(0, result=[passed_check]),
-            ]
-        )
+        self.verifier.run = async_sequence([[failed_check], [passed_check]])
         engine = WorkflowEngine(
             self.config,
             self.state,
@@ -120,7 +120,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_custom_workflow_accepts_parallel_tasks(self):
         passed_check = MagicMock(succeeded=True, output="tests passed")
-        self.verifier.run = MagicMock(return_value=asyncio.sleep(0, result=[passed_check]))
+        self.verifier.run = async_returning([passed_check])
         engine = WorkflowEngine(
             self.config,
             self.state,
@@ -166,11 +166,8 @@ class ImplementationEvidenceTests(WorkflowTests):
         # declare their evidence through an injected collector.
         self._git_dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self._git_dir, ignore_errors=True)
-        env_dir = Path(self._git_dir)
+        env_dir = make_git_repo(self._git_dir)
         (env_dir / ".keep").write_text("", encoding="utf-8")
-        subprocess.run(["git", "init", "-q"], cwd=env_dir, check=True)
-        subprocess.run(["git", "config", "user.email", "t@t.local"], cwd=env_dir, check=True)
-        subprocess.run(["git", "config", "user.name", "T"], cwd=env_dir, check=True)
         subprocess.run(["git", "add", "-A"], cwd=env_dir, check=True)
         subprocess.run(["git", "commit", "-qm", "base"], cwd=env_dir, check=True)
         collector = MagicMock(return_value=AgentRunMetadata(files_changed=files_changed))
@@ -308,12 +305,7 @@ class UnverifiedMustNotInventRepairTests(WorkflowTests):
 
         directory = tf.mkdtemp()
         self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
-        for cmd in (
-            ["git", "init", "-q"],
-            ["git", "config", "user.email", "t@t.local"],
-            ["git", "config", "user.name", "T"],
-        ):
-            sp.run(cmd, cwd=directory, check=True)
+        directory = str(make_git_repo(directory))
         Path(directory, "base.txt").write_text("base", encoding="utf-8")
         sp.run(["git", "add", "-A"], cwd=directory, check=True)
         sp.run(["git", "commit", "-qm", "base"], cwd=directory, check=True)
@@ -395,7 +387,7 @@ class CancelledAndTerminatedAreNotSuccessTests(WorkflowTests):
         self.runner.run_agent = _run
         collector = MagicMock(return_value=AgentRunMetadata(files_changed=("a.txt",)))
         passed = MagicMock(succeeded=True, output="tests passed")
-        self.verifier.run = MagicMock(return_value=asyncio.sleep(0, result=[passed]))
+        self.verifier.run = async_returning([passed])
         return WorkflowEngine(
             self.config,
             self.state,
@@ -411,12 +403,7 @@ class CancelledAndTerminatedAreNotSuccessTests(WorkflowTests):
 
         directory = tf.mkdtemp()
         self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
-        for cmd in (
-            ["git", "init", "-q"],
-            ["git", "config", "user.email", "t@t.local"],
-            ["git", "config", "user.name", "T"],
-        ):
-            sp.run(cmd, cwd=directory, check=True)
+        directory = str(make_git_repo(directory))
         Path(directory, "base.txt").write_text("base", encoding="utf-8")
         sp.run(["git", "add", "-A"], cwd=directory, check=True)
         sp.run(["git", "commit", "-qm", "base"], cwd=directory, check=True)
@@ -475,8 +462,8 @@ class CancelledWorkflowStatusTests(WorkflowTests):
             # A real agent blocks until cooperative cancellation tears the
             # child down, then OperationCancelled propagates.
             started.set()
-            while cancel_event is not None and not cancel_event.is_set():
-                await asyncio.sleep(0.005)
+            if cancel_event is not None:
+                await asyncio.to_thread(cancel_event.wait)
             raise OperationCancelled
 
         self.runner.run_agent = run_agent
@@ -486,11 +473,9 @@ class CancelledWorkflowStatusTests(WorkflowTests):
 
         async def scenario():
             execution = asyncio.create_task(engine.execute(workflow_id, Path.cwd(), cancel))
-            for _ in range(400):  # bounded wait: agent start within 2s
-                if started.is_set():
-                    break
-                await asyncio.sleep(0.005)
-            self.assertTrue(started.is_set(), "the plan agent never started")
+            self.assertTrue(
+                await asyncio.to_thread(started.wait, 2), "the plan agent never started"
+            )
             cancel.set()
             # Cancellation semantics are unchanged: OperationCancelled still
             # propagates out of execute() to its caller.
@@ -537,7 +522,7 @@ class CancelledWorkflowStatusTests(WorkflowTests):
     def test_successful_workflow_status_is_unchanged(self):
         # The refresh on cancellation must not disturb the clean-exit path.
         passed = MagicMock(succeeded=True, output="tests passed")
-        self.verifier.run = MagicMock(return_value=asyncio.sleep(0, result=[passed]))
+        self.verifier.run = async_returning([passed])
         engine = self._engine()
         result = asyncio.run(engine.run_high_level("Do the work", Path.cwd()))
         self.assertTrue(result.ready, result.summary)
@@ -586,7 +571,7 @@ class StructuredAgentResultTaskStatusTests(WorkflowTests):
         self.runner.run_agent = _run
         collector = MagicMock(return_value=AgentRunMetadata(files_changed=("a.txt",)))
         passed = MagicMock(succeeded=True, output="tests passed")
-        self.verifier.run = MagicMock(return_value=asyncio.sleep(0, result=[passed]))
+        self.verifier.run = async_returning([passed])
         return WorkflowEngine(
             self.config,
             self.state,
@@ -602,12 +587,7 @@ class StructuredAgentResultTaskStatusTests(WorkflowTests):
 
         directory = tf.mkdtemp()
         self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
-        for cmd in (
-            ["git", "init", "-q"],
-            ["git", "config", "user.email", "t@t.local"],
-            ["git", "config", "user.name", "T"],
-        ):
-            sp.run(cmd, cwd=directory, check=True)
+        directory = str(make_git_repo(directory))
         Path(directory, "base.txt").write_text("base", encoding="utf-8")
         sp.run(["git", "add", "-A"], cwd=directory, check=True)
         sp.run(["git", "commit", "-qm", "base"], cwd=directory, check=True)

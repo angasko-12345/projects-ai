@@ -60,9 +60,8 @@ class ShellPapercutsTest(unittest.TestCase):
         palette = self.window._palette
         self.assertTrue(wait_until(palette.isVisible))
         QTest.keyClick(palette.input, Qt.Key.Key_Escape)
-        wait(30)
-        self.assertFalse(palette.isVisible())
-        self.assertTrue(self.window._recovery_banner.isVisible())
+        self.assertTrue(wait_until(lambda: not palette.isVisible()))
+        self.assertTrue(wait_until(self.window._recovery_banner.isVisible))
         self.assertTrue(self.window._banner_escape.isEnabled())
 
     def test_rapid_toasts_stack_without_overlap_and_drop_the_oldest(self):

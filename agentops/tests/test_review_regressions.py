@@ -8,6 +8,11 @@ import warnings
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+try:
+    from tests.support import async_returning, async_sequence, make_git_repo
+except ImportError:
+    from support import async_returning, async_sequence, make_git_repo
+
 from agentops.agent_run import AgentRunMetadata
 from agentops.config import AppConfig, AgentConfig, load_config
 from agentops.logging import LogManager, _redact
@@ -293,7 +298,7 @@ class RepairCycleRegressions(unittest.TestCase):
         config, state, registry, runner, verifier = _engine(max_repair_cycles=0)
         try:
             failed = MagicMock(succeeded=False, output="boom")
-            verifier.run = MagicMock(return_value=asyncio.sleep(0, result=[failed]))
+            verifier.run = async_returning([failed])
             engine = WorkflowEngine(
                 config,
                 state,
@@ -312,13 +317,7 @@ class RepairCycleRegressions(unittest.TestCase):
         config, state, registry, runner, verifier = _engine(max_repair_cycles=2)
         try:
             failed = MagicMock(succeeded=False, output="boom")
-            verifier.run = MagicMock(
-                side_effect=[
-                    asyncio.sleep(0, result=[failed]),
-                    asyncio.sleep(0, result=[failed]),
-                    asyncio.sleep(0, result=[failed]),
-                ]
-            )
+            verifier.run = async_sequence([[failed], [failed], [failed]])
             engine = WorkflowEngine(
                 config,
                 state,
@@ -616,12 +615,10 @@ class StateLocationRegressions(unittest.TestCase):
 
     @unittest.skipIf(__import__("shutil").which("git") is None, "git is required")
     def test_nested_directory_resolves_repository_root(self):
-        import subprocess
         from agentops.cli import _resolve_state_base
 
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            subprocess.run(["git", "init"], cwd=root, check=True, capture_output=True)
+            root = make_git_repo(Path(directory))
             nested = root / "a" / "b"
             nested.mkdir(parents=True)
             self.assertEqual(_resolve_state_base(nested), root.resolve())

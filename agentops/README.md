@@ -177,3 +177,19 @@ Failures are first-class records with source, category (16 deterministic categor
 Repair decisions are `retry_same_agent`, `retry_different_agent`, `repair_implementation`, `rerun_verification`, `request_approval`, or `stop`. Retries are bounded by policy (`runtime.max_attempts`, `runtime.max_repair_cycles`, exponential backoff with `backoff_base_seconds`/`backoff_max_seconds`/`backoff_factor`, cancellation-aware), inherit previous attempt context plus verification evidence, and every retry/repair creates a distinct `AgentRun` linked to its parent. Policy violations and merge conflicts request approval and preserve the worktree instead of retrying blindly.
 
 On restart, `agentops recover` (also run via the GUI) detects incomplete agent executions, verifications, reviews, worktree creations, Git operations, and merges, and classifies them into the matching recovery states. An unknown or interrupted state is never converted into success without evidence: stranded tasks become failed with preserved evidence.
+
+## Tests
+
+The canonical run (what CI and the evidence tooling use) is unittest discovery from this directory:
+
+```powershell
+python -m unittest discover -s tests
+```
+
+For a faster inner loop, pytest with xdist runs the same suite in parallel. Install the test extra first (`python -m pip install ".[test]"`), then exclude the expensive `slow`-marked tests (wheel installs and GUI snapshots):
+
+```powershell
+python -m pytest tests -n auto --dist loadfile -m "not slow"
+```
+
+Drop the `-m "not slow"` filter to run the full pytest tier including those tests. The pytest path is optional convenience only; it does not replace the canonical unittest command above.

@@ -25,6 +25,16 @@ import tempfile
 import unittest
 from pathlib import Path
 
+try:
+    import pytest
+
+    slow = pytest.mark.slow
+except ImportError:  # unittest-only environments
+
+    def slow(fn):
+        return fn
+
+
 try:  # `discover -s tests` puts tests/ on sys.path; direct runs do not.
     from tests.qt_display import qt_app, requires_qt
 except ModuleNotFoundError:
@@ -83,6 +93,7 @@ def clipped_labels(root) -> list[str]:
     return offenders
 
 
+@slow
 @requires_qt
 class GuiSnapshotTest(unittest.TestCase):
     shares: dict[str, float] = {}

@@ -21,6 +21,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+try:
+    from tests.support import make_git_repo
+except ImportError:
+    from support import make_git_repo
+
 from agentops.config import REPO_CONFIG_RELATIVE, AppConfig, AgentConfig, resolve_config_source
 from agentops.git import GitError
 from agentops.gui_controller import AgentOpsController
@@ -88,7 +93,7 @@ class _TempCase(unittest.TestCase):
 @unittest.skipUnless(HAS_GIT, "git is not installed")
 class ModeAndEstimateTests(_TempCase):
     def test_git_fixture_resolves_git_mode_to_repo_root(self):
-        _git(self.root, "init", "-q", "-b", "main")
+        make_git_repo(self.root)
         self.write("app.py", "a = 1\n")
         _git(self.root, "add", "-A")
         _git(self.root, "commit", "-qm", "init")

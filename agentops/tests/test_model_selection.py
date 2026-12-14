@@ -18,6 +18,11 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
+try:
+    from tests.support import async_returning
+except ImportError:
+    from support import async_returning
+
 from agentops.agent_adapter import adapter_for
 from agentops.agent_run import AgentRunMetadata
 from agentops.config import AgentConfig, AppConfig, load_config
@@ -386,9 +391,7 @@ class WorkflowModelSeamTests(unittest.TestCase):
         self.runner = MagicMock()
         self.runner.run_agent = run_agent
         self.verifier = MagicMock()
-        self.verifier.run = MagicMock(
-            return_value=asyncio.sleep(0, result=[MagicMock(succeeded=True, output="ok")])
-        )
+        self.verifier.run = async_returning([MagicMock(succeeded=True, output="ok")])
 
     def _engine(self, **kwargs) -> WorkflowEngine:
         return WorkflowEngine(
