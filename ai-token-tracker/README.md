@@ -6,6 +6,7 @@ Local desktop GUI that shows how many AI tokens every AI agent and tool on your 
 
 - Python 3.10+
 - PySide6 (`pip install PySide6`)
+- On Python 3.10, `tomli` for the accounts file (`pip install tomli`; `pip install .` pulls it in automatically)
 
 ## Run
 

@@ -44,6 +44,10 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Install the Python 3.10 TOML backport
+        # ai-token-tracker/pyproject.toml declares `tomli; python_version<'3.11'`
+        # for parsing the accounts file; the suite imports it on 3.10.
+        run: python -m pip install "tomli; python_version < '3.11'"
       - name: Run the AI Token Tracker suite
         run: |
           cd ai-token-tracker
