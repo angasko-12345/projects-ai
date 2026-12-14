@@ -30,6 +30,10 @@ ROOT = Path(__file__).resolve().parent
 #: name -> directory, test commands (argv after the interpreter, plus the
 #: directory each runs from, relative to the repo root), evidence product name.
 PRODUCTS: dict[str, dict] = {
+    # agentops also has an optional pytest fast path for local runs
+    # (`python -m pytest tests -n auto --dist loadfile -m "not slow"`, needs
+    # `.[test]`); the canonical command below stays unittest discover, which
+    # evidence and CI rely on.
     "agentops": {
         "directory": "agentops",
         "tests": [

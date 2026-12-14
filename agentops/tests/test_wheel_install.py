@@ -1,10 +1,20 @@
 """Regression test for wheel install: default config must be findable after pip install."""
 
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+try:
+    import pytest
+
+    slow = pytest.mark.slow
+except ImportError:  # unittest-only environments
+
+    def slow(fn):
+        return fn
 
 
 def off_tree_directory(tmpdir: str | Path) -> Path:
@@ -54,6 +64,7 @@ class OffTreeWorkingDirectoryRegressionTests(unittest.TestCase):
             self.assertNotEqual(off_tree_directory(tmpdir).resolve(), checkout.resolve())
 
 
+@slow
 class WheelInstallTests(unittest.TestCase):
     """Test that the default agents.yaml is accessible after wheel installation."""
 
@@ -79,6 +90,32 @@ class WheelInstallTests(unittest.TestCase):
         if not wheels:
             raise unittest.SkipTest("No wheel found in dist/")
         cls.wheel_path = wheels[0]
+
+        # One shared venv for the install tests: both only read from it
+        # (config load / `agents` print), so installing once per class is safe.
+        cls._class_dir = Path(tempfile.mkdtemp(prefix="agentops-wheel-"))
+        cls.addClassCleanup(shutil.rmtree, cls._class_dir, ignore_errors=True)
+        venv_dir = cls._class_dir / "venv"
+        result = subprocess.run(
+            [sys.executable, "-m", "venv", str(venv_dir)],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            raise AssertionError(f"venv creation failed: {result.stderr}")
+        if sys.platform == "win32":
+            cls.venv_python = venv_dir / "Scripts" / "python.exe"
+            cls.venv_agentops = venv_dir / "Scripts" / "agentops.exe"
+        else:
+            cls.venv_python = venv_dir / "bin" / "python"
+            cls.venv_agentops = venv_dir / "bin" / "agentops"
+        result = subprocess.run(
+            [str(cls.venv_python), "-m", "pip", "install", str(cls.wheel_path)],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            raise AssertionError(f"pip install failed: {result.stderr}")
 
     def test_wheel_contains_agents_yaml(self):
         """Verify the wheel package includes agents/agents.yaml."""
@@ -122,30 +159,8 @@ class WheelInstallTests(unittest.TestCase):
 
     def test_clean_install_loads_default_config(self):
         """Install wheel in a clean venv and verify default config loads."""
+        python_exe = self.venv_python
         with tempfile.TemporaryDirectory() as tmpdir:
-            venv_dir = Path(tmpdir) / "venv"
-            # Create virtual environment
-            result = subprocess.run(
-                [sys.executable, "-m", "venv", str(venv_dir)],
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(result.returncode, 0, f"venv creation failed: {result.stderr}")
-
-            # Determine python executable in venv
-            if sys.platform == "win32":
-                python_exe = venv_dir / "Scripts" / "python.exe"
-            else:
-                python_exe = venv_dir / "bin" / "python"
-
-            # Install the wheel
-            result = subprocess.run(
-                [str(python_exe), "-m", "pip", "install", str(self.wheel_path)],
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(result.returncode, 0, f"pip install failed: {result.stderr}")
-
             # Run agentops config loading from outside source tree
             test_script = """
 import sys
@@ -175,31 +190,9 @@ assert AgentOpsController().config is None and callable(serialize_task)
     def test_agentops_agents_command_works(self):
         """Test that 'agentops agents' CLI command works after install."""
         with tempfile.TemporaryDirectory() as tmpdir:
-            venv_dir = Path(tmpdir) / "venv"
-            result = subprocess.run(
-                [sys.executable, "-m", "venv", str(venv_dir)],
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(result.returncode, 0, f"venv creation failed: {result.stderr}")
-
-            if sys.platform == "win32":
-                python_exe = venv_dir / "Scripts" / "python.exe"
-                agentops_exe = venv_dir / "Scripts" / "agentops.exe"
-            else:
-                python_exe = venv_dir / "bin" / "python"
-                agentops_exe = venv_dir / "bin" / "agentops"
-
-            result = subprocess.run(
-                [str(python_exe), "-m", "pip", "install", str(self.wheel_path)],
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(result.returncode, 0, f"pip install failed: {result.stderr}")
-
             # Run 'agentops agents' from outside source tree
             result = subprocess.run(
-                [str(agentops_exe), "agents"],
+                [str(self.venv_agentops), "agents"],
                 cwd=str(off_tree_directory(tmpdir)),
                 capture_output=True,
                 text=True,

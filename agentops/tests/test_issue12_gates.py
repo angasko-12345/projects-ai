@@ -18,6 +18,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+try:
+    from tests.support import async_returning, make_git_repo
+except ImportError:
+    from support import async_returning, make_git_repo
+
 from agentops.agent_run import AgentRunMetadata
 from agentops.config import AppConfig, AgentConfig, load_config
 from agentops.events import EventType
@@ -77,15 +82,9 @@ def _scratch_repo(testcase):
     The engine inspects and may write to its working directory, so these
     tests must never point it at the developer's own checkout.
     """
-    directory = Path(tempfile.mkdtemp(prefix="agentops-gate-"))
+    directory = make_git_repo(Path(tempfile.mkdtemp(prefix="agentops-gate-")))
     testcase.addCleanup(shutil.rmtree, directory, ignore_errors=True)
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-    for command in (
-        ["git", "init", "-q"],
-        ["git", "config", "user.email", "gate@agentops.invalid"],
-        ["git", "config", "user.name", "Gate Test"],
-    ):
-        subprocess.run(command, cwd=directory, check=True, env=env)
     (directory / "base.txt").write_text("base\n", encoding="utf-8")
     subprocess.run(["git", "add", "-A"], cwd=directory, check=True, env=env)
     subprocess.run(["git", "commit", "-qm", "base"], cwd=directory, check=True, env=env)
@@ -94,11 +93,7 @@ def _scratch_repo(testcase):
 
 def _ok_verifier():
     verifier = MagicMock()
-
-    def _run(*args, **kwargs):
-        return asyncio.sleep(0, result=[SimpleNamespace(succeeded=True, output="ok")])
-
-    verifier.run = MagicMock(side_effect=_run)
+    verifier.run = async_returning([SimpleNamespace(succeeded=True, output="ok")])
     return verifier
 
 
@@ -719,9 +714,8 @@ class SecurityGateTests(unittest.TestCase):
     def _repo_with_secret():
         if shutil.which("git") is None:
             raise unittest.SkipTest("git is not available")
-        root = Path(tempfile.mkdtemp(prefix="agentops-security-"))
+        root = make_git_repo(Path(tempfile.mkdtemp(prefix="agentops-security-")))
         _git_args = ("-c", "user.name=t", "-c", "user.email=t@example.com")
-        subprocess.run(("git", "init", "-q"), cwd=str(root), capture_output=True, check=True)
         (root / "app.py").write_text("x = 1\n", encoding="utf-8")
         subprocess.run(
             ("git", *_git_args, "add", "-A"), cwd=str(root), capture_output=True, check=True
@@ -770,9 +764,8 @@ class SecurityGateTests(unittest.TestCase):
     def test_clean_tree_passes_security(self):
         if shutil.which("git") is None:
             raise unittest.SkipTest("git is not available")
-        root = Path(tempfile.mkdtemp(prefix="agentops-security-clean-"))
+        root = make_git_repo(Path(tempfile.mkdtemp(prefix="agentops-security-clean-")))
         try:
-            subprocess.run(("git", "init", "-q"), cwd=str(root), capture_output=True, check=True)
             config, state, registry, runner, verifier = _engine(security_review=True)
             runner.run_agent = _dispatch_runner(
                 state,

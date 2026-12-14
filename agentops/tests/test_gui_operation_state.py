@@ -4,6 +4,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+try:
+    from tests.support import make_git_repo
+except ImportError:
+    from support import make_git_repo
+
 from agentops.git import GitError
 from agentops.gui_controller import AgentOpsController
 
@@ -150,14 +155,8 @@ class GuiMergePathTests(unittest.TestCase):
         import tempfile as tf
         import shutil
 
-        root = Path(tf.mkdtemp())
+        root = make_git_repo(Path(tf.mkdtemp()))
         self.addCleanup(shutil.rmtree, root, ignore_errors=True)
-        for cmd in (
-            ["git", "init", "-q"],
-            ["git", "config", "user.email", "t@t.local"],
-            ["git", "config", "user.name", "T"],
-        ):
-            sp.run(cmd, cwd=root, check=True, capture_output=True)
         (root / "base.txt").write_text("base", encoding="utf-8")
         sp.run(["git", "add", "-A"], cwd=root, check=True, capture_output=True)
         sp.run(["git", "commit", "-qm", "base"], cwd=root, check=True, capture_output=True)

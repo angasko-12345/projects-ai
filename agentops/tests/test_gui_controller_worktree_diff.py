@@ -8,6 +8,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+try:
+    from tests.support import make_git_repo
+except ImportError:
+    from support import make_git_repo
+
 from agentops.agent_run import AgentRunContext, AgentRunOutcome, AgentRunStatus
 from agentops.git import GitError, GitWorktreeManager, WorktreeRef
 from agentops.gui_controller import AgentOpsController
@@ -29,7 +34,7 @@ class WorkflowDiffTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, self.root, True)
-        _git(self.root, "init", "-q", "-b", "main")
+        make_git_repo(self.root)
         (self.root / "app.py").write_text("a = 1\nb = 2\n", encoding="utf-8")
         _git(self.root, "add", "app.py")
         _git(self.root, "commit", "-q", "-m", "init")

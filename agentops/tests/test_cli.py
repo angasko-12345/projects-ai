@@ -9,7 +9,6 @@ that must survive ``main``'s ``finally: state.close()`` is an
 in-memory store behind a close-suppressing wrapper.
 """
 
-import asyncio
 import inspect
 import io
 import signal
@@ -19,6 +18,11 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
+
+try:
+    from tests.support import async_returning
+except ImportError:
+    from support import async_returning
 
 from agentops.agent_run import AgentRunContext, AgentRunOutcome, AgentRunStatus
 from agentops.artifacts import Artifact, ArtifactKind, ArtifactMissingError
@@ -68,11 +72,6 @@ from agentops.verification_model import (
     VerificationRunStatus,
 )
 from agentops.workflow import WorkflowEngine, WorkflowResult
-
-
-def _awaitable(result):
-    """A coroutine that resolves to ``result`` (async factory)."""
-    return asyncio.sleep(0, result=result)
 
 
 # A pure path: the fake worktree manager reports it as the repository
@@ -1221,9 +1220,7 @@ class TaskWorkflowCommandTests(CliTestCase):
 
     def _ready_engine(self, workflow_id="wf-1", summary="READY"):
         engine = MagicMock(name="engine")
-        engine.run_high_level = MagicMock(
-            return_value=_awaitable(WorkflowResult(workflow_id, True, summary))
-        )
+        engine.run_high_level = async_returning(WorkflowResult(workflow_id, True, summary))
         return engine
 
     def test_task_merges_and_removes_the_worktree_when_ready(self):
@@ -1269,8 +1266,8 @@ class TaskWorkflowCommandTests(CliTestCase):
 
     def test_task_does_not_merge_when_not_ready_and_implementation_failed(self):
         engine = MagicMock(name="engine")
-        engine.run_high_level = MagicMock(
-            return_value=_awaitable(WorkflowResult("wf-1", False, "Review did not pass."))
+        engine.run_high_level = async_returning(
+            WorkflowResult("wf-1", False, "Review did not pass.")
         )
         state = MagicMock(name="state")
         state.list_tasks.return_value = []  # no PASSED implementation task
@@ -1293,8 +1290,8 @@ class TaskWorkflowCommandTests(CliTestCase):
     def test_task_commits_unverified_work_when_implementation_passed(self):
         """Delegate work is committed even when verification did not pass."""
         engine = MagicMock(name="engine")
-        engine.run_high_level = MagicMock(
-            return_value=_awaitable(WorkflowResult("wf-1", False, "Verification was unverified"))
+        engine.run_high_level = async_returning(
+            WorkflowResult("wf-1", False, "Verification was unverified")
         )
         state = MagicMock(name="state")
         state.list_tasks.return_value = [
@@ -1388,7 +1385,7 @@ class TaskWorkflowCommandTests(CliTestCase):
             "wf-1",
             [Task("a", "implementation", "wf-1"), Task("b", "verification", "wf-1")],
         )
-        engine.execute = MagicMock(return_value=_awaitable(None))
+        engine.execute = async_returning(None)
         engine.workflow_readiness.return_value = SimpleNamespace(
             ready=True, summary=lambda: "READY"
         )
@@ -1417,7 +1414,7 @@ class TaskWorkflowCommandTests(CliTestCase):
     def test_workflow_dependency_graph_not_ready_is_an_error(self):
         engine = MagicMock(name="engine")
         engine.create_workflow.return_value = ("wf-1", [])
-        engine.execute = MagicMock(return_value=_awaitable(None))
+        engine.execute = async_returning(None)
         engine.workflow_readiness.return_value = SimpleNamespace(
             ready=False, summary=lambda: "NOT READY"
         )
@@ -1656,16 +1653,23 @@ class ResolveStateBaseTests(unittest.TestCase):
         self.assertIs(default, GitWorktreeManager)
 
 
-class CliTests(unittest.TestCase):
+class CliTests(CliTestCase):
     """Pre-existing CLI behaviour that must keep holding."""
 
     def test_agents_command_reports_known_profiles(self):
-        output = io.StringIO()
-        with redirect_stdout(output):
-            exit_code = main(["agents"])
+        detected = {
+            name: DetectedAgent(
+                AgentConfig(name, name, ("{prompt}",), ("implementation",)), True, name
+            )
+            for name in ("fcc-claude", "codex")
+        }
+        services = self._services(
+            agent_registry=lambda config: SimpleNamespace(detect=lambda: detected)
+        )
+        exit_code, stdout, _stderr = self._invoke(["agents"], services)
         self.assertEqual(exit_code, 0)
-        self.assertIn("fcc-claude", output.getvalue())
-        self.assertIn("codex", output.getvalue())
+        self.assertIn("fcc-claude", stdout)
+        self.assertIn("codex", stdout)
 
     def test_workflow_requires_description(self):
         with self.assertRaises(SystemExit):

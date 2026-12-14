@@ -16,6 +16,11 @@ try:  # `discover -s tests` puts tests/ on sys.path; direct runs do not.
 except ModuleNotFoundError:
     from qt_display import destroy, make_context, requires_qt, wait_until
 
+try:
+    from tests.support import async_sequence
+except ImportError:
+    from support import async_sequence
+
 from agentops.agent_run import (
     AgentRunContext,
     AgentRunMetadata,
@@ -57,14 +62,19 @@ class TimeoutProcess:
         self.returncode = None
         self.pid = None
         self.killed = False
+        self._wake: asyncio.Event | None = None
 
     async def communicate(self):
-        while not self.killed:
-            await asyncio.sleep(0.005)
+        self._wake = asyncio.Event()
+        if self.killed:
+            self._wake.set()
+        await self._wake.wait()
         return b"partial-output", b""
 
     def kill(self):
         self.killed = True
+        if self._wake is not None:
+            self._wake.set()
 
 
 def _agent(name="demo", timeout_seconds=30, model=None):
@@ -496,12 +506,7 @@ class WorkflowAgentRunTests(unittest.TestCase):
         runner.run_agent = _run_agent
         failed = MagicMock(succeeded=False, output="test failed")
         passed = MagicMock(succeeded=True, output="tests passed")
-        verifier.run = MagicMock(
-            side_effect=[
-                asyncio.sleep(0, result=[failed]),
-                asyncio.sleep(0, result=[passed]),
-            ]
-        )
+        verifier.run = async_sequence([[failed], [passed]])
         try:
             engine = WorkflowEngine(
                 config, state, registry, runner, verifier, metadata_collector=_declared_evidence()

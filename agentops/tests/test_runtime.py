@@ -41,14 +41,21 @@ class HangingProcess:
         self.returncode = None
         self.pid = pid
         self.killed = False
+        self.started = threading.Event()
+        self._wake: asyncio.Event | None = None
 
     async def communicate(self):
-        while not self.killed:
-            await asyncio.sleep(0.005)
+        self.started.set()
+        self._wake = asyncio.Event()
+        if self.killed:
+            self._wake.set()
+        await self._wake.wait()
         return b"partial", b""
 
     def kill(self):
         self.killed = True
+        if self._wake is not None:
+            self._wake.set()
 
 
 #: Real parent/child/grandchild roles for the Windows process-tree test.
@@ -342,7 +349,7 @@ class ProcessRuntimeTests(unittest.TestCase):
                     timeout=30,
                 )
             )
-            await asyncio.sleep(0.05)
+            self.assertTrue(await asyncio.to_thread(process.started.wait, 5))
             task.cancel()
             await task
 

@@ -17,6 +17,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+try:
+    from tests.support import make_git_repo
+except ImportError:
+    from support import make_git_repo
+
 from agentops.agent_result import AgentResultStatus
 from agentops.agent_run import AgentRunMetadata
 from agentops.config import AgentConfig, AppConfig
@@ -67,15 +72,9 @@ def _git_env():
 def _scratch_repo(testcase):
     if shutil.which("git") is None:
         raise unittest.SkipTest("git is not available")
-    directory = Path(tempfile.mkdtemp(prefix="agentops-char-"))
+    directory = make_git_repo(Path(tempfile.mkdtemp(prefix="agentops-char-")))
     testcase.addCleanup(shutil.rmtree, directory, ignore_errors=True)
     env = _git_env()
-    for command in (
-        ["git", "init", "-q"],
-        ["git", "config", "user.email", "char@agentops.invalid"],
-        ["git", "config", "user.name", "Char Test"],
-    ):
-        subprocess.run(command, cwd=directory, check=True, env=env)
     (directory / "base.txt").write_text("base\n", encoding="utf-8")
     subprocess.run(["git", "add", "-A"], cwd=directory, check=True, env=env)
     subprocess.run(["git", "commit", "-qm", "base"], cwd=directory, check=True, env=env)
@@ -127,13 +126,11 @@ def _verifier(outcomes):
     verifier = MagicMock()
     cursor = {"index": 0}
 
-    def _run(*args, **kwargs):
+    async def _run(*args, **kwargs):
         index = min(cursor["index"], len(outcomes) - 1)
         cursor["index"] += 1
         ok = outcomes[index]
-        return asyncio.sleep(
-            0, result=[SimpleNamespace(succeeded=ok, output="ok" if ok else "tests failed")]
-        )
+        return [SimpleNamespace(succeeded=ok, output="ok" if ok else "tests failed")]
 
     verifier.run = MagicMock(side_effect=_run)
     return verifier

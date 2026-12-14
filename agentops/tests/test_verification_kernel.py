@@ -64,14 +64,21 @@ class HangingProcess:
         self.returncode = None
         self.pid = None
         self.killed = False
+        self.started = threading.Event()
+        self._wake: asyncio.Event | None = None
 
     async def communicate(self):
-        while not self.killed:
-            await asyncio.sleep(0.005)
+        self.started.set()
+        self._wake = asyncio.Event()
+        if self.killed:
+            self._wake.set()
+        await self._wake.wait()
         return b"partial", b""
 
     def kill(self):
         self.killed = True
+        if self._wake is not None:
+            self._wake.set()
 
 
 def _profile(**overrides):
@@ -314,13 +321,19 @@ class KernelExecutionTests(unittest.TestCase):
 
     def test_parallel_independent_checks_overlap(self):
         started = []
+        both_started: asyncio.Event | None = None
 
         async def factory(*command, **kwargs):
+            nonlocal both_started
+            if both_started is None:
+                both_started = asyncio.Event()
             started.append(command)
-            for _ in range(200):
-                if len(started) >= 2:
-                    break
-                await asyncio.sleep(0.005)
+            if len(started) >= 2:
+                both_started.set()
+            try:
+                await asyncio.wait_for(both_started.wait(), timeout=5)
+            except TimeoutError:
+                pass
             return FakeProcess(b"ok", b"", 0)
 
         profile = _profile(
@@ -517,8 +530,14 @@ class KernelExecutionTests(unittest.TestCase):
             checks=(VerificationCheckSpec("slow", VerificationCheckClass.TESTS, ("slow",)),)
         )
 
+        processes: list[HangingProcess] = []
+        spawned = threading.Event()
+
         async def factory(*args, **kwargs):
-            return HangingProcess()
+            process = HangingProcess()
+            processes.append(process)
+            spawned.set()
+            return process
 
         with tempfile.TemporaryDirectory() as directory:
             state, kernel = _harness(directory, profile, process_factory=factory)
@@ -526,7 +545,8 @@ class KernelExecutionTests(unittest.TestCase):
 
                 async def go():
                     task = asyncio.create_task(kernel.run_verification(None, None, directory))
-                    await asyncio.sleep(0.05)
+                    self.assertTrue(await asyncio.to_thread(spawned.wait, 5))
+                    self.assertTrue(await asyncio.to_thread(processes[0].started.wait, 5))
                     task.cancel()
                     await task
 
