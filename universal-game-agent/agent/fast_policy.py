@@ -12,6 +12,8 @@ weights_only=True)``.
 
 from __future__ import annotations
 
+import argparse
+import sys
 import time
 from collections import deque
 from collections.abc import Callable, Sequence
@@ -250,3 +252,92 @@ __all__ = [
     "CHECKPOINT_FORMAT",
     "CHECKPOINT_VERSION",
 ]
+
+
+def _positive_int(value: str) -> int:
+    number = int(value)
+    if number <= 0:
+        raise argparse.ArgumentTypeError(f"must be a positive int, got {value!r}")
+    return number
+
+
+def build_parser() -> argparse.ArgumentParser:
+    from environment.browser_tetris import DEFAULT_TETRIS_HTML
+
+    parser = argparse.ArgumentParser(
+        prog="python -m agent.fast_policy",
+        description="Play the local browser Tetris page with a fast-policy checkpoint.",
+    )
+    parser.add_argument("--checkpoint", required=True, help="fast-policy .pt checkpoint")
+    parser.add_argument("--html", default=str(DEFAULT_TETRIS_HTML), help="tetris page to open")
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--steps", type=_positive_int, default=200, help="maximum decisions before stopping"
+    )
+    parser.add_argument("--tick-ms", type=_positive_int, default=50, help="delay between decisions")
+    parser.add_argument("--headed", action="store_true", help="show the browser window")
+    parser.add_argument("--channel", default=None, help="browser channel, e.g. msedge")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run a fast-policy checkpoint against the live Tetris page."""
+    args = build_parser().parse_args(argv)
+    checkpoint = Path(args.checkpoint)
+    if checkpoint.suffix != ".pt":
+        print(f"checkpoint must be a .pt file: {checkpoint}", file=sys.stderr)
+        return 2
+    if not checkpoint.is_file():
+        print(f"checkpoint not found: {checkpoint}", file=sys.stderr)
+        return 2
+
+    from environment.browser_env import BrowserUnavailableError
+    from environment.browser_tetris import TetrisBrowserEnv, tetris_action_index
+
+    try:
+        agent = FastPolicyAgent.from_checkpoint(checkpoint)
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"cannot load checkpoint {checkpoint}: {exc}", file=sys.stderr)
+        return 2
+
+    env = TetrisBrowserEnv(
+        html_path=args.html,
+        seed=args.seed,
+        paused=False,
+        headless=not args.headed,
+        channel=args.channel,
+    )
+    timings: list[float] = []
+    steps_run = 0
+    info: dict = {}
+    try:
+        obs, info = env.reset()
+        for _ in range(args.steps):
+            decision_start = time.perf_counter()
+            action = agent.act(obs)
+            if agent.last_inference_ms is not None:
+                timings.append(agent.last_inference_ms)
+            obs, _reward, terminated, truncated, info = env.step(tetris_action_index(action))
+            steps_run += 1
+            elapsed = time.perf_counter() - decision_start
+            time.sleep(max(0.0, args.tick_ms / 1000.0 - elapsed))
+            if terminated or truncated:
+                break
+    except BrowserUnavailableError as exc:
+        print(f"browser unavailable: {exc}", file=sys.stderr)
+        return 2
+    finally:
+        env.close()
+
+    mean_ms = float(np.mean(timings)) if timings else 0.0
+    p95_ms = float(np.percentile(timings, 95)) if timings else 0.0
+    print(
+        f"steps={steps_run} score={info.get('score', 0)} lines={info.get('lines', 0)} "
+        f"game_over={info.get('game_over', False)} "
+        f"mean_inference_ms={mean_ms:.2f} p95_inference_ms={p95_ms:.2f}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

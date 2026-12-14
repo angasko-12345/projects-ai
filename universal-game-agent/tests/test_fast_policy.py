@@ -5,6 +5,10 @@ try:
 except ImportError:  # run as script or discovered top-level: no package context
     import _bootstrap  # noqa: F401 - imported for its sys.path bootstrap side effect
 
+import contextlib
+import io
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,7 +21,13 @@ except ImportError:  # pragma: no cover - torch is optional in this repo
     torch = None
 
 if torch is not None:
-    from agent.fast_policy import FastPolicyAgent, FastPolicyNet, FrameStack
+    from agent.fast_policy import (
+        FastPolicyAgent,
+        FastPolicyNet,
+        FrameStack,
+        build_parser,
+        main,
+    )
     from environment.browser_env import KeyAction, Observation, browser_available
     from environment.browser_tetris import (
         ACTION_KEYS,
@@ -207,6 +217,96 @@ class TestLiveFastPolicy(unittest.TestCase):
             self.assertLess(float(np.mean(timings)), 20.0)
         finally:
             env.close()
+
+
+@unittest.skipIf(torch is None, "torch not installed")
+class TestFastPolicyCli(unittest.TestCase):
+    def test_parser_defaults(self):
+        args = build_parser().parse_args(["--checkpoint", "policy.pt"])
+        self.assertEqual(args.checkpoint, "policy.pt")
+        self.assertEqual(Path(args.html), DEFAULT_TETRIS_HTML)
+        self.assertEqual(args.seed, 0)
+        self.assertEqual(args.steps, 200)
+        self.assertEqual(args.tick_ms, 50)
+        self.assertFalse(args.headed)
+        self.assertIsNone(args.channel)
+
+    def test_checkpoint_flag_is_required(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as caught:
+                build_parser().parse_args([])
+        self.assertEqual(caught.exception.code, 2)
+
+    def test_rejects_non_positive_numbers(self):
+        for argv in (
+            ["--checkpoint", "x.pt", "--steps", "0"],
+            ["--checkpoint", "x.pt", "--tick-ms", "0"],
+        ):
+            with self.subTest(argv=argv):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as caught:
+                        build_parser().parse_args(argv)
+                self.assertEqual(caught.exception.code, 2)
+
+    def test_help_exits_zero(self):
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            with self.assertRaises(SystemExit) as caught:
+                main(["--help"])
+        self.assertEqual(caught.exception.code, 0)
+        output = stdout.getvalue()
+        self.assertIn("--checkpoint", output)
+        self.assertIn("--tick-ms", output)
+
+    def test_missing_checkpoint_exits_cleanly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "missing.pt"
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                code = main(["--checkpoint", str(missing)])
+            self.assertEqual(code, 2)
+            self.assertIn("checkpoint not found", stderr.getvalue())
+
+    def test_module_help_smoke(self):
+        result = subprocess.run(
+            [sys.executable, "-m", "agent.fast_policy", "--help"],
+            cwd=Path(__file__).resolve().parents[1],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--checkpoint", result.stdout)
+
+
+@unittest.skipIf(torch is None, "torch not installed")
+@unittest.skipUnless(browser_available(), "Playwright with a usable browser is not installed")
+class TestLiveFastPolicyCli(unittest.TestCase):
+    def test_main_plays_live_tetris(self):
+        agent = FastPolicyAgent(
+            FastPolicyNet(), FrameStack(), lambda index: tetris_key_action(index)
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "policy.pt"
+            agent.save_checkpoint(path, action_names=ACTION_NAMES, action_keys=ACTION_KEYS)
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                code = main(
+                    [
+                        "--checkpoint",
+                        str(path),
+                        "--steps",
+                        "4",
+                        "--tick-ms",
+                        "10",
+                        "--channel",
+                        "msedge",
+                    ]
+                )
+            if code == 2 and "browser unavailable" in stderr.getvalue():
+                self.skipTest(stderr.getvalue())
+            self.assertEqual(code, 0, stderr.getvalue())
+            self.assertIn("mean_inference_ms", stdout.getvalue())
 
 
 if __name__ == "__main__":
