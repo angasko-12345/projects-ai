@@ -177,6 +177,10 @@ class BrowserDriver(Protocol):
 
     def bounding_box(self, selector: str) -> tuple[float, float, float, float] | None: ...
 
+    def expose_function(self, name: str, callback: Callable[..., Any]) -> None: ...
+
+    def add_init_script(self, script: str) -> None: ...
+
     def close(self) -> None: ...
 
 
@@ -509,6 +513,18 @@ class PlaywrightDriver:
         if box is None:
             return None
         return (box["x"], box["y"], box["width"], box["height"])
+
+    def expose_function(self, name: str, callback: Callable[..., Any]) -> None:
+        if not isinstance(name, str) or not name:
+            raise ValueError("exposed function name must be a non-empty string")
+        if not callable(callback):
+            raise ValueError("exposed function callback must be callable")
+        self._require_page().expose_function(name, callback)
+
+    def add_init_script(self, script: str) -> None:
+        if not isinstance(script, str) or not script:
+            raise ValueError("init script must be a non-empty string")
+        self._require_page().add_init_script(script=script)
 
     def close(self) -> None:
         for closer in (

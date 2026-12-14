@@ -9,6 +9,7 @@ Pieces: :func:`preprocess_frame` (grayscale + resize + normalize),
 :class:`FrameStack` (temporal stacking), :class:`PreprocessingWrapper`
 (Gymnasium wrapper adding configurable frame skipping on top).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -71,6 +72,17 @@ def preprocess_frame(frame: np.ndarray, size: int = TARGET_SIZE) -> np.ndarray:
     _validate_frame(frame)
     gray = _to_grayscale(frame)
     return np.clip(_resize_bilinear(gray, int(size)) / 255.0, 0.0, 1.0).astype(np.float32)
+
+
+def preprocess_frame_u8(frame: np.ndarray, size: int = TARGET_SIZE) -> np.ndarray:
+    """RGB uint8 frame -> ``(size, size)`` uint8 grayscale, the compact stored form.
+
+    Recording (``environment.human_recorder``) and live inference
+    (``agent.fast_policy.FrameStack``) both go through this exact
+    quantization before dividing by 255, so train and serve preprocessing
+    cannot skew.
+    """
+    return np.round(preprocess_frame(frame, size) * 255.0).astype(np.uint8)
 
 
 def to_torch(obs: np.ndarray):
@@ -137,8 +149,7 @@ class PreprocessingWrapper(_WrapperBase):
         # one decision can pay several hit events and the step count stops
         # equalling the event count. The wrapper therefore withdraws the
         # wrapped env's hit/miss claim whenever it aggregates.
-        self.reward_semantics = (reward_semantics_of(env) if self.skip == 1
-                                 else GENERIC_SEMANTICS)
+        self.reward_semantics = reward_semantics_of(env) if self.skip == 1 else GENERIC_SEMANTICS
         self.stack = FrameStack(num_stack=num_stack, size=size)
         shape = (num_stack, size, size)
         if gym is not None:

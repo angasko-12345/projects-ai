@@ -47,6 +47,18 @@ __all__ = [
     "browser_available",
     "ChessBrowserEnv",
     "ChessState",
+    "TetrisBrowserEnv",
+    "TetrisState",
+    "ACTIONS",
+    "ACTION_KEYS",
+    "ACTION_NAMES",
+    "tetris_key_action",
+    "tetris_action_index",
+    "HumanRecorder",
+    "RecordedStep",
+    "Episode",
+    "save_episode",
+    "load_episodes",
 ]
 
 _TOY_PONG = {"ToyPongEnv", "NOOP", "LEFT", "RIGHT"}
@@ -65,6 +77,16 @@ _BROWSER = {
     "browser_available",
 }
 _BROWSER_CHESS = {"ChessBrowserEnv", "ChessState"}
+_BROWSER_TETRIS = {
+    "TetrisBrowserEnv",
+    "TetrisState",
+    "ACTIONS",
+    "ACTION_KEYS",
+    "ACTION_NAMES",
+    "tetris_key_action",
+    "tetris_action_index",
+}
+_RECORDER = {"HumanRecorder", "RecordedStep", "Episode", "save_episode", "load_episodes"}
 _REWARD = {
     "RewardProvider",
     "NullReward",
@@ -112,6 +134,14 @@ def __getattr__(name: str):
         from . import browser_chess
 
         return getattr(browser_chess, name)
+    if name in _BROWSER_TETRIS:
+        from . import browser_tetris
+
+        return getattr(browser_tetris, name)
+    if name in _RECORDER:
+        from . import human_recorder
+
+        return getattr(human_recorder, name)
     if name in __all__:
         from . import external_game
 

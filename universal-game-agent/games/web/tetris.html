@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UGA Tetris</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: #10131a; color: #e8ecf3;
+    font-family: "Segoe UI", system-ui, sans-serif;
+  }
+  main { display: flex; gap: 20px; align-items: flex-start; padding: 20px; }
+  #board {
+    display: block; width: 200px; height: 400px; background: #0a0c11;
+    border: 2px solid #2c3444; border-radius: 4px; image-rendering: pixelated;
+  }
+  aside { min-width: 130px; }
+  h1 { margin: 0 0 12px; font-size: 18px; letter-spacing: 0.12em; text-transform: uppercase; }
+  .hud { display: grid; gap: 6px; margin: 0 0 14px; font-size: 14px; color: #9aa7bd; }
+  .hud b { color: #e8ecf3; font-variant-numeric: tabular-nums; }
+  #game-over { min-height: 22px; color: #ff8a80; font-weight: 700; }
+  #game-over[data-game-over="true"] { color: #ff8a80; }
+  .keys { margin-top: 14px; font-size: 12px; line-height: 1.7; color: #7f8da6; }
+  kbd {
+    background: #1c2230; border: 1px solid #334; border-radius: 3px;
+    padding: 0 4px; color: #c7d2e4;
+  }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="board" width="200" height="400" aria-label="Tetris board"></canvas>
+  <aside>
+    <h1>Tetris</h1>
+    <div class="hud">
+      <span>Score <b id="score" data-score="0">0</b></span>
+      <span>Lines <b id="lines" data-lines="0">0</b></span>
+      <span>Level <b id="level" data-level="1">1</b></span>
+    </div>
+    <div id="game-over" data-game-over="false" role="status"></div>
+    <div class="keys">
+      <div><kbd>←</kbd><kbd>→</kbd> move</div>
+      <div><kbd>↑</kbd> rotate CW</div>
+      <div><kbd>Z</kbd> rotate CCW</div>
+      <div><kbd>↓</kbd> soft drop</div>
+      <div><kbd>Space</kbd> hard drop</div>
+      <div><kbd>P</kbd> pause &nbsp; <kbd>R</kbd> restart</div>
+    </div>
+  </aside>
+</main>
+<script>
+"use strict";
+(() => {
+  const COLS = 10;
+  const ROWS = 20;
+  const CELL = 20;
+  const WARNS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "]);
+
+  const PIECES = {
+    I: { color: "#4dd0e1", size: 4, cells: [[0, 1], [1, 1], [2, 1], [3, 1]] },
+    O: { color: "#ffd54f", size: 2, cells: [[0, 0], [1, 0], [0, 1], [1, 1]] },
+    T: { color: "#ba68c8", size: 3, cells: [[1, 0], [0, 1], [1, 1], [2, 1]] },
+    S: { color: "#81c784", size: 3, cells: [[1, 0], [2, 0], [0, 1], [1, 1]] },
+    Z: { color: "#e57373", size: 3, cells: [[0, 0], [1, 0], [1, 1], [2, 1]] },
+    J: { color: "#64b5f6", size: 3, cells: [[0, 0], [0, 1], [1, 1], [2, 1]] },
+    L: { color: "#ffb74d", size: 3, cells: [[2, 0], [0, 1], [1, 1], [2, 1]] },
+  };
+  const TYPES = Object.keys(PIECES);
+  const TYPE_INDEX = Object.fromEntries(TYPES.map((name, index) => [name, index + 1]));
+
+  const params = new URLSearchParams(location.search);
+  let seed = Number.parseInt(params.get("seed") || "0", 10);
+  if (!Number.isFinite(seed)) seed = 0;
+  let rng = mulberry32(seed);
+  let bot = params.get("bot") === "demo";
+  let paused = params.get("paused") === "1";
+
+  const canvas = document.getElementById("board");
+  const context = canvas.getContext("2d");
+  const scoreEl = document.getElementById("score");
+  const linesEl = document.getElementById("lines");
+  const levelEl = document.getElementById("level");
+  const gameOverEl = document.getElementById("game-over");
+
+  let board = [];
+  let piece = null;
+  let bag = [];
+  let score = 0;
+  let lines = 0;
+  let level = 1;
+  let gameOver = false;
+  let dropAccumulator = 0;
+  let lastFrame = performance.now();
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function emptyBoard() {
+    return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
+  }
+
+  function nextType() {
+    if (!bag.length) {
+      bag = TYPES.slice();
+      for (let i = bag.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [bag[i], bag[j]] = [bag[j], bag[i]];
+      }
+    }
+    return bag.pop();
+  }
+
+  function makePiece(type) {
+    const spec = PIECES[type];
+    const width = Math.max(...spec.cells.map((cell) => cell[0])) + 1;
+    const x = Math.floor((COLS - width) / 2);
+    return { type, cells: spec.cells.map((cell) => cell.slice()), size: spec.size,
+             color: spec.color, x, y: -1 };
+  }
+
+  function rotateCells(cells, size, direction) {
+    return cells.map(([x, y]) => direction > 0 ? [size - 1 - y, x] : [y, size - 1 - x]);
+  }
+
+  function collides(candidate) {
+    for (const [cx, cy] of candidate.cells) {
+      const x = candidate.x + cx;
+      const y = candidate.y + cy;
+      if (x < 0 || x >= COLS || y >= ROWS) return true;
+      if (y >= 0 && board[y][x]) return true;
+    }
+    return false;
+  }
+
+  function spawn() {
+    piece = makePiece(nextType());
+    if (collides(piece)) {
+      gameOver = true;
+      piece = null;
+    }
+  }
+
+  function tryMove(dx, dy) {
+    if (!piece) return false;
+    const candidate = { ...piece, x: piece.x + dx, y: piece.y + dy };
+    if (collides(candidate)) return false;
+    piece = candidate;
+    return true;
+  }
+
+  function tryRotate(direction) {
+    if (!piece || piece.type === "O") return false;
+    const cells = rotateCells(piece.cells, piece.size, direction);
+    for (const [kickX, kickY] of [[0, 0], [-1, 0], [1, 0], [0, -1], [-2, 0], [2, 0]]) {
+      const candidate = { ...piece, cells, x: piece.x + kickX, y: piece.y + kickY };
+      if (!collides(candidate)) {
+        piece = candidate;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function clearLines() {
+    let cleared = 0;
+    for (let y = ROWS - 1; y >= 0; y--) {
+      if (board[y].every((cell) => cell)) {
+        board.splice(y, 1);
+        board.unshift(new Array(COLS).fill(0));
+        cleared += 1;
+        y += 1;
+      }
+    }
+    if (!cleared) return;
+    lines += cleared;
+    level = 1 + Math.floor(lines / 10);
+    score += [0, 100, 300, 500, 800][cleared] * level;
+  }
+
+  function lockPiece() {
+    if (!piece) return;
+    for (const [cx, cy] of piece.cells) {
+      const x = piece.x + cx;
+      const y = piece.y + cy;
+      if (y >= 0) board[y][x] = TYPE_INDEX[piece.type];
+    }
+    clearLines();
+    spawn();
+  }
+
+  function hardDrop() {
+    if (!piece) return;
+    let distance = 0;
+    while (tryMove(0, 1)) distance += 1;
+    score += distance * 2;
+    lockPiece();
+  }
+
+  function softDrop() {
+    if (tryMove(0, 1)) score += 1;
+  }
+
+  function update() {
+    if (gameOver || paused) return;
+    if (bot) {
+      if (!piece) spawn();
+      if (piece && !gameOver) botPlace();
+      return;
+    }
+    if (!piece) spawn();
+    if (!tryMove(0, 1)) lockPiece();
+  }
+
+  // -- greedy demo bot -----------------------------------------------------
+  function placementScore(cells, x, y, testBoard) {
+    const copy = testBoard.map((row) => row.slice());
+    let top = ROWS;
+    for (const [cx, cy] of cells) {
+      const bx = x + cx;
+      const by = y + cy;
+      if (by < 0 || bx < 0 || bx >= COLS) return Number.NEGATIVE_INFINITY;
+      copy[by][bx] = 1;
+      top = Math.min(top, by);
+    }
+    let cleared = 0;
+    for (let row = ROWS - 1; row >= 0; row--) {
+      if (copy[row].every((cell) => cell)) {
+        copy.splice(row, 1);
+        copy.unshift(new Array(COLS).fill(0));
+        cleared += 1;
+        row += 1;
+      }
+    }
+    let holes = 0;
+    let aggregate = 0;
+    let previousHeight = null;
+    let bumpiness = 0;
+    for (let column = 0; column < COLS; column++) {
+      let height = 0;
+      let seen = false;
+      for (let row = 0; row < ROWS; row++) {
+        if (copy[row][column]) {
+          if (!seen) { seen = true; height = ROWS - row; }
+        } else if (seen) {
+          holes += 1;
+        }
+      }
+      aggregate += height;
+      if (previousHeight !== null) bumpiness += Math.abs(height - previousHeight);
+      previousHeight = height;
+    }
+    return cleared * 120 - holes * 12 - aggregate * 1.5 - bumpiness * 2;
+  }
+
+  function botPlace() {
+    let best = null;
+    let bestScore = Number.NEGATIVE_INFINITY;
+    let cells = piece.cells;
+    const seen = new Set();
+    for (let rotation = 0; rotation < 4; rotation++) {
+      for (let x = -3; x < COLS; x++) {
+        let y = -2;
+        let candidate = { ...piece, cells, x, y };
+        if (collides(candidate)) continue;
+        while (!collides({ ...candidate, y: candidate.y + 1 })) candidate = { ...candidate, y: candidate.y + 1 };
+        const key = `${x}:${candidate.y}:${JSON.stringify(cells)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const value = placementScore(cells, x, candidate.y, board);
+        if (value > bestScore) { bestScore = value; best = { cells, x, y: candidate.y }; }
+      }
+      cells = rotateCells(cells, piece.size, 1);
+    }
+    if (best) {
+      piece = { ...piece, cells: best.cells, x: best.x, y: best.y };
+      hardDrop();
+    }
+  }
+
+  // -- rendering -----------------------------------------------------------
+  function drawCell(x, y, color) {
+    context.fillStyle = color;
+    context.fillRect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2);
+    context.fillStyle = "rgba(255,255,255,0.18)";
+    context.fillRect(x * CELL + 1, y * CELL + 1, CELL - 2, 3);
+  }
+
+  function draw() {
+    context.fillStyle = "#0a0c11";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.strokeStyle = "rgba(255,255,255,0.04)";
+    for (let x = 1; x < COLS; x++) {
+      context.beginPath(); context.moveTo(x * CELL, 0); context.lineTo(x * CELL, canvas.height); context.stroke();
+    }
+    for (let y = 1; y < ROWS; y++) {
+      context.beginPath(); context.moveTo(0, y * CELL); context.lineTo(canvas.width, y * CELL); context.stroke();
+    }
+    const colors = [null, ...TYPES.map((type) => PIECES[type].color)];
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        if (board[y][x]) drawCell(x, y, colors[board[y][x]]);
+      }
+    }
+    if (piece) {
+      for (const [cx, cy] of piece.cells) {
+        const x = piece.x + cx;
+        const y = piece.y + cy;
+        if (y >= 0) drawCell(x, y, piece.color);
+      }
+    }
+    scoreEl.dataset.score = String(score);
+    scoreEl.textContent = String(score);
+    linesEl.dataset.lines = String(lines);
+    linesEl.textContent = String(lines);
+    levelEl.dataset.level = String(level);
+    levelEl.textContent = String(level);
+    gameOverEl.dataset.gameOver = String(gameOver);
+    gameOverEl.textContent = gameOver ? "Game over - press R" : (paused ? "Paused" : "");
+  }
+
+  // -- public control ------------------------------------------------------
+  function matrix() {
+    const copy = board.map((row) => row.slice());
+    if (piece) {
+      for (const [cx, cy] of piece.cells) {
+        const x = piece.x + cx;
+        const y = piece.y + cy;
+        if (y >= 0 && y < ROWS && x >= 0 && x < COLS) copy[y][x] = TYPE_INDEX[piece.type];
+      }
+    }
+    return copy;
+  }
+
+  function state() {
+    return {
+      matrix: matrix(), score, lines, level, gameOver, paused,
+      current: piece ? { type: piece.type, x: piece.x, y: piece.y, cells: piece.cells } : null,
+    };
+  }
+
+  function reset(newSeed) {
+    if (Number.isFinite(newSeed)) { seed = Number(newSeed); }
+    rng = mulberry32(seed);
+    board = emptyBoard();
+    bag = [];
+    score = 0;
+    lines = 0;
+    level = 1;
+    gameOver = false;
+    spawn();
+    draw();
+    return state();
+  }
+
+  function step(count) {
+    const n = Math.max(1, Number(count) || 1);
+    const wasPaused = paused;
+    paused = false;
+    for (let i = 0; i < n; i++) update();
+    paused = wasPaused;
+    draw();
+    return state();
+  }
+
+  window.__uga = {
+    matrix,
+    board: matrix,
+    score: () => score,
+    lines: () => lines,
+    level: () => level,
+    gameOver: () => gameOver,
+    current: () => (piece ? { type: piece.type, x: piece.x, y: piece.y, cells: piece.cells } : null),
+    state,
+    step,
+    reset,
+    setBot: (on) => { bot = Boolean(on); if (bot && piece && !gameOver) { botPlace(); draw(); } },
+    setPaused: (on) => { paused = Boolean(on); draw(); },
+    seed: () => seed,
+  };
+
+  // -- input -----------------------------------------------------------------
+  function handleKey(event) {
+    if (WARNS.has(event.key)) event.preventDefault();
+    if (event.key === "p" || event.key === "P") { paused = !paused; draw(); return; }
+    if (event.key === "r" || event.key === "R") { reset(seed); return; }
+    if (gameOver || bot) return;
+    switch (event.key) {
+      case "ArrowLeft": tryMove(-1, 0); break;
+      case "ArrowRight": tryMove(1, 0); break;
+      case "ArrowDown": softDrop(); break;
+      case "ArrowUp": tryRotate(1); break;
+      case "z": case "Z": tryRotate(-1); break;
+      case " ": hardDrop(); break;
+      default: return;
+    }
+    draw();
+  }
+
+  window.addEventListener("keydown", handleKey);
+
+  function loop(now) {
+    const delta = Math.min(now - lastFrame, 100);
+    lastFrame = now;
+    if (!paused && !gameOver) {
+      dropAccumulator += delta;
+      const interval = bot ? 60 : Math.max(80, 800 - (level - 1) * 60);
+      while (dropAccumulator >= interval) { update(); dropAccumulator -= interval; }
+    }
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  reset(seed);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
