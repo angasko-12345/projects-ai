@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-14T08:32:12+00:00",
-  "commit": "8b3d8d2f282dda45230894323e5b0f258dbc3d1f",
+  "generated_at": "2026-12-14T11:31:57+00:00",
+  "commit": "a438de3f4b7f23fb74ee9379a65310d6f42858b7",
   "python": "3.14.7",
   "platform": "Windows 11 (AMD64)",
-  "measured_in": "a clean clone of 8b3d8d2f282d",
+  "measured_in": "a clean clone of a438de3f4b7f",
   "clean_checkout": true,
   "command_note": "Every command runs from its own product directory with the interpreter that ran this script. There is no repository-wide test command and these products share no dependencies.",
   "excluded": {
@@ -88,7 +88,7 @@
     {
       "product": "ai-token-tracker",
       "directory": "ai-token-tracker",
-      "commit": "cc5855771657321490bb77591daca5167988018d",
+      "commit": "a438de3f4b7f23fb74ee9379a65310d6f42858b7",
       "command": [
         "C:\\Python314\\python.exe",
         "-m",
@@ -98,13 +98,13 @@
         "tests"
       ],
       "dirty_paths": [],
-      "total": 131,
-      "duration_seconds": 20.868,
+      "total": 194,
+      "duration_seconds": 37.07,
       "skipped": 0,
       "failures": 0,
       "errors": 0,
       "summary": [
-        "Ran 131 tests in 20.868s",
+        "Ran 194 tests in 37.070s",
         "OK"
       ],
       "result": "pass"
