@@ -13,6 +13,9 @@ __all__ = [
     "PlanContext",
     "SlowPlannerAgent",
     "OpenAICompatibleMoveModel",
+    "FastPolicyAgent",
+    "FastPolicyNet",
+    "FrameStack",
 ]
 
 _MODULES = {
@@ -22,6 +25,9 @@ _MODULES = {
     "PlanContext": "slow_planner",
     "SlowPlannerAgent": "slow_planner",
     "OpenAICompatibleMoveModel": "chess_planner",
+    "FastPolicyAgent": "fast_policy",
+    "FastPolicyNet": "fast_policy",
+    "FrameStack": "fast_policy",
 }
 
 

@@ -191,6 +191,36 @@ python -m agent.chess_planner --api-base https://host/v1 --model model-name
 or `UGA_API_BASE`/`UGA_MODEL`/`UGA_API_KEY` (an API key is never printed or
 stored).
 
+### Tier 2 and behavioral cloning (Tetris)
+
+`games/web/tetris.html` is an offline 10x20 canvas Tetris: seeded 7-bag
+(`?seed=N`), Arrow/Space/Z controls, `#score`/`#lines`/`#game-over` DOM mirrors,
+a `?bot=demo` auto-player, and `?paused=1` for deterministic
+`window.__uga.step(n)` checks.
+
+Record demonstrations with browser-scoped key capture (no OS hook):
+
+```bat
+python -m environment.human_recorder --seconds 30 --out data/bc_demos
+```
+
+Episodes are compressed `.npz` files under the gitignored `data/bc_demos/`
+(84x84 grayscale frames, action indices, key names, timestamps, metadata).
+Train a policy (NOOP-downsampled, class-weighted):
+
+```bat
+python -m training.bc_policy --data data/bc_demos --epochs 5 --out checkpoints/bc/bc_policy.pt
+```
+
+On a Kaggle T4, `python training/bc_kaggle_t4.py --data data/bc_demos --out
+/kaggle/working/bc_policy.pt` auto-selects CUDA and mixed precision (`--smoke`
+for a CPU check).
+
+`agent/fast_policy.py` is the Tier 2 `FastPolicyAgent`: it loads a BC checkpoint
+with `torch.load(..., weights_only=True)`, reads only `Observation.frame`, keeps
+a 4-frame grayscale stack, and returns `KeyAction`s with CPU inference well
+under the 20 ms budget.
+
 ## Experiment system (`training/experiment.py`, `experiments/`)
 
 - `python -m training.experiment --config experiments/<name>.yaml` runs
