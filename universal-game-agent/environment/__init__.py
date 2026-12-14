@@ -3,6 +3,7 @@
 The learning path exposes rendered frames only; ball/paddle coordinates,
 velocities, scores, and collision flags are never in observations or info.
 """
+
 __all__ = [
     "ToyPongEnv",
     "NOOP",
@@ -35,15 +36,48 @@ __all__ = [
     "make_external_env_from_config",
     "ExternPongTermination",
     "SyncVectorEnv",
+    "BrowserGameEnv",
+    "Observation",
+    "Click",
+    "ClickSequence",
+    "KeyAction",
+    "Action",
+    "BrowserUnavailableError",
+    "BrowserStateError",
+    "browser_available",
+    "ChessBrowserEnv",
+    "ChessState",
 ]
 
 _TOY_PONG = {"ToyPongEnv", "NOOP", "LEFT", "RIGHT"}
 _VEC = {"SyncVectorEnv"}
 _PREPROCESSING = {"FrameStack", "PreprocessingWrapper", "preprocess_frame"}
 _EXTERN_PONG = {"ExternPongReward", "ExternPongTermination"}
-_REWARD = {"RewardProvider", "NullReward", "NullRewardProvider", "RewardResult",
-           "EventReward", "TerminalPenalty", "SurvivalReward", "ProgressReward",
-           "CompositeReward", "make_reward_from_config", "make_detector"}
+_BROWSER = {
+    "BrowserGameEnv",
+    "Observation",
+    "Click",
+    "ClickSequence",
+    "KeyAction",
+    "Action",
+    "BrowserUnavailableError",
+    "BrowserStateError",
+    "browser_available",
+}
+_BROWSER_CHESS = {"ChessBrowserEnv", "ChessState"}
+_REWARD = {
+    "RewardProvider",
+    "NullReward",
+    "NullRewardProvider",
+    "RewardResult",
+    "EventReward",
+    "TerminalPenalty",
+    "SurvivalReward",
+    "ProgressReward",
+    "CompositeReward",
+    "make_reward_from_config",
+    "make_detector",
+}
 
 
 def __getattr__(name: str):
@@ -70,9 +104,16 @@ def __getattr__(name: str):
         from . import reward
 
         return getattr(reward, name)
+    if name in _BROWSER:
+        from . import browser_env
+
+        return getattr(browser_env, name)
+    if name in _BROWSER_CHESS:
+        from . import browser_chess
+
+        return getattr(browser_chess, name)
     if name in __all__:
         from . import external_game
 
         return getattr(external_game, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-

@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UGA Chess</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px; background: #f4f1ea; color: #1f1f1f;
+    font-family: Georgia, "Times New Roman", serif;
+    display: flex; justify-content: center;
+  }
+  main { width: min(92vw, 460px); }
+  h1 { margin: 0 0 8px; font-size: 22px; letter-spacing: 0.04em; font-weight: 600; }
+  #status { min-height: 24px; margin-bottom: 10px; font-size: 15px; }
+  #status[data-status="checkmate"], #status[data-status="stalemate"], #status[data-status="draw"] { font-weight: 700; }
+  #board {
+    display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+    aspect-ratio: 1 / 1; width: 100%; border: 2px solid #3b3b3b; background: #3b3b3b;
+    user-select: none;
+  }
+  .square {
+    display: flex; align-items: center; justify-content: center;
+    font-size: clamp(20px, 6vw, 38px); line-height: 1; cursor: pointer;
+    position: relative;
+  }
+  .square.light { background: #f0d9b5; }
+  .square.dark { background: #b58863; }
+  .square.selected { outline: 3px solid #2f6f4f; outline-offset: -3px; }
+  .square.legal::after {
+    content: ""; position: absolute; width: 26%; height: 26%;
+    border-radius: 50%; background: rgba(47, 111, 79, 0.45);
+  }
+  .square[data-piece^="w"] { color: #fbfbf7; text-shadow: 0 0 1px #222, 1px 1px 2px #222; }
+  .square[data-piece^="b"] { color: #1c1c1c; text-shadow: 0 0 1px #ddd; }
+  .hint { margin: 10px 0 0; font-size: 13px; color: #555; }
+  #uga-state { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>UGA Chess</h1>
+  <div id="status" data-status="playing">White to move</div>
+  <div id="board" role="grid" aria-label="Chess board"></div>
+  <p class="hint">Click a piece, then a target square. Black replies automatically
+    unless <code>?opponent=none</code>.</p>
+  <pre id="uga-state" hidden></pre>
+</main>
+<script>
+"use strict";
+(() => {
+  const FILES = "abcdefgh";
+  const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+  const GLYPH = {
+    wK: "\u2654", wQ: "\u2655", wR: "\u2656", wB: "\u2657", wN: "\u2658", wP: "\u2659",
+    bK: "\u265A", bQ: "\u265B", bR: "\u265C", bB: "\u265D", bN: "\u265E", bP: "\u265F",
+  };
+  const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+  const KNIGHT_DELTAS = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
+  const KING_DELTAS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+  const BISHOP_DIRS = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+  const ROOK_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+  const params = new URLSearchParams(location.search);
+  const opponent = (params.get("opponent") || "greedy").toLowerCase();
+  let seed = Number.parseInt(params.get("seed") || "0", 10);
+  if (!Number.isFinite(seed)) seed = 0;
+  let rng = mulberry32(seed);
+
+  let board = [];
+  let turn = "w";
+  let castling = "KQkq";
+  let epSquare = null;
+  let halfmove = 0;
+  let fullmove = 1;
+  let plyCount = 0;
+  let selected = null;
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const sqIndex = (name) => (Number(name[1]) - 1) * 8 + FILES.indexOf(name[0]);
+  const sqName = (index) => FILES[index % 8] + (Math.floor(index / 8) + 1);
+  const onBoard = (file, rank) => file >= 0 && file < 8 && rank >= 0 && rank < 8;
+  const other = (color) => (color === "w" ? "b" : "w");
+
+  function loadFen(fen) {
+    const parts = fen.trim().split(/\s+/);
+    board = new Array(64).fill(null);
+    let rank = 7;
+    let file = 0;
+    for (const ch of parts[0]) {
+      if (ch === "/") { rank -= 1; file = 0; }
+      else if (/[1-8]/.test(ch)) { file += Number(ch); }
+      else {
+        board[rank * 8 + file] = { t: ch.toLowerCase(), c: ch === ch.toUpperCase() ? "w" : "b" };
+        file += 1;
+      }
+    }
+    turn = parts[1] || "w";
+    castling = parts[2] && parts[2] !== "-" ? parts[2] : "";
+    epSquare = parts[3] && parts[3] !== "-" ? sqIndex(parts[3]) : null;
+    halfmove = Number(parts[4] || 0);
+    fullmove = Number(parts[5] || 1);
+    plyCount = 0;
+    selected = null;
+  }
+
+  function toFen() {
+    const rows = [];
+    for (let rank = 7; rank >= 0; rank--) {
+      let row = "";
+      let empty = 0;
+      for (let file = 0; file < 8; file++) {
+        const piece = board[rank * 8 + file];
+        if (!piece) { empty += 1; continue; }
+        if (empty) { row += empty; empty = 0; }
+        row += piece.c === "w" ? piece.t.toUpperCase() : piece.t;
+      }
+      if (empty) row += empty;
+      rows.push(row);
+    }
+    return `${rows.join("/")} ${turn} ${castling || "-"} ${epSquare === null ? "-" : sqName(epSquare)} ${halfmove} ${fullmove}`;
+  }
+
+  function snapshot() {
+    return {
+      board: board.map((piece) => (piece ? { ...piece } : null)),
+      turn, castling, epSquare, halfmove, fullmove, plyCount,
+    };
+  }
+
+  function restore(state) {
+    board = state.board; turn = state.turn; castling = state.castling;
+    epSquare = state.epSquare; halfmove = state.halfmove; fullmove = state.fullmove;
+    plyCount = state.plyCount;
+  }
+
+  function kingSquare(color) {
+    for (let i = 0; i < 64; i++) {
+      const piece = board[i];
+      if (piece && piece.c === color && piece.t === "k") return i;
+    }
+    return -1;
+  }
+
+  function isAttacked(target, byColor) {
+    const tf = target % 8;
+    const tr = Math.floor(target / 8);
+    const pawnRank = tr + (byColor === "w" ? -1 : 1);
+    for (const df of [-1, 1]) {
+      const file = tf + df;
+      if (!onBoard(file, pawnRank)) continue;
+      const piece = board[pawnRank * 8 + file];
+      if (piece && piece.c === byColor && piece.t === "p") return true;
+    }
+    for (const [df, dr] of KNIGHT_DELTAS) {
+      const file = tf + df; const rank = tr + dr;
+      if (!onBoard(file, rank)) continue;
+      const piece = board[rank * 8 + file];
+      if (piece && piece.c === byColor && piece.t === "n") return true;
+    }
+    for (const [df, dr] of KING_DELTAS) {
+      const file = tf + df; const rank = tr + dr;
+      if (!onBoard(file, rank)) continue;
+      const piece = board[rank * 8 + file];
+      if (piece && piece.c === byColor && piece.t === "k") return true;
+    }
+    for (const [df, dr] of BISHOP_DIRS) {
+      let file = tf + df; let rank = tr + dr;
+      while (onBoard(file, rank)) {
+        const piece = board[rank * 8 + file];
+        if (piece) {
+          if (piece.c === byColor && (piece.t === "b" || piece.t === "q")) return true;
+          break;
+        }
+        file += df; rank += dr;
+      }
+    }
+    for (const [df, dr] of ROOK_DIRS) {
+      let file = tf + df; let rank = tr + dr;
+      while (onBoard(file, rank)) {
+        const piece = board[rank * 8 + file];
+        if (piece) {
+          if (piece.c === byColor && (piece.t === "r" || piece.t === "q")) return true;
+          break;
+        }
+        file += df; rank += dr;
+      }
+    }
+    return false;
+  }
+
+  function inCheck(color) {
+    const king = kingSquare(color);
+    return king >= 0 && isAttacked(king, other(color));
+  }
+
+  function pseudoMoves(color) {
+    const moves = [];
+    for (let from = 0; from < 64; from++) {
+      const piece = board[from];
+      if (!piece || piece.c !== color) continue;
+      const file = from % 8;
+      const rank = Math.floor(from / 8);
+      if (piece.t === "p") {
+        const dir = color === "w" ? 1 : -1;
+        const startRank = color === "w" ? 1 : 6;
+        const promoRank = color === "w" ? 7 : 0;
+        if (onBoard(file, rank + dir)) {
+          const one = (rank + dir) * 8 + file;
+          if (!board[one]) {
+            addPawn(moves, from, one, rank + dir === promoRank);
+            const two = (rank + 2 * dir) * 8 + file;
+            if (rank === startRank && !board[two]) moves.push({ from, to: two });
+          }
+        }
+        for (const df of [-1, 1]) {
+          const nf = file + df;
+          const nr = rank + dir;
+          if (!onBoard(nf, nr)) continue;
+          const to = nr * 8 + nf;
+          const target = board[to];
+          if (target && target.c !== color) addPawn(moves, from, to, nr === promoRank);
+          else if (!target && epSquare === to) moves.push({ from, to, enPassant: true });
+        }
+      } else if (piece.t === "n" || piece.t === "k") {
+        const deltas = piece.t === "n" ? KNIGHT_DELTAS : KING_DELTAS;
+        for (const [df, dr] of deltas) {
+          const nf = file + df;
+          const nr = rank + dr;
+          if (!onBoard(nf, nr)) continue;
+          const to = nr * 8 + nf;
+          const target = board[to];
+          if (!target || target.c !== color) moves.push({ from, to });
+        }
+        if (piece.t === "k") addCastling(moves, color, from);
+      } else {
+        const dirs = piece.t === "b" ? BISHOP_DIRS
+          : piece.t === "r" ? ROOK_DIRS : BISHOP_DIRS.concat(ROOK_DIRS);
+        for (const [df, dr] of dirs) {
+          let nf = file + df;
+          let nr = rank + dr;
+          while (onBoard(nf, nr)) {
+            const to = nr * 8 + nf;
+            const target = board[to];
+            if (target && target.c === color) break;
+            moves.push({ from, to });
+            if (target) break;
+            nf += df; nr += dr;
+          }
+        }
+      }
+    }
+    return moves;
+  }
+
+  function addPawn(moves, from, to, promotion) {
+    if (promotion) moves.push({ from, to, promo: "q" });
+    else moves.push({ from, to });
+  }
+
+  function addCastling(moves, color, from) {
+    const homeRank = color === "w" ? 0 : 7;
+    if (from !== homeRank * 8 + 4) return;
+    const enemy = other(color);
+    const kingRight = color === "w" ? "K" : "k";
+    const queenRight = color === "w" ? "Q" : "q";
+    const base = homeRank * 8;
+    if (castling.includes(kingRight)
+      && !board[base + 5] && !board[base + 6]
+      && !isAttacked(base + 4, enemy) && !isAttacked(base + 5, enemy) && !isAttacked(base + 6, enemy)) {
+      moves.push({ from, to: base + 6, castle: "k" });
+    }
+    if (castling.includes(queenRight)
+      && !board[base + 3] && !board[base + 2] && !board[base + 1]
+      && !isAttacked(base + 4, enemy) && !isAttacked(base + 3, enemy) && !isAttacked(base + 2, enemy)) {
+      moves.push({ from, to: base + 2, castle: "q" });
+    }
+  }
+
+  function updateCastlingRights(move, piece, captured) {
+    let rights = castling;
+    if (piece.t === "k") rights = rights.replace(piece.c === "w" ? /[KQ]/g : /[kq]/g, "");
+    if (piece.t === "r") rights = rights.replace(
+      { 0: "Q", 7: "K", 56: "q", 63: "k" }[move.from] || "", "");
+    if (captured && captured.t === "r") rights = rights.replace(
+      { 0: "Q", 7: "K", 56: "q", 63: "k" }[move.to] || "", "");
+    castling = rights;
+  }
+
+  function doMove(move) {
+    const piece = board[move.from];
+    const capturedSquare = move.enPassant ? move.to + (piece.c === "w" ? -8 : 8) : move.to;
+    const captured = board[capturedSquare];
+    board[move.to] = piece;
+    board[move.from] = null;
+    if (move.enPassant) board[capturedSquare] = null;
+    const homeRank = piece.c === "w" ? 0 : 7;
+    if (move.castle === "k") {
+      board[homeRank * 8 + 5] = board[homeRank * 8 + 7];
+      board[homeRank * 8 + 7] = null;
+    } else if (move.castle === "q") {
+      board[homeRank * 8 + 3] = board[homeRank * 8 + 0];
+      board[homeRank * 8 + 0] = null;
+    }
+    if (piece.t === "p" && (move.to >= 56 || move.to < 8)) {
+      board[move.to] = { t: move.promo || "q", c: piece.c };
+    }
+    updateCastlingRights(move, piece, captured);
+    epSquare = piece.t === "p" && Math.abs(move.to - move.from) === 16
+      ? (move.from + move.to) / 2 : null;
+    halfmove = piece.t === "p" || captured ? 0 : halfmove + 1;
+    if (turn === "b") fullmove += 1;
+    turn = other(turn);
+    plyCount += 1;
+    return { captured, piece };
+  }
+
+  function legalMovesFor(color) {
+    const legal = [];
+    for (const move of pseudoMoves(color)) {
+      const saved = snapshot();
+      doMove(move);
+      const king = kingSquare(color);
+      const safe = king < 0 || !isAttacked(king, other(color));
+      restore(saved);
+      if (safe) legal.push(move);
+    }
+    return legal;
+  }
+
+  const toUci = (move) => sqName(move.from) + sqName(move.to) + (move.promo || "");
+
+  function applyUci(text) {
+    const wanted = String(text || "").trim().toLowerCase();
+    const moves = legalMovesFor(turn);
+    const exact = moves.find((move) => toUci(move) === wanted);
+    const loose = exact || moves.find((move) => toUci(move).slice(0, 4) === wanted.slice(0, 4));
+    if (!loose) return false;
+    doMove(loose);
+    return true;
+  }
+
+  function insufficientMaterial() {
+    const pieces = board.filter(Boolean);
+    if (pieces.length > 4) return false;
+    const others = pieces.filter((piece) => piece.t !== "k");
+    if (others.length === 0) return true;
+    if (others.length === 1 && (others[0].t === "b" || others[0].t === "n")) return true;
+    return others.length === 2
+      && others.every((piece) => piece.t === "b") && others[0].c !== others[1].c;
+  }
+
+  function statusFrom(moves) {
+    if (moves.length === 0) {
+      return inCheck(turn)
+        ? { status: "checkmate", winner: other(turn) }
+        : { status: "stalemate", winner: null };
+    }
+    if (halfmove >= 100 || insufficientMaterial()) return { status: "draw", winner: null };
+    return { status: "playing", winner: null };
+  }
+
+  const statusInfo = () => statusFrom(legalMovesFor(turn));
+
+  function greedyChoice(moves) {
+    let best = null;
+    let bestScore = -Infinity;
+    for (const move of moves) {
+      let score = rng() * 0.01;
+      const target = board[move.to];
+      if (target) score += VALUE[target.t] * 10;
+      if (move.promo) score += 8;
+      if (move.castle) score += 2;
+      const file = move.to % 8;
+      const rank = Math.floor(move.to / 8);
+      score += 0.1 * (3.5 - Math.abs(file - 3.5)) + 0.1 * (3.5 - Math.abs(rank - 3.5));
+      if (score > bestScore) { bestScore = score; best = move; }
+    }
+    return best || moves[0];
+  }
+
+  function maybeOpponentMove() {
+    if (opponent === "none" || turn !== "b") return;
+    if (statusInfo().status !== "playing") return;
+    const moves = legalMovesFor("b");
+    if (!moves.length) return;
+    const choice = opponent === "random"
+      ? moves[Math.floor(rng() * moves.length)]
+      : greedyChoice(moves);
+    doMove(choice);
+  }
+
+  // -- DOM ----------------------------------------------------------------
+  const boardEl = document.getElementById("board");
+  const statusEl = document.getElementById("status");
+  const stateEl = document.getElementById("uga-state");
+  const squareEls = new Map();
+
+  function buildBoard() {
+    boardEl.innerHTML = "";
+    for (let rank = 7; rank >= 0; rank--) {
+      for (let file = 0; file < 8; file++) {
+        const name = FILES[file] + (rank + 1);
+        const el = document.createElement("div");
+        el.className = "square " + ((file + rank) % 2 ? "dark" : "light");
+        el.dataset.square = name;
+        el.addEventListener("click", () => onSquareClick(name));
+        boardEl.appendChild(el);
+        squareEls.set(name, el);
+      }
+    }
+  }
+
+  function boardFromDom() {
+    const result = {};
+    for (const [name, el] of squareEls) {
+      if (el.dataset.piece) result[name] = el.dataset.piece;
+    }
+    return result;
+  }
+
+  function squareCenters() {
+    const boardRect = boardEl.getBoundingClientRect();
+    const centers = {};
+    for (const [name, el] of squareEls) {
+      const rect = el.getBoundingClientRect();
+      centers[name] = [
+        (rect.left - boardRect.left + rect.width / 2) / boardRect.width,
+        (rect.top - boardRect.top + rect.height / 2) / boardRect.height,
+      ];
+    }
+    return centers;
+  }
+
+  function render() {
+    const legal = legalMovesFor(turn);
+    const targets = selected === null ? new Set()
+      : new Set(legal.filter((move) => sqName(move.from) === selected).map((move) => sqName(move.to)));
+    for (let i = 0; i < 64; i++) {
+      const name = sqName(i);
+      const el = squareEls.get(name);
+      const piece = board[i];
+      el.dataset.piece = piece ? piece.c + piece.t.toUpperCase() : "";
+      el.textContent = piece ? GLYPH[piece.c + piece.t.toUpperCase()] : "";
+      el.classList.toggle("selected", selected === name);
+      el.classList.toggle("legal", targets.has(name));
+    }
+    const info = statusFrom(legal);
+    if (info.status === "checkmate") {
+      statusEl.textContent = `Checkmate \u2014 ${info.winner === "w" ? "White" : "Black"} wins`;
+    } else if (info.status === "stalemate") {
+      statusEl.textContent = "Stalemate \u2014 draw";
+    } else if (info.status === "draw") {
+      statusEl.textContent = "Draw";
+    } else {
+      statusEl.textContent = `${turn === "w" ? "White" : "Black"} to move${inCheck(turn) ? " (check)" : ""}`;
+    }
+    statusEl.dataset.status = info.status;
+    stateEl.textContent = JSON.stringify({
+      fen: toFen(), turn, status: info.status, winner: info.winner,
+      legalMoves: legal.map(toUci),
+    });
+  }
+
+  function onSquareClick(name) {
+    if (statusInfo().status !== "playing") return;
+    const mover = turn;
+    const piece = board[sqIndex(name)];
+    if (selected === null) {
+      if (piece && piece.c === mover) selected = name;
+      render();
+      return;
+    }
+    if (selected === name) { selected = null; render(); return; }
+    if (piece && piece.c === mover) { selected = name; render(); return; }
+    const move = legalMovesFor(mover).find(
+      (candidate) => sqName(candidate.from) === selected && sqName(candidate.to) === name);
+    if (move) {
+      doMove(move);
+      selected = null;
+      maybeOpponentMove();
+    } else {
+      selected = null;
+    }
+    render();
+  }
+
+  // -- public surface -----------------------------------------------------
+  window.__uga = {
+    fen: () => toFen(),
+    turn: () => turn,
+    legalMoves: () => legalMovesFor(turn).map(toUci),
+    move: (text) => {
+      const ok = applyUci(text);
+      if (ok) { maybeOpponentMove(); render(); }
+      return ok;
+    },
+    reset: (newSeed) => {
+      if (Number.isFinite(newSeed)) { seed = Number(newSeed); rng = mulberry32(seed); }
+      loadFen(START_FEN);
+      render();
+    },
+    status: () => statusInfo().status,
+    winner: () => statusInfo().winner,
+    ply: () => plyCount,
+    board: () => boardFromDom(),
+    snapshot: () => {
+      const info = statusInfo();
+      return {
+        board: boardFromDom(),
+        squares: squareCenters(),
+        fen: toFen(),
+        turn,
+        legalMoves: legalMovesFor(turn).map(toUci),
+        status: info.status,
+        winner: info.winner,
+        ply: plyCount,
+      };
+    },
+  };
+
+  loadFen(START_FEN);
+  buildBoard();
+  render();
+})();
+</script>
+</body>
+</html>
