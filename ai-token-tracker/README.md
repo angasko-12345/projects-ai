@@ -193,6 +193,124 @@ Window fields:
 
 Suggested gate reading (not built here): route away from a window in `exhausted`/`critical`; treat `unknown`, `stale`, `no_data`, `not_configured` and `error` as "no trustworthy signal" under the gate's own policy; never read a missing number as 0%.
 
+## Per-account limits, usage and handoff
+
+`python -m token_tracker usage` and the GUI Dashboard report progress against limits you configure in an accounts file (below). Headroom (above) reports provider-reported readings. These limits are the user's own estimates: the app assumes no built-in provider limit and never claims a configured limit is an official provider limit.
+
+### Accounts file
+
+The accounts file is `$AI_TOKEN_TRACKER_ACCOUNTS` if that variable is set, else `~/.ai-token-tracker/accounts.toml`. If the file is missing, no limits are tracked and the app still works.
+
+```toml
+[[account]]
+name = "claude-main"
+tool = "claude"
+window = "5h"
+match = { path = "D:/projects/my-app", session_dir = "C:/Users/you/.claude/projects" }
+limit_tokens = 500000
+limit_messages = 100
+warn_percent = 80
+critical_percent = 95
+reset_anchor = "first_message"
+```
+
+| Key | Meaning |
+|---|---|
+| `name` | account name, unique in the file; used by `handoff --account NAME` |
+| `tool` | collector source, for example `claude`, `codex` or `opencode` |
+| `window` | `5h`, `weekly` or `monthly` |
+| `match` | optional; `path` and `session_dir` are both optional inside it. `path` is a project path prefix, matched on path-segment boundaries |
+| `limit_tokens`, `limit_messages` | tokens / messages allowed in one window. `0` or absent means unset |
+| `warn_percent`, `critical_percent` | thresholds in percent. Defaults: 80 and 95 |
+| `reset_anchor` | `"first_message"` for a rolling window, or a fixed table: `{ weekday = "mon", time = "09:00" }` (weekly) or `{ day = 1, time = "00:00" }` (monthly) |
+
+Loading is strict. An unknown tool, an unknown key, a duplicate account name, a bad anchor, or `warn_percent >= critical_percent` is an error.
+
+### Windows and states
+
+A rolling `first_message` window starts at the first message in the window and rolls forward from there. Weekly and monthly windows can instead use a fixed anchor (table above). Progress is the maximum of the token percent and the message percent when both limits are set.
+
+| State | Meaning |
+|---|---|
+| `ok` | progress is below `warn_percent` |
+| `warning` | progress has reached `warn_percent` but is below `critical_percent` |
+| `critical` | progress has reached `critical_percent` but is below 100% |
+| `exhausted` | progress is 100% or more |
+| `idle` | a rolling window has expired; progress is 0% and the next window starts on the next message |
+| `no-limit` | no limit is configured for the account |
+| `no-data` | no events are recorded for that source yet |
+
+The Dashboard `Account limits` pane shows a gauge per configured account. Tray notifications fire once per window per threshold crossed (`warn_percent`, then `critical_percent`; 80% / 95% by default).
+
+### CLI: usage
+
+```
+python -m token_tracker usage
+python -m token_tracker usage --json
+python -m token_tracker usage --accounts PATH --db PATH
+```
+
+`usage` prints a human table. `--accounts PATH` and `--db PATH` are optional. `--json` prints one document with schema `ai-token-tracker/usage`, version 1, for AgentOps routing:
+
+```json
+{
+  "schema": "ai-token-tracker/usage",
+  "schema_version": 1,
+  "generated_at": "2027-01-15T08:00:00Z",
+  "accounts": [
+    {
+      "account_name": "claude-main",
+      "tool": "claude",
+      "window": "5h",
+      "state": "warning",
+      "window_start": "2027-01-15T06:00:00Z",
+      "resets_at": "2027-01-15T11:00:00Z",
+      "used_tokens": 400000,
+      "used_messages": 82,
+      "limit_tokens": 500000,
+      "limit_messages": 100,
+      "token_pct": 80.0,
+      "message_pct": 82.0,
+      "pct": 82.0,
+      "warn_percent": 80,
+      "critical_percent": 95,
+      "events_total": 82,
+      "limit_is_estimate": true
+    }
+  ]
+}
+```
+
+`limit_is_estimate` is `true` on every entry: the limit came from your accounts file, not from the provider.
+
+### Handoff note
+
+A handoff note collects enough of the current session to paste into the next session when you switch agents or accounts.
+
+In the GUI, the header `Handoff note…` button opens a picker. It works with zero accounts configured: the picker lists configured accounts plus detected local sessions (`claude`, `codex`, `opencode`, `kilo`, …), and a hint line shows the accounts file path in use. The preview dialog offers `Copy` and `Save…`.
+
+From the CLI:
+
+```powershell
+python -m token_tracker handoff --account claude-main
+python -m token_tracker handoff --source codex [--path <project dir>] [--session-dir <dir>] [--out <file>]
+```
+
+With no `--out`, the note is written to `./handoff-<YYYY-MM-DD>.md`. The note contains:
+
+- a header saying to paste the note into the next session
+- an account / tool / window usage line
+- a session and transcript line
+- the working directory, plus git branch and status
+- the original task (the first user message)
+- files touched
+- the last 5 user/assistant turns (trimmed)
+- open TODOs / next steps from the last assistant message
+
+If a source has no readable message text, or no session yet, generation still succeeds: the note carries the account usage line and git status from `match.path`, and an explicit `transcript: unavailable for <tool>` line. Generation fails only when the source is unknown, or when neither a session nor a `match.path` exists.
+
+Extraction is read-only. It never reads credentials or auth files and never modifies agent configuration. Supported sources: Claude/Codex/Pi/OhMyPi/Cline/DSH session files, OpenCode/Kilo SQLite transcripts, Hermes session metadata (the rollup database has no message text), and Copilot, best-effort from session events.
+
 ## Agent vs provider, and deduplication
 
 An agent and a provider are tracked independently: OpenCode -> OpenRouter -> model X and OMP -> OpenRouter -> model X are one agent attribution each, one shared provider. Content identity of a canonical usage event is `request_id` when a source provides one, otherwise a fallback key of provider + model + token counts + timestamp bucketed to 5 seconds. Content dedup applies only across different sources (the same underlying request seen from two sources collapses into one row, keeping the first-seen attribution); two events from the same source with different ids are never content-merged, and zero-token rows stay distinct.

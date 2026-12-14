@@ -9,10 +9,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt, QSettings, QThread, QTimer, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
+    QDialog,
+    QDialogButtonBox,
     QFileDialog,
     QFrame,
     QGridLayout,
@@ -20,10 +22,17 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QMainWindow,
+    QMessageBox,
+    QPlainTextEdit,
+    QProgressBar,
     QPushButton,
     QStatusBar,
+    QStyle,
     QStyledItemDelegate,
+    QSystemTrayIcon,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -31,7 +40,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import collectors, db
+from . import collectors, db, handoff, limits
 from .format import cost_summary, human_count, human_tokens
 
 # Theme palettes: PALETTE always holds the active theme's colors; painters
@@ -174,6 +183,13 @@ QHeaderView::section {{
 QTableWidget::item {{ padding: 4px 8px; color: {c["ink"]}; }}
 QTableWidget::item:selected {{ background: {c["sel_bg"]}; color: {c["sel_ink"]}; }}
 QStatusBar {{ background: {c["surface"]}; border-top: 1px solid {c["border"]}; color: {c["muted"]}; }}
+QProgressBar {{
+    background: {c["hover"]};
+    border: 1px solid {c["border"]};
+    border-radius: 4px;
+    text-align: center;
+}}
+QProgressBar::chunk {{ border-radius: 4px; }}
 """
 
 
@@ -284,6 +300,76 @@ def _number_item(value: int, align_right: bool = False) -> QTableWidgetItem:
     return item
 
 
+_LIMIT_STATE_TEXT = {
+    "ok": "OK",
+    "warning": "Warning",
+    "critical": "Critical",
+    "exhausted": "Exhausted",
+    "idle": "Idle",
+    "no-limit": "No limit set",
+    "no-data": "No data",
+}
+
+
+def _limit_state_color(state: str) -> str:
+    if state == "ok":
+        return PALETTE["accent"]
+    if state == "warning":
+        return PALETTE["amber"]
+    if state == "critical":
+        return "#EA580C"
+    if state == "exhausted":
+        return "#DC2626"
+    return PALETTE["muted"]
+
+
+def _fmt_pct(value: float) -> str:
+    return f"{float(value):.0f}%"
+
+
+def _as_utc(value) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    if not isinstance(value, datetime):
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _reset_text(usage, now: datetime) -> str:
+    if usage.state == "no-data":
+        return "no data yet"
+    if usage.state == "idle":
+        return "starts on next message"
+    resets_at = _as_utc(usage.resets_at)
+    if resets_at is None:
+        return ""
+    now_utc = _as_utc(now) or now
+    total_minutes = max(0, int((resets_at - now_utc).total_seconds() // 60))
+    hours, minutes = divmod(total_minutes, 60)
+    return f"resets in {hours}h {minutes}m"
+
+
+def _limit_usage_text(usage) -> str:
+    tokens = (
+        f"{human_tokens(usage.used_tokens)} / {human_tokens(usage.limit_tokens)} tokens"
+        if usage.limit_tokens is not None
+        else f"{human_tokens(usage.used_tokens)} / — tokens"
+    )
+    messages = (
+        f"{human_count(usage.used_messages)} / {human_count(usage.limit_messages)} messages"
+        if usage.limit_messages is not None
+        else f"{human_count(usage.used_messages)} / — messages"
+    )
+    return f"{tokens} · {messages}"
+
+
 def run_sync(db_path: str, cancel: threading.Event | None = None) -> dict[str, dict]:
     """Worker-thread body: sync through a connection this thread owns.
 
@@ -327,6 +413,10 @@ class MainWindow(QMainWindow):
         self._sync_thread: _SyncWorker | None = None
         self._sync_cancel = threading.Event()
         self._sync_ui_locked = False
+        self._tray = None
+        self._notified: set = set()
+        self._limit_usages: list = []
+        self.limits_rows: list[QWidget] = []
         self.setWindowTitle("AI Token Tracker")
         self.resize(1180, 820)
 
@@ -356,6 +446,8 @@ class MainWindow(QMainWindow):
         self.export_button.clicked.connect(self.export_csv)
         self.export_json_button = QPushButton("Export JSON")
         self.export_json_button.clicked.connect(self.export_json)
+        self.handoff_button = QPushButton("Handoff note…")
+        self.handoff_button.clicked.connect(self.open_handoff_dialog)
         self.theme_button = QPushButton("Light" if dark else "Dark")
         self.theme_button.setToolTip("Switch to the light or dark theme")
         self.theme_button.clicked.connect(self.toggle_theme)
@@ -364,6 +456,7 @@ class MainWindow(QMainWindow):
             self.import_file_button,
             self.export_button,
             self.export_json_button,
+            self.handoff_button,
             self.theme_button,
         ):
             header.addWidget(button)
@@ -406,6 +499,20 @@ class MainWindow(QMainWindow):
             stats.addWidget(card, 0, column)
             stats.setColumnStretch(column, 1)
         layout.addLayout(stats)
+
+        limits_card = QFrame()
+        limits_card.setObjectName("card")
+        limits_layout_inner = QVBoxLayout(limits_card)
+        limits_layout_inner.setContentsMargins(12, 10, 12, 10)
+        limits_layout_inner.setSpacing(6)
+        limits_heading = QLabel("Account limits")
+        limits_heading.setObjectName("panelTitle")
+        limits_layout_inner.addWidget(limits_heading)
+        self.limits_layout = QVBoxLayout()
+        self.limits_layout.setContentsMargins(0, 0, 0, 0)
+        self.limits_layout.setSpacing(6)
+        limits_layout_inner.addLayout(self.limits_layout)
+        layout.addWidget(limits_card)
 
         chart_caption = QLabel("Daily tokens, last 30 days (UTC)")
         chart_caption.setObjectName("chartCaption")
@@ -624,6 +731,144 @@ class MainWindow(QMainWindow):
         self._events = list(reversed(db.all_events(self.conn)))
         self._rebuild_provider_filter()
         self._populate_events_table()
+        self._refresh_limits(datetime.now(timezone.utc))
+
+    @staticmethod
+    def _accounts_path() -> Path:
+        try:
+            return limits.default_accounts_path()
+        except Exception:
+            return Path("accounts.toml")
+
+    def _clear_limits_rows(self) -> None:
+        while self.limits_layout.count():
+            item = self.limits_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+        self.limits_rows = []
+
+    def _add_limits_message_row(self, text: str) -> None:
+        label = QLabel(text)
+        label.setObjectName("statCaption")
+        label.setWordWrap(True)
+        self.limits_layout.addWidget(label)
+        self.limits_rows.append(label)
+
+    def _add_limit_row(self, usage, now: datetime) -> None:
+        row = QWidget()
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
+        name_label = QLabel(usage.account_name)
+        meta_label = QLabel(f"{usage.tool} · {usage.window}")
+        meta_label.setObjectName("statCaption")
+        usage_label = QLabel(_limit_usage_text(usage))
+        usage_label.setObjectName("statCaption")
+        color = _limit_state_color(usage.state)
+        bar = QProgressBar()
+        bar.setMaximum(100)
+        bar.setTextVisible(False)
+        bar.setFixedHeight(10)
+        if usage.pct is None:
+            bar.setVisible(False)
+        else:
+            bar.setValue(max(0, min(100, int(round(float(usage.pct))))))
+        bar.setStyleSheet(f"QProgressBar::chunk {{ background: {color}; }}")
+        reset_label = QLabel(_reset_text(usage, now))
+        reset_label.setObjectName("statCaption")
+        state_label = QLabel(_LIMIT_STATE_TEXT.get(usage.state, usage.state))
+        state_label.setStyleSheet(f"color: {color}; font-weight: 600;")
+        layout.addWidget(name_label)
+        layout.addWidget(meta_label)
+        layout.addWidget(usage_label, stretch=1)
+        layout.addWidget(bar)
+        layout.addWidget(reset_label)
+        layout.addWidget(state_label)
+        self.limits_layout.addWidget(row)
+        self.limits_rows.append(row)
+
+    def _refresh_limits(self, now: datetime | None = None) -> list:
+        now = now or datetime.now(timezone.utc)
+        self._clear_limits_rows()
+        self._limit_usages = []
+        try:
+            accounts = limits.load_accounts()
+            accounts_path = limits.default_accounts_path()
+        except limits.LimitsConfigError as exc:
+            self._add_limits_message_row(
+                f"Account limits error: {exc} — fix {self._accounts_path()} and refresh"
+            )
+            self._update_tray([], now)
+            return []
+        if not accounts:
+            self._add_limits_message_row(
+                f"No accounts configured — create {accounts_path} to track limits"
+            )
+            self._update_tray([], now)
+            return []
+        usages = [limits.usage_in_window(self.conn, account, now) for account in accounts]
+        self._limit_usages = usages
+        for usage in usages:
+            self._add_limit_row(usage, now)
+        self._update_tray(usages, now)
+        return usages
+
+    def _ensure_tray(self):
+        if self._tray is not None:
+            return self._tray
+        try:
+            if not hasattr(QSystemTrayIcon, "isSystemTrayAvailable"):
+                return None
+            if not QSystemTrayIcon.isSystemTrayAvailable():
+                return None
+            tray = QSystemTrayIcon(self)
+            try:
+                app = QApplication.instance()
+                style = app.style() if app is not None else None
+                if style is not None:
+                    tray.setIcon(
+                        style.standardIcon(QStyle.StandardPixmap.SP_MessageBoxInformation)
+                        or QIcon()
+                    )
+            except Exception:
+                pass
+            tray.setToolTip("No active limits")
+            tray.show()
+        except Exception:
+            return None
+        self._tray = tray
+        return tray
+
+    def _update_tray(self, usages: list, now: datetime | None = None) -> None:
+        tray = self._ensure_tray()
+        if tray is None:
+            return
+        now = now or datetime.now(timezone.utc)
+        active = [usage for usage in usages if usage.pct is not None]
+        if active:
+            worst = max(active, key=lambda usage: float(usage.pct))
+            tooltip = f"{worst.account_name}: {_fmt_pct(worst.pct)} of limit"
+        else:
+            tooltip = "No active limits"
+        try:
+            tray.setToolTip(tooltip)
+        except Exception:
+            pass
+        alerts, notified = limits.due_notifications(usages, self._notified)
+        self._notified = set(notified)
+        for usage, threshold in alerts:
+            pct = _fmt_pct(usage.pct) if usage.pct is not None else "—"
+            title = f"{usage.account_name} at {pct} of limit"
+            body = (
+                f"{usage.account_name} crossed the {_fmt_pct(threshold)} threshold "
+                f"at {pct}. {_reset_text(usage, now)}"
+            )
+            try:
+                tray.showMessage(title, body)
+            except Exception:
+                pass
 
     def _fill_sources(self) -> None:
         """Rollup tables, coverage counts, and the collector status rows."""
@@ -772,6 +1017,7 @@ class MainWindow(QMainWindow):
             "theme", "dark" if self._dark else "light"
         )
         self._fill_status_rows()  # dot colors are baked in at fill time
+        self._refresh_limits(datetime.now(timezone.utc))  # state colors are baked in too
         self.chart.update()
         self.update()
 
@@ -851,6 +1097,11 @@ class MainWindow(QMainWindow):
         window is hidden meanwhile. Its outcome is dropped: nothing is left
         to show it on.
         """
+        if self._tray is not None:
+            try:
+                self._tray.hide()
+            except Exception:
+                pass
         thread = self._sync_thread
         if thread is not None and thread.isRunning():
             self._sync_cancel.set()
@@ -907,6 +1158,144 @@ class MainWindow(QMainWindow):
             self.status.showMessage(f"Export failed: {exc}", 10000)
             return
         self.status.showMessage(f"Exported {human_count(count)} events to {path}", 10000)
+
+    def _handoff_choices(self) -> tuple[list[tuple[str, str, str]], str]:
+        accounts_path = self._accounts_path()
+        try:
+            accounts = limits.load_accounts()
+        except limits.LimitsConfigError:
+            accounts = []
+        entries: list[tuple[str, str, str]] = [
+            (f"{account.name} ({account.tool})", "account", account.name) for account in accounts
+        ]
+        if accounts:
+            hint = f"Limits: {len(accounts)} account(s) from {accounts_path}"
+        else:
+            hint = (
+                f"No accounts configured — create {accounts_path} to track limits. "
+                "Detected sessions below."
+            )
+        represented: set[str] = set()
+        for account in accounts:
+            represented.add(str(account.tool).lower())
+        for spec in collectors.REGISTRY:
+            if spec.source.lower() in represented or spec.tool.lower() in represented:
+                represented.add(spec.source.lower())
+                represented.add(spec.tool.lower())
+        try:
+            sources = handoff.detect_sources()
+        except Exception:
+            sources = []
+        tool_by_source = {spec.source: spec.tool for spec in collectors.REGISTRY}
+        for source in sources:
+            if source.lower() in represented:
+                continue
+            entries.append((tool_by_source.get(source, source), "source", source))
+        return entries, hint
+
+    def open_handoff_dialog(self) -> None:
+        entries, hint = self._handoff_choices()
+        if not entries:
+            QMessageBox.information(
+                self,
+                "Handoff note",
+                "No configured accounts or detected sessions to build a handoff from.",
+            )
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Handoff note")
+        dialog.setModal(True)
+        layout = QVBoxLayout(dialog)
+        hint_label = QLabel(hint)
+        hint_label.setWordWrap(True)
+        layout.addWidget(hint_label)
+        choices = QListWidget()
+        for label, kind, key in entries:
+            item = QListWidgetItem(label)
+            item.setData(Qt.UserRole, (kind, key))
+            choices.addItem(item)
+        if choices.count():
+            choices.setCurrentRow(0)
+        layout.addWidget(choices)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        current = choices.currentItem()
+        if current is None:
+            return
+        kind, key = current.data(Qt.UserRole)
+        try:
+            accounts = limits.load_accounts()
+        except limits.LimitsConfigError as exc:
+            QMessageBox.warning(self, "Handoff note", f"Could not read accounts: {exc}")
+            return
+        try:
+            if kind == "account":
+                target = handoff.resolve_target(accounts, account_name=key)
+            else:
+                target = handoff.resolve_target(accounts, source=key)
+            text = handoff.build_handoff_text(self.conn, target, datetime.now(timezone.utc))
+        except handoff.HandoffError as exc:
+            QMessageBox.warning(self, "Handoff note", str(exc))
+            return
+        self._show_handoff_preview(text)
+
+    def _show_handoff_preview(self, text: str) -> None:
+        preview = QDialog(self)
+        preview.setWindowTitle("Handoff note")
+        preview.setModal(True)
+        preview.resize(720, 520)
+        layout = QVBoxLayout(preview)
+        editor = QPlainTextEdit(text)
+        editor.setReadOnly(True)
+        layout.addWidget(editor)
+        row = QHBoxLayout()
+        copy_button = QPushButton("Copy")
+        save_button = QPushButton("Save…")
+        close_button = QPushButton("Close")
+        # Weakref slots, not closures over self: see _breakdown_pane.
+        window_ref = weakref.ref(self)
+
+        def copy_text() -> None:
+            window = window_ref()
+            if window is None:
+                return
+            QApplication.clipboard().setText(text)
+            window.status.showMessage("Handoff note copied", 8000)
+
+        def save_text() -> None:
+            window = window_ref()
+            if window is None:
+                return
+            path, _ = QFileDialog.getSaveFileName(
+                window,
+                "Save handoff note",
+                handoff.default_handoff_filename(datetime.now(timezone.utc)),
+                "Text files (*.txt);;All files (*)",
+            )
+            if not path:
+                return
+            try:
+                written = handoff.write_handoff_atomic(path, text)
+            except (handoff.HandoffError, OSError) as exc:
+                QMessageBox.warning(window, "Handoff note", f"Could not save handoff note: {exc}")
+                return
+            window.status.showMessage(f"Handoff note saved to {written}", 10000)
+
+        copy_button.clicked.connect(copy_text)
+        save_button.clicked.connect(save_text)
+        close_button.clicked.connect(preview.accept)
+        row.addWidget(copy_button)
+        row.addWidget(save_button)
+        row.addStretch()
+        row.addWidget(close_button)
+        layout.addLayout(row)
+        preview.exec()
 
 
 def db_path_label(conn) -> str:
