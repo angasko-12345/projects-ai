@@ -11,8 +11,9 @@ This module never reads credential/auth files. SQLite sources are opened
 with ``mode=ro``. It imports no PySide6: the ``handoff`` CLI command is
 headless. Transcript parsers are tolerant by design — malformed lines or
 rows are skipped, and a source with no readable text yields ``None``
-(the caller renders that as ``transcript: unavailable for <source>``),
-never a fabricated conversation.
+(the caller renders that as ``transcript: unavailable for <source>``)
+unless a working directory is known, in which case a metadata-only
+transcript is returned — never a fabricated conversation.
 """
 
 from __future__ import annotations
@@ -498,15 +499,26 @@ def _finalize(
     turns: list[tuple[str, str]],
     files: list[str],
 ) -> Transcript | None:
+    clean_cwd = cwd if isinstance(cwd, str) and cwd.strip() else None
     if not turns:
-        return None
+        if clean_cwd is None:
+            return None
+        return Transcript(
+            cwd=clean_cwd,
+            first_user=None,
+            turns=[],
+            files_touched=list(files[:50]),
+            last_assistant_todos=[],
+            session_ref=str(location),
+            note="no readable message text in newest session; session metadata only",
+        )
     first_user = None
     for role, text in turns:
         if role == "user":
             first_user = text
             break
     return Transcript(
-        cwd=cwd if isinstance(cwd, str) and cwd.strip() else None,
+        cwd=clean_cwd,
         first_user=first_user,
         turns=turns,
         files_touched=list(files[:50]),
@@ -872,26 +884,77 @@ def _sqlite_message_rows(
     return None
 
 
-def _scan_part_table(
+def _part_text(value: object) -> str:
+    """Narrative text from one parsed part object ('' for tool/other parts)."""
+    if not isinstance(value, dict):
+        return ""
+    block_type = value.get("type")
+    lowered = block_type.lower() if isinstance(block_type, str) else ""
+    if lowered in _TOOL_BLOCK_TYPES or lowered == "tool":
+        return ""
+    if isinstance(value.get("tool"), str) and any(
+        key in value for key in ("state", "input", "arguments", "args")
+    ):
+        return ""
+    text = value.get("text")
+    if isinstance(text, str):
+        return text
+    content = value.get("content")
+    if isinstance(content, str):
+        return content
+    if lowered in ("", "text") and content is not None:
+        return _extract_text(content)
+    return ""
+
+
+def _texts_from_part_payload(payload: object, *, explicit_column: bool) -> list[str]:
+    """Text pieces from one part payload; malformed JSON yields nothing."""
+    if isinstance(payload, dict):
+        piece = _part_text(payload)
+        return [piece] if piece.strip() else []
+    if isinstance(payload, list):
+        pieces: list[str] = []
+        for item in payload:
+            pieces.extend(_texts_from_part_payload(item, explicit_column=explicit_column))
+        return pieces
+    if isinstance(payload, str):
+        parsed = _maybe_json(payload)
+        if isinstance(parsed, (dict, list)):
+            return _texts_from_part_payload(parsed, explicit_column=explicit_column)
+        stripped = payload.strip()
+        if stripped.startswith(("{", "[")):
+            return []
+        return [payload] if explicit_column and stripped else []
+    return []
+
+
+def _load_part_table(
     conn: sqlite3.Connection,
     session_id: object,
     message_ids: list[object],
-    files: list[str],
-    seen: set[str],
-) -> None:
+) -> tuple[dict[object, str], list[object]]:
+    """Part rows for a session: text by message_id plus raw payloads in order.
+
+    Real OpenCode/Kilo DBs store message text in ``part.data`` while
+    ``message.data`` often carries role/metadata only, so callers merge the
+    per-message text in when message.data has none. The raw payloads are
+    returned separately so the caller can file-scan them after the message
+    rows, preserving the previous scan order. A missing table/columns and
+    malformed part JSON are tolerated (the row is skipped for text).
+    """
     try:
         exists = conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'part'"
         ).fetchone()
     except sqlite3.Error:
-        return
+        return {}, []
     if not exists:
-        return
+        return {}, []
     columns = _table_columns(conn, "part")
     if not columns:
-        return
+        return {}, []
     data_column = None
-    for candidate in ("data", "content", "value", "json"):
+    for candidate in ("data", "content", "value", "json", "text"):
         if candidate in columns:
             data_column = candidate
             break
@@ -911,22 +974,48 @@ def _scan_part_table(
             order += ", id ASC"
     elif "id" in columns:
         order = "ORDER BY id ASC"
-    sql = (
-        f'SELECT "{data_column}" FROM part {where} {order}'.strip()
-        if data_column
-        else f"SELECT * FROM part {where} {order}".strip()
-    )
+    select_columns: list[str] = []
+    if "message_id" in columns:
+        select_columns.append('"message_id"')
+    if data_column is not None:
+        select_columns.append(f'"{data_column}"')
+    select_sql = ", ".join(select_columns) if select_columns else "*"
+    sql = f"SELECT {select_sql} FROM part"
+    if where:
+        sql += f" {where}"
+    if order:
+        sql += f" {order}"
     try:
-        rows = conn.execute(sql, params).fetchall()
+        cursor = conn.execute(sql, params)
+        col_names = [desc[0] for desc in cursor.description] if cursor.description else []
+        rows = cursor.fetchall()
     except sqlite3.Error:
-        return
+        return {}, []
+    texts: dict[object, list[str]] = {}
+    values: list[object] = []
     for row in rows:
-        values: object = row[0] if data_column else list(row)
-        if isinstance(values, list):
-            for value in values:
-                _scan_files(value, files, seen)
-        else:
-            _scan_files(values, files, seen)
+        by_name: dict[str, object] = {}
+        for name, val in zip(col_names, row, strict=False):
+            by_name.setdefault(name, val)
+        payloads: list[object] = (
+            [by_name.get(data_column)] if data_column is not None else list(row)
+        )
+        values.extend(payloads)
+        message_id_value = by_name.get("message_id")
+        if message_id_value is None:
+            continue
+        for payload in payloads:
+            pieces = _texts_from_part_payload(payload, explicit_column=data_column is not None)
+            if pieces:
+                try:
+                    texts.setdefault(message_id_value, []).extend(pieces)
+                except TypeError:
+                    continue
+    joined = {
+        message_id: "\n".join(piece for piece in pieces if piece.strip())
+        for message_id, pieces in texts.items()
+    }
+    return {mid: text for mid, text in joined.items() if text.strip()}, values
 
 
 def _extract_sqlite_messages(location: Path) -> Transcript | None:
@@ -952,10 +1041,9 @@ def _extract_sqlite_messages(location: Path) -> Transcript | None:
         turns: list[tuple[str, str]] = []
         files: list[str] = []
         seen: set[str] = set()
-        message_ids: list[object] = []
+        message_ids = [mid for mid, _data in message_rows if mid is not None]
+        part_texts, part_values = _load_part_table(conn, session_id, message_ids)
         for message_id, data_raw in message_rows:
-            if message_id is not None:
-                message_ids.append(message_id)
             parsed = data_raw if isinstance(data_raw, dict) else _maybe_json(data_raw)
             if not isinstance(parsed, dict):
                 continue
@@ -971,9 +1059,15 @@ def _extract_sqlite_messages(location: Path) -> Transcript | None:
                         break
             if not text.strip() and "message" in parsed:
                 text = _generic_text(parsed.get("message"))
+            if not text.strip() and message_id is not None:
+                # Prefer message.data text when non-empty; only fall back to
+                # part-table text so a message present in both is not doubled.
+                # (Real OpenCode DBs often store role/metadata only here.)
+                text = part_texts.get(message_id, "")
             _add_turn(turns, role, text)
             _scan_files(parsed, files, seen)
-        _scan_part_table(conn, session_id, message_ids, files, seen)
+        for value in part_values:
+            _scan_files(value, files, seen)
         return _finalize(location, cwd, turns, files)
     except sqlite3.Error:
         return None

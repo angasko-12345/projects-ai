@@ -12,6 +12,7 @@ import contextlib
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 import unittest
@@ -458,6 +459,191 @@ class CodexTranscriptTest(TempCase):
         joined = "\n".join(turn_texts(transcript))
         for expected in (CODEX_TASK, CODEX_AGENT, CODEX_USER2, CODEX_AGENT2):
             self.assertIn(expected, joined)
+
+
+class OpenCodePartTranscriptTest(TempCase):
+    def build_opencode_db(
+        self,
+        db_dir: Path,
+        *,
+        directory: str,
+        messages=(),
+        parts=(),
+        create_part_table=True,
+        session_id="ses_1",
+    ):
+        db_dir.mkdir(parents=True, exist_ok=True)
+        path = db_dir / "opencode.db"
+        conn = sqlite3.connect(path)
+        try:
+            conn.execute("CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT, agent TEXT)")
+            conn.execute(
+                "CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, "
+                "time_created INTEGER NOT NULL, data TEXT NOT NULL)"
+            )
+            conn.execute("INSERT INTO session VALUES (?, ?, ?)", (session_id, directory, "build"))
+
+            def encode(value):
+                return json.dumps(value) if isinstance(value, (dict, list)) else value
+
+            conn.executemany(
+                "INSERT INTO message VALUES (?, ?, ?, ?)",
+                [(mid, session_id, when, encode(data)) for mid, when, data in messages],
+            )
+            if create_part_table:
+                conn.execute(
+                    "CREATE TABLE part (id TEXT PRIMARY KEY, message_id TEXT NOT NULL, "
+                    "session_id TEXT NOT NULL, time_created INTEGER NOT NULL, data TEXT NOT NULL)"
+                )
+                conn.executemany(
+                    "INSERT INTO part VALUES (?, ?, ?, ?, ?)",
+                    [(pid, mid, session_id, when, encode(data)) for pid, mid, when, data in parts],
+                )
+            conn.commit()
+        finally:
+            conn.close()
+        return path
+
+    def test_part_text_becomes_turns_and_handoff(self):
+        db_dir = self.root / "opencode-parts"
+        login = (self.project / "src" / "login.py").as_posix()
+        user_part = "Fix the parser in the login module (from part)"
+        asst_part_1 = "Inspecting the login module first. (from part)"
+        asst_part_2 = "Editing it now. (from part)"
+        path = self.build_opencode_db(
+            db_dir,
+            directory=self.project.as_posix(),
+            messages=[
+                ("msg_user", 1000, {"role": "user", "time": {"created": 1000}}),
+                ("msg_asst", 2000, {"role": "assistant", "time": {"created": 2000}}),
+            ],
+            parts=[
+                ("prt_1", "msg_user", 1000, {"type": "text", "text": user_part}),
+                ("prt_2", "msg_asst", 2000, {"type": "text", "text": asst_part_1}),
+                ("prt_3", "msg_asst", 2001, {"type": "text", "text": asst_part_2}),
+                (
+                    "prt_4",
+                    "msg_asst",
+                    2002,
+                    {
+                        "type": "tool",
+                        "tool": "edit",
+                        "state": {"input": {"filePath": login}},
+                    },
+                ),
+                ("prt_bad", "msg_asst", 2003, "{not json"),
+            ],
+        )
+        transcript = handoff.extract_transcript("opencode", path)
+        self.assertIsNotNone(transcript)
+        self.assertEqual(norm_path(transcript.cwd), norm_path(self.project.as_posix()))
+        self.assertEqual(transcript.first_user, user_part)
+        self.assertEqual(
+            transcript.turns,
+            [("user", user_part), ("assistant", asst_part_1 + "\n" + asst_part_2)],
+        )
+        self.assertIn(login, [norm_path(f) for f in transcript.files_touched])
+
+        conn = self.open_db()
+        target = handoff.resolve_target(None, source="opencode", session_dir=str(db_dir))
+        text = handoff.build_handoff_text(conn, target, NOW)
+        self.assertIn(user_part, text)
+        self.assertIn(asst_part_1, text)
+        self.assertIn(asst_part_2, text)
+        self.assertIn(login, text)
+        self.assertNotIn("transcript: unavailable for opencode", text)
+
+    def test_part_only_texts_without_message_content_still_yield_transcript(self):
+        db_dir = self.root / "opencode-part-only"
+        path = self.build_opencode_db(
+            db_dir,
+            directory=self.project.as_posix(),
+            messages=[
+                ("msg_user", 1000, {"role": "user"}),
+                ("msg_asst", 2000, {"role": "assistant"}),
+            ],
+            parts=[
+                ("prt_1", "msg_user", 1000, {"type": "text", "text": "part-only user request"}),
+                ("prt_2", "msg_asst", 2000, {"content": "part-only assistant reply"}),
+            ],
+        )
+        transcript = handoff.extract_transcript("opencode", path)
+        self.assertIsNotNone(transcript)
+        self.assertEqual(norm_path(transcript.cwd), norm_path(self.project.as_posix()))
+        self.assertEqual(transcript.first_user, "part-only user request")
+        self.assertIn("part-only assistant reply", turn_texts(transcript))
+
+    def test_message_data_text_still_works_without_part_table(self):
+        db_dir = self.root / "opencode-no-part-table"
+        path = self.build_opencode_db(
+            db_dir,
+            directory=self.project.as_posix(),
+            create_part_table=False,
+            messages=[
+                ("msg_user", 1000, {"role": "user", "content": "data user text"}),
+                ("msg_asst", 2000, {"role": "assistant", "text": "data assistant text"}),
+            ],
+        )
+        transcript = handoff.extract_transcript("opencode", path)
+        self.assertIsNotNone(transcript)
+        self.assertEqual(transcript.first_user, "data user text")
+        self.assertEqual(
+            transcript.turns,
+            [("user", "data user text"), ("assistant", "data assistant text")],
+        )
+
+    def test_message_data_text_wins_over_part_text(self):
+        db_dir = self.root / "opencode-both"
+        path = self.build_opencode_db(
+            db_dir,
+            directory=self.project.as_posix(),
+            messages=[
+                ("msg_user", 1000, {"role": "user", "content": "DATA-WINS user text"}),
+                ("msg_asst", 2000, {"role": "assistant"}),
+            ],
+            parts=[
+                ("prt_1", "msg_user", 1000, {"type": "text", "text": "PART-LOSES user text"}),
+                ("prt_2", "msg_asst", 2000, {"type": "text", "text": "assistant reply from parts"}),
+            ],
+        )
+        transcript = handoff.extract_transcript("opencode", path)
+        self.assertIsNotNone(transcript)
+        self.assertEqual(transcript.first_user, "DATA-WINS user text")
+        joined = "\n".join(turn_texts(transcript))
+        self.assertNotIn("PART-LOSES user text", joined)
+        self.assertIn("assistant reply from parts", joined)
+
+    def test_metadata_only_session_keeps_cwd_and_no_cwd_stays_none(self):
+        db_dir = self.root / "opencode-metadata-only"
+        path = self.build_opencode_db(
+            db_dir,
+            directory=self.project.as_posix(),
+            messages=[
+                ("msg_user", 1000, {"role": "user"}),
+                ("msg_asst", 2000, {"role": "assistant"}),
+            ],
+        )
+        transcript = handoff.extract_transcript("opencode", path)
+        self.assertIsNotNone(transcript)
+        self.assertEqual(norm_path(transcript.cwd), norm_path(self.project.as_posix()))
+        self.assertEqual(transcript.turns, [])
+        self.assertIsNone(transcript.first_user)
+        self.assertIn("no readable message text", transcript.note or "")
+
+        conn = self.open_db()
+        target = handoff.resolve_target(None, source="opencode", session_dir=str(db_dir))
+        text = handoff.build_handoff_text(conn, target, NOW)
+        self.assertIn(self.project.as_posix(), text)
+        self.assertIn("no readable message text", text)
+        self.assertNotIn("transcript: unavailable for opencode", text)
+
+        no_cwd_dir = self.root / "opencode-no-cwd"
+        no_cwd_path = self.build_opencode_db(
+            no_cwd_dir,
+            directory="",
+            messages=[("msg_user", 1000, {"role": "user"})],
+        )
+        self.assertIsNone(handoff.extract_transcript("opencode", no_cwd_path))
 
 
 class FallbackBuildTest(TempCase):
