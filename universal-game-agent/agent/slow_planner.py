@@ -124,7 +124,11 @@ class SlowPlannerAgent:
             for attempt in range(self.max_retries + 1):
                 model_calls += 1
                 try:
-                    proposal = self._model.propose(context.prompt, context.candidates, attempt)
+                    propose_context = getattr(self._model, "propose_context", None)
+                    if callable(propose_context):
+                        proposal = propose_context(context, attempt)
+                    else:
+                        proposal = self._model.propose(context.prompt, context.candidates, attempt)
                 except MoveModelError:
                     proposal = None
                 if proposal is None:
