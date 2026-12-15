@@ -19,7 +19,7 @@ directory. There is no repository-wide test command.
 | `agentops.yml` | `agentops/` | `python -m unittest discover -s tests`, then `python tests/acceptance_test.py` from `agentops/` (the Issue #4 end-to-end scenarios) | none (stdlib only) |
 | `universal-game-agent.yml` | `universal-game-agent/` | `python -m unittest discover -s tests` | `pip install -r requirements.txt` |
 | `mini-llm.yml` | `small-projects/mini-llm/` | `python -m unittest discover -s tests` (with `MINI_LLM_REQUIRE_GGUF=1`) | `pip install -r requirements.txt`, then `pip install -r requirements-gguf.txt` (the optional `gguf` package, so the GGUF export tests run instead of skipping) |
-| `ai-token-tracker.yml` | `ai-token-tracker/` | `python -m unittest discover -s tests -v`, on Python 3.10 (the declared floor) and 3.11 | none (stdlib only) |
+| `ai-token-tracker.yml` | `ai-token-tracker/` | `python -m unittest discover -s tests -v`, on Python 3.10 (the declared floor) and 3.11 | `pip install "tomli; python_version < '3.11'"` (the accounts-file TOML backport on 3.10) |
 | `r-agi.yml` | `small-projects/r-agi/` | `python -m pytest tests -q` with `QT_QPA_PLATFORM=offscreen` | `pip install -r requirements.txt`; Qt runtime libraries apt-installed (same set as the agentops GUI job) |
 | `small-model-fleet.yml` | `small-model-fleet/` | `python tools/run_local_tests.py` (script-style harnesses; pytest collection cannot run them) | none (stdlib only; `requirements.txt` is the Kaggle kernel runtime and is deliberately not installed); runs on `windows-latest` |
 | `agent-bridge.yml` | `small-projects/agent-bridge/` | `python -m unittest discover -s tests` | none (stdlib only; tests bind loopback port-0 servers) |
