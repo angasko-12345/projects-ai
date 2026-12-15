@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-15T05:30:53+00:00",
-  "commit": "c61d3633604704ed50dbc2539c2f5c70bced393c",
+  "generated_at": "2026-12-15T06:26:40+00:00",
+  "commit": "cfe975c66985f7f03a67a23d1c73ed9051b8863d",
   "python": "3.14.7",
   "platform": "Windows 11 (AMD64)",
-  "measured_in": "a clean clone of c61d36336047",
+  "measured_in": "a clean clone of cfe975c66985",
   "clean_checkout": true,
   "command_note": "Every command runs from its own product directory with the interpreter that ran this script. There is no repository-wide test command and these products share no dependencies.",
   "excluded": {
@@ -40,7 +40,7 @@
     {
       "product": "universal-game-agent",
       "directory": "universal-game-agent",
-      "commit": "c61d3633604704ed50dbc2539c2f5c70bced393c",
+      "commit": "cfe975c66985f7f03a67a23d1c73ed9051b8863d",
       "command": [
         "C:\\Python314\\python.exe",
         "-m",
@@ -50,13 +50,13 @@
         "tests"
       ],
       "dirty_paths": [],
-      "total": 724,
-      "duration_seconds": 58.191,
+      "total": 752,
+      "duration_seconds": 77.937,
       "skipped": 3,
       "failures": 0,
       "errors": 0,
       "summary": [
-        "Ran 724 tests in 58.191s",
+        "Ran 752 tests in 77.937s",
         "OK (skipped=3)"
       ],
       "result": "pass"
