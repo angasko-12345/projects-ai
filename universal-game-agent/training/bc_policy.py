@@ -44,6 +44,7 @@ class BCConfig:
     feature_dim: int = 128
     num_actions: int = 7
     noop_ratio: float = 0.5
+    per_class_cap: int | None = None
     class_alpha: float = 0.5
     val_fraction: float = 0.2
     seed: int = 0
@@ -67,6 +68,14 @@ class BCConfig:
             raise ValueError(f"learning_rate must be positive, got {self.learning_rate!r}")
         if not 0.0 <= self.noop_ratio <= 1.0:
             raise ValueError(f"noop_ratio must be in [0, 1], got {self.noop_ratio!r}")
+        if self.per_class_cap is not None and (
+            isinstance(self.per_class_cap, bool)
+            or not isinstance(self.per_class_cap, int)
+            or self.per_class_cap <= 0
+        ):
+            raise ValueError(
+                f"per_class_cap must be a positive int or None, got {self.per_class_cap!r}"
+            )
         if self.class_alpha < 0:
             raise ValueError(f"class_alpha must be >= 0, got {self.class_alpha!r}")
         if not 0.0 <= self.val_fraction < 1.0:
@@ -130,8 +139,45 @@ def downsample_noop(
     return kept
 
 
+def cap_per_class(
+    indices: np.ndarray,
+    labels: np.ndarray,
+    per_class: int,
+    seed: int = 0,
+) -> np.ndarray:
+    """Cap each action class at ``per_class`` samples with a seeded subset.
+
+    Applied to training sample indices (one index = one contiguous K-frame
+    stack), never to raw steps inside an episode, so temporal order stays
+    intact.
+    """
+    indices = np.asarray(indices, dtype=np.int64)
+    labels = np.asarray(labels, dtype=np.int64)
+    if indices.ndim != 1 or indices.shape != labels.shape:
+        raise ValueError(
+            f"indices and labels must be matching 1D arrays, got {indices.shape} {labels.shape}"
+        )
+    if isinstance(per_class, bool) or not isinstance(per_class, int) or per_class <= 0:
+        raise ValueError(f"per_class must be a positive int, got {per_class!r}")
+    rng = np.random.default_rng(seed)
+    kept = []
+    for action in np.unique(labels):
+        group = indices[labels == action]
+        if len(group) > per_class:
+            group = rng.choice(group, size=per_class, replace=False)
+        kept.append(group)
+    if not kept:
+        return np.empty(0, dtype=np.int64)
+    return np.sort(np.concatenate(kept).astype(np.int64))
+
+
 def class_weights(actions: np.ndarray, num_actions: int, alpha: float = 0.5) -> np.ndarray:
-    """``(1/count) ** alpha`` per present class, normalized to mean 1."""
+    """``(1/count) ** alpha`` per present class, normalized to mean 1.
+
+    A class with zero samples gets weight exactly ``0.0``: it contributes no
+    loss and can never divide by zero (NOOP and SOFT_DROP are commonly
+    absent from Dellacherie teacher data).
+    """
     if num_actions <= 0:
         raise ValueError(f"num_actions must be positive, got {num_actions!r}")
     if alpha < 0:
@@ -141,10 +187,13 @@ def class_weights(actions: np.ndarray, num_actions: int, alpha: float = 0.5) -> 
         raise ValueError(f"actions must be in [0, {num_actions})")
     counts = np.bincount(actions, minlength=num_actions).astype(np.float64)
     weights = np.zeros(num_actions, dtype=np.float64)
-    present = counts > 0
-    weights[present] = (1.0 / counts[present]) ** alpha
-    if present.any():
-        weights[present] *= present.sum() / weights[present].sum()
+    present_counts = counts[counts > 0]
+    if present_counts.size == 0:
+        return weights
+    inverse = (1.0 / present_counts) ** alpha
+    inverse *= present_counts.size / inverse.sum()
+    weights[counts > 0] = inverse
+    weights[counts == 0] = 0.0  # explicit: absent classes never contribute loss
     return weights
 
 
@@ -241,6 +290,10 @@ def train_bc(
 
     labels = np.array([episodes[e].actions[t] for e, t in train_pairs], dtype=np.int64)
     kept = downsample_noop(labels, config.noop_ratio, config.seed)
+    if config.per_class_cap is not None:
+        kept = cap_per_class(kept, labels[kept], config.per_class_cap, config.seed)
+    if kept.size == 0:
+        raise ValueError("no training samples left after balancing")
     train_pairs = [train_pairs[index] for index in kept]
     kept_labels = labels[kept]
     weights = class_weights(kept_labels, config.num_actions, config.class_alpha)
@@ -349,6 +402,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--feature-dim", type=int, default=128)
     parser.add_argument("--num-actions", type=int, default=7)
     parser.add_argument("--noop-ratio", type=float, default=0.5)
+    parser.add_argument(
+        "--per-class", type=int, default=None, help="cap each action class at N stacked samples"
+    )
     parser.add_argument("--class-alpha", type=float, default=0.5)
     parser.add_argument("--val-fraction", type=float, default=0.2)
     parser.add_argument("--seed", type=int, default=0)
@@ -373,6 +429,7 @@ def main(argv: list[str] | None = None) -> int:
         feature_dim=args.feature_dim,
         num_actions=args.num_actions,
         noop_ratio=args.noop_ratio,
+        per_class_cap=args.per_class,
         class_alpha=args.class_alpha,
         val_fraction=args.val_fraction,
         seed=args.seed,
