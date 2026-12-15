@@ -7,12 +7,13 @@
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
+  html, body { height: 100%; }
   body {
-    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    margin: 0; display: flex; overflow: hidden;
     background: #10131a; color: #e8ecf3;
     font-family: "Segoe UI", system-ui, sans-serif;
   }
-  main { display: flex; gap: 20px; align-items: flex-start; padding: 20px; }
+  main { display: flex; gap: 20px; align-items: flex-start; padding: 20px; margin: auto; flex: none; }
   #board {
     display: block; width: 200px; height: 400px; background: #0a0c11;
     border: 2px solid #2c3444; border-radius: 4px; image-rendering: pixelated;

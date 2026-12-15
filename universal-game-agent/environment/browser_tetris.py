@@ -116,7 +116,7 @@ class TetrisBrowserEnv:
         seed: int = 0,
         bot: bool = False,
         paused: bool = True,
-        viewport: tuple[int, int] = (260, 460),
+        viewport: tuple[int, int] = (720, 560),
         selector: str = "#board",
         headless: bool = True,
         channel: str | None = None,
