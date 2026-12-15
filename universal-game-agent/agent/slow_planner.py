@@ -135,8 +135,13 @@ class SlowPlannerAgent:
                     continue
                 token = str(proposal).strip()
                 if self._accept(context, token):
+                    try:
+                        encoded = self._encoder(obs, token)
+                    except ValueError:
+                        rejected.append(token)
+                        continue
                     self.last_trace = PlanTrace("model", token, model_calls, tuple(rejected))
-                    return self._encoder(obs, token)
+                    return encoded
                 rejected.append(token)
 
         if self._fallback is None:

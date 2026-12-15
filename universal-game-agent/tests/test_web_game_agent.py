@@ -13,6 +13,7 @@ except ImportError:  # run as a top-level module from the tests directory
 import base64
 import json
 import os
+import tempfile
 import unittest
 import urllib.error
 import urllib.request
@@ -29,10 +30,18 @@ from agent.web_game_agent import (
     HeuristicMoveModel,
     MultimodalMoveModel,
     ScriptedMoveModel,
+    TurnMemory,
     build_multimodal_model,
     candidate_tokens,
+    dom_key,
     extract_candidate,
+    frame_changed,
     frame_to_data_url,
+    hud_deltas,
+    hud_numbers,
+    parse_model_reply,
+    spatial_summary,
+    terminal_state,
     web_context,
     web_encoder,
     web_fallback,
@@ -497,6 +506,152 @@ class TestWebContext(unittest.TestCase):
             web_context(obs)
 
 
+class TestDomKeyAndFrameChanged(unittest.TestCase):
+    def test_dom_key_excludes_volatile_keys_and_changes_on_real_field(self):
+        base = {"text": "Score: 0", "step": 1, "ts_ms": 100}
+        volatile_only = {"text": "Score: 0", "step": 99, "ts_ms": 9999}
+        self.assertEqual(dom_key(base), dom_key(volatile_only))
+        self.assertNotIn('"step"', dom_key(base))
+        self.assertNotIn('"ts_ms"', dom_key(base))
+        changed = {"text": "Score: 12", "step": 1, "ts_ms": 100}
+        self.assertNotEqual(dom_key(base), dom_key(changed))
+        self.assertIsNone(dom_key(None))
+        self.assertIsNone(dom_key("not-a-mapping"))
+
+    def test_frame_changed_thresholds_and_none(self):
+        identical = np.zeros((2, 3), dtype=float)
+        self.assertFalse(frame_changed(identical, identical.copy()))
+        sub_threshold_noise = np.full((2, 3), 1.0, dtype=float)
+        self.assertFalse(frame_changed(identical, sub_threshold_noise))
+        large_change = np.full((2, 3), 100.0, dtype=float)
+        self.assertTrue(frame_changed(identical, large_change))
+        self.assertIsNone(frame_changed(None, identical))
+        self.assertIsNone(frame_changed(identical, None))
+        self.assertIsNone(frame_changed(None, None))
+
+
+class TestTurnMemory(unittest.TestCase):
+    @staticmethod
+    def _dom(text="Score: 0"):
+        return {"text": text, "labels": [], "elements": []}
+
+    def test_noop_blocks_second_noop_blocks_and_change_clears(self):
+        memory = TurnMemory()
+        memory.reset(make_obs(self._dom()))
+        first = memory.record("key:ArrowLeft", make_obs(self._dom()))
+        self.assertFalse(first.changed)
+        self.assertEqual(memory.blocked_actions, ("key:ArrowLeft",))
+        second = memory.record("key:ArrowRight", make_obs(self._dom()))
+        self.assertFalse(second.changed)
+        self.assertEqual(memory.blocked_actions, ("key:ArrowLeft", "key:ArrowRight"))
+        third = memory.record("key:ArrowLeft", make_obs(self._dom("Score: 12")))
+        self.assertTrue(third.changed)
+        self.assertEqual(third.hud_deltas, {"score": 12.0})
+        self.assertEqual(memory.blocked_actions, ())
+
+    def test_history_is_capped_at_six(self):
+        memory = TurnMemory()
+        memory.reset(make_obs(self._dom("Score: 0")))
+        for value in range(1, 9):
+            memory.record("key:ArrowLeft", make_obs(self._dom(f"Score: {value}")))
+        history = memory.history_records()
+        self.assertEqual(len(history), 6)
+        self.assertEqual([record["step"] for record in history], [3, 4, 5, 6, 7, 8])
+        self.assertTrue(all(record["changed"] for record in history))
+
+    def test_filter_candidates_clears_blocks_when_everything_blocked(self):
+        memory = TurnMemory()
+        memory.reset(make_obs(self._dom()))
+        memory.record("key:ArrowLeft", make_obs(self._dom()))
+        memory.record("key:ArrowRight", make_obs(self._dom()))
+        self.assertEqual(memory.blocked_actions, ("key:ArrowLeft", "key:ArrowRight"))
+        filtered = memory.filter_candidates(("key:ArrowLeft", "key:ArrowRight"))
+        self.assertEqual(filtered, ("key:ArrowLeft", "key:ArrowRight"))
+        self.assertEqual(memory.blocked_actions, ())
+
+
+class TestHudNumbers(unittest.TestCase):
+    def test_named_pairs_from_text(self):
+        numbers = hud_numbers({"text": "Score: 12 Best = 100 Lives: 3"})
+        self.assertEqual(numbers, {"score": 12.0, "best": 100.0, "lives": 3.0})
+
+    def test_label_number_pairing(self):
+        dom = {
+            "labels": [
+                {"text": "Score", "x": 0.50, "y": 0.10},
+                {"text": "42", "x": 0.55, "y": 0.10},
+                {"text": "Best", "x": 0.90, "y": 0.90},
+            ]
+        }
+        self.assertEqual(hud_numbers(dom), {"score": 42.0})
+
+    def test_bare_tile_numbers_produce_no_hud_keys(self):
+        dom = {
+            "text": "2 4 8 16",
+            "labels": [
+                {"text": "2", "x": 0.1, "y": 0.1},
+                {"text": "4", "x": 0.2, "y": 0.1},
+                {"text": "8", "x": 0.3, "y": 0.1},
+            ],
+        }
+        self.assertEqual(hud_numbers(dom), {})
+
+    def test_hud_deltas_reports_only_changed_shared_keys(self):
+        before = {"score": 10.0, "best": 5.0, "lives": 3.0}
+        after = {"score": 22.0, "best": 5.0, "moves": 9.0}
+        self.assertEqual(hud_deltas(before, after), {"score": 12.0})
+        self.assertEqual(hud_deltas({"score": 1.0}, {"score": 1.0}), {})
+
+
+class TestSpatialSummary(unittest.TestCase):
+    def test_cell_bucketing_and_text_caps(self):
+        long_text = "X" * 50
+        dom = {
+            "labels": [
+                {"text": long_text, "x": 0.10, "y": 0.10},
+                {"text": "alpha", "x": 0.12, "y": 0.12},
+                {"text": "beta", "x": 0.15, "y": 0.15},
+                {"text": "overflow", "x": 0.18, "y": 0.18},
+                {"text": "top-right", "x": 0.90, "y": 0.10},
+                {"text": "bottom-left", "x": 0.10, "y": 0.90},
+                {"text": "centre", "x": 0.50, "y": 0.50},
+            ],
+            "elements": [{"text": "edge", "x": 1.0, "y": 1.0}],
+        }
+        summary = spatial_summary(dom)
+        self.assertEqual(set(summary), {(0, 0), (0, 2), (2, 0), (1, 1), (2, 2)})
+        self.assertLessEqual(len(summary), 9)
+        top_left = summary[(0, 0)]
+        self.assertEqual(top_left["row"], 0)
+        self.assertEqual(top_left["col"], 0)
+        self.assertEqual(top_left["count"], 4)
+        self.assertEqual(len(top_left["texts"]), 3)
+        self.assertEqual(top_left["texts"][0], "X" * 40)
+        self.assertEqual(top_left["texts"][1:], ["alpha", "beta"])
+        self.assertEqual(summary[(0, 2)]["texts"], ["top-right"])
+        self.assertEqual(summary[(2, 0)]["texts"], ["bottom-left"])
+        self.assertEqual(summary[(1, 1)]["texts"], ["centre"])
+        self.assertEqual(summary[(2, 2)]["texts"], ["edge"])
+
+
+class TestTerminalState(unittest.TestCase):
+    def test_new_game_toolbar_button_alone_is_not_terminal(self):
+        dom = {
+            "text": "Play the game",
+            "labels": [{"text": "Restart", "x": 0.9, "y": 0.1}],
+            "elements": [{"text": "New Game", "x": 0.9, "y": 0.2}],
+        }
+        self.assertIsNone(terminal_state(dom))
+
+    def test_visible_game_over_and_try_again_match(self):
+        game_over = terminal_state({"text": "Game over! Final score 64"})
+        self.assertIsNotNone(game_over)
+        self.assertIn("game over", game_over.lower())
+        try_again = terminal_state({"labels": [{"text": "Try again", "x": 0.5, "y": 0.5}]})
+        self.assertIsNotNone(try_again)
+        self.assertIn("try again", try_again.lower())
+
+
 class TestFrameToDataUrl(unittest.TestCase):
     def test_data_url_decodes_to_png(self):
         frame = sample_frame()
@@ -528,6 +683,42 @@ class TestMultimodalMoveModel(unittest.TestCase):
 
         return fake_urlopen
 
+    def test_propose_context_lists_blocked_as_forbidden_and_sends_image(self):
+        frame = sample_frame()
+        captured = {}
+        model = MultimodalMoveModel(
+            api_base="http://localhost:1234/v1",
+            model="vision-model",
+            timeout_s=5,
+        )
+        context = PlanContext(
+            candidates=("key:ArrowLeft", "key:ArrowRight"),
+            prompt="Pick a move",
+            metadata={
+                "frame": frame,
+                "dom_state": sample_dom(),
+                "blocked_actions": ("key:ArrowLeft",),
+            },
+        )
+        with patch("urllib.request.urlopen", self._capture_model(captured, "key:ArrowRight")):
+            token = model.propose_context(context, 0)
+        self.assertEqual(token, "key:ArrowRight")
+        body = json.loads(captured["request"].data.decode("utf-8"))
+        content = body["messages"][-1]["content"]
+        self.assertIsInstance(content, list)
+        self.assertEqual(len(content), 2)
+        prompt_text = content[0]["text"]
+        self.assertIn("Blocked (forbidden):", prompt_text)
+        self.assertIn("key:ArrowLeft", prompt_text)
+        self.assertIn("Never choose a blocked or forbidden action", prompt_text)
+        self.assertIn("Blocked (forbidden): key:ArrowLeft", prompt_text)
+        self.assertEqual(content[1]["type"], "image_url")
+        image_url = content[1]["image_url"]["url"]
+        self.assertTrue(image_url.startswith(DATA_URL_PREFIX))
+        decoded = base64.b64decode(image_url[len(DATA_URL_PREFIX) :], validate=True)
+        self.assertTrue(decoded.startswith(PNG_SIGNATURE))
+        np.testing.assert_array_equal(decode_png_numpy(decoded), frame)
+
     def test_propose_context_sends_png_image_part(self):
         frame = sample_frame()
         captured = {}
@@ -548,8 +739,10 @@ class TestMultimodalMoveModel(unittest.TestCase):
         self.assertEqual(body["model"], "vision-model")
         self.assertEqual(
             body["messages"][0]["content"],
-            "You are a web-game action selector. Reply with exactly one action token "
-            "from the provided list and nothing else.",
+            "You are a web-game action selector using the visual screenshot and DOM "
+            "structure. Reason briefly about the visible state, then reply with exactly "
+            "one token wrapped as <action>token</action>. Never choose a blocked or "
+            "forbidden action.",
         )
         content = body["messages"][-1]["content"]
         self.assertIsInstance(content, list)
@@ -674,6 +867,149 @@ class TestExtractCandidate(unittest.TestCase):
                 self.assertIsNone(extract_candidate(text, candidates))
 
 
+class TestParseModelReply(unittest.TestCase):
+    CANDIDATES = ("key:ArrowLeft", "key:ArrowRight", "click:0")
+
+    def test_json_object(self):
+        self.assertEqual(
+            parse_model_reply('{"action": "key:ArrowLeft"}', self.CANDIDATES),
+            "key:ArrowLeft",
+        )
+        self.assertEqual(parse_model_reply('{"move": "click:0"}', self.CANDIDATES), "click:0")
+
+    def test_action_tag(self):
+        self.assertEqual(
+            parse_model_reply("<action>key:ArrowRight</action>", self.CANDIDATES),
+            "key:ArrowRight",
+        )
+        self.assertEqual(
+            parse_model_reply("chosen: <action>click:0</action>", self.CANDIDATES),
+            "click:0",
+        )
+
+    def test_action_line(self):
+        self.assertEqual(parse_model_reply("action: click:0", self.CANDIDATES), "click:0")
+        self.assertEqual(parse_model_reply("move: key:ArrowLeft", self.CANDIDATES), "key:ArrowLeft")
+
+    def test_plain_text(self):
+        self.assertEqual(
+            parse_model_reply("I will press key:ArrowLeft now", self.CANDIDATES),
+            "key:ArrowLeft",
+        )
+
+    def test_blocked_token_rejected(self):
+        blocked = ("key:ArrowLeft",)
+        self.assertIsNone(
+            parse_model_reply("<action>key:ArrowLeft</action>", self.CANDIDATES, blocked=blocked)
+        )
+        self.assertIsNone(
+            parse_model_reply('{"action": "key:ArrowLeft"}', self.CANDIDATES, blocked=blocked)
+        )
+        self.assertIsNone(
+            parse_model_reply("action: key:ArrowLeft", self.CANDIDATES, blocked=blocked)
+        )
+
+    def test_unknown_and_malformed_return_none(self):
+        self.assertIsNone(parse_model_reply('{"action": "key:Space"}', self.CANDIDATES))
+        self.assertIsNone(parse_model_reply("{not json", self.CANDIDATES))
+        self.assertIsNone(parse_model_reply("no token here", self.CANDIDATES))
+        self.assertIsNone(parse_model_reply("", self.CANDIDATES))
+        self.assertIsNone(parse_model_reply(None, self.CANDIDATES))
+
+
+class TestHeuristicProposeContext(unittest.TestCase):
+    @staticmethod
+    def _context(candidates, dom=None, **metadata):
+        merged = {"dom_state": dom or {}}
+        merged.update(metadata)
+        return PlanContext(candidates=candidates, prompt="", metadata=merged)
+
+    def test_key_first_without_canvas(self):
+        dom = {
+            "elements": [{"text": "Play", "x": 0.5, "y": 0.5}],
+            "canvases": [],
+        }
+        context = self._context(("click:0", "key:ArrowLeft", "key:ArrowRight"), dom)
+        self.assertEqual(HeuristicMoveModel().propose_context(context, 0), "key:ArrowLeft")
+
+    def test_coordinate_first_with_canvas(self):
+        dom = {
+            "elements": [{"text": "Play", "x": 0.5, "y": 0.5}],
+            "canvases": [[0.0, 0.0, 1.0, 1.0]],
+        }
+        context = self._context(("key:ArrowLeft", "click:0.5000,0.5000", "click:0"), dom)
+        self.assertEqual(HeuristicMoveModel().propose_context(context, 0), "click:0.5000,0.5000")
+
+    def test_skips_blocked_tokens(self):
+        dom = {"elements": [{"text": "Play", "x": 0.5, "y": 0.5}], "canvases": []}
+        context = self._context(
+            ("key:ArrowLeft", "key:ArrowRight", "click:0"),
+            dom,
+            blocked_actions=("key:ArrowLeft",),
+        )
+        model = HeuristicMoveModel()
+        self.assertEqual(model.propose_context(context, 0), "key:ArrowRight")
+        ranked = [model.propose_context(context, attempt) for attempt in range(4)]
+        self.assertNotIn("key:ArrowLeft", ranked)
+        self.assertIsNone(ranked[2])
+
+    def test_prefers_tokens_with_past_successes(self):
+        context = self._context(
+            ("key:ArrowLeft", "key:ArrowRight"),
+            {"canvases": []},
+            history=[
+                {
+                    "action": "key:ArrowRight",
+                    "changed": True,
+                    "hud_deltas": {"score": 2.0},
+                },
+                {"action": "key:ArrowLeft", "changed": False, "hud_deltas": {}},
+            ],
+        )
+        self.assertEqual(HeuristicMoveModel().propose_context(context, 0), "key:ArrowRight")
+
+    def test_explores_untried_before_repeating_one_success(self):
+        context = self._context(
+            ("key:ArrowLeft", "key:ArrowRight"),
+            {"canvases": []},
+            history=[
+                {
+                    "action": "key:ArrowRight",
+                    "changed": True,
+                    "hud_deltas": {"score": 2.0},
+                }
+            ],
+        )
+        self.assertEqual(HeuristicMoveModel().propose_context(context, 0), "key:ArrowLeft")
+
+    def test_picks_terminal_restart_click_when_terminal(self):
+        dom = {
+            "text": "Game over!",
+            "elements": [
+                {"text": "Play", "x": 0.5, "y": 0.5},
+                {"text": "New Game", "x": 0.5, "y": 0.8},
+            ],
+            "canvases": [],
+        }
+        context = self._context(("key:ArrowLeft", "click:0", "click:1"), dom)
+        self.assertEqual(HeuristicMoveModel().propose_context(context, 0), "click:1")
+
+    def test_is_deterministic_across_runs(self):
+        dom = {
+            "elements": [{"text": "Play", "x": 0.5, "y": 0.5}],
+            "canvases": [[0.0, 0.0, 1.0, 1.0]],
+        }
+        candidates = ("key:ArrowLeft", "click:0.5000,0.5000", "click:0", "key:Enter")
+        sequences = []
+        for _ in range(3):
+            context = self._context(candidates, dom)
+            model = HeuristicMoveModel()
+            sequences.append([model.propose_context(context, attempt) for attempt in range(4)])
+        self.assertEqual(sequences[0], sequences[1])
+        self.assertEqual(sequences[1], sequences[2])
+        self.assertEqual(sequences[0][0], "click:0.5000,0.5000")
+
+
 class TestScriptedAndHeuristicModels(unittest.TestCase):
     def test_scripted_replay_is_deterministic(self):
         candidates = ("key:ArrowLeft", "click:0", "key:Enter")
@@ -779,6 +1115,26 @@ class TestSlowPlannerProposeContext(unittest.TestCase):
         self.assertEqual(agent.last_trace.token, "key:ArrowUp")
         self.assertEqual(action, KeyAction(keys=("ArrowUp",), hold_ms=0))
 
+    def test_encoder_value_error_is_retried_then_falls_back(self):
+        model = RecordingContextModel(["click:0", "click:0", "click:0"])
+        agent = self._agent(model)
+        # click:0 is a candidate (an element exists) but the element has no
+        # numeric centre, so web_encoder raises ValueError for it.
+        dom = {
+            "text": "Broken button",
+            "labels": [],
+            "elements": [{"text": "No centre"}],
+            "canvases": [],
+            "dialogs": [],
+        }
+        action = agent.act(make_obs(dom))
+        self.assertEqual(action, KeyAction(keys=("ArrowUp",), hold_ms=0))
+        self.assertEqual(agent.last_trace.source, "fallback")
+        self.assertEqual(agent.last_trace.token, "key:ArrowUp")
+        self.assertEqual(agent.last_trace.model_calls, 3)
+        self.assertEqual(agent.last_trace.rejected, ("click:0", "click:0", "click:0"))
+        self.assertEqual([attempt for _, attempt in model.context_calls], [0, 1, 2])
+
 
 class TestLocalWebServer(unittest.TestCase):
     def test_serves_2048_mirror_over_http(self):
@@ -828,6 +1184,60 @@ class TestLive2048Mirror(unittest.TestCase):
                 self.assertEqual(agent.last_trace.token, "key:ArrowLeft")
             finally:
                 env.close()
+
+
+@unittest.skipUnless(browser_available(), "Playwright with a usable browser is not installed")
+class TestLiveVisibilityExtractor(unittest.TestCase):
+    def test_hidden_markers_absent_and_visible_marker_present(self):
+        html = """<!doctype html>
+<html><head><title>Visibility probe</title></head><body>
+<div>VISIBLE-MARKER<button type="button">VISIBLE-MARKER</button></div>
+<div style="visibility: hidden">HIDDEN-VISIBILITY-MARKER<button type="button">HIDDEN-VISIBILITY-MARKER</button></div>
+<div style="opacity: 0">HIDDEN-OPACITY-MARKER<button type="button">HIDDEN-OPACITY-MARKER</button></div>
+<div style="opacity: 0"><span>HIDDEN-ANCESTOR-MARKER<button type="button">HIDDEN-ANCESTOR-MARKER</button></span></div>
+</body></html>
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "index.html").write_text(html, encoding="utf-8")
+            with LocalWebServer(tmp) as server:
+                env = BrowserGameEnv(
+                    server.url + "/index.html",
+                    capture_dom=True,
+                    dom_extractor=DEFAULT_DOM_EXTRACTOR,
+                    settle_ms=0,
+                    reset_settle_ms=0,
+                )
+                try:
+                    try:
+                        obs = env.reset()
+                    except BrowserUnavailableError as exc:
+                        self.skipTest(str(exc))
+                    dom = obs.dom_state or {}
+                finally:
+                    env.close()
+
+        def joined_texts(entries):
+            parts = []
+            for entry in entries or ():
+                if isinstance(entry, dict):
+                    parts.append(str(entry.get("text") or ""))
+                else:
+                    parts.append(str(entry))
+            return " ".join(parts)
+
+        text = str(dom.get("text") or "")
+        label_texts = joined_texts(dom.get("labels"))
+        element_texts = joined_texts(dom.get("elements"))
+        self.assertIn("VISIBLE-MARKER", text)
+        for marker in (
+            "HIDDEN-VISIBILITY-MARKER",
+            "HIDDEN-OPACITY-MARKER",
+            "HIDDEN-ANCESTOR-MARKER",
+        ):
+            with self.subTest(marker=marker):
+                self.assertNotIn(marker, text)
+                self.assertNotIn(marker, label_texts)
+                self.assertNotIn(marker, element_texts)
 
 
 @unittest.skipUnless(
