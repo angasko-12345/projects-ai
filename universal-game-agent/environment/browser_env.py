@@ -266,7 +266,64 @@ class KeyAction:
             raise ValueError(f"hold_ms must be a non-negative int, got {self.hold_ms!r}")
 
 
-Action = ClickSequence | KeyAction
+@dataclass(frozen=True)
+class MouseDrag:
+    """Press, move and release the mouse between two normalized points.
+
+    Coordinates use the same play-area frame as :class:`Click`. ``steps``
+    is the number of intermediate moves Playwright interpolates, and
+    ``hold_ms`` waits after the press before moving.
+    """
+
+    start_x: float
+    start_y: float
+    end_x: float
+    end_y: float
+    button: str = "left"
+    steps: int = 10
+    hold_ms: int = 0
+
+    def __post_init__(self) -> None:
+        for name, value in (
+            ("start_x", self.start_x),
+            ("start_y", self.start_y),
+            ("end_x", self.end_x),
+            ("end_y", self.end_y),
+        ):
+            if not _is_number(value) or not 0.0 <= float(value) <= 1.0:
+                raise ValueError(f"{name} must be a number in [0, 1], got {value!r}")
+        if self.button not in BUTTONS:
+            raise ValueError(f"button must be one of {BUTTONS}, got {self.button!r}")
+        if not _is_int(self.steps) or self.steps < 1:
+            raise ValueError(f"steps must be a positive int, got {self.steps!r}")
+        if not _is_int(self.hold_ms) or self.hold_ms < 0:
+            raise ValueError(f"hold_ms must be a non-negative int, got {self.hold_ms!r}")
+
+
+@dataclass(frozen=True)
+class ScrollAction:
+    """Scroll by ``(dx, dy)`` pixels, optionally at a normalized point."""
+
+    dx: int = 0
+    dy: int = 0
+    x: float | None = None
+    y: float | None = None
+    settle_ms: int = 0
+
+    def __post_init__(self) -> None:
+        for name, value in (("dx", self.dx), ("dy", self.dy)):
+            if not _is_int(value):
+                raise ValueError(f"{name} must be an int, got {value!r}")
+        for name, value in (("x", self.x), ("y", self.y)):
+            if value is not None and (not _is_number(value) or not 0.0 <= float(value) <= 1.0):
+                raise ValueError(f"{name} must be a number in [0, 1] or None, got {value!r}")
+        if (self.x is None) != (self.y is None):
+            raise ValueError("x and y must be set together")
+        if not _is_int(self.settle_ms) or self.settle_ms < 0:
+            raise ValueError(f"settle_ms must be a non-negative int, got {self.settle_ms!r}")
+
+
+Action = ClickSequence | KeyAction | MouseDrag | ScrollAction
 NOOP = KeyAction()
 
 
@@ -284,6 +341,14 @@ class BrowserDriver(Protocol):
     def evaluate(self, expression: str) -> Any: ...
 
     def click(self, x: int, y: int, button: str = "left") -> None: ...
+
+    def mouse_down(self, x: int, y: int, button: str = "left") -> None: ...
+
+    def mouse_move(self, x: int, y: int, steps: int = 1) -> None: ...
+
+    def mouse_up(self, button: str = "left") -> None: ...
+
+    def wheel(self, dx: int, dy: int) -> None: ...
 
     def key_down(self, key: str) -> None: ...
 
@@ -635,6 +700,20 @@ class PlaywrightDriver:
     def click(self, x: int, y: int, button: str = "left") -> None:
         self._require_page().mouse.click(x, y, button=button)
 
+    def mouse_down(self, x: int, y: int, button: str = "left") -> None:
+        mouse = self._require_page().mouse
+        mouse.move(x, y)
+        mouse.down(button=button)
+
+    def mouse_move(self, x: int, y: int, steps: int = 1) -> None:
+        self._require_page().mouse.move(x, y, steps=steps)
+
+    def mouse_up(self, button: str = "left") -> None:
+        self._require_page().mouse.up(button=button)
+
+    def wheel(self, dx: int, dy: int) -> None:
+        self._require_page().mouse.wheel(dx, dy)
+
     def key_down(self, key: str) -> None:
         self._require_page().keyboard.down(key)
 
@@ -702,6 +781,7 @@ class BrowserGameEnv:
         *,
         viewport: tuple[int, int] = (400, 300),
         selector: str | None = None,
+        observation_bbox: tuple[float, float, float, float] | None = None,
         capture_pixels: bool = True,
         capture_dom: bool = False,
         dom_extractor: str | Callable[[BrowserDriver], Any] | None = None,
@@ -720,6 +800,22 @@ class BrowserGameEnv:
             raise ValueError("url must be a non-empty string")
         if selector is not None and (not isinstance(selector, str) or not selector):
             raise ValueError("selector must be a non-empty string or None")
+        if observation_bbox is not None:
+            if (
+                not isinstance(observation_bbox, Sequence)
+                or isinstance(observation_bbox, (str, bytes))
+                or len(observation_bbox) != 4
+                or not all(_is_number(value) for value in observation_bbox)
+            ):
+                raise ValueError(
+                    "observation_bbox must be (left, top, width, height) numbers or None, "
+                    f"got {observation_bbox!r}"
+                )
+            observation_bbox = tuple(float(value) for value in observation_bbox)
+            if observation_bbox[2] <= 0 or observation_bbox[3] <= 0:
+                raise ValueError(
+                    f"observation_bbox needs a positive area, got {observation_bbox!r}"
+                )
         if not capture_pixels and not capture_dom:
             raise ValueError("enable capture_pixels, capture_dom, or both")
         if (
@@ -759,6 +855,7 @@ class BrowserGameEnv:
         self.url = url
         self.viewport = (int(width), int(height))
         self.selector = selector
+        self.observation_bbox = observation_bbox
         self.capture_pixels = capture_pixels
         self.capture_dom = capture_dom
         self.dom_extractor = dom_extractor
@@ -803,6 +900,8 @@ class BrowserGameEnv:
                         f"selector {self.selector!r} did not match a visible element"
                     )
                 frame = self._crop(frame, box)
+            elif self.observation_bbox is not None:
+                frame = self._crop(frame, self.observation_bbox)
 
         dom_state = None
         if self.capture_dom:
@@ -827,7 +926,7 @@ class BrowserGameEnv:
     def _crop(self, frame: np.ndarray, box: tuple[float, float, float, float]) -> np.ndarray:
         left, top, width, height = box
         if width <= 0 or height <= 0:
-            raise BrowserStateError(f"selector {self.selector!r} has no area: {box!r}")
+            raise BrowserStateError(f"play area has no area: {box!r}")
         height_px, width_px = frame.shape[:2]
         x0 = max(0, min(int(round(left)), width_px - 1))
         y0 = max(0, min(int(round(top)), height_px - 1))
@@ -836,10 +935,12 @@ class BrowserGameEnv:
         return frame[y0:y1, x0:x1].copy()
 
     # -- actions ---------------------------------------------------------
-    def resolve_click(self, click: Click) -> tuple[int, int]:
+    def resolve_point(self, x: float, y: float) -> tuple[int, int]:
         """Map normalized coordinates to pixels inside the play area."""
-        if not isinstance(click, Click):
-            raise ValueError(f"expected a Click, got {type(click)}")
+        if not _is_number(x) or not 0.0 <= float(x) <= 1.0:
+            raise ValueError(f"x must be a number in [0, 1], got {x!r}")
+        if not _is_number(y) or not 0.0 <= float(y) <= 1.0:
+            raise ValueError(f"y must be a number in [0, 1], got {y!r}")
         if self.selector is None:
             left, top = 0.0, 0.0
             width, height = self.viewport
@@ -850,12 +951,18 @@ class BrowserGameEnv:
                     f"selector {self.selector!r} did not match a visible element"
                 )
             left, top, width, height = box
-        x = int(round(left + float(click.x) * width))
-        y = int(round(top + float(click.y) * height))
+        px = int(round(left + float(x) * width))
+        py = int(round(top + float(y) * height))
         return (
-            max(0, min(x, self.viewport[0] - 1)),
-            max(0, min(y, self.viewport[1] - 1)),
+            max(0, min(px, self.viewport[0] - 1)),
+            max(0, min(py, self.viewport[1] - 1)),
         )
+
+    def resolve_click(self, click: Click) -> tuple[int, int]:
+        """Map normalized coordinates to pixels inside the play area."""
+        if not isinstance(click, Click):
+            raise ValueError(f"expected a Click, got {type(click)}")
+        return self.resolve_point(click.x, click.y)
 
     def _box_centre(self, box: tuple[float, float, float, float]) -> tuple[int, int]:
         left, top, width, height = box
@@ -874,6 +981,24 @@ class BrowserGameEnv:
                 driver.click(x, y, click.button)
                 if click.delay_ms:
                     driver.wait(click.delay_ms)
+            if action.settle_ms:
+                driver.wait(action.settle_ms)
+            return
+        if isinstance(action, MouseDrag):
+            start = self.resolve_point(action.start_x, action.start_y)
+            end = self.resolve_point(action.end_x, action.end_y)
+            driver.mouse_down(*start, button=action.button)
+            try:
+                if action.hold_ms:
+                    driver.wait(action.hold_ms)
+                driver.mouse_move(*end, steps=action.steps)
+            finally:
+                driver.mouse_up(action.button)
+            return
+        if isinstance(action, ScrollAction):
+            if action.x is not None:
+                driver.mouse_move(*self.resolve_point(action.x, action.y))
+            driver.wheel(action.dx, action.dy)
             if action.settle_ms:
                 driver.wait(action.settle_ms)
             return

@@ -23,7 +23,16 @@ class TerminalStateError(RuntimeError):
 
 
 class MoveModelError(RuntimeError):
-    """A move model failed in a way the planner may recover from."""
+    """A move model failed in a way the planner may recover from.
+
+    ``reason`` is a short machine-readable category (``timeout``,
+    ``HTTP 429``, ``empty-length``, ``parse-fail``, ...) that the planner
+    copies into its trace so a fallback is never silent.
+    """
+
+    def __init__(self, message: str = "", reason: str = "model-error"):
+        super().__init__(message)
+        self.reason = str(reason) or "model-error"
 
 
 @dataclass(frozen=True)
@@ -62,6 +71,7 @@ class PlanTrace:
     token: str
     model_calls: int = 0
     rejected: tuple[str, ...] = ()
+    fallback_reason: str | None = None  # why the model path gave up, when source == "fallback"
 
 
 class SlowPlannerAgent:
@@ -101,10 +111,12 @@ class SlowPlannerAgent:
         self.seed = seed
         self._rng = random.Random(seed)
         self.last_trace: PlanTrace | None = None
+        self.last_model_reason: str | None = None
 
     def reset(self) -> None:
         self._rng = random.Random(self.seed)
         self.last_trace = None
+        self.last_model_reason = None
 
     def _accept(self, context: PlanContext, token: str) -> bool:
         if token not in context.candidates:
@@ -120,6 +132,7 @@ class SlowPlannerAgent:
 
         rejected: list[str] = []
         model_calls = 0
+        self.last_model_reason = None
         if self._model is not None:
             for attempt in range(self.max_retries + 1):
                 model_calls += 1
@@ -129,9 +142,12 @@ class SlowPlannerAgent:
                         proposal = propose_context(context, attempt)
                     else:
                         proposal = self._model.propose(context.prompt, context.candidates, attempt)
-                except MoveModelError:
+                except MoveModelError as exc:
+                    self.last_model_reason = getattr(exc, "reason", "model-error")
                     proposal = None
                 if proposal is None:
+                    if self.last_model_reason is None:
+                        self.last_model_reason = "no-proposal"
                     continue
                 token = str(proposal).strip()
                 if self._accept(context, token):
@@ -149,5 +165,8 @@ class SlowPlannerAgent:
         token = self._fallback(context, self._rng)
         if token not in context.candidates:
             raise ValueError(f"fallback proposed {token!r}, which is not a candidate")
-        self.last_trace = PlanTrace("fallback", token, model_calls, tuple(rejected))
+        reason = self.last_model_reason or ("no-model" if self._model is None else "no-proposal")
+        self.last_trace = PlanTrace(
+            "fallback", token, model_calls, tuple(rejected), fallback_reason=reason
+        )
         return self._encoder(obs, token)

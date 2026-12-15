@@ -22,11 +22,9 @@ import argparse
 import base64
 import json
 import math
-import os
 import random
 import re
 import sys
-import urllib.error
 import urllib.request
 from collections import deque
 from collections.abc import Mapping, Sequence
@@ -46,7 +44,14 @@ from environment.browser_env import (
     encode_png,
 )
 
-from .chess_planner import OpenAICompatibleMoveModel
+from .chess_planner import (
+    DEFAULT_TIMEOUT_S,
+    OpenAICompatibleMoveModel,
+    post_chat_completion,
+    resolve_api_base,
+    resolve_api_key,
+    resolve_model_name,
+)
 from .slow_planner import MoveModelError, PlanContext, SlowPlannerAgent
 
 WEB_KEYS = ("ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Space", "Escape")
@@ -150,6 +155,26 @@ def dom_key(dom_state: Any) -> str | None:
         return None
     filtered = {key: value for key, value in dom_state.items() if key not in VOLATILE_DOM_KEYS}
     return json.dumps(filtered, sort_keys=True, separators=(",", ":"), default=repr)
+
+
+def crop_frame(frame: Any, bbox: Sequence[float] | None) -> Any:
+    """Clamp a pixel-space ``(left, top, width, height)`` crop to a frame."""
+    if frame is None or bbox is None:
+        return frame
+    if len(bbox) != 4 or not all(_is_number(value) for value in bbox):
+        raise ValueError(f"bbox must be four numbers, got {bbox!r}")
+    left, top, width, height = (float(value) for value in bbox)
+    if width <= 0 or height <= 0:
+        raise ValueError(f"bbox needs a positive area, got {bbox!r}")
+    array = np.asarray(frame)
+    if array.ndim not in (2, 3):
+        raise ValueError(f"frame must be 2-D or 3-D, got shape {array.shape}")
+    frame_height, frame_width = array.shape[:2]
+    x0 = max(0, min(int(round(left)), frame_width - 1))
+    y0 = max(0, min(int(round(top)), frame_height - 1))
+    x1 = max(x0 + 1, min(x0 + int(round(width)), frame_width))
+    y1 = max(y0 + 1, min(y0 + int(round(height)), frame_height))
+    return array[y0:y1, x0:x1]
 
 
 def frame_digest(frame: Any, stride: int = 4) -> np.ndarray | None:
@@ -404,7 +429,11 @@ class TurnMemory:
     """
 
     def __init__(
-        self, history_size: int = 6, stride: int = 4, frame_threshold: float = 1.5
+        self,
+        history_size: int = 6,
+        stride: int = 4,
+        frame_threshold: float = 1.5,
+        frame_bbox: Sequence[float] | None = None,
     ) -> None:
         if isinstance(history_size, bool) or not isinstance(history_size, int) or history_size < 1:
             raise ValueError(f"history_size must be a positive int, got {history_size!r}")
@@ -416,9 +445,24 @@ class TurnMemory:
             raise ValueError(
                 f"frame_threshold must be a finite non-negative number, got {frame_threshold!r}"
             )
+        if frame_bbox is not None:
+            if (
+                isinstance(frame_bbox, (str, bytes))
+                or not isinstance(frame_bbox, Sequence)
+                or len(frame_bbox) != 4
+                or not all(_is_number(value) for value in frame_bbox)
+            ):
+                raise ValueError(
+                    f"frame_bbox must be (left, top, width, height) numbers or None, "
+                    f"got {frame_bbox!r}"
+                )
+            frame_bbox = tuple(float(value) for value in frame_bbox)
+            if frame_bbox[2] <= 0 or frame_bbox[3] <= 0:
+                raise ValueError(f"frame_bbox needs a positive area, got {frame_bbox!r}")
         self.history_size = history_size
         self.stride = stride
         self.frame_threshold = float(frame_threshold)
+        self.frame_bbox = frame_bbox
         self._history: deque[TurnRecord] = deque(maxlen=history_size)
         self._blocked: set[str] = set()
         self._step = 0
@@ -441,7 +485,9 @@ class TurnMemory:
         """Take the change-detection baseline (DOM key, frame digest, HUD) from ``obs``."""
         dom_state, frame = _observation_parts(obs)
         self._baseline_dom_key = dom_key(dom_state)
-        self._baseline_frame_digest = frame_digest(frame, stride=self.stride)
+        self._baseline_frame_digest = frame_digest(
+            crop_frame(frame, self.frame_bbox), stride=self.stride
+        )
         self._baseline_hud = hud_numbers(dom_state)
 
     def record(self, action_token: str, obs: Any) -> TurnRecord:
@@ -450,7 +496,7 @@ class TurnMemory:
             raise ValueError(f"action_token must be a non-empty string, got {action_token!r}")
         dom_state, frame = _observation_parts(obs)
         after_dom_key = dom_key(dom_state)
-        after_frame_digest = frame_digest(frame, stride=self.stride)
+        after_frame_digest = frame_digest(crop_frame(frame, self.frame_bbox), stride=self.stride)
         after_hud = hud_numbers(dom_state)
         dom_changed = self._baseline_dom_key != after_dom_key
         frame_result = frame_changed(
@@ -1049,7 +1095,17 @@ class MultimodalMoveModel(OpenAICompatibleMoveModel):
 
     def propose(self, prompt: str, candidates: tuple[str, ...], attempt: int) -> str | None:
         content = self._chat(prompt + _retry_suffix(attempt))
-        return parse_model_reply(content, candidates)
+        if not content.strip():
+            raise MoveModelError("model returned empty content", reason="empty-length")
+        token = parse_model_reply(content, candidates)
+        if token is None:
+            raise MoveModelError("model reply had no candidate token", reason="parse-fail")
+        return token
+
+    def describe_controls(self, prompt: str, frame: np.ndarray | None = None) -> str:
+        """Free-form probe for onboarding (control family, playfield hints)."""
+        image_data_url = frame_to_data_url(frame) if frame is not None else None
+        return self._chat(prompt, image_data_url)
 
     def propose_context(self, context: PlanContext, attempt: int) -> str | None:
         image_data_url = None
@@ -1067,7 +1123,12 @@ class MultimodalMoveModel(OpenAICompatibleMoveModel):
                 "\nNever choose a blocked or forbidden action."
             )
         content = self._chat(prompt_text + _retry_suffix(attempt), image_data_url)
-        return parse_model_reply(content, context.candidates, blocked=blocked)
+        if not content.strip():
+            raise MoveModelError("model returned empty content", reason="empty-length")
+        token = parse_model_reply(content, context.candidates, blocked=blocked)
+        if token is None:
+            raise MoveModelError("model reply had no candidate token", reason="parse-fail")
+        return token
 
     def _chat(self, prompt: str, image_data_url: str | None = None) -> str:
         url = self.api_base.rstrip("/") + "/chat/completions"
@@ -1095,11 +1156,7 @@ class MultimodalMoveModel(OpenAICompatibleMoveModel):
             headers=headers,
             method="POST",
         )
-        try:
-            with urllib.request.urlopen(request, timeout=self.timeout_s) as response:
-                payload: Any = json.loads(response.read().decode("utf-8"))
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
-            raise MoveModelError(f"model request failed: {exc}") from exc
+        payload: Any = post_chat_completion(request, self.timeout_s)
         try:
             content = payload["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:
@@ -1184,7 +1241,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--api-base", default=None, help="OpenAI-compatible base URL")
     parser.add_argument("--model", default=None, help="chat model name")
     parser.add_argument("--api-key", default=None, help="API key (or use an env var)")
-    parser.add_argument("--timeout", type=float, default=30.0, help="model request timeout (s)")
+    parser.add_argument(
+        "--timeout", type=float, default=DEFAULT_TIMEOUT_S, help="model request timeout (s)"
+    )
     parser.add_argument(
         "--image",
         action="store_true",
@@ -1210,9 +1269,9 @@ def _page_excerpt(obs: Observation) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    api_base = args.api_base or os.environ.get("UGA_API_BASE") or os.environ.get("OPENAI_BASE_URL")
-    model_name = args.model or os.environ.get("UGA_MODEL") or os.environ.get("OPENAI_MODEL")
-    api_key = args.api_key or os.environ.get("UGA_API_KEY") or os.environ.get("OPENAI_API_KEY")
+    api_base = resolve_api_base(args.api_base)
+    model_name = resolve_model_name(args.model)
+    api_key = resolve_api_key(args.api_key, api_base)
 
     try:
         multimodal_model = build_multimodal_model(
