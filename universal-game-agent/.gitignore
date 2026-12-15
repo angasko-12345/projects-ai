@@ -12,9 +12,8 @@ checkpoints/**/*.pkl
 experiments/*/
 !experiments/.gitkeep
 logs/*.log
-# Behavioral-cloning demos and caches (regenerate locally; checkpoints/** covers .pt)
-data/bc_demos/
-data/bc_cache/
+# Demos, teacher frames and caches (regenerate locally)
+data/
 # OS / editors
 .DS_Store
 Thumbs.db

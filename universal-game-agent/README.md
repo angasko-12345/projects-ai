@@ -221,6 +221,36 @@ with `torch.load(..., weights_only=True)`, reads only `Observation.frame`, keeps
 a 4-frame grayscale stack, and returns `KeyAction`s with CPU inference well
 under the 20 ms budget.
 
+### Tetris teacher distillation and PPO
+
+`training/tetris_teacher.py` mirrors the page in Python (exact canvas renderer,
+Dellacherie placement search) and writes complete, contiguous teacher episodes:
+
+```bat
+python -m training.tetris_teacher --episodes 40 --out data/bc_teacher
+```
+
+`data/` is gitignored. Train the distilled policy with the normal BC command,
+capping each class at the stacked-sample level:
+
+```bat
+python -m training.bc_policy --data data/bc_teacher --per-class 3000 --noop-ratio 1.0 --epochs 25 --out checkpoints/bc/teacher.pt
+```
+
+DAgger optionally relabels states visited by a checkpoint (teacher takeover keeps
+rollouts close to the expert):
+
+```bat
+python -m training.tetris_teacher --episodes 0 --dagger-checkpoint checkpoints/bc/teacher.pt --dagger-episodes 20 --dagger-takeover 4 --out data/bc_dagger
+```
+
+`training/tetris_ppo.py` warm-starts PPO from a BC checkpoint with a separate
+critic over the same trunk:
+
+```bat
+python -m training.tetris_ppo --bc-checkpoint checkpoints/bc/teacher.pt --iterations 20 --out checkpoints/bc/teacher_ppo.pt
+```
+
 ## Experiment system (`training/experiment.py`, `experiments/`)
 
 - `python -m training.experiment --config experiments/<name>.yaml` runs

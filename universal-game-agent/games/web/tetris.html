@@ -16,7 +16,7 @@
   main { display: flex; gap: 20px; align-items: flex-start; padding: 20px; margin: auto; flex: none; }
   #board {
     display: block; width: 200px; height: 400px; background: #0a0c11;
-    border: 2px solid #2c3444; border-radius: 4px; image-rendering: pixelated;
+    outline: 2px solid #2c3444; image-rendering: pixelated;
   }
   aside { min-width: 130px; }
   h1 { margin: 0 0 12px; font-size: 18px; letter-spacing: 0.12em; text-transform: uppercase; }
@@ -298,13 +298,9 @@
   function draw() {
     context.fillStyle = "#0a0c11";
     context.fillRect(0, 0, canvas.width, canvas.height);
-    context.strokeStyle = "rgba(255,255,255,0.04)";
-    for (let x = 1; x < COLS; x++) {
-      context.beginPath(); context.moveTo(x * CELL, 0); context.lineTo(x * CELL, canvas.height); context.stroke();
-    }
-    for (let y = 1; y < ROWS; y++) {
-      context.beginPath(); context.moveTo(0, y * CELL); context.lineTo(canvas.width, y * CELL); context.stroke();
-    }
+    context.fillStyle = "rgba(255,255,255,0.04)";
+    for (let x = 1; x < COLS; x++) context.fillRect(x * CELL, 0, 1, canvas.height);
+    for (let y = 1; y < ROWS; y++) context.fillRect(0, y * CELL, canvas.width, 1);
     const colors = [null, ...TYPES.map((type) => PIECES[type].color)];
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
