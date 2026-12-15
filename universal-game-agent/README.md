@@ -251,6 +251,30 @@ critic over the same trunk:
 python -m training.tetris_ppo --bc-checkpoint checkpoints/bc/teacher.pt --iterations 20 --out checkpoints/bc/teacher_ppo.pt
 ```
 
+### External web games (Slice 3B)
+
+`agent/web_game_agent.py` is a generic Tier 1 adapter for real public web
+pages without `window.__uga`. It reads `DEFAULT_DOM_EXTRACTOR` in
+`environment/browser_env.py` (title, URL, visible text, elements, labels,
+canvases, dialogs), with optional focus/dismiss selectors and settle
+timing on `BrowserGameEnv`. Tokens: `click:<i>` (element),
+`click:<x>,<y>` (normalized), `key:<Name>`.
+
+```bat
+python -m agent.web_game_agent --url https://www.2048.org/ --steps 20 --headed
+python -m agent.web_game_agent --url https://www.2048.org/ --steps 20 --image --api-base https://host/v1 --model model-name
+```
+
+The second form uses `MultimodalMoveModel`: an OpenAI-compatible model that
+sends `dom_state` text plus, with `--image`, a base64 PNG `image_url`. The
+key comes from `UGA_API_KEY`/`OPENAI_API_KEY`. The offline
+`HeuristicMoveModel`/`ScriptedMoveModel` need no key.
+
+Tests serve the deterministic offline fixture in
+`games/web/external/2048/` (MIT, provenance in `SOURCE.md`) over local HTTP.
+This is an adaptation/inference proof on external pages, not a PPO learning
+result. Issue #15 stays open for the controlled-game pixel-PPO path.
+
 ## Experiment system (`training/experiment.py`, `experiments/`)
 
 - `python -m training.experiment --config experiments/<name>.yaml` runs

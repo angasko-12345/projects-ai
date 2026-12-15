@@ -19,7 +19,9 @@ Tier 1 planners and Tier 2 pixel policies.
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
+import struct
 import sys
 import time
 import zlib
@@ -86,6 +88,97 @@ class Observation:
             raise ValueError(f"step must be a non-negative int, got {self.step!r}")
         if not _is_number(self.ts_ms) or self.ts_ms < 0:
             raise ValueError(f"ts_ms must be a non-negative number, got {self.ts_ms!r}")
+
+
+# -- default DOM extractor ---------------------------------------------------
+# Self-contained JS for ``page.evaluate``: a capped, JSON-serializable page
+# snapshot with viewport-normalized coordinates.
+DEFAULT_DOM_EXTRACTOR = r"""() => {
+  const collapse = (value, max) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+  const round4 = (value) => Math.round(value * 10000) / 10000;
+  const clamp01 = (value) => Math.min(1, Math.max(0, value));
+  const width = window.innerWidth || 1;
+  const height = window.innerHeight || 1;
+  const normX = (value) => clamp01(round4(value / width));
+  const normY = (value) => clamp01(round4(value / height));
+  const visibleRect = (el) => {
+    const rect = el.getBoundingClientRect();
+    const visible = rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.bottom > 0 && rect.left < width && rect.top < height;
+    return { rect, visible };
+  };
+  const centre = (rect) => ({ x: normX(rect.left + rect.width / 2), y: normY(rect.top + rect.height / 2) });
+  const title = collapse(document.title || '', 200);
+  const url = String(location.href || '').slice(0, 500);
+  const text = collapse(document.body && document.body.innerText ? document.body.innerText : '', 4000);
+  const elements = [];
+  const actionable = 'a[href], button, input, select, textarea, [role="button"], [role="link"], [onclick], canvas';
+  for (const el of document.querySelectorAll(actionable)) {
+    if (elements.length >= 60) break;
+    const { rect, visible } = visibleRect(el);
+    if (!visible) continue;
+    const pos = centre(rect);
+    elements.push({
+      tag: String(el.tagName || '').toLowerCase(),
+      role: el.getAttribute('role') || '',
+      text: collapse(el.getAttribute('aria-label') || el.innerText || el.title || el.value || el.getAttribute('placeholder') || '', 120),
+      id: String(el.id || '').slice(0, 80),
+      x: pos.x,
+      y: pos.y,
+    });
+  }
+  const labels = [];
+  const seenLabels = new Set();
+  for (const el of document.querySelectorAll('*')) {
+    if (labels.length >= 80) break;
+    let own = '';
+    for (const node of el.childNodes) {
+      if (node.nodeType === 3) own += node.textContent || '';
+    }
+    const trimmed = own.trim();
+    if (trimmed.length < 1 || trimmed.length > 60) continue;
+    const { rect, visible } = visibleRect(el);
+    if (!visible) continue;
+    const pos = centre(rect);
+    const labelText = collapse(trimmed, 60);
+    const key = labelText + '|' + pos.x + '|' + pos.y;
+    if (seenLabels.has(key)) continue;
+    seenLabels.add(key);
+    labels.push({ text: labelText, x: pos.x, y: pos.y });
+  }
+  const inputs = [];
+  for (const el of document.querySelectorAll('input, select, textarea')) {
+    if (inputs.length >= 20) break;
+    const { rect, visible } = visibleRect(el);
+    if (!visible) continue;
+    const pos = centre(rect);
+    inputs.push({
+      type: collapse(el.getAttribute('type') || el.type || el.tagName.toLowerCase(), 80),
+      name: String(el.name || '').slice(0, 80),
+      id: String(el.id || '').slice(0, 80),
+      x: pos.x,
+      y: pos.y,
+    });
+  }
+  const canvases = [];
+  for (const el of document.querySelectorAll('canvas')) {
+    if (canvases.length >= 10) break;
+    const { rect, visible } = visibleRect(el);
+    if (!visible) continue;
+    canvases.push([normX(rect.left), normY(rect.top), normX(rect.width), normY(rect.height)]);
+  }
+  const dialogs = [];
+  const dialogSelector = '[role="dialog"], dialog[open], [class*="cookie" i], [id*="cookie" i], [class*="consent" i], [id*="consent" i], [class*="modal" i], [class*="overlay" i]';
+  for (const el of document.querySelectorAll(dialogSelector)) {
+    if (dialogs.length >= 10) break;
+    const { visible } = visibleRect(el);
+    if (!visible) continue;
+    dialogs.push({
+      text: collapse(el.innerText || el.textContent || '', 200),
+      selector: el.id ? '#' + String(el.id) : String(el.tagName || '').toLowerCase(),
+    });
+  }
+  return { title, url, text, elements, labels, inputs, canvases, dialogs };
+}"""
 
 
 # -- actions ---------------------------------------------------------------
@@ -410,6 +503,29 @@ def decode_png(data: bytes) -> np.ndarray:
         return np.asarray(image.convert("RGB"), dtype=np.uint8).copy()
 
 
+def encode_png(frame: np.ndarray) -> bytes:
+    """Encode a uint8 HxWx3 RGB frame as PNG bytes (numpy + zlib only)."""
+    frame = _validate_frame(frame)
+    height, width = frame.shape[:2]
+    rows = np.hstack((np.zeros((height, 1), np.uint8), frame.reshape(height, width * 3)))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + kind
+            + data
+            + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+        )
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return (
+        _PNG_SIGNATURE
+        + chunk(b"IHDR", ihdr)
+        + chunk(b"IDAT", zlib.compress(rows.tobytes()))
+        + chunk(b"IEND", b"")
+    )
+
+
 # -- live driver -----------------------------------------------------------
 class PlaywrightDriver:
     """Live Playwright driver (Chromium, or an installed Edge/Chrome channel)."""
@@ -550,6 +666,11 @@ class BrowserGameEnv:
     Pixel capture and DOM extraction are independent switches. A
     ``dom_extractor`` is a JS expression or a callable receiving the driver;
     the bridge stores whatever it returns as ``Observation.dom_state``.
+
+    ``focus_selector`` (optional) is clicked once in ``reset`` when it does
+    not already hold focus; ``dismiss_selectors`` are clicked away in
+    ``reset``; ``settle_ms`` waits after each ``step`` and
+    ``reset_settle_ms`` waits after navigation in ``reset``.
     """
 
     def __init__(
@@ -561,6 +682,10 @@ class BrowserGameEnv:
         capture_pixels: bool = True,
         capture_dom: bool = False,
         dom_extractor: str | Callable[[BrowserDriver], Any] | None = None,
+        focus_selector: str | None = None,
+        dismiss_selectors: Sequence[str] = (),
+        settle_ms: int = 0,
+        reset_settle_ms: int = 0,
         headless: bool = True,
         channel: str | None = None,
         executable_path: str | None = None,
@@ -582,6 +707,29 @@ class BrowserGameEnv:
             raise ValueError("dom_extractor must be a JS expression string, a callable, or None")
         if not callable(clock):
             raise ValueError("clock must be callable")
+        if focus_selector is not None and (
+            not isinstance(focus_selector, str) or not focus_selector
+        ):
+            raise ValueError(
+                f"focus_selector must be a non-empty string or None, got {focus_selector!r}"
+            )
+        if isinstance(dismiss_selectors, (str, bytes)) or not isinstance(
+            dismiss_selectors, Sequence
+        ):
+            raise ValueError(
+                f"dismiss_selectors must be a sequence of non-empty strings, "
+                f"got {dismiss_selectors!r}"
+            )
+        dismiss_selectors = tuple(dismiss_selectors)
+        for dismiss_selector in dismiss_selectors:
+            if not isinstance(dismiss_selector, str) or not dismiss_selector:
+                raise ValueError(
+                    f"dismiss_selectors must contain non-empty strings, got {dismiss_selector!r}"
+                )
+        if not _is_int(settle_ms) or settle_ms < 0:
+            raise ValueError(f"settle_ms must be a non-negative int, got {settle_ms!r}")
+        if not _is_int(reset_settle_ms) or reset_settle_ms < 0:
+            raise ValueError(f"reset_settle_ms must be a non-negative int, got {reset_settle_ms!r}")
         width, height = viewport
         if width <= 0 or height <= 0:
             raise ValueError(f"viewport must be positive, got {viewport!r}")
@@ -591,6 +739,10 @@ class BrowserGameEnv:
         self.capture_pixels = capture_pixels
         self.capture_dom = capture_dom
         self.dom_extractor = dom_extractor
+        self.focus_selector = focus_selector
+        self.dismiss_selectors = dismiss_selectors
+        self.settle_ms = settle_ms
+        self.reset_settle_ms = reset_settle_ms
         self.headless = headless
         self.channel = channel
         self.executable_path = executable_path
@@ -682,6 +834,15 @@ class BrowserGameEnv:
             max(0, min(y, self.viewport[1] - 1)),
         )
 
+    def _box_centre(self, box: tuple[float, float, float, float]) -> tuple[int, int]:
+        left, top, width, height = box
+        x = int(round(left + width / 2))
+        y = int(round(top + height / 2))
+        return (
+            max(0, min(x, self.viewport[0] - 1)),
+            max(0, min(y, self.viewport[1] - 1)),
+        )
+
     def execute(self, action: Action) -> None:
         driver = self.driver
         if isinstance(action, ClickSequence):
@@ -711,6 +872,8 @@ class BrowserGameEnv:
 
     def step(self, action: Action) -> Observation:
         self.execute(action)
+        if self.settle_ms:
+            self.driver.wait(self.settle_ms)
         self._step += 1
         return self.observe()
 
@@ -731,7 +894,31 @@ class BrowserGameEnv:
 
     def reset(self, *, seed: int | None = None) -> Observation:
         self._step = 0
-        self.driver.goto(self._url_for_seed(seed))
+        driver = self.driver
+        driver.goto(self._url_for_seed(seed))
+        if self.reset_settle_ms:
+            driver.wait(self.reset_settle_ms)
+        dismissed = False
+        for dismiss_selector in self.dismiss_selectors:
+            box = driver.bounding_box(dismiss_selector)
+            if box is None:
+                continue
+            x, y = self._box_centre(box)
+            driver.click(x, y)
+            dismissed = True
+        if dismissed and self.settle_ms:
+            driver.wait(self.settle_ms)
+        if self.focus_selector is not None:
+            expression = (
+                f"(() => {{ const target = document.querySelector({json.dumps(self.focus_selector)}); "
+                "return !target || document.activeElement === document.body "
+                "|| !target.contains(document.activeElement); })()"
+            )
+            if driver.evaluate(expression):
+                box = driver.bounding_box(self.focus_selector)
+                if box is not None:
+                    x, y = self._box_centre(box)
+                    driver.click(x, y)
         return self.observe()
 
     def close(self) -> None:
