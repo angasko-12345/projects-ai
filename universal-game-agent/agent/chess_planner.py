@@ -19,6 +19,7 @@ import os
 import random
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -41,6 +42,81 @@ _SYSTEM_PROMPT = (
     "You are a chess move selector. Reply with exactly one legal UCI move from the "
     "provided list and nothing else."
 )
+DEFAULT_TIMEOUT_S = 60.0
+MAX_HTTP_RETRIES = 2
+MAX_RETRY_DELAY_S = 10.0
+
+
+def _retry_delay_seconds(headers: Any, attempt: int) -> float:
+    """Bounded backoff for one retryable HTTP failure."""
+    value = headers.get("Retry-After") if headers is not None else None
+    if value:
+        try:
+            delay = float(value)
+        except (TypeError, ValueError):
+            delay = 0.0
+        if delay > 0:
+            return min(delay, MAX_RETRY_DELAY_S)
+    return min(float(attempt + 1), MAX_RETRY_DELAY_S)
+
+
+def post_chat_completion(request: urllib.request.Request, timeout_s: float) -> Any:
+    """POST a chat request, retrying HTTP 429 with bounded backoff.
+
+    ``HTTPError`` is a ``URLError`` subclass, so it is handled first; the
+    final 429 raises ``MoveModelError(reason="HTTP 429")``. Timeouts and
+    transport failures carry their own reason.
+    """
+    attempt = 0
+    while True:
+        try:
+            with urllib.request.urlopen(request, timeout=timeout_s) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429 and attempt < MAX_HTTP_RETRIES:
+                time.sleep(_retry_delay_seconds(exc.headers, attempt))
+                attempt += 1
+                continue
+            reason = "HTTP 429" if exc.code == 429 else f"HTTP {exc.code}"
+            raise MoveModelError(f"model request failed: HTTP {exc.code}", reason=reason) from exc
+        except TimeoutError as exc:
+            raise MoveModelError("model request timed out", reason="timeout") from exc
+        except urllib.error.URLError as exc:
+            reason = "timeout" if isinstance(exc.reason, TimeoutError) else "transport-error"
+            raise MoveModelError(f"model request failed: {exc}", reason=reason) from exc
+        except (OSError, ValueError) as exc:
+            raise MoveModelError(f"model request failed: {exc}", reason="transport-error") from exc
+
+
+def resolve_api_base(cli_value: str | None = None) -> str | None:
+    """CLI value, then the documented environment variables."""
+    return cli_value or os.environ.get("UGA_API_BASE") or os.environ.get("OPENAI_BASE_URL")
+
+
+def resolve_model_name(cli_value: str | None = None) -> str | None:
+    """CLI value, then the documented environment variables."""
+    return cli_value or os.environ.get("UGA_MODEL") or os.environ.get("OPENAI_MODEL")
+
+
+def resolve_api_key(cli_value: str | None = None, api_base: str | None = None) -> str | None:
+    """CLI key first, then generic keys, then Gemini keys for Google's host.
+
+    ``UGA_LLM_API_KEY`` is the preferred name; ``UGA_API_KEY`` stays as the
+    legacy alias. ``GEMINI_API_KEY``/``GOOGLE_API_KEY`` are read only when
+    the API base actually targets ``generativelanguage.googleapis.com``.
+    """
+    key = (
+        cli_value
+        or os.environ.get("UGA_LLM_API_KEY")
+        or os.environ.get("UGA_API_KEY")
+        or os.environ.get("OPENAI_API_KEY")
+    )
+    if key:
+        return key
+    host = (urlsplit(api_base).hostname or "").lower() if api_base else ""
+    if host == "generativelanguage.googleapis.com":
+        return os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    return None
 
 
 def _board_text(board: dict[str, str]) -> str:
@@ -137,7 +213,7 @@ class OpenAICompatibleMoveModel:
     api_base: str
     model: str
     api_key: str | None = None
-    timeout_s: float = 30.0
+    timeout_s: float = DEFAULT_TIMEOUT_S
     temperature: float = 0.0
 
     def __post_init__(self) -> None:
@@ -158,7 +234,12 @@ class OpenAICompatibleMoveModel:
             )
         )
         content = self._chat(prompt + retry)
-        return extract_uci(content, candidates)
+        if not content.strip():
+            raise MoveModelError("model returned empty content", reason="empty-length")
+        token = extract_uci(content, candidates)
+        if token is None:
+            raise MoveModelError("model reply had no legal UCI move", reason="parse-fail")
+        return token
 
     def _chat(self, prompt: str) -> str:
         url = self.api_base.rstrip("/") + "/chat/completions"
@@ -179,11 +260,7 @@ class OpenAICompatibleMoveModel:
             headers=headers,
             method="POST",
         )
-        try:
-            with urllib.request.urlopen(request, timeout=self.timeout_s) as response:
-                payload: Any = json.loads(response.read().decode("utf-8"))
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
-            raise MoveModelError(f"model request failed: {exc}") from exc
+        payload: Any = post_chat_completion(request, self.timeout_s)
         try:
             content = payload["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:
@@ -240,15 +317,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--api-base", default=None, help="OpenAI-compatible base URL")
     parser.add_argument("--model", default=None, help="chat model name")
     parser.add_argument("--api-key", default=None, help="API key (or use an env var)")
-    parser.add_argument("--timeout", type=float, default=30.0, help="model request timeout (s)")
+    parser.add_argument(
+        "--timeout", type=float, default=DEFAULT_TIMEOUT_S, help="model request timeout (s)"
+    )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    api_base = args.api_base or os.environ.get("UGA_API_BASE") or os.environ.get("OPENAI_BASE_URL")
-    model_name = args.model or os.environ.get("UGA_MODEL") or os.environ.get("OPENAI_MODEL")
-    api_key = args.api_key or os.environ.get("UGA_API_KEY") or os.environ.get("OPENAI_API_KEY")
+    api_base = resolve_api_base(args.api_base)
+    model_name = resolve_model_name(args.model)
+    api_key = resolve_api_key(args.api_key, api_base)
 
     try:
         model = build_move_model(api_base, model_name, api_key, args.timeout)
