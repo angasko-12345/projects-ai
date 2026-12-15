@@ -26,6 +26,7 @@ if torch is not None:
         TetrisRollout,
         evaluate_actor,
         load_bc_actor,
+        ppo_loss,
         train_ppo,
     )
 
@@ -104,6 +105,72 @@ class TestPPO(unittest.TestCase):
             PPOConfig(iterations=0)
         with self.assertRaises(ValueError):
             PPOConfig(clip_range=1.5)
+        with self.assertRaises(ValueError):
+            PPOConfig(eval_at=(-1,))
+        with self.assertRaises(ValueError):
+            PPOConfig(critic_warmup_updates=-1)
+
+    def test_critic_warmup_excludes_policy_and_entropy(self):
+        policy_loss = torch.tensor(2.0)
+        value_loss = torch.tensor(3.0)
+        entropy = torch.tensor(1.0)
+        warm = ppo_loss(
+            policy_loss,
+            value_loss,
+            entropy,
+            warmup=True,
+            value_coef=0.5,
+            entropy_coef=0.1,
+        )
+        self.assertAlmostEqual(float(warm), 1.5)
+        full = ppo_loss(
+            policy_loss,
+            value_loss,
+            entropy,
+            warmup=False,
+            value_coef=0.5,
+            entropy_coef=0.1,
+        )
+        self.assertAlmostEqual(float(full), 2.0 + 1.5 - 0.1, places=5)
+
+    def test_eval_schedule_records_start_mid_final(self):
+        config = PPOConfig(
+            bc_checkpoint=self.checkpoint,
+            out=self.tmp / "curve.pt",
+            iterations=2,
+            steps=16,
+            epochs=1,
+            minibatch=8,
+            eval_at=(1,),
+            eval_episodes=1,
+            eval_max_actions=5,
+            gravity_every=4,
+            critic_warmup_updates=1,
+            seed=0,
+        )
+        report = train_ppo(config)
+        self.assertEqual([point["iteration"] for point in report["eval_points"]], [0, 1, 2])
+        self.assertIn("lines", report["eval_points"][-1])
+        self.assertTrue(report["history"][0]["warmup"])
+        self.assertFalse(report["history"][1]["warmup"])
+        self.assertEqual(report["seed"], 0)
+
+    def test_two_thousand_step_smoke_training(self):
+        config = PPOConfig(
+            bc_checkpoint=self.checkpoint,
+            out=self.tmp / "smoke2k.pt",
+            iterations=4,
+            steps=512,
+            epochs=1,
+            minibatch=256,
+            eval_episodes=1,
+            eval_max_actions=5,
+            gravity_every=4,
+            seed=1,
+        )
+        report = train_ppo(config)
+        self.assertEqual(report["history"][-1]["iteration"] * config.steps, 2048)
+        self.assertTrue(Path(report["checkpoint"]).is_file())
 
 
 if __name__ == "__main__":

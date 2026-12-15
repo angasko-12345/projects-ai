@@ -54,6 +54,10 @@ __all__ = [
     "ACTION_NAMES",
     "tetris_key_action",
     "tetris_action_index",
+    "BreakoutBrowserEnv",
+    "BreakoutState",
+    "breakout_key_action",
+    "breakout_action_index",
     "HumanRecorder",
     "RecordedStep",
     "Episode",
@@ -85,6 +89,12 @@ _BROWSER_TETRIS = {
     "ACTION_NAMES",
     "tetris_key_action",
     "tetris_action_index",
+}
+_BROWSER_BREAKOUT = {
+    "BreakoutBrowserEnv",
+    "BreakoutState",
+    "breakout_key_action",
+    "breakout_action_index",
 }
 _RECORDER = {"HumanRecorder", "RecordedStep", "Episode", "save_episode", "load_episodes"}
 _REWARD = {
@@ -138,6 +148,10 @@ def __getattr__(name: str):
         from . import browser_tetris
 
         return getattr(browser_tetris, name)
+    if name in _BROWSER_BREAKOUT:
+        from . import browser_breakout
+
+        return getattr(browser_breakout, name)
     if name in _RECORDER:
         from . import human_recorder
 

@@ -6,9 +6,11 @@ __pycache__/
 .venv/
 venv/
 # Checkpoints / experiment output (kept as empty dirs via .gitkeep); ** also covers nested run dirs
-checkpoints/**/*.pt
-checkpoints/**/*.zip
-checkpoints/**/*.pkl
+# Whole tree ignored except the tracked placeholder and README: pilot results,
+# reports and telemetry inside a run directory are local artifacts.
+checkpoints/**
+!checkpoints/.gitkeep
+!checkpoints/README.md
 experiments/*/
 !experiments/.gitkeep
 logs/*.log
