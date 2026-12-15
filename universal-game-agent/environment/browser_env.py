@@ -101,15 +101,38 @@ DEFAULT_DOM_EXTRACTOR = r"""() => {
   const height = window.innerHeight || 1;
   const normX = (value) => clamp01(round4(value / width));
   const normY = (value) => clamp01(round4(value / height));
+  const shown = (el) => {
+    const hasCheck = typeof el.checkVisibility === 'function';
+    if (hasCheck && !el.checkVisibility({ checkVisibilityCSS: true })) return false;
+    for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+      const style = window.getComputedStyle(node);
+      if (style.opacity === '0') return false;
+      if (!hasCheck && (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse')) return false;
+    }
+    return true;
+  };
   const visibleRect = (el) => {
     const rect = el.getBoundingClientRect();
-    const visible = rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.bottom > 0 && rect.left < width && rect.top < height;
-    return { rect, visible };
+    const inView = rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.bottom > 0 && rect.left < width && rect.top < height;
+    return { rect, visible: shown(el) && inView };
   };
   const centre = (rect) => ({ x: normX(rect.left + rect.width / 2), y: normY(rect.top + rect.height / 2) });
   const title = collapse(document.title || '', 200);
   const url = String(location.href || '').slice(0, 500);
-  const text = collapse(document.body && document.body.innerText ? document.body.innerText : '', 4000);
+  const visibleText = () => {
+    const parts = [];
+    let total = 0;
+    const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node && total < 4000; node = walker.nextNode()) {
+      const value = (node.textContent || '').trim();
+      const parent = node.parentElement;
+      if (!value || !parent || !shown(parent)) continue;
+      parts.push(value);
+      total += value.length + 1;
+    }
+    return parts.join(' ');
+  };
+  const text = collapse(visibleText(), 4000);
   const elements = [];
   const actionable = 'a[href], button, input, select, textarea, [role="button"], [role="link"], [onclick], canvas';
   for (const el of document.querySelectorAll(actionable)) {

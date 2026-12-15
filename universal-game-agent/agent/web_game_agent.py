@@ -28,6 +28,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
+from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -63,9 +64,28 @@ _CLICK_COORD_RE = re.compile(
 )
 _COORD_RE = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)")
 _WEB_SYSTEM_PROMPT = (
-    "You are a web-game action selector. Reply with exactly one action token "
-    "from the provided list and nothing else."
+    "You are a web-game action selector using the visual screenshot and DOM "
+    "structure. Reason briefly about the visible state, then reply with exactly "
+    "one token wrapped as <action>token</action>. Never choose a blocked or "
+    "forbidden action."
 )
+
+VOLATILE_DOM_KEYS = frozenset({"step", "ts_ms"})
+TERMINAL_RE = re.compile(r"\b(game over|try again|you win|you lost|play again|solved|win!)\b", re.I)
+_HUD_PAIR_RE = re.compile(
+    r"(?P<name>[A-Za-z][A-Za-z _-]{0,24})\s*[:=]\s*(?P<value>-?\d+(?:\.\d+)?)"
+)
+_HUD_LABEL_RE = re.compile(r"[A-Za-z][A-Za-z _-]{0,19}")
+_HUD_NUMBER_RE = re.compile(r"-?\d+(?:\.\d+)?")
+_DEMOTED_CLICK_RE = re.compile(
+    r"\b(?:new game|restart|undo|redo|solve|instructions|back)\b", re.IGNORECASE
+)
+_TERMINAL_RESTART_RE = re.compile(r"\b(?:new game|restart|play again|try again)\b", re.IGNORECASE)
+_ACTION_TAG_RE = re.compile(r"<action>\s*(.*?)\s*</action>", re.IGNORECASE | re.DOTALL)
+_ACTION_LINE_RE = re.compile(
+    r"^\s*(?:action|move|token|choice)\s*:\s*(.+?)\s*$", re.IGNORECASE | re.MULTILINE
+)
+_BLOCKED_SENTINEL = object()
 
 
 def _is_number(value: Any) -> bool:
@@ -120,6 +140,368 @@ def candidate_tokens(
     return tuple(tokens)
 
 
+def dom_key(dom_state: Any) -> str | None:
+    """Canonical key for a DOM snapshot, excluding volatile top-level fields.
+
+    Returns a compact ``json.dumps`` string with sorted keys and the
+    ``VOLATILE_DOM_KEYS`` removed, or ``None`` for a non-mapping ``dom_state``.
+    """
+    if not isinstance(dom_state, Mapping):
+        return None
+    filtered = {key: value for key, value in dom_state.items() if key not in VOLATILE_DOM_KEYS}
+    return json.dumps(filtered, sort_keys=True, separators=(",", ":"), default=repr)
+
+
+def frame_digest(frame: Any, stride: int = 4) -> np.ndarray | None:
+    """Strided grayscale float sample of ``frame``; ``None`` when frame is ``None``."""
+    if isinstance(stride, bool) or not isinstance(stride, int) or stride < 1:
+        raise ValueError(f"stride must be a positive int, got {stride!r}")
+    if frame is None:
+        return None
+    array = np.asarray(frame)
+    if array.ndim not in (2, 3):
+        raise ValueError(f"frame must be 2-D or 3-D, got shape {array.shape}")
+    sampled = array[::stride, ::stride]
+    if sampled.ndim == 3:
+        return np.asarray(sampled.mean(axis=2), dtype=float)
+    return np.asarray(sampled, dtype=float)
+
+
+def frame_changed(before: Any, after: Any, threshold: float = 1.5) -> bool | None:
+    """Whether two frame digests differ by at least ``threshold`` on average.
+
+    Returns ``None`` when either digest is ``None`` and ``True`` when the
+    digest shapes differ.
+    """
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
+        raise ValueError(f"threshold must be a number, got {threshold!r}")
+    if not math.isfinite(float(threshold)) or float(threshold) < 0:
+        raise ValueError(f"threshold must be a finite non-negative number, got {threshold!r}")
+    if before is None or after is None:
+        return None
+    before_array = np.asarray(before, dtype=float)
+    after_array = np.asarray(after, dtype=float)
+    if before_array.shape != after_array.shape:
+        return True
+    if before_array.size == 0:
+        return False
+    return bool(np.mean(np.abs(after_array - before_array)) >= float(threshold))
+
+
+def _positioned_texts(dom_state: Mapping[str, Any]) -> list[tuple[str, float, float]]:
+    """``(text, x, y)`` triples for labels and elements carrying numeric centres."""
+    positioned: list[tuple[str, float, float]] = []
+    for source_key in ("labels", "elements"):
+        source = dom_state.get(source_key)
+        if isinstance(source, (str, bytes)) or not isinstance(source, Sequence):
+            continue
+        for entry in source:
+            if not isinstance(entry, Mapping):
+                continue
+            text = entry.get("text")
+            if text is None:
+                text_string = ""
+            elif isinstance(text, str):
+                text_string = text
+            else:
+                text_string = str(text)
+            x, y = entry.get("x"), entry.get("y")
+            if not _is_number(x) or not _is_number(y):
+                continue
+            if not (math.isfinite(float(x)) and math.isfinite(float(y))):
+                continue
+            positioned.append((text_string, float(x), float(y)))
+    return positioned
+
+
+def hud_numbers(dom_state: Any) -> dict[str, float]:
+    """Named counters only from a DOM snapshot; raw board-tile numbers excluded.
+
+    Two generic sources are recognised, capped at 12 keys: ``name: number`` /
+    ``name = number`` pairs in the visible text, and a short alphabetic label
+    paired with a numeric label whose centre is within ~0.08 normalized
+    distance (labels that also name a button or link are chrome and skipped).
+    A bare number with no named label never becomes a key.
+    """
+    numbers: dict[str, float] = {}
+    if not isinstance(dom_state, Mapping):
+        return numbers
+
+    text = dom_state.get("text")
+    if isinstance(text, str):
+        for match in _HUD_PAIR_RE.finditer(text):
+            key = match.group("name").strip().lower()
+            if not key or key in numbers or len(numbers) >= 12:
+                continue
+            numbers[key] = float(match.group("value"))
+
+    positioned = _positioned_texts(dom_state)
+    numeric_labels = [
+        (float(item_text.strip()), x, y)
+        for item_text, x, y in positioned
+        if _HUD_NUMBER_RE.fullmatch(item_text.strip())
+    ]
+    element_texts = {
+        str(entry.get("text") or "").strip().lower()
+        for entry in (dom_state.get("elements") or ())
+        if isinstance(entry, Mapping)
+    }
+    for item_text, x, y in positioned:
+        label = item_text.strip().rstrip(":").strip()
+        if not _HUD_LABEL_RE.fullmatch(label):
+            continue
+        key = " ".join(label.split()).lower()
+        if not key or key in numbers or len(numbers) >= 12:
+            continue
+        if key in element_texts:
+            continue  # buttons and links are chrome, not HUD names
+        best_value: float | None = None
+        best_distance = math.inf
+        for value, numeric_x, numeric_y in numeric_labels:
+            distance = math.hypot(numeric_x - x, numeric_y - y)
+            if distance <= 0.08 + 1e-9 and distance < best_distance:
+                best_value = value
+                best_distance = distance
+        if best_value is not None:
+            numbers[key] = best_value
+    return numbers
+
+
+def hud_deltas(before: Any, after: Any) -> dict[str, float]:
+    """Changed counters present in both mappings, capped at 12 keys."""
+    if not isinstance(before, Mapping) or not isinstance(after, Mapping):
+        return {}
+    deltas: dict[str, float] = {}
+    for key, before_value in before.items():
+        if key not in after:
+            continue
+        if not _is_number(before_value) or not _is_number(after[key]):
+            continue
+        delta = float(after[key]) - float(before_value)
+        if delta != 0.0:
+            deltas[str(key)] = delta
+            if len(deltas) >= 12:
+                break
+    return deltas
+
+
+def spatial_summary(
+    dom_state: Any, rows: int = 3, cols: int = 3
+) -> dict[tuple[int, int], dict[str, Any]]:
+    """Bucket label/element centres into a ``rows`` x ``cols`` spatial grid.
+
+    Keys are ``(row, col)`` cells; each non-empty cell maps to
+    ``{"row", "col", "count", "texts"}`` with at most 3 texts of 40 chars.
+    """
+    if isinstance(rows, bool) or not isinstance(rows, int) or rows < 1:
+        raise ValueError(f"rows must be a positive int, got {rows!r}")
+    if isinstance(cols, bool) or not isinstance(cols, int) or cols < 1:
+        raise ValueError(f"cols must be a positive int, got {cols!r}")
+    cells: dict[tuple[int, int], dict[str, Any]] = {}
+    if not isinstance(dom_state, Mapping):
+        return cells
+    for item_text, x, y in _positioned_texts(dom_state):
+        col = min(cols - 1, max(0, int(x * cols)))
+        row = min(rows - 1, max(0, int(y * rows)))
+        cell = cells.get((row, col))
+        if cell is None:
+            cell = {"row": row, "col": col, "count": 0, "texts": []}
+            cells[(row, col)] = cell
+        cell["count"] = int(cell["count"]) + 1
+        display_text = item_text.strip()[:40]
+        if display_text and len(cell["texts"]) < 3:
+            cell["texts"].append(display_text)
+    return cells
+
+
+def terminal_state(dom_state: Any) -> str | None:
+    """Matched terminal phrase in visible text, or ``None``.
+
+    Only the visible ``text``, ``labels[].text`` and ``elements[].text`` are
+    searched, so a persistent toolbar button such as "New Game" alone (which
+    matches no terminal phrase) is not terminal.
+    """
+    if not isinstance(dom_state, Mapping):
+        return None
+    texts: list[str] = []
+    text = dom_state.get("text")
+    if isinstance(text, str):
+        texts.append(text)
+    elif text is not None:
+        texts.append(str(text))
+    for source_key in ("labels", "elements"):
+        source = dom_state.get(source_key)
+        if isinstance(source, (str, bytes)) or not isinstance(source, Sequence):
+            continue
+        for entry in source:
+            if isinstance(entry, Mapping):
+                entry_text = entry.get("text")
+                if isinstance(entry_text, str):
+                    texts.append(entry_text)
+                elif entry_text is not None:
+                    texts.append(str(entry_text))
+            elif isinstance(entry, str):
+                texts.append(entry)
+    for candidate_text in texts:
+        match = TERMINAL_RE.search(candidate_text)
+        if match is not None:
+            return match.group(0)
+    return None
+
+
+def _hud_delta_text(values: Mapping[str, Any]) -> str:
+    """Compact signed rendering of a HUD delta mapping for prompts and logs."""
+    if not values:
+        return "-"
+    parts: list[str] = []
+    for key, value in values.items():
+        if _is_number(value):
+            parts.append(f"{key}={float(value):+g}")
+    return ", ".join(parts) if parts else "-"
+
+
+def _blocked_tokens(blocked: Any) -> frozenset[str]:
+    """Normalise a blocked-token collection (or single token) to stripped strings."""
+    if blocked is None:
+        return frozenset()
+    if isinstance(blocked, str):
+        token = blocked.strip()
+        return frozenset({token}) if token else frozenset()
+    tokens: set[str] = set()
+    try:
+        iterator = iter(blocked)  # type: ignore[arg-type]
+    except TypeError:
+        return frozenset()
+    for token in iterator:
+        if isinstance(token, str) and token.strip():
+            tokens.add(token.strip())
+    return frozenset(tokens)
+
+
+@dataclass
+class TurnRecord:
+    """One executed action and whether the page observably changed."""
+
+    step: int
+    action: str
+    changed: bool
+    hud_deltas: dict[str, float]
+
+
+def _observation_parts(obs: Any) -> tuple[Any, Any]:
+    """``(dom_state, frame)`` from an observation or a bare DOM mapping."""
+    if isinstance(obs, Mapping):
+        return obs, None
+    return getattr(obs, "dom_state", None), getattr(obs, "frame", None)
+
+
+class TurnMemory:
+    """Per-episode memory of no-op actions, bounded history and change baseline.
+
+    ``record`` compares the new observation against the baseline taken by
+    ``observe``/the previous ``record``: an unchanged page blocks the exact
+    action token, while any DOM or frame change clears blocked actions.
+    """
+
+    def __init__(
+        self, history_size: int = 6, stride: int = 4, frame_threshold: float = 1.5
+    ) -> None:
+        if isinstance(history_size, bool) or not isinstance(history_size, int) or history_size < 1:
+            raise ValueError(f"history_size must be a positive int, got {history_size!r}")
+        if isinstance(stride, bool) or not isinstance(stride, int) or stride < 1:
+            raise ValueError(f"stride must be a positive int, got {stride!r}")
+        if isinstance(frame_threshold, bool) or not isinstance(frame_threshold, (int, float)):
+            raise ValueError(f"frame_threshold must be a number, got {frame_threshold!r}")
+        if not math.isfinite(float(frame_threshold)) or float(frame_threshold) < 0:
+            raise ValueError(
+                f"frame_threshold must be a finite non-negative number, got {frame_threshold!r}"
+            )
+        self.history_size = history_size
+        self.stride = stride
+        self.frame_threshold = float(frame_threshold)
+        self._history: deque[TurnRecord] = deque(maxlen=history_size)
+        self._blocked: set[str] = set()
+        self._step = 0
+        self._baseline_dom_key: str | None = None
+        self._baseline_frame_digest: np.ndarray | None = None
+        self._baseline_hud: dict[str, float] = {}
+
+    def reset(self, obs: Any = None) -> None:
+        """Clear history, blocked actions and step; baseline from ``obs`` if given."""
+        self._history.clear()
+        self._blocked.clear()
+        self._step = 0
+        self._baseline_dom_key = None
+        self._baseline_frame_digest = None
+        self._baseline_hud = {}
+        if obs is not None:
+            self.observe(obs)
+
+    def observe(self, obs: Any) -> None:
+        """Take the change-detection baseline (DOM key, frame digest, HUD) from ``obs``."""
+        dom_state, frame = _observation_parts(obs)
+        self._baseline_dom_key = dom_key(dom_state)
+        self._baseline_frame_digest = frame_digest(frame, stride=self.stride)
+        self._baseline_hud = hud_numbers(dom_state)
+
+    def record(self, action_token: str, obs: Any) -> TurnRecord:
+        """Record one executed action against the baseline and advance the baseline."""
+        if not isinstance(action_token, str) or not action_token:
+            raise ValueError(f"action_token must be a non-empty string, got {action_token!r}")
+        dom_state, frame = _observation_parts(obs)
+        after_dom_key = dom_key(dom_state)
+        after_frame_digest = frame_digest(frame, stride=self.stride)
+        after_hud = hud_numbers(dom_state)
+        dom_changed = self._baseline_dom_key != after_dom_key
+        frame_result = frame_changed(
+            self._baseline_frame_digest,
+            after_frame_digest,
+            threshold=self.frame_threshold,
+        )
+        changed = bool(dom_changed or frame_result)
+        deltas = hud_deltas(self._baseline_hud, after_hud)
+        self._step += 1
+        record = TurnRecord(
+            step=self._step, action=action_token, changed=changed, hud_deltas=deltas
+        )
+        if changed:
+            self._blocked.clear()
+        else:
+            self._blocked.add(action_token)
+        self._history.append(record)
+        self._baseline_dom_key = after_dom_key
+        self._baseline_frame_digest = after_frame_digest
+        self._baseline_hud = dict(after_hud)
+        return record
+
+    @property
+    def blocked_actions(self) -> tuple[str, ...]:
+        """Sorted tokens whose last execution left the page unchanged."""
+        return tuple(sorted(self._blocked))
+
+    def filter_candidates(self, candidates: Any) -> tuple[str, ...]:
+        """Drop blocked tokens; if blocking would empty the list, clear and keep all."""
+        original = tuple(candidates) if candidates is not None else ()
+        blocked = set(self._blocked)
+        filtered = tuple(token for token in original if token not in blocked)
+        if filtered or not original:
+            return filtered
+        self._blocked.clear()
+        return original
+
+    def history_records(self) -> tuple[dict[str, Any], ...]:
+        """Bounded history as ``{step, action, changed, hud_deltas}`` dicts."""
+        return tuple(
+            {
+                "step": record.step,
+                "action": record.action,
+                "changed": record.changed,
+                "hud_deltas": dict(record.hud_deltas),
+            }
+            for record in self._history
+        )
+
+
 def _label_text(label: Any) -> str:
     if isinstance(label, Mapping):
         text = label.get("text", "")
@@ -134,13 +516,28 @@ def _element_line(index: int, element: Any) -> str:
     return f"- click:{index} {element}"
 
 
-def web_context(obs: Observation, *, keys: Sequence[str] = WEB_KEYS) -> PlanContext:
-    """Turn a web observation into planner candidates and a prompt."""
+def web_context(
+    obs: Observation,
+    *,
+    keys: Sequence[str] = WEB_KEYS,
+    memory: TurnMemory | None = None,
+) -> PlanContext:
+    """Turn a web observation into planner candidates and a prompt.
+
+    When ``memory`` is given its blocked actions filter the candidates (with
+    the never-empty guard) and its history is summarised in the prompt.
+    """
     dom = obs.dom_state
     if not isinstance(dom, Mapping):
         raise ValueError(f"web observation needs a DOM state mapping, got {type(dom)}")
 
-    candidates = candidate_tokens(dom, keys=keys)
+    raw_candidates = candidate_tokens(dom, keys=keys)
+    candidates = memory.filter_candidates(raw_candidates) if memory is not None else raw_candidates
+    blocked_actions = memory.blocked_actions if memory is not None else ()
+    history = memory.history_records() if memory is not None else ()
+    hud = hud_numbers(dom)
+    spatial = spatial_summary(dom)
+    terminal = terminal_state(dom)
     title = dom.get("title") or ""
     url = obs.url or dom.get("url") or ""
     text = dom.get("text") or ""
@@ -168,13 +565,59 @@ def web_context(obs: Observation, *, keys: Sequence[str] = WEB_KEYS) -> PlanCont
                 lines.append(f"- {dialog.get('text', '')} (selector: {dialog.get('selector', '')})")
             else:
                 lines.append(f"- {dialog}")
+    lines.append("Spatial grid:")
+    if spatial:
+        for cell in sorted(spatial.values(), key=lambda item: (item["row"], item["col"])):
+            lines.append(f"- row {cell['row']} col {cell['col']}: {' | '.join(cell['texts'])}")
+    else:
+        lines.append("- (none)")
+    lines.append("HUD counters:")
+    if hud:
+        for hud_key, hud_value in hud.items():
+            lines.append(f"- {hud_key}: {hud_value:g}")
+    else:
+        lines.append("- (none)")
+    lines.append("Turn memory:")
+    if history:
+        for history_record in history[-6:]:
+            if isinstance(history_record, Mapping):
+                record_step = history_record.get("step")
+                record_action = history_record.get("action")
+                record_changed = history_record.get("changed")
+                record_deltas = history_record.get("hud_deltas") or {}
+            else:
+                record_step = getattr(history_record, "step", None)
+                record_action = getattr(history_record, "action", None)
+                record_changed = getattr(history_record, "changed", None)
+                record_deltas = getattr(history_record, "hud_deltas", None) or {}
+            delta_text = (
+                _hud_delta_text(record_deltas) if isinstance(record_deltas, Mapping) else "-"
+            )
+            lines.append(
+                f"- {record_step} {record_action} changed={record_changed} hud:{delta_text}"
+            )
+    else:
+        lines.append("- (none)")
+    if blocked_actions:
+        lines.append(f"Blocked (forbidden): {', '.join(blocked_actions)}")
+    if terminal is not None:
+        lines.append(f"Terminal: {terminal}")
     lines.append(f"Candidate actions: {', '.join(candidates)}")
     lines.append("Reply with exactly one action token from the candidate list.")
 
     return PlanContext(
         candidates=candidates,
         prompt="\n".join(lines),
-        metadata={"dom_state": dict(dom), "frame": obs.frame, "url": obs.url},
+        metadata={
+            "dom_state": dict(dom),
+            "frame": obs.frame,
+            "url": obs.url,
+            "blocked_actions": blocked_actions,
+            "history": history,
+            "hud": hud,
+            "spatial": spatial,
+            "terminal": terminal,
+        },
     )
 
 
@@ -300,9 +743,83 @@ class ScriptedMoveModel:
         return token if token in candidates else None
 
 
+def _prompt_section_has_entries(prompt: Any, heading: str) -> bool:
+    """Whether a ``heading`` prompt section is followed by a ``- `` entry line."""
+    if not isinstance(prompt, str):
+        return False
+    in_section = False
+    for line in prompt.splitlines():
+        stripped = line.strip()
+        if stripped.startswith(heading):
+            in_section = True
+            continue
+        if in_section:
+            if stripped.startswith("-"):
+                return True
+            if stripped:
+                in_section = False
+    return False
+
+
+def _click_element_text(candidate: str, elements: Any) -> str:
+    """Element text for an indexed ``click:<i>`` token, else ``""``."""
+    if not candidate.startswith("click:"):
+        return ""
+    rest = candidate[len("click:") :]
+    if not rest.isdigit():
+        return ""
+    if isinstance(elements, (str, bytes)) or not isinstance(elements, Sequence):
+        return ""
+    index = int(rest)
+    if index < 0 or index >= len(elements):
+        return ""
+    element = elements[index]
+    if isinstance(element, Mapping):
+        text = element.get("text")
+        return text if isinstance(text, str) else "" if text is None else str(text)
+    return element if isinstance(element, str) else ""
+
+
+def _history_stats(history: Any) -> dict[str, tuple[int, int, int]]:
+    """Per-token ``(successes, failures, positive_hud_deltas)`` from history records."""
+    stats: dict[str, list[int]] = {}
+    if isinstance(history, (str, bytes)) or not isinstance(history, Sequence):
+        return {}
+    for record in history:
+        if isinstance(record, Mapping):
+            action = record.get("action") or record.get("token")
+            changed = record.get("changed")
+            deltas = record.get("hud_deltas") or {}
+        else:
+            action = getattr(record, "action", None) or getattr(record, "token", None)
+            changed = getattr(record, "changed", None)
+            deltas = getattr(record, "hud_deltas", None) or {}
+        if not isinstance(action, str) or not action:
+            continue
+        entry = stats.setdefault(action, [0, 0, 0])
+        if changed:
+            entry[0] += 1
+        else:
+            entry[1] += 1
+        if isinstance(deltas, Mapping):
+            for delta_value in deltas.values():
+                if _is_number(delta_value) and float(delta_value) > 0:
+                    entry[2] += 1
+    return {token: (values[0], values[1], values[2]) for token, values in stats.items()}
+
+
 @dataclass(frozen=True)
 class HeuristicMoveModel:
-    """Offline deterministic proposer; attempt 0 only, never any network."""
+    """Offline deterministic proposer; ``propose`` is attempt 0 only, never network.
+
+    ``propose_context`` ranks candidates deterministically from the plan
+    context alone: terminal restart clicks, then dialog-dismiss clicks, then
+    canvas coordinate clicks, then keys, then element clicks (demoting clicks
+    whose text looks like navigation unless terminal), adjusted by history
+    bonuses from ``context.metadata``. Untried actions outrank a single past
+    success and the most recent actions are penalised, so it explores instead
+    of repeating one token.
+    """
 
     def propose(self, prompt: str, candidates: tuple[str, ...], attempt: int) -> str | None:
         if attempt != 0 or not candidates:
@@ -319,6 +836,88 @@ class HeuristicMoveModel:
             if candidate.startswith("key:"):
                 return candidate
         return candidates[0]
+
+    def propose_context(self, context: PlanContext, attempt: int) -> str | None:
+        """Return the ``attempt``-th token of the deterministic context ranking."""
+        if isinstance(attempt, bool) or not isinstance(attempt, int) or attempt < 0:
+            return None
+        raw_candidates = getattr(context, "candidates", ()) or ()
+        candidates = tuple(raw_candidates)
+        if not candidates:
+            return None
+        metadata_value = getattr(context, "metadata", None)
+        metadata: Mapping[str, Any] = metadata_value if isinstance(metadata_value, Mapping) else {}
+        dom_value = metadata.get("dom_state")
+        dom: Mapping[str, Any] = dom_value if isinstance(dom_value, Mapping) else metadata
+        prompt = getattr(context, "prompt", "")
+        blocked = _blocked_tokens(metadata.get("blocked_actions", metadata.get("blocked")))
+        terminal = (
+            bool(metadata.get("terminal"))
+            if "terminal" in metadata
+            else terminal_state(dom) is not None
+        )
+        dialogs = dom.get("dialogs") or metadata.get("dialogs")
+        has_dialogs = bool(dialogs) or _prompt_section_has_entries(prompt, "Dialogs:")
+        canvases = dom.get("canvases") or metadata.get("canvases")
+        has_canvases = bool(canvases) or _prompt_section_has_entries(prompt, "Canvases:")
+        elements = dom.get("elements") or metadata.get("elements") or ()
+        stats = _history_stats(metadata.get("history"))
+        recent_actions: list[str] = []
+        history_entries = metadata.get("history")
+        if isinstance(history_entries, Sequence) and not isinstance(history_entries, (str, bytes)):
+            for history_record in reversed(history_entries):
+                action = (
+                    history_record.get("action")
+                    if isinstance(history_record, Mapping)
+                    else getattr(history_record, "action", None)
+                )
+                if isinstance(action, str) and action:
+                    recent_actions.append(action)
+                if len(recent_actions) >= 3:
+                    break
+
+        scored: list[tuple[int, int, str]] = []
+        for index, candidate in enumerate(candidates):
+            if not isinstance(candidate, str) or not candidate or candidate in blocked:
+                continue
+            rest = candidate[len("click:") :] if candidate.startswith("click:") else ""
+            is_element_click = candidate.startswith("click:") and rest.isdigit()
+            is_coordinate_click = candidate.startswith("click:") and "," in rest
+            element_text = _click_element_text(candidate, elements)
+            if terminal and is_element_click and _TERMINAL_RESTART_RE.search(element_text):
+                score = 400
+            elif has_dialogs and is_element_click and _DIALOG_ACTION_RE.search(element_text):
+                score = 300
+            elif has_canvases and is_coordinate_click:
+                score = 200
+            elif candidate.startswith("key:"):
+                score = 100
+            else:
+                score = 0
+            if (
+                candidate.startswith("click:")
+                and element_text
+                and not terminal
+                and _DEMOTED_CLICK_RE.search(element_text)
+            ):
+                score -= 50
+            token_stats = stats.get(candidate)
+            if token_stats is None:
+                score += 8  # exploration: untouched actions outrank one past success
+            else:
+                successes, failures, positive_deltas = token_stats
+                score += 6 * min(successes, 2) - 5 * failures + 2 * min(positive_deltas, 3)
+            if recent_actions:
+                if candidate == recent_actions[0]:
+                    score -= 10
+                elif candidate in recent_actions:
+                    score -= 4
+            scored.append((-score, index, candidate))
+
+        scored.sort()
+        if attempt >= len(scored):
+            return None
+        return scored[attempt][2]
 
 
 def extract_candidate(text: Any, candidates: Sequence[str]) -> str | None:
@@ -346,6 +945,75 @@ def extract_candidate(text: Any, candidates: Sequence[str]) -> str | None:
     return None
 
 
+def _resolve_reply_fragment(
+    fragment: Any, candidates: Sequence[str], blocked: frozenset[str]
+) -> str | object | None:
+    """Resolve one reply fragment against candidates; blocked resolves to a sentinel."""
+    if not isinstance(fragment, str):
+        return None
+    cleaned = fragment.strip()
+    if not cleaned:
+        return None
+    resolved = extract_candidate(cleaned, candidates)
+    if resolved is None:
+        return _BLOCKED_SENTINEL if cleaned in blocked else None
+    if resolved in blocked:
+        return _BLOCKED_SENTINEL
+    return resolved
+
+
+def parse_model_reply(text: Any, candidates: Sequence[str], blocked: Any = ()) -> str | None:
+    """Parse a model reply into one candidate token, or ``None``.
+
+    Tries, in order: the first JSON object (``action``/``move``/``token``/
+    ``choice``) after stripping code fences, an ``<action>...</action>`` tag,
+    ``action:``-style lines, then a plain candidate search. Each fragment is
+    resolved against ``candidates`` (coordinate tokens are normalised); a
+    fragment resolving to a blocked token rejects the whole reply.
+    """
+    if not isinstance(text, str) or not text.strip():
+        return None
+    pool = tuple(candidates) if candidates is not None else ()
+    blocked_tokens = _blocked_tokens(blocked)
+    cleaned = re.sub(r"```[A-Za-z0-9_-]*", "", text).strip()
+
+    json_start = cleaned.find("{")
+    if json_start >= 0:
+        try:
+            parsed, _ = json.JSONDecoder().raw_decode(cleaned[json_start:])
+        except ValueError:
+            parsed = None
+        if isinstance(parsed, Mapping):
+            for field_name in ("action", "move", "token", "choice"):
+                if field_name not in parsed:
+                    continue
+                resolved = _resolve_reply_fragment(parsed.get(field_name), pool, blocked_tokens)
+                if resolved is _BLOCKED_SENTINEL:
+                    return None
+                if isinstance(resolved, str):
+                    return resolved
+
+    tag_match = _ACTION_TAG_RE.search(cleaned)
+    if tag_match is not None:
+        resolved = _resolve_reply_fragment(tag_match.group(1), pool, blocked_tokens)
+        if resolved is _BLOCKED_SENTINEL:
+            return None
+        if isinstance(resolved, str):
+            return resolved
+
+    for line_match in _ACTION_LINE_RE.finditer(cleaned):
+        resolved = _resolve_reply_fragment(line_match.group(1), pool, blocked_tokens)
+        if resolved is _BLOCKED_SENTINEL:
+            return None
+        if isinstance(resolved, str):
+            return resolved
+
+    fallback = extract_candidate(cleaned, pool)
+    if fallback is None or fallback in blocked_tokens:
+        return None
+    return fallback
+
+
 def frame_to_data_url(frame: np.ndarray) -> str:
     """Encode one frame as a ``data:image/png;base64,...`` URL."""
     encoded = base64.b64encode(encode_png(frame)).decode("ascii")
@@ -356,8 +1024,9 @@ def _retry_suffix(attempt: int) -> str:
     if attempt == 0:
         return ""
     return (
-        f"\nAttempt {attempt + 1}: the previous answer was not legal; "
-        "pick a different move from the list."
+        f"\nAttempt {attempt + 1}: the previous reply was malformed, unknown, "
+        "or forbidden; reply with exactly one valid token from the candidate "
+        "list and nothing else."
     )
 
 
@@ -380,7 +1049,7 @@ class MultimodalMoveModel(OpenAICompatibleMoveModel):
 
     def propose(self, prompt: str, candidates: tuple[str, ...], attempt: int) -> str | None:
         content = self._chat(prompt + _retry_suffix(attempt))
-        return extract_candidate(content, candidates)
+        return parse_model_reply(content, candidates)
 
     def propose_context(self, context: PlanContext, attempt: int) -> str | None:
         image_data_url = None
@@ -388,8 +1057,17 @@ class MultimodalMoveModel(OpenAICompatibleMoveModel):
             frame = context.metadata.get("frame")
             if frame is not None:
                 image_data_url = frame_to_data_url(frame)
-        content = self._chat(context.prompt + _retry_suffix(attempt), image_data_url)
-        return extract_candidate(content, context.candidates)
+        blocked = _blocked_tokens(
+            context.metadata.get("blocked_actions", context.metadata.get("blocked"))
+        )
+        prompt_text = context.prompt
+        if blocked and "Blocked (forbidden):" not in prompt_text:
+            prompt_text += (
+                f"\nBlocked (forbidden): {', '.join(sorted(blocked))}"
+                "\nNever choose a blocked or forbidden action."
+            )
+        content = self._chat(prompt_text + _retry_suffix(attempt), image_data_url)
+        return parse_model_reply(content, context.candidates, blocked=blocked)
 
     def _chat(self, prompt: str, image_data_url: str | None = None) -> str:
         url = self.api_base.rstrip("/") + "/chat/completions"
@@ -567,8 +1245,13 @@ def main(argv: list[str] | None = None) -> int:
         settle_ms=args.settle_ms,
         reset_settle_ms=args.settle_ms,
     )
+    memory = TurnMemory()
+
+    def planner(observation: Observation) -> PlanContext:
+        return web_context(observation, memory=memory)
+
     agent: SlowPlannerAgent[Observation, ClickSequence | KeyAction] = SlowPlannerAgent(
-        planner=web_context,
+        planner=planner,
         encoder=web_encoder,
         model=model,
         fallback=web_fallback,
@@ -577,13 +1260,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     try:
         obs = env.reset()
+        memory.reset(obs)
         for step in range(1, args.steps + 1):
             action = agent.act(obs)
             trace = agent.last_trace
             token = trace.token if trace is not None else "?"
             source = trace.source if trace is not None else "?"
             obs = env.step(action)
-            print(f"{step:03d} {token} ({source}) {_page_excerpt(obs)}".rstrip())
+            record = memory.record(token, obs)
+            print(
+                f"{step:03d} {token} ({source}) changed={record.changed} "
+                f"hud:{_hud_delta_text(record.hud_deltas)} {_page_excerpt(obs)}".rstrip()
+            )
     except BrowserUnavailableError as exc:
         print(f"browser unavailable: {exc}", file=sys.stderr)
         return 2

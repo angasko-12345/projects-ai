@@ -275,6 +275,20 @@ Tests serve the deterministic offline fixture in
 This is an adaptation/inference proof on external pages, not a PPO learning
 result. Issue #15 stays open for the controlled-game pixel-PPO path.
 
+#### Tier 1 hardening
+
+`TurnMemory` compares the DOM and, with `--image`, the frame after each step. An action
+that leaves the page unchanged is blocked until the page changes; if that would block
+every candidate, the blocked list is cleared instead. The last 6 turns, with HUD deltas,
+go to the planner. `hud_numbers` and `spatial_summary` give generic named counters and a
+positional text grid. `terminal_state` fires only on visible terminal wording, not on a
+persistent "New Game" or "Restart" toolbar button alone. `MultimodalMoveModel` lists
+blocked actions as forbidden. `parse_model_reply` accepts JSON replies, a short
+reasoning line before `<action>token</action>`, `action:`-style replies, and plain
+replies. `HeuristicMoveModel.propose_context` ranks untried and successful actions
+up, so retries take the next token instead of repeating one. The CLI still runs
+offline; `--image` also enables frame-based change detection.
+
 ## Experiment system (`training/experiment.py`, `experiments/`)
 
 - `python -m training.experiment --config experiments/<name>.yaml` runs
