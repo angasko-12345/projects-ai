@@ -1,0 +1,996 @@
+{
+  "generated_utc": "2026-12-15",
+  "note": "Raw seed-0 pilot points behind docs/issue15_ppo_boundary_study.md. Each entry is copied from the pilot results JSON written under the gitignored checkpoints/ tree; no number was edited.",
+  "tetris_protocol": {
+    "start_policy": "BC warm start (40 teacher episodes, 11731 train samples, val accuracy 0.762) shared by every pilot",
+    "eval": "greedy, 10 episodes x 400 actions, fixed seeds 100-109",
+    "start_point": "0.5 lines / 476 score",
+    "reference": {
+      "random_policy": "0.0 lines / 221 score (20 episodes)",
+      "scripted_teacher": "111.7 lines / 86271 score (3 episodes)"
+    }
+  },
+  "breakout_protocol": {
+    "start_policy": "from scratch, 3 actions (NOOP/LEFT/RIGHT), 4 physics ticks per decision",
+    "eval": "greedy, 20 episodes x 1000 decisions, fixed seeds 100-119",
+    "reference": {
+      "random_policy": "4.15 bricks (20 episodes)"
+    }
+  },
+  "pilots": [
+    {
+      "label": "tetris-1",
+      "change": "original reward, critic warm-up 5, lr 2.5e-4, 4 epochs, 100 iterations",
+      "config": {
+        "iterations": 100,
+        "steps": 512,
+        "epochs": 4,
+        "minibatch": 128,
+        "learning_rate": 0.00025,
+        "entropy_coef": 0.01,
+        "eval_episodes": 10,
+        "critic_warmup_updates": 5
+      },
+      "random_baseline": {
+        "policy": "uniform random over the 7 key actions",
+        "episodes": 3,
+        "max_actions": 400,
+        "mean_lines": 0.0,
+        "mean_score": 225.66666666666666,
+        "lines": [
+          0,
+          0,
+          0
+        ],
+        "scores": [
+          215,
+          240,
+          222
+        ]
+      },
+      "acceptance": {
+        "final_mean_score": 170.8,
+        "three_x_random_score": 677.0,
+        "pass": false
+      },
+      "eval_points": [
+        {
+          "iteration": 0,
+          "mean_lines": 0.5,
+          "mean_score": 476.2,
+          "mean_bricks": null,
+          "mean_decisions": null,
+          "episode_lines": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            2,
+            1,
+            1
+          ],
+          "episode_scores": [
+            390,
+            366,
+            374,
+            368,
+            410,
+            476,
+            478,
+            776,
+            500,
+            624
+          ],
+          "episode_bricks": null
+        },
+        {
+          "iteration": 50,
+          "mean_lines": 0.0,
+          "mean_score": 330.8,
+          "mean_bricks": null,
+          "mean_decisions": null,
+          "episode_lines": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "episode_scores": [
+            256,
+            316,
+            396,
+            340,
+            204,
+            342,
+            428,
+            402,
+            300,
+            324
+          ],
+          "episode_bricks": null
+        },
+        {
+          "iteration": 100,
+          "mean_lines": 0.0,
+          "mean_score": 170.8,
+          "mean_bricks": null,
+          "mean_decisions": null,
+          "episode_lines": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "episode_scores": [
+            38,
+            132,
+            242,
+            266,
+            102,
+            146,
+            180,
+            176,
+            216,
+            210
+          ],
+          "episode_bricks": null
+        }
+      ]
+    },
+    {
+      "label": "tetris-2",
+      "change": "delta shaping + terminal penalty, critic warm-up 5, lr 1e-4, 2 epochs, 30 iterations",
+      "config": {
+        "iterations": 30,
+        "steps": 512,
+        "epochs": 2,
+        "minibatch": 128,
+        "learning_rate": 0.0001,
+        "entropy_coef": 0.01,
+        "eval_episodes": 10,
+        "critic_warmup_updates": 5,
+        "terminal_penalty": 5.0
+      },
+      "random_baseline": {
+        "policy": "uniform random over the 7 key actions",
+        "episodes": 3,
+        "max_actions": 400,
+        "mean_lines": 0.0,
+        "mean_score": 225.66666666666666,
+        "lines": [
+          0,
+          0,
+          0
+        ],
+        "scores": [
+          215,
+          240,
+          222
+        ]
+      },
+      "acceptance": {
+        "final_mean_score": 383.2,
+        "three_x_random_score": 677.0,
+        "pass": false
+      },
+      "eval_points": [
+        {
+          "iteration": 0,
+          "mean_lines": 0.5,
+          "mean_score": 476.2,
+          "mean_bricks": null,
+          "mean_decisions": null,
+          "episode_lines": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            2,
+            1,
+            1
+          ],
+          "episode_scores": [
+            390,
+            366,
+            374,
+            368,
+            410,
+            476,
+            478,
+            776,
+            500,
+            624
+          ],
+          "episode_bricks": null
+        },
+        {
+          "iteration": 15,
+          "mean_lines": 0.4,
+          "mean_score": 495.4,
+          "mean_bricks": null,
+          "mean_decisions": null,
+          "episode_lines": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            2,
+            0,
+            1
+          ],
+          "episode_scores": [
+            358,
+            358,
+            420,
+            536,
+            562,
+            418,
+            596,
+            780,
+            262,
+            664
+          ],
+          "episode_bricks": null
+        },
+        {
+          "iteration": 30,
+          "mean_lines": 0.1,
+          "mean_score": 383.2,
+          "mean_bricks": null,
+          "mean_decisions": null,
+          "episode_lines": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "episode_scores": [
+            352,
+            420,
+            444,
+            540,
+            312,
+            288,
+            426,
+            436,
+            376,
+            238
+          ],
+          "episode_bricks": null
+        }
+      ]
+    },
+    {
+      "label": "tetris-3",
+      "change": "score-aligned reward, critic warm-up 8, lr 1e-4, 2 epochs, 30 iterations",
+      "config": {
+        "iterations": 30,
+        "steps": 512,
+        "epochs": 2,
+        "minibatch": 128,
+        "learning_rate": 0.0001,
+        "entropy_coef": 0.01,
+        "eval_episodes": 10,
+        "critic_warmup_updates": 8,
+        "terminal_penalty": 5.0,
+        "reward_score": 0.1
+      },
+      "random_baseline": {
+        "policy": "uniform random over the 7 key actions",
+        "episodes": 3,
+        "max_actions": 400,
+        "mean_lines": 0.0,
+        "mean_score": 225.66666666666666,
+        "lines": [
+          0,
+          0,
+          0
+        ],
+        "scores": [
+          215,
+          240,
+          222
+        ]
+      },
+      "acceptance": {
+        "final_mean_score": 493.8,
+        "three_x_random_score": 677.0,
+        "pass": false
+      },
+      "eval_points": [
+        {
+          "iteration": 0,
+          "mean_lines": 0.5,
+          "mean_score": 476.2,
+          "mean_bricks": null,
+          "mean_decisions": null,
+          "episode_lines": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            2,
+            1,
+            1
+          ],
+          "episode_scores": [
+            390,
+            366,
+            374,
+            368,
+            410,
+            476,
+            478,
+            776,
+            500,
+            624
+          ],
+          "episode_bricks": null
+        },
+        {
+          "iteration": 15,
+          "mean_lines": 0.4,
+          "mean_score": 527.4,
+          "mean_bricks": null,
+          "mean_decisions": null,
+          "episode_lines": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1,
+            1,
+            1
+          ],
+          "episode_scores": [
+            496,
+            584,
+            368,
+            414,
+            408,
+            588,
+            470,
+            682,
+            616,
+            648
+          ],
+          "episode_bricks": null
+        },
+        {
+          "iteration": 30,
+          "mean_lines": 0.2,
+          "mean_score": 493.8,
+          "mean_bricks": null,
+          "mean_decisions": null,
+          "episode_lines": [
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ],
+          "episode_scores": [
+            474,
+            592,
+            390,
+            420,
+            494,
+            524,
+            480,
+            444,
+            630,
+            490
+          ],
+          "episode_bricks": null
+        }
+      ]
+    },
+    {
+      "label": "tetris-4",
+      "change": "score-aligned reward, critic warm-up 8, lr 1e-4, 2 epochs, 100 iterations",
+      "config": {
+        "iterations": 100,
+        "steps": 512,
+        "epochs": 2,
+        "minibatch": 128,
+        "learning_rate": 0.0001,
+        "entropy_coef": 0.01,
+        "eval_episodes": 10,
+        "critic_warmup_updates": 8,
+        "terminal_penalty": 5.0,
+        "reward_score": 0.1
+      },
+      "random_baseline": {
+        "policy": "uniform random over the 7 key actions",
+        "episodes": 3,
+        "max_actions": 400,
+        "mean_lines": 0.0,
+        "mean_score": 225.66666666666666,
+        "lines": [
+          0,
+          0,
+          0
+        ],
+        "scores": [
+          215,
+          240,
+          222
+        ]
+      },
+      "acceptance": {
+        "final_mean_score": 471.4,
+        "three_x_random_score": 677.0,
+        "pass": false
+      },
+      "eval_points": [
+        {
+          "iteration": 0,
+          "mean_lines": 0.5,
+          "mean_score": 476.2,
+          "mean_bricks": null,
+          "mean_decisions": null,
+          "episode_lines": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            2,
+            1,
+            1
+          ],
+          "episode_scores": [
+            390,
+            366,
+            374,
+            368,
+            410,
+            476,
+            478,
+            776,
+            500,
+            624
+          ],
+          "episode_bricks": null
+        },
+        {
+          "iteration": 50,
+          "mean_lines": 0.5,
+          "mean_score": 554.0,
+          "mean_bricks": null,
+          "mean_decisions": null,
+          "episode_lines": [
+            1,
+            0,
+            1,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            2
+          ],
+          "episode_scores": [
+            662,
+            420,
+            694,
+            500,
+            456,
+            592,
+            502,
+            494,
+            394,
+            826
+          ],
+          "episode_bricks": null
+        },
+        {
+          "iteration": 100,
+          "mean_lines": 0.2,
+          "mean_score": 471.4,
+          "mean_bricks": null,
+          "mean_decisions": null,
+          "episode_lines": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ],
+          "episode_scores": [
+            600,
+            540,
+            476,
+            502,
+            420,
+            378,
+            660,
+            366,
+            402,
+            370
+          ],
+          "episode_bricks": null
+        }
+      ]
+    },
+    {
+      "label": "tetris-5",
+      "change": "score-aligned + teacher-potential shaping, critic warm-up 8, lr 1e-4, 2 epochs, 30 iterations",
+      "config": {
+        "iterations": 30,
+        "steps": 512,
+        "epochs": 2,
+        "minibatch": 128,
+        "learning_rate": 0.0001,
+        "entropy_coef": 0.01,
+        "eval_episodes": 10,
+        "critic_warmup_updates": 8,
+        "terminal_penalty": 5.0,
+        "reward_score": 0.0,
+        "reward_teacher": 0.1
+      },
+      "random_baseline": {
+        "policy": "uniform random over the 7 key actions",
+        "episodes": 3,
+        "max_actions": 400,
+        "mean_lines": 0.0,
+        "mean_score": 225.66666666666666,
+        "lines": [
+          0,
+          0,
+          0
+        ],
+        "scores": [
+          215,
+          240,
+          222
+        ]
+      },
+      "acceptance": {
+        "final_mean_score": 385.4,
+        "three_x_random_score": 677.0,
+        "pass": false
+      },
+      "eval_points": [
+        {
+          "iteration": 0,
+          "mean_lines": 0.5,
+          "mean_score": 476.2,
+          "mean_bricks": null,
+          "mean_decisions": null,
+          "episode_lines": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            2,
+            1,
+            1
+          ],
+          "episode_scores": [
+            390,
+            366,
+            374,
+            368,
+            410,
+            476,
+            478,
+            776,
+            500,
+            624
+          ],
+          "episode_bricks": null
+        },
+        {
+          "iteration": 15,
+          "mean_lines": 0.5,
+          "mean_score": 515.0,
+          "mean_bricks": null,
+          "mean_decisions": null,
+          "episode_lines": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            1,
+            0,
+            0,
+            2,
+            1
+          ],
+          "episode_scores": [
+            228,
+            502,
+            454,
+            638,
+            484,
+            636,
+            360,
+            404,
+            788,
+            656
+          ],
+          "episode_bricks": null
+        },
+        {
+          "iteration": 30,
+          "mean_lines": 0.2,
+          "mean_score": 385.4,
+          "mean_bricks": null,
+          "mean_decisions": null,
+          "episode_lines": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1
+          ],
+          "episode_scores": [
+            388,
+            310,
+            454,
+            354,
+            376,
+            286,
+            392,
+            558,
+            252,
+            484
+          ],
+          "episode_bricks": null
+        }
+      ]
+    },
+    {
+      "label": "breakout-A",
+      "change": "from scratch, entropy 0.01, lr 2.5e-4, 4 epochs, 100 iterations",
+      "config": {
+        "iterations": 100,
+        "steps": 512,
+        "epochs": 4,
+        "minibatch": 128,
+        "learning_rate": 0.00025,
+        "entropy_coef": 0.01,
+        "ticks_per_decision": 4,
+        "eval_episodes": 20,
+        "eval_max_decisions": 1000,
+        "critic_warmup_updates": 0
+      },
+      "random_baseline": {
+        "policy": "uniform random over NOOP/LEFT/RIGHT",
+        "episodes": 20,
+        "mean_bricks": 4.15,
+        "mean_score": 4.15,
+        "mean_decisions": 90.0,
+        "bricks": [
+          3,
+          5,
+          6,
+          3,
+          3,
+          3,
+          5,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          5,
+          3,
+          5,
+          4,
+          5,
+          7,
+          8
+        ]
+      },
+      "acceptance": {
+        "final_mean_score": 7.0,
+        "three_x_random_score": 12.450000000000001,
+        "pass": false
+      },
+      "eval_points": [
+        {
+          "iteration": 0,
+          "mean_lines": null,
+          "mean_score": 7.5,
+          "mean_bricks": 7.5,
+          "mean_decisions": 140.7,
+          "episode_lines": null,
+          "episode_scores": null,
+          "episode_bricks": [
+            3,
+            8,
+            3,
+            14,
+            3,
+            14,
+            3,
+            14,
+            3,
+            10,
+            3,
+            8,
+            3,
+            14,
+            3,
+            14,
+            3,
+            14,
+            3,
+            10
+          ]
+        },
+        {
+          "iteration": 50,
+          "mean_lines": null,
+          "mean_score": 7.0,
+          "mean_bricks": 7.0,
+          "mean_decisions": 134.0,
+          "episode_lines": null,
+          "episode_scores": null,
+          "episode_bricks": [
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7
+          ]
+        },
+        {
+          "iteration": 100,
+          "mean_lines": null,
+          "mean_score": 7.0,
+          "mean_bricks": 7.0,
+          "mean_decisions": 134.0,
+          "episode_lines": null,
+          "episode_scores": null,
+          "episode_bricks": [
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "label": "breakout-B",
+      "change": "from scratch, entropy 0.05, lr 1e-4, 4 epochs, 30 iterations",
+      "config": {
+        "iterations": 30,
+        "steps": 512,
+        "epochs": 4,
+        "minibatch": 128,
+        "learning_rate": 0.0001,
+        "entropy_coef": 0.05,
+        "ticks_per_decision": 4,
+        "eval_episodes": 20,
+        "eval_max_decisions": 1000,
+        "critic_warmup_updates": 0
+      },
+      "random_baseline": {
+        "policy": "uniform random over NOOP/LEFT/RIGHT",
+        "episodes": 3,
+        "mean_bricks": 4.666666666666667,
+        "mean_score": 4.666666666666667,
+        "mean_decisions": 100.33333333333333,
+        "bricks": [
+          3,
+          5,
+          6
+        ]
+      },
+      "acceptance": {
+        "final_mean_score": 7.5,
+        "three_x_random_score": 14.0,
+        "pass": false
+      },
+      "eval_points": [
+        {
+          "iteration": 0,
+          "mean_lines": null,
+          "mean_score": 7.5,
+          "mean_bricks": 7.5,
+          "mean_decisions": 140.7,
+          "episode_lines": null,
+          "episode_scores": null,
+          "episode_bricks": [
+            3,
+            8,
+            3,
+            14,
+            3,
+            14,
+            3,
+            14,
+            3,
+            10,
+            3,
+            8,
+            3,
+            14,
+            3,
+            14,
+            3,
+            14,
+            3,
+            10
+          ]
+        },
+        {
+          "iteration": 15,
+          "mean_lines": null,
+          "mean_score": 7.0,
+          "mean_bricks": 7.0,
+          "mean_decisions": 134.0,
+          "episode_lines": null,
+          "episode_scores": null,
+          "episode_bricks": [
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7
+          ]
+        },
+        {
+          "iteration": 30,
+          "mean_lines": null,
+          "mean_score": 7.5,
+          "mean_bricks": 7.5,
+          "mean_decisions": 140.7,
+          "episode_lines": null,
+          "episode_scores": null,
+          "episode_bricks": [
+            3,
+            8,
+            3,
+            14,
+            3,
+            14,
+            3,
+            14,
+            3,
+            10,
+            3,
+            8,
+            3,
+            14,
+            3,
+            14,
+            3,
+            14,
+            3,
+            10
+          ]
+        }
+      ]
+    }
+  ],
+  "from_scratch_controls_no_artifact": [
+    {
+      "env": "tetris key-level",
+      "steps": 15360,
+      "eval_lines_at_5k_10k_15k": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "note": "inline console pilot; no saved artifact"
+    },
+    {
+      "env": "tetris placement-level (40-way masked macro action)",
+      "locked_pieces": 20480,
+      "eval_lines_at_5k_10k_15k_20k": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "note": "inline console pilot; no saved artifact"
+    }
+  ]
+}

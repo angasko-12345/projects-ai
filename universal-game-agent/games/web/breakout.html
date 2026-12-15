@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UGA Breakout</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: #10131a; color: #e8ecf3; font-family: "Segoe UI", system-ui, sans-serif;
+  }
+  main { display: flex; gap: 20px; align-items: flex-start; padding: 20px; }
+  #board { display: block; width: 240px; height: 180px; background: #0a0c11; outline: 2px solid #2c3444; }
+  aside { min-width: 130px; }
+  h1 { margin: 0 0 12px; font-size: 18px; letter-spacing: 0.12em; text-transform: uppercase; }
+  .hud { display: grid; gap: 6px; margin: 0 0 14px; font-size: 14px; color: #9aa7bd; }
+  .hud b { color: #e8ecf3; font-variant-numeric: tabular-nums; }
+  #done { min-height: 22px; color: #ff8a80; font-weight: 700; }
+  .keys { margin-top: 14px; font-size: 12px; line-height: 1.7; color: #7f8da6; }
+  kbd { background: #1c2230; border: 1px solid #334; border-radius: 3px; padding: 0 4px; color: #c7d2e4; }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="board" width="240" height="180" aria-label="Breakout board"></canvas>
+  <aside>
+    <h1>Breakout</h1>
+    <div class="hud">
+      <span>Score <b id="score" data-score="0">0</b></span>
+      <span>Lives <b id="lives" data-lives="3">3</b></span>
+      <span>Bricks <b id="bricks" data-bricks="40">40</b></span>
+    </div>
+    <div id="done" data-done="false" role="status"></div>
+    <div class="keys">
+      <div><kbd>&larr;</kbd><kbd>&rarr;</kbd> move</div>
+      <div><kbd>R</kbd> restart</div>
+    </div>
+  </aside>
+</main>
+<script>
+"use strict";
+(() => {
+  const WIDTH = 240;
+  const HEIGHT = 180;
+  const PADDLE_W = 48;
+  const PADDLE_H = 6;
+  const PADDLE_Y = 165;
+  const PADDLE_STEP = 6;
+  const BALL = 8;
+  const BRICK_ROWS = 5;
+  const BRICK_COLS = 8;
+  const BRICK_W = 30;
+  const BRICK_H = 10;
+  const BRICK_TOP = 20;
+  const LIVES = 3;
+  const COLORS = ["#e57373", "#ffb74d", "#ffd54f", "#81c784", "#4dd0e1"];
+
+  const params = new URLSearchParams(location.search);
+  let seed = Number.parseInt(params.get("seed") || "0", 10);
+  if (!Number.isFinite(seed)) seed = 0;
+  let paused = params.get("paused") === "1";
+
+  const canvas = document.getElementById("board");
+  const context = canvas.getContext("2d");
+  const scoreEl = document.getElementById("score");
+  const livesEl = document.getElementById("lives");
+  const bricksEl = document.getElementById("bricks");
+  const doneEl = document.getElementById("done");
+
+  let paddleX, ballX, ballY, vx, vy, bricks, score, lives, done;
+
+  function reset(newSeed) {
+    if (Number.isFinite(newSeed)) seed = Number(newSeed);
+    const s = seed >>> 0;
+    paddleX = (WIDTH - PADDLE_W) / 2;
+    ballX = 118 + (s % 5);
+    ballY = 150;
+    vx = (s % 2 === 0) ? 1 : -1;
+    vy = -2;
+    bricks = [];
+    for (let row = 0; row < BRICK_ROWS; row++) {
+      for (let col = 0; col < BRICK_COLS; col++) {
+        bricks.push({ x: col * BRICK_W, y: BRICK_TOP + row * BRICK_H, row, alive: true });
+      }
+    }
+    score = 0;
+    lives = LIVES;
+    done = false;
+    draw();
+    return state();
+  }
+
+  function bricksLeft() {
+    let count = 0;
+    for (const brick of bricks) if (brick.alive) count++;
+    return count;
+  }
+
+  function act(name) {
+    if (name === "LEFT") paddleX = Math.max(0, paddleX - PADDLE_STEP);
+    else if (name === "RIGHT") paddleX = Math.min(WIDTH - PADDLE_W, paddleX + PADDLE_STEP);
+  }
+
+  function paddleBounce() {
+    const offset = (ballX + BALL / 2) - (paddleX + PADDLE_W / 2);
+    let next = Math.trunc(offset / 8);
+    next = Math.max(-3, Math.min(3, next));
+    if (next === 0) next = offset >= 0 ? 1 : -1;
+    vx = next;
+    vy = -2;
+    ballY = PADDLE_Y - BALL;
+  }
+
+  function tick() {
+    if (done) return;
+    ballX += vx;
+    ballY += vy;
+    if (ballX <= 0) { ballX = 0; vx = Math.abs(vx); }
+    if (ballX + BALL >= WIDTH) { ballX = WIDTH - BALL; vx = -Math.abs(vx); }
+    if (ballY <= 0) { ballY = 0; vy = Math.abs(vy); }
+    for (const brick of bricks) {
+      if (!brick.alive) continue;
+      const left = Math.max(ballX, brick.x);
+      const right = Math.min(ballX + BALL, brick.x + BRICK_W);
+      const top = Math.max(ballY, brick.y);
+      const bottom = Math.min(ballY + BALL, brick.y + BRICK_H);
+      if (right <= left || bottom <= top) continue;
+      brick.alive = false;
+      score += 1;
+      if (bottom - top < right - left) vy = -vy;
+      else vx = -vx;
+      break;
+    }
+    if (vy > 0 && ballY + BALL >= PADDLE_Y && ballY + BALL <= PADDLE_Y + PADDLE_H
+        && ballX + BALL > paddleX && ballX < paddleX + PADDLE_W) {
+      paddleBounce();
+    }
+    if (ballY >= HEIGHT) {
+      lives -= 1;
+      if (lives <= 0) { done = true; }
+      else {
+        ballX = paddleX + PADDLE_W / 2 - BALL / 2;
+        ballY = PADDLE_Y - BALL - 1;
+        vx = (seed >>> 0) % 2 === 0 ? 1 : -1;
+        vy = -2;
+      }
+    }
+    if (bricksLeft() === 0) done = true;
+  }
+
+  function draw() {
+    context.fillStyle = "#0a0c11";
+    context.fillRect(0, 0, WIDTH, HEIGHT);
+    for (const brick of bricks) {
+      if (!brick.alive) continue;
+      context.fillStyle = COLORS[brick.row];
+      context.fillRect(brick.x + 1, brick.y + 1, BRICK_W - 2, BRICK_H - 2);
+    }
+    context.fillStyle = "#e8ecf3";
+    context.fillRect(paddleX, PADDLE_Y, PADDLE_W, PADDLE_H);
+    context.fillStyle = "#ffffff";
+    context.fillRect(ballX, ballY, BALL, BALL);
+    scoreEl.dataset.score = String(score);
+    scoreEl.textContent = String(score);
+    livesEl.dataset.lives = String(lives);
+    livesEl.textContent = String(lives);
+    bricksEl.dataset.bricks = String(bricksLeft());
+    bricksEl.textContent = String(bricksLeft());
+    doneEl.dataset.done = String(done);
+    doneEl.textContent = done ? "Game over - press R" : (paused ? "Paused" : "");
+  }
+
+  function state() {
+    return {
+      seed, paddleX, ballX, ballY, vx, vy, score, lives,
+      bricks: bricksLeft(), done,
+      brickGrid: bricks.map((brick) => (brick.alive ? 1 : 0)),
+    };
+  }
+
+  function step(count) {
+    const n = Math.max(1, Number(count) || 1);
+    for (let i = 0; i < n; i++) tick();
+    draw();
+    return state();
+  }
+
+  window.__uga = {
+    state,
+    score: () => score,
+    lives: () => lives,
+    bricks: () => bricksLeft(),
+    done: () => done,
+    act,
+    step,
+    reset,
+    setPaused: (on) => { paused = Boolean(on); draw(); },
+    seed: () => seed,
+  };
+
+  function handleKey(event) {
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") event.preventDefault();
+    if (event.repeat) return;
+    if (event.key === "ArrowLeft") act("LEFT");
+    else if (event.key === "ArrowRight") act("RIGHT");
+    else if (event.key === "r" || event.key === "R") reset(seed);
+  }
+  window.addEventListener("keydown", handleKey);
+
+  reset(seed);
+
+  let last = performance.now();
+  let accumulator = 0;
+  function frame(now) {
+    if (!paused) {
+      accumulator += now - last;
+      while (accumulator >= 1000 / 60) { tick(); accumulator -= 1000 / 60; }
+    }
+    last = now;
+    draw();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

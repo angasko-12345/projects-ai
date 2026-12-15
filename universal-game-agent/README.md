@@ -21,7 +21,7 @@ toy pixels -> grayscale/84x84/normalize -> frame stack (4,84,84)
   -> action -> toy game -> reward -> PPO update
 ```
 
-## Training environment: Toy Pong (the only integrated env)
+## Training environment: Toy Pong (the default Gymnasium env)
 
 - `environment/toy_pong.py`: Pong-like paddle game, Gymnasium API
   (`reset(seed)` / `step` / `render` / `close`).
@@ -251,6 +251,59 @@ critic over the same trunk:
 python -m training.tetris_ppo --bc-checkpoint checkpoints/bc/teacher.pt --iterations 20 --out checkpoints/bc/teacher_ppo.pt
 ```
 
+### Pixel-PPO learning curve (Issue #15)
+
+`training/tetris_ppo_curve.py` trains PPO on the exact Tetris mirror from one
+shared BC warm start, one run per seed, and evaluates every seed on the same
+fixed greedy protocol (10 episodes x 400 actions, seeds 100-109) at the start,
+midpoint and end. It writes `experiments/tetris_ppo_3seed_results.json` (raw
+points) and `docs/tetris_ppo_3seed.md` (summary table, baselines, caveats).
+`--critic-warmup N` freezes the actor for the first N iterations so a cold
+critic cannot damage the warm-started actor.
+
+```bat
+python -m training.tetris_ppo_curve --bc-checkpoint checkpoints/bc/teacher.pt --seeds 0 1 2 --iterations 100 --eval-at 50 --critic-warmup 5
+```
+
+`training/tetris_live_eval.py` validates a final checkpoint on the real page in
+Edge twice: step-locked (`paused=1`, one gravity tick per 8 decisions through
+`__uga.step(1)`, replayed in the mirror and asserted equal on lines/score) and
+un-paused real time.
+
+```bat
+python -m training.tetris_live_eval --checkpoint checkpoints/tetris_ppo_3seed/seed-0/ppo.pt --mode both --channel msedge
+```
+
+Checkpoints and per-seed CSVs stay under the gitignored `checkpoints/`.
+
+### Breakout pixel-PPO (Issue #15)
+
+`games/web/breakout.html` is a self-contained 240x180 canvas Breakout with a
+seeded deterministic mode (`?seed=N`), a paused mode (`?paused=1`) and a
+`window.__uga` API (`state()`, `act(name)`, `step(n)`, `reset(seed)`).
+`training/breakout_mirror.py` is its exact Python mirror -- integer physics and
+the same canvas renderer -- and `tests/test_breakout_live.py` asserts
+frame-level parity against the live page in Edge.
+`environment/browser_breakout.py` adapts it to the shared bridge with three
+actions (`NOOP`, `LEFT`, `RIGHT`) and four physics ticks per decision.
+
+`training/breakout_ppo.py` trains a from-scratch `FastPolicyNet` with PPO in the
+mirror (reward: +1 per brick, -1 per life lost, no living tax), evaluates every
+seed on the same fixed greedy protocol and writes a JSON/Markdown report. The
+saved checkpoint is a normal `FastPolicyAgent` file carrying the three Breakout
+actions:
+
+```bat
+python -m training.breakout_ppo --seeds 0 --iterations 100 --eval-at 50 --out-dir checkpoints/breakout_pilot
+```
+
+CPU pixel-PPO did not produce a learning curve on either controlled game. The
+measured boundary (5 Tetris key-level pilots, 2 Breakout from-scratch pilots,
+plus from-scratch controls) and why Tier 1 VLM / Tier 2 DAgger-BC outperformed
+it on this hardware are documented in
+`docs/issue15_ppo_boundary_study.md`, with raw points in
+`experiments/issue15_ppo_boundary_results.json`.
+
 ### External web games (Slice 3B)
 
 `agent/web_game_agent.py` is a generic Tier 1 adapter for real public web
@@ -345,9 +398,11 @@ episodes, 500-step cap) by `python -m training.toy_oracle`, which writes
 
 ## Limitations (explicitly not implemented)
 
-- The Windows interface is infrastructure: no generic external-game
-  reward/objective handling, no generic reset handling, no external-game
-  training loop. "Any game" generalization is a future goal.
+- The Windows interface is infrastructure: the external-window runner
+  (`training/external_experiment.py`) exists but is Windows-only and
+  game-specific (`extern_pong` reward/termination); there is no generic
+  external-game reward/objective handling and no generic reset handling.
+  "Any game" generalization is a future goal.
 - PPO vectorization exists but is synchronous and single-process: envs step
   in order inside one `SyncVectorEnv`, so it batches the model's work rather
   than parallelizing the environment. `total_timesteps` must divide evenly
