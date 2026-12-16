@@ -1,7 +1,8 @@
-"""Unified browser player: ``python -m agent.uga play --url <game-or-file>``.
+"""Unified game player: ``python -m agent.uga play --url <game-or-file>``
+or ``python -m agent.uga play --window <desktop-window-title>``.
 
 ``play`` runs Step 0 (playfield, tempo, controls) and routes to the Tier 1
-slow planner for turn-based pages or to a Tier 2 fast-policy skill for
+slow planner for turn-based targets or to a Tier 2 fast-policy skill for
 real-time ones. ``record`` wraps the human demonstration recorder, and
 ``skills`` manages the local checkpoint registry. The legacy per-component
 CLIs (``main.py``, ``agent.web_game_agent``, ``agent.chess_planner``,
@@ -24,6 +25,13 @@ from environment.browser_env import (
     KeyAction,
     Observation,
 )
+from environment.desktop_env import (
+    DesktopGameEnv,
+    DesktopStateError,
+    DesktopUnavailableError,
+    ForegroundLostError,
+)
+from environment.game_env import GameEnv
 from environment.onboarding import OnboardingReport, onboard
 
 from .chess_planner import (
@@ -32,6 +40,7 @@ from .chess_planner import (
     resolve_api_key,
     resolve_model_name,
 )
+from .desktop_agent import desktop_context, desktop_encoder, desktop_fallback
 from .skills import (
     DEFAULT_REGISTRY_PATH,
     SkillEntry,
@@ -120,19 +129,35 @@ def _model_from_args(args):
     return model
 
 
-def _vlm_control_hint(model, obs: Observation) -> str | None:
+def _vlm_control_hint(model, obs: Observation, desktop: bool = False) -> str | None:
     if not isinstance(model, MultimodalMoveModel):
         return None
-    dom = obs.dom_state if isinstance(obs.dom_state, Mapping) else {}
-    prompt = (
-        "Onboard an unknown browser game. Reply with one JSON object only: "
-        '{"family": "keys|dom_clicks|canvas_grid", "keys": ["ArrowLeft", "ArrowRight"]}. '
-        "Use keys for arrow/WASD/space keyboard games, dom_clicks for buttons and links, "
-        "canvas_grid for clicking cells on a canvas. "
-        f"Title: {dom.get('title', '')}. Visible text: {str(dom.get('text') or '')[:800]}. "
-        f"Canvases: {dom.get('canvases') or []}. "
-        f"Clickable elements: {len(dom.get('elements') or [])}."
-    )
+    obs_url = getattr(obs, "url", "")
+    if desktop or (isinstance(obs_url, str) and obs_url.startswith("window:")):
+        frame_size = "unknown"
+        if obs.frame is not None:
+            height, width = obs.frame.shape[:2]
+            frame_size = f"{width}x{height}"
+        prompt = (
+            "Onboard an unknown desktop game window. Reply with one JSON object only: "
+            '{"family": "keys|canvas_grid", '
+            '"keys": ["ArrowLeft", "ArrowRight"]}. '
+            "Use keys for arrow/WASD/space keyboard games, canvas_grid for clicking "
+            "points in the window. "
+            "Judge from the screenshot only. "
+            f"Window: {obs_url}. Frame size: {frame_size}."
+        )
+    else:
+        dom = obs.dom_state if isinstance(obs.dom_state, Mapping) else {}
+        prompt = (
+            "Onboard an unknown browser game. Reply with one JSON object only: "
+            '{"family": "keys|dom_clicks|canvas_grid", "keys": ["ArrowLeft", "ArrowRight"]}. '
+            "Use keys for arrow/WASD/space keyboard games, dom_clicks for buttons and links, "
+            "canvas_grid for clicking cells on a canvas. "
+            f"Title: {dom.get('title', '')}. Visible text: {str(dom.get('text') or '')[:800]}. "
+            f"Canvases: {dom.get('canvases') or []}. "
+            f"Clickable elements: {len(dom.get('elements') or [])}."
+        )
     try:
         return model.describe_controls(prompt, obs.frame)
     except MoveModelError as exc:
@@ -190,19 +215,22 @@ def _page_excerpt(obs: Observation) -> str:
 
 
 def _run_tier1(
-    env: BrowserGameEnv,
+    env: GameEnv,
     obs: Observation,
     args,
     model,
+    planner=web_context,
+    encoder=web_encoder,
+    fallback=web_fallback,
     *,
     label: str = "Tier 1",
 ) -> int:
     memory = TurnMemory()
     agent = SlowPlannerAgent(
-        planner=lambda observation: web_context(observation, memory=memory),
-        encoder=web_encoder,
+        planner=lambda observation: planner(observation, memory=memory),
+        encoder=encoder,
         model=model if model is not None else HeuristicMoveModel(),
-        fallback=web_fallback,
+        fallback=fallback,
         max_retries=args.max_retries,
         seed=args.seed,
     )
@@ -257,29 +285,49 @@ def _run_tier2(env: BrowserGameEnv, obs: Observation, skill: SkillEntry, args) -
 
 
 def cmd_play(args) -> int:
-    try:
-        url = normalize_url(args.url)
-    except (ValueError, FileNotFoundError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
+    is_desktop = getattr(args, "window", None) is not None
+    window = getattr(args, "window", None)
+    url = None
+    if not is_desktop:
+        try:
+            url = normalize_url(args.url)
+        except (ValueError, FileNotFoundError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
     model = _model_from_args(args)
+    settle_ms = getattr(args, "settle_ms", 0)
     try:
-        env = BrowserGameEnv(
-            url,
-            viewport=args.viewport,
-            selector=None,
-            capture_pixels=True,
-            capture_dom=True,
-            dom_extractor=DEFAULT_DOM_EXTRACTOR,
-            headless=not args.headed,
-            channel=args.channel,
-            executable_path=args.executable_path,
-            settle_ms=args.settle_ms,
-            reset_settle_ms=args.settle_ms,
-        )
-    except (ValueError, BrowserUnavailableError) as exc:
+        if is_desktop:
+            env = DesktopGameEnv(
+                window,
+                settle_ms=settle_ms,
+                reset_settle_ms=settle_ms,
+                refocus=getattr(args, "refocus", False),
+            )
+        else:
+            env = BrowserGameEnv(
+                url,
+                viewport=args.viewport,
+                selector=None,
+                capture_pixels=True,
+                capture_dom=True,
+                dom_extractor=DEFAULT_DOM_EXTRACTOR,
+                headless=not args.headed,
+                channel=args.channel,
+                executable_path=args.executable_path,
+                settle_ms=settle_ms,
+                reset_settle_ms=settle_ms,
+            )
+    except (ValueError, BrowserUnavailableError, DesktopUnavailableError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+
+    tier1_kwargs = (
+        {"planner": desktop_context, "encoder": desktop_encoder, "fallback": desktop_fallback}
+        if is_desktop
+        else {}
+    )
+    record_target = window if is_desktop else getattr(args, "url", None)
 
     try:
         try:
@@ -287,7 +335,11 @@ def cmd_play(args) -> int:
         except BrowserUnavailableError as exc:
             print(f"browser unavailable: {exc}", file=sys.stderr)
             return 2
-        vlm_hint = _vlm_control_hint(model, obs) if args.vlm_probe and model is not None else None
+        vlm_hint = (
+            _vlm_control_hint(model, obs, desktop=is_desktop)
+            if args.vlm_probe and model is not None
+            else None
+        )
         report = onboard(
             env,
             obs,
@@ -300,29 +352,42 @@ def cmd_play(args) -> int:
 
         if report.tempo.tempo == "turn_based":
             print("route: turn-based -> Tier 1")
-            return _run_tier1(env, obs, args, model)
+            return _run_tier1(env, obs, args, model, **tier1_kwargs)
 
         registry = load_registry(args.registry)
-        title = ""
         if isinstance(obs.dom_state, Mapping):
             title = str(obs.dom_state.get("title") or "")
-        skill = match_skill(env.url, title, registry)
+        else:
+            title = str(getattr(env, "title", "") or window or "")
+        skill = match_skill(getattr(env, "url", "") or "", title, registry)
         if skill is None:
-            print(
-                "route: real-time -> no Tier 2 skill matched; "
-                f"run `python -m agent.uga record --url {args.url}` to collect demos"
+            hint = (
+                "register a trained .pt with `python -m agent.uga skills register`"
+                if is_desktop
+                else f"run `python -m agent.uga record --url {record_target}` to collect demos"
             )
+            print(f"route: real-time -> no Tier 2 skill matched; {hint}")
         elif not skill.checkpoint_path.is_file():
+            hint = (
+                "register a trained .pt for this window"
+                if is_desktop
+                else f"run `python -m agent.uga record --url {record_target}`"
+            )
             print(
                 f"route: real-time -> skill {skill.name!r} matched but checkpoint is missing: "
-                f"{skill.checkpoint_path}; run `python -m agent.uga record --url {args.url}` "
-                "or register a trained .pt"
+                f"{skill.checkpoint_path}; {hint}"
             )
         else:
             print(f"route: real-time -> Tier 2 skill {skill.name!r} ({skill.checkpoint_path})")
             return _run_tier2(env, obs, skill, args)
         print("route: real-time without a Tier 2 skill -> Tier 1 heuristic fallback")
-        return _run_tier1(env, obs, args, model, label="Tier 1 fallback")
+        return _run_tier1(env, obs, args, model, label="Tier 1 fallback", **tier1_kwargs)
+    except ForegroundLostError as exc:
+        print(f"foreground lost: {exc}", file=sys.stderr)
+        return 2
+    except DesktopStateError as exc:
+        print(f"desktop error: {exc}", file=sys.stderr)
+        return 2
     finally:
         env.close()
 
@@ -520,8 +585,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True, metavar="<command>")
 
-    play = sub.add_parser("play", help="onboard a URL/file and play it")
-    play.add_argument("--url", required=True, help="game URL or local HTML file")
+    play = sub.add_parser("play", help="onboard a URL/file or desktop window and play it")
+    play_target = play.add_mutually_exclusive_group(required=True)
+    play_target.add_argument("--url", help="game URL or local HTML file")
+    play_target.add_argument(
+        "--window", help="desktop window title to play (native Windows window)"
+    )
+    play.add_argument(
+        "--refocus",
+        action="store_true",
+        help="refocus the desktop window once at the start of the run (only with --window)",
+    )
     play.add_argument("--steps", type=_positive_int, default=20, help="maximum decisions")
     play.add_argument("--seed", type=int, default=0)
     play.add_argument("--max-retries", type=_non_negative_int, default=2)

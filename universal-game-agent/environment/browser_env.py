@@ -301,6 +301,30 @@ class MouseDrag:
 
 
 @dataclass(frozen=True)
+class MouseDelta:
+    """Relative pointer motion in viewport pixels, buttons pressed for the move."""
+
+    dx: int = 0
+    dy: int = 0
+    buttons: tuple[str, ...] = ()
+    hold_ms: int = 0
+
+    def __post_init__(self) -> None:
+        for name, value in (("dx", self.dx), ("dy", self.dy)):
+            if not _is_int(value):
+                raise ValueError(f"{name} must be an int, got {value!r}")
+        if isinstance(self.buttons, (str, bytes)) or not isinstance(self.buttons, Sequence):
+            raise ValueError(f"buttons must be a sequence of button names, got {self.buttons!r}")
+        buttons = tuple(self.buttons)
+        for button in buttons:
+            if button not in BUTTONS:
+                raise ValueError(f"buttons must be in {BUTTONS}, got {button!r}")
+        object.__setattr__(self, "buttons", tuple(dict.fromkeys(buttons)))
+        if not _is_int(self.hold_ms) or self.hold_ms < 0:
+            raise ValueError(f"hold_ms must be a non-negative int, got {self.hold_ms!r}")
+
+
+@dataclass(frozen=True)
 class ScrollAction:
     """Scroll by ``(dx, dy)`` pixels, optionally at a normalized point."""
 
@@ -323,7 +347,7 @@ class ScrollAction:
             raise ValueError(f"settle_ms must be a non-negative int, got {self.settle_ms!r}")
 
 
-Action = ClickSequence | KeyAction | MouseDrag | ScrollAction
+Action = ClickSequence | KeyAction | MouseDrag | ScrollAction | MouseDelta
 NOOP = KeyAction()
 
 
@@ -871,6 +895,16 @@ class BrowserGameEnv:
         self._clock = clock
         self._step = 0
         self._closed = False
+        self._pointer: tuple[int, int] | None = None
+
+    @property
+    def supports_dom(self) -> bool:
+        return True
+
+    def wait(self, milliseconds: int) -> None:
+        if not _is_int(milliseconds) or milliseconds < 0:
+            raise ValueError(f"milliseconds must be a non-negative int, got {milliseconds!r}")
+        self.driver.wait(milliseconds)
 
     @property
     def driver(self) -> BrowserDriver:
@@ -1016,6 +1050,32 @@ class BrowserGameEnv:
                 for key in reversed(pressed):  # never leave a key stuck down
                     driver.key_up(key)
             return
+        if isinstance(action, MouseDelta):
+            width, height = self.viewport
+            if self._pointer is None:
+                start_x, start_y = width // 2, height // 2
+            else:
+                start_x, start_y = self._pointer
+            end_x = max(0, min(start_x + action.dx, width - 1))
+            end_y = max(0, min(start_y + action.dy, height - 1))
+            if not action.buttons:
+                driver.mouse_move(end_x, end_y)
+                self._pointer = (end_x, end_y)
+                return
+            pressed: list[str] = []
+            try:
+                driver.mouse_move(start_x, start_y)
+                for button in action.buttons:
+                    driver.mouse_down(start_x, start_y, button)
+                    pressed.append(button)
+                driver.mouse_move(end_x, end_y)
+                if action.hold_ms:
+                    driver.wait(action.hold_ms)
+            finally:
+                for button in reversed(pressed):
+                    driver.mouse_up(button)
+            self._pointer = (end_x, end_y)
+            return
         raise ValueError(f"unsupported action {action!r}")
 
     def step(self, action: Action) -> Observation:
@@ -1042,6 +1102,7 @@ class BrowserGameEnv:
 
     def reset(self, *, seed: int | None = None) -> Observation:
         self._step = 0
+        self._pointer = None
         driver = self.driver
         driver.goto(self._url_for_seed(seed))
         if self.reset_settle_ms:

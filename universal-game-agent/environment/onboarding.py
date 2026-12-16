@@ -24,7 +24,7 @@ from typing import Any
 
 import numpy as np
 
-from .browser_env import BrowserGameEnv, KeyAction, Observation
+from .game_env import GameEnv, KeyAction, Observation
 
 MIN_PLAYFIELD_PX = 96
 TEMPO_CHECK_MS = 750
@@ -209,9 +209,14 @@ def _valid_box(value: Any) -> tuple[float, float, float, float] | None:
     return box  # type: ignore[return-value]
 
 
-def probe_playfield(env: BrowserGameEnv) -> PlayfieldProbe | None:
+def probe_playfield(env: GameEnv) -> PlayfieldProbe | None:
     """Run the DOM probe and return the chosen playfield, if any."""
-    raw = env.driver.evaluate(PLAYFIELD_PROBE)
+    if not getattr(env, "supports_dom", False):
+        return None
+    driver = getattr(env, "driver", None)
+    if driver is None or not callable(getattr(driver, "evaluate", None)):
+        return None
+    raw = driver.evaluate(PLAYFIELD_PROBE)
     if not isinstance(raw, Mapping):
         return None
     selector = raw.get("selector")
@@ -234,12 +239,17 @@ def probe_playfield(env: BrowserGameEnv) -> PlayfieldProbe | None:
     )
 
 
-def focus_playfield(env: BrowserGameEnv, probe: PlayfieldProbe) -> tuple[bool, str]:
+def focus_playfield(env: GameEnv, probe: PlayfieldProbe) -> tuple[bool, str]:
     """Focus the playfield, preferring ``focus()`` over a pointer click.
 
     A canvas that refuses focus gets a corner click (4 px inside), never a
     centre click: the centre is usually a live tile or button.
     """
+    if not getattr(env, "supports_dom", False):
+        return False, "none"
+    driver = getattr(env, "driver", None)
+    if driver is None or not callable(getattr(driver, "evaluate", None)):
+        return False, "none"
     expression = (
         "(() => { const el = document.querySelector("
         f"{json.dumps(probe.selector)}); "
@@ -247,17 +257,17 @@ def focus_playfield(env: BrowserGameEnv, probe: PlayfieldProbe) -> tuple[bool, s
         "if (typeof el.focus === 'function') el.focus({preventScroll: true}); "
         "return {found: true, focused: document.activeElement === el}; })()"
     )
-    result = env.driver.evaluate(expression)
+    result = driver.evaluate(expression)
     if isinstance(result, Mapping) and result.get("focused"):
         return True, "focus"
     if probe.tag != "canvas":
         return False, "none"
-    box = env.driver.bounding_box(probe.selector)
+    box = driver.bounding_box(probe.selector)
     if box is None or box[2] <= 0 or box[3] <= 0:
         return False, "none"
     x = int(box[0] + min(4.0, max(1.0, box[2] / 2)))
     y = int(box[1] + min(4.0, max(1.0, box[3] / 2)))
-    env.driver.click(x, y)
+    driver.click(x, y)
     return True, "canvas-corner-click"
 
 
@@ -291,7 +301,7 @@ def _dom_fingerprint(dom_state: Any) -> str | None:
 
 
 def probe_tempo(
-    env: BrowserGameEnv,
+    env: GameEnv,
     *,
     checks: int = TEMPO_CHECKS,
     check_ms: int = TEMPO_CHECK_MS,
@@ -319,7 +329,7 @@ def probe_tempo(
     changed = False
     for _ in range(checks):
         env.execute(KeyAction())
-        env.driver.wait(check_ms)
+        env.wait(check_ms)
         obs = env.observe()
         if source == "frame":
             sample = _frame_sample(obs.frame)
@@ -444,7 +454,7 @@ def _move_counter(dom_state: Any) -> int | None:
 
 
 def onboard(
-    env: BrowserGameEnv,
+    env: GameEnv,
     obs: Observation | None = None,
     *,
     vlm_hint: Any = None,
@@ -474,8 +484,8 @@ def onboard(
 
     playfield = probe_playfield(env)
     attempts = 1
-    while playfield is None and attempts < probe_attempts:
-        env.driver.wait(probe_wait_ms)
+    while playfield is None and attempts < probe_attempts and getattr(env, "supports_dom", False):
+        env.wait(probe_wait_ms)
         playfield = probe_playfield(env)
         attempts += 1
     if playfield is None:
