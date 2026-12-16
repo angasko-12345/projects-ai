@@ -12,8 +12,11 @@ CLIs (``main.py``, ``agent.web_game_agent``, ``agent.chess_planner``,
 from __future__ import annotations
 
 import argparse
+import os
+import random
 import re
 import sys
+import time
 from collections.abc import Mapping
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -33,6 +36,14 @@ from environment.desktop_env import (
 )
 from environment.game_env import GameEnv
 from environment.onboarding import OnboardingReport, onboard
+from interface.abort import AbortController, UserAbortError
+from interface.guard import (
+    AntiCheatRefusal,
+    AttachRefusedError,
+    AttachVerdict,
+    LiveMultiplayerRefusal,
+    guard_attach,
+)
 
 from .chess_planner import (
     DEFAULT_TIMEOUT_S,
@@ -49,6 +60,7 @@ from .skills import (
     register_skill,
     remove_skill,
 )
+from . import uga_config
 from .slow_planner import MoveModelError, SlowPlannerAgent
 from .web_game_agent import (
     HeuristicMoveModel,
@@ -107,6 +119,240 @@ def normalize_url(value: str) -> str:
     if re.match(r"^[\w.-]+\.[a-z]{2,}(?:[/:?#]|$)", value, re.IGNORECASE):
         return "https://" + value
     return value
+
+
+def _make_abort() -> AbortController:
+    return AbortController()
+
+
+def _check_abort(abort) -> None:
+    if abort is None:
+        return
+    poll = getattr(abort, "poll", None)
+    if callable(poll):
+        if poll():
+            raise UserAbortError("aborted by Ctrl+F12")
+        return
+    check = getattr(abort, "check", None)
+    if callable(check):
+        check()
+        return
+    if callable(abort) and abort():
+        raise UserAbortError("aborted by Ctrl+F12")
+
+
+def _stdin_is_tty() -> bool:
+    try:
+        return bool(sys.stdin.isatty())
+    except Exception:
+        return False
+
+
+def _make_desktop_env(window, args):
+    settle_ms = getattr(args, "settle_ms", 0)
+    return DesktopGameEnv(
+        window,
+        settle_ms=settle_ms,
+        reset_settle_ms=settle_ms,
+        refocus=getattr(args, "refocus", False),
+    )
+
+
+def _make_browser_env(url, args):
+    settle_ms = getattr(args, "settle_ms", 0)
+    return BrowserGameEnv(
+        url,
+        viewport=getattr(args, "viewport", (800, 600)),
+        selector=None,
+        capture_pixels=True,
+        capture_dom=True,
+        dom_extractor=DEFAULT_DOM_EXTRACTOR,
+        headless=not getattr(args, "headed", False),
+        channel=getattr(args, "channel", None),
+        executable_path=getattr(args, "executable_path", None),
+        settle_ms=settle_ms,
+        reset_settle_ms=settle_ms,
+    )
+
+
+def _guard_target(title, hwnd=None, allow_live=False, stream=None) -> AttachVerdict:
+    return guard_attach(title, hwnd=hwnd, allow_live=allow_live, stream=stream)
+
+
+def _list_windows() -> list[tuple[int, str]]:
+    if os.name != "nt":
+        return []
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        try:
+            console_hwnd = int(user32.GetConsoleWindow())
+        except Exception:
+            console_hwnd = 0
+        results: list[tuple[int, str]] = []
+        callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def _callback(hwnd, _lparam):
+            try:
+                hwnd_value = int(hwnd)
+            except Exception:
+                return True
+            if hwnd_value == console_hwnd:
+                return True
+            try:
+                length = int(user32.GetWindowTextLengthW(hwnd))
+                if length <= 0:
+                    return True
+                buffer = ctypes.create_unicode_buffer(length + 1)
+                user32.GetWindowTextW(hwnd, buffer, length + 1)
+                title = buffer.value.strip()
+            except Exception:
+                return True
+            if title:
+                results.append((hwnd_value, title))
+            return True
+
+        user32.EnumWindows(callback_type(_callback), 0)
+        return results
+    except Exception:
+        return []
+
+
+def _resolve_ocr(args):
+    """Return the OCR callable for Step 0 only, or None.
+
+    OCR is expensive (seconds per full-size frame), so it is imported
+    lazily and only when ``--ocr`` was given. It is never passed into the
+    real-time loop: callers route this return value to ``onboard`` only.
+    """
+    if not getattr(args, "ocr", False):
+        return None
+    try:
+        from environment import ocr as ocr_module
+    except Exception:
+        print("ocr: rapidocr-onnxruntime not installed; ignoring --ocr", file=sys.stderr)
+        return None
+    try:
+        available = bool(ocr_module.available())
+    except Exception:
+        available = False
+    if not available:
+        print("ocr: rapidocr-onnxruntime not installed; ignoring --ocr", file=sys.stderr)
+        return None
+    print("ocr: on (local rapidocr, ~2-6 s per full-size frame, step 0 only)")
+    return ocr_module.extract
+
+
+def _model_is_configured(args, cfg=None) -> bool:
+    api_base = getattr(args, "api_base", None) or (cfg.api_base if cfg is not None else None)
+    model_name = getattr(args, "model", None) or (cfg.model_name if cfg is not None else None)
+    return bool(resolve_api_base(api_base) and resolve_model_name(model_name))
+
+
+def _apply_config_model(args, cfg) -> None:
+    if cfg is None:
+        return
+    if not getattr(args, "api_base", None) and cfg.api_base:
+        try:
+            args.api_base = cfg.api_base
+        except Exception:
+            pass
+    if not getattr(args, "model", None) and cfg.model_name:
+        try:
+            args.model = cfg.model_name
+        except Exception:
+            pass
+    if getattr(args, "timeout", None) is None and cfg.timeout_s is not None:
+        try:
+            args.timeout = cfg.timeout_s
+        except Exception:
+            pass
+
+
+def _make_escalation(model, args, is_desktop):
+    memory = TurnMemory()
+    planner = desktop_context if is_desktop else web_context
+    encoder = desktop_encoder if is_desktop else web_encoder
+    fallback = desktop_fallback if is_desktop else web_fallback
+    rng = random.Random(getattr(args, "seed", 0))
+    max_retries = getattr(args, "max_retries", 2)
+
+    def escalation(obs):
+        try:
+            context = planner(obs, memory=memory)
+        except TypeError:
+            context = planner(obs)
+        token = None
+        if model is not None:
+            for attempt in range(int(max_retries) + 1):
+                try:
+                    propose_context = getattr(model, "propose_context", None)
+                    if callable(propose_context):
+                        proposal = propose_context(context, attempt)
+                    else:
+                        proposal = model.propose(context.prompt, context.candidates, attempt)
+                except MoveModelError:
+                    continue
+                if proposal is not None and str(proposal).strip() in context.candidates:
+                    token = str(proposal).strip()
+                    break
+        if token is None:
+            token = fallback(context, rng)
+        return encoder(obs, token)
+
+    return escalation
+
+
+def _make_explorer(args, abort=None, ocr=None):
+    from .adaptive_explorer import AdaptiveExplorerAgent
+
+    cfg = getattr(args, "_uga_config", None)
+    mode = getattr(args, "_resolved_mode", None) or getattr(args, "mode", None)
+    if cfg is not None and not mode:
+        mode = cfg.mode
+    if not mode:
+        mode = "zero"
+    kwargs = {
+        "seed": getattr(args, "seed", 0),
+        "ocr": ocr,
+        "abort": abort,
+        "clock": time.monotonic,
+    }
+    if mode == "allow-vlm":
+        if _model_is_configured(args, cfg):
+            _apply_config_model(args, cfg)
+            model = _model_from_args(args)
+            if model is not None:
+                is_desktop = getattr(args, "window", None) is not None
+                kwargs["allow_vlm"] = True
+                kwargs["escalation"] = _make_escalation(model, args, is_desktop)
+            else:
+                print(
+                    "warning: --mode allow-vlm but no model configured; "
+                    "continuing with allow_vlm=False",
+                    file=sys.stderr,
+                )
+                kwargs["allow_vlm"] = False
+        else:
+            print(
+                "warning: --mode allow-vlm but no model configured; "
+                "continuing with allow_vlm=False",
+                file=sys.stderr,
+            )
+            kwargs["allow_vlm"] = False
+    else:
+        kwargs["allow_vlm"] = False
+    return AdaptiveExplorerAgent(**kwargs)
+
+
+def _make_agent(args, obs=None, plan_context=None, *, abort=None, ocr=None):
+    return _make_explorer(
+        args,
+        abort if abort is not None else _make_abort(),
+        ocr,
+    )
 
 
 def _model_from_args(args):
@@ -224,6 +470,7 @@ def _run_tier1(
     fallback=web_fallback,
     *,
     label: str = "Tier 1",
+    abort=None,
 ) -> int:
     memory = TurnMemory()
     agent = SlowPlannerAgent(
@@ -236,6 +483,7 @@ def _run_tier1(
     )
     memory.reset(obs)
     for step in range(1, args.steps + 1):
+        _check_abort(abort)
         action = agent.act(obs)
         trace = agent.last_trace
         token = trace.token if trace is not None else "?"
@@ -251,7 +499,9 @@ def _run_tier1(
     return 0
 
 
-def _run_tier2(env: BrowserGameEnv, obs: Observation, skill: SkillEntry, args) -> int:
+def _run_tier2(
+    env: BrowserGameEnv, obs: Observation, skill: SkillEntry, args, *, abort=None
+) -> int:
     from .fast_policy import FastPolicyAgent
 
     action_map = skill.action_map
@@ -272,6 +522,7 @@ def _run_tier2(env: BrowserGameEnv, obs: Observation, skill: SkillEntry, args) -
         return 2
     agent.reset()
     for step in range(1, args.steps + 1):
+        _check_abort(abort)
         action = agent.act(obs)
         obs = env.step(action)
         inference = (
@@ -284,112 +535,376 @@ def _run_tier2(env: BrowserGameEnv, obs: Observation, skill: SkillEntry, args) -
     return 0
 
 
+def _run_explorer(env, obs, args, abort=None, ocr=None) -> int:
+    agent = _make_explorer(args, abort, ocr)
+    reset = getattr(agent, "reset", None)
+    if callable(reset):
+        try:
+            reset()
+        except UserAbortError:
+            raise
+        except Exception:
+            pass
+    steps = getattr(args, "steps", 20)
+    for step in range(1, steps + 1):
+        _check_abort(abort)
+        action = agent.act(obs)
+        obs = env.step(action)
+        keys = getattr(action, "keys", None)
+        detail = f"keys={keys}" if keys is not None else f"action={type(action).__name__}"
+        print(f"{step:03d} [zero] {detail} {_page_excerpt(obs)}".rstrip())
+    return 0
+
+
+_run_zero_llm = _run_explorer
+
+
+def _resolve_config(args):
+    config_arg = getattr(args, "config", None)
+    config_file = Path(config_arg).expanduser() if config_arg else None
+    cfg = uga_config.load(config_file)
+    return cfg, config_file
+
+
 def cmd_play(args) -> int:
+    if getattr(args, "interactive", False):
+        return cmd_interactive(args)
     is_desktop = getattr(args, "window", None) is not None
     window = getattr(args, "window", None)
     url = None
     if not is_desktop:
         try:
-            url = normalize_url(args.url)
+            url = normalize_url(getattr(args, "url", None))
         except (ValueError, FileNotFoundError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
-    model = _model_from_args(args)
-    settle_ms = getattr(args, "settle_ms", 0)
-    try:
-        if is_desktop:
-            env = DesktopGameEnv(
-                window,
-                settle_ms=settle_ms,
-                reset_settle_ms=settle_ms,
-                refocus=getattr(args, "refocus", False),
-            )
-        else:
-            env = BrowserGameEnv(
-                url,
-                viewport=args.viewport,
-                selector=None,
-                capture_pixels=True,
-                capture_dom=True,
-                dom_extractor=DEFAULT_DOM_EXTRACTOR,
-                headless=not args.headed,
-                channel=args.channel,
-                executable_path=args.executable_path,
-                settle_ms=settle_ms,
-                reset_settle_ms=settle_ms,
-            )
-    except (ValueError, BrowserUnavailableError, DesktopUnavailableError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+    cfg, _config_file = _resolve_config(args)
+    mode = getattr(args, "mode", None) or cfg.mode or "zero"
+    if mode not in uga_config.MODES:
+        print(f"error: invalid mode {mode!r}", file=sys.stderr)
         return 2
-
-    tier1_kwargs = (
-        {"planner": desktop_context, "encoder": desktop_encoder, "fallback": desktop_fallback}
-        if is_desktop
-        else {}
-    )
-    record_target = window if is_desktop else getattr(args, "url", None)
-
+    try:
+        args._resolved_mode = mode
+        args._uga_config = cfg
+    except Exception:
+        pass
+    abort = _make_abort()
+    allow_live = bool(getattr(args, "allow_live", False))
+    if is_desktop:
+        try:
+            _guard_target(window, getattr(args, "hwnd", None), allow_live, sys.stderr)
+        except (AntiCheatRefusal, LiveMultiplayerRefusal, AttachRefusedError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 3
+    model = None
+    if mode == "vlm":
+        _apply_config_model(args, cfg)
+        model = _model_from_args(args)
+    env = None
     try:
         try:
-            obs = env.reset()
-        except BrowserUnavailableError as exc:
-            print(f"browser unavailable: {exc}", file=sys.stderr)
+            if is_desktop:
+                env = _make_desktop_env(window, args)
+            else:
+                env = _make_browser_env(url, args)
+        except (ValueError, BrowserUnavailableError, DesktopUnavailableError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
             return 2
-        vlm_hint = (
-            _vlm_control_hint(model, obs, desktop=is_desktop)
-            if args.vlm_probe and model is not None
-            else None
-        )
-        report = onboard(
-            env,
-            obs,
-            vlm_hint=vlm_hint,
-            tempo_checks=args.tempo_checks,
-            check_ms=args.tempo_check_ms,
-        )
-        _print_onboarding(report)
-        obs = env.observe()
 
-        if report.tempo.tempo == "turn_based":
-            print("route: turn-based -> Tier 1")
-            return _run_tier1(env, obs, args, model, **tier1_kwargs)
+        tier1_kwargs = (
+            {
+                "planner": desktop_context,
+                "encoder": desktop_encoder,
+                "fallback": desktop_fallback,
+            }
+            if is_desktop
+            else {}
+        )
+        record_target = window if is_desktop else getattr(args, "url", None)
+        ocr_callable = _resolve_ocr(args)
 
-        registry = load_registry(args.registry)
-        if isinstance(obs.dom_state, Mapping):
-            title = str(obs.dom_state.get("title") or "")
-        else:
-            title = str(getattr(env, "title", "") or window or "")
-        skill = match_skill(getattr(env, "url", "") or "", title, registry)
-        if skill is None:
-            hint = (
-                "register a trained .pt with `python -m agent.uga skills register`"
-                if is_desktop
-                else f"run `python -m agent.uga record --url {record_target}` to collect demos"
+        try:
+            try:
+                obs = env.reset()
+            except BrowserUnavailableError as exc:
+                print(f"browser unavailable: {exc}", file=sys.stderr)
+                return 2
+            vlm_hint = (
+                _vlm_control_hint(model, obs, desktop=is_desktop)
+                if mode == "vlm" and getattr(args, "vlm_probe", False) and model is not None
+                else None
             )
-            print(f"route: real-time -> no Tier 2 skill matched; {hint}")
-        elif not skill.checkpoint_path.is_file():
-            hint = (
-                "register a trained .pt for this window"
-                if is_desktop
-                else f"run `python -m agent.uga record --url {record_target}`"
+            report = onboard(
+                env,
+                obs,
+                vlm_hint=vlm_hint,
+                tempo_checks=getattr(args, "tempo_checks", 2),
+                check_ms=getattr(args, "tempo_check_ms", 750),
+                ocr=ocr_callable,
+                abort=abort,
             )
-            print(
-                f"route: real-time -> skill {skill.name!r} matched but checkpoint is missing: "
-                f"{skill.checkpoint_path}; {hint}"
+            _print_onboarding(report)
+            obs = env.observe()
+
+            if mode in ("zero", "allow-vlm"):
+                print("route: zero-llm -> AdaptiveExplorerAgent (no model, no network)")
+                return _run_explorer(env, obs, args, abort, None)
+
+            if report.tempo.tempo == "turn_based":
+                print("route: turn-based -> Tier 1")
+                return _run_tier1(env, obs, args, model, abort=abort, **tier1_kwargs)
+
+            registry = load_registry(getattr(args, "registry", None))
+            if isinstance(obs.dom_state, Mapping):
+                title = str(obs.dom_state.get("title") or "")
+            else:
+                title = str(getattr(env, "title", "") or window or "")
+            skill = match_skill(getattr(env, "url", "") or "", title, registry)
+            if skill is None:
+                hint = (
+                    "register a trained .pt with `python -m agent.uga skills register`"
+                    if is_desktop
+                    else f"run `python -m agent.uga record --url {record_target}` to collect demos"
+                )
+                print(f"route: real-time -> no Tier 2 skill matched; {hint}")
+            elif not skill.checkpoint_path.is_file():
+                hint = (
+                    "register a trained .pt for this window"
+                    if is_desktop
+                    else f"run `python -m agent.uga record --url {record_target}`"
+                )
+                print(
+                    f"route: real-time -> skill {skill.name!r} matched but checkpoint is missing: "
+                    f"{skill.checkpoint_path}; {hint}"
+                )
+            else:
+                print(f"route: real-time -> Tier 2 skill {skill.name!r} ({skill.checkpoint_path})")
+                return _run_tier2(env, obs, skill, args, abort=abort)
+            print("route: real-time without a Tier 2 skill -> Tier 1 heuristic fallback")
+            return _run_tier1(
+                env, obs, args, model, label="Tier 1 fallback", abort=abort, **tier1_kwargs
             )
-        else:
-            print(f"route: real-time -> Tier 2 skill {skill.name!r} ({skill.checkpoint_path})")
-            return _run_tier2(env, obs, skill, args)
-        print("route: real-time without a Tier 2 skill -> Tier 1 heuristic fallback")
-        return _run_tier1(env, obs, args, model, label="Tier 1 fallback", **tier1_kwargs)
-    except ForegroundLostError as exc:
-        print(f"foreground lost: {exc}", file=sys.stderr)
-        return 2
-    except DesktopStateError as exc:
-        print(f"desktop error: {exc}", file=sys.stderr)
-        return 2
+        except UserAbortError:
+            print("aborted by Ctrl+F12", file=sys.stderr)
+            return 130
+        except (AntiCheatRefusal, LiveMultiplayerRefusal, AttachRefusedError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 3
+        except ForegroundLostError as exc:
+            print(f"foreground lost: {exc}", file=sys.stderr)
+            return 2
+        except DesktopStateError as exc:
+            print(f"desktop error: {exc}", file=sys.stderr)
+            return 2
     finally:
-        env.close()
+        if env is not None:
+            release_all = getattr(env, "release_all", None)
+            if callable(release_all):
+                try:
+                    release_all()
+                except Exception:
+                    pass
+            close = getattr(env, "close", None)
+            if callable(close):
+                close()
+
+
+def _interactive_play_args(source, cfg, selected, config_file) -> argparse.Namespace:
+    def _get(name, default):
+        value = getattr(source, name, None) if source is not None else None
+        return default if value is None else value
+
+    is_window = selected.get("kind") == "window"
+    return argparse.Namespace(
+        window=selected.get("value") if is_window else None,
+        url=None if is_window else selected.get("value"),
+        hwnd=selected.get("hwnd") if is_window else None,
+        refocus=_get("refocus", False),
+        steps=_get("steps", 20),
+        seed=_get("seed", 0),
+        max_retries=_get("max_retries", 2),
+        tempo_checks=_get("tempo_checks", 2),
+        tempo_check_ms=_get("tempo_check_ms", 750),
+        headed=_get("headed", False),
+        channel=_get("channel", None),
+        executable_path=_get("executable_path", None),
+        viewport=_get("viewport", (800, 600)),
+        settle_ms=_get("settle_ms", 0),
+        registry=_get("registry", cfg.registry),
+        api_base=_get("api_base", None),
+        model=_get("model", None),
+        api_key=_get("api_key", None),
+        timeout=_get("timeout", DEFAULT_TIMEOUT_S),
+        image=_get("image", True),
+        vlm_probe=_get("vlm_probe", False),
+        mode=cfg.mode,
+        allow_live=bool(_get("allow_live", False)),
+        config=str(config_file) if config_file is not None else None,
+        interactive=False,
+        ocr=bool(_get("ocr", False)),
+    )
+
+
+def cmd_interactive(args=None) -> int:
+    if not _stdin_is_tty():
+        build_parser().print_usage(sys.stderr)
+        return 2
+    config_arg = getattr(args, "config", None) if args is not None else None
+    config_file = Path(config_arg).expanduser() if config_arg else None
+    cfg = uga_config.load(config_file)
+    resolved_path = config_file if config_file is not None else uga_config.config_path()
+
+    selected = None
+    if args is not None and getattr(args, "window", None):
+        selected = {
+            "kind": "window",
+            "value": args.window,
+            "hwnd": getattr(args, "hwnd", None),
+        }
+    elif args is not None and getattr(args, "url", None):
+        try:
+            selected = {"kind": "url", "value": normalize_url(args.url), "hwnd": None}
+        except (ValueError, FileNotFoundError):
+            selected = None
+
+    def _store(kind, value):
+        nonlocal cfg
+        cfg = uga_config.add_recent(cfg, kind, value)
+        try:
+            uga_config.save(cfg, resolved_path)
+        except OSError as exc:
+            print(f"warning: could not save config ({exc})", file=sys.stderr)
+
+    def _note_bad(message):
+        nonlocal bad_inputs
+        bad_inputs += 1
+        print(message, file=sys.stderr)
+        return bad_inputs >= 3
+
+    bad_inputs = 0
+    while True:
+        print("uga - universal game agent")
+        print()
+        print("  [1] Pick open window")
+        print("  [2] Browser URL or local file")
+        print("  [3] Recent targets")
+        print(f"  [4] Mode: zero (default) / allow-vlm / vlm      current: {cfg.mode}")
+        print()
+        print("Press Enter to play, q to quit.")
+        try:
+            choice = input("Choice: ")
+        except EOFError:
+            print("error: input closed", file=sys.stderr)
+            return 2
+        text = choice.strip()
+        lowered = text.lower()
+        if lowered == "q":
+            return 0
+        if text == "":
+            if selected is None:
+                if _note_bad("error: choose a target first"):
+                    print("error: too many invalid inputs", file=sys.stderr)
+                    return 2
+                continue
+            play_args = _interactive_play_args(args, cfg, selected, resolved_path)
+            return cmd_play(play_args)
+        if text == "1":
+            windows = _list_windows()
+            if not windows:
+                print("no open windows found", file=sys.stderr)
+                continue
+            for index, (_hwnd, title) in enumerate(windows, start=1):
+                print(f"  [{index}] {title}")
+            try:
+                raw = input("Window number: ")
+            except EOFError:
+                print("error: input closed", file=sys.stderr)
+                return 2
+            try:
+                number = int(raw.strip())
+            except ValueError:
+                number = 0
+            if not 1 <= number <= len(windows):
+                if _note_bad("error: invalid window number"):
+                    print("error: too many invalid inputs", file=sys.stderr)
+                    return 2
+                continue
+            hwnd, title = windows[number - 1]
+            selected = {"kind": "window", "value": title, "hwnd": hwnd}
+            _store("window", title)
+            bad_inputs = 0
+            continue
+        if text == "2":
+            try:
+                raw_url = input("URL or file: ")
+            except EOFError:
+                print("error: input closed", file=sys.stderr)
+                return 2
+            value = raw_url.strip()
+            if not value:
+                if _note_bad("error: URL or file is required"):
+                    print("error: too many invalid inputs", file=sys.stderr)
+                    return 2
+                continue
+            try:
+                normalized = normalize_url(value)
+            except (ValueError, FileNotFoundError) as exc:
+                if _note_bad(f"error: {exc}"):
+                    print("error: too many invalid inputs", file=sys.stderr)
+                    return 2
+                continue
+            selected = {"kind": "url", "value": normalized, "hwnd": None}
+            _store("url", normalized)
+            bad_inputs = 0
+            continue
+        if text == "3":
+            if not cfg.recent:
+                print("no recent targets", file=sys.stderr)
+                continue
+            for index, entry in enumerate(cfg.recent, start=1):
+                print(f"  [{index}] {entry.get('kind')}: {entry.get('value')}")
+            try:
+                raw = input("Recent number: ")
+            except EOFError:
+                print("error: input closed", file=sys.stderr)
+                return 2
+            try:
+                number = int(raw.strip())
+            except ValueError:
+                number = 0
+            if not 1 <= number <= len(cfg.recent):
+                if _note_bad("error: invalid recent number"):
+                    print("error: too many invalid inputs", file=sys.stderr)
+                    return 2
+                continue
+            entry = cfg.recent[number - 1]
+            kind = entry.get("kind")
+            value = entry.get("value")
+            hwnd = None
+            if kind == "window":
+                for candidate_hwnd, candidate_title in _list_windows():
+                    if candidate_title == value:
+                        hwnd = candidate_hwnd
+                        break
+            selected = {"kind": kind, "value": value, "hwnd": hwnd}
+            if kind in ("window", "url") and isinstance(value, str) and value:
+                _store(kind, value)
+            bad_inputs = 0
+            continue
+        if text == "4":
+            modes = uga_config.MODES
+            current = modes.index(cfg.mode) if cfg.mode in modes else 0
+            cfg = uga_config.remember_mode(cfg, modes[(current + 1) % len(modes)])
+            try:
+                uga_config.save(cfg, resolved_path)
+            except OSError as exc:
+                print(f"warning: could not save config ({exc})", file=sys.stderr)
+            print(f"mode: {cfg.mode}")
+            bad_inputs = 0
+            continue
+        if _note_bad("error: invalid choice"):
+            print("error: too many invalid inputs", file=sys.stderr)
+            return 2
 
 
 def cmd_record(args) -> int:
@@ -586,7 +1101,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True, metavar="<command>")
 
     play = sub.add_parser("play", help="onboard a URL/file or desktop window and play it")
-    play_target = play.add_mutually_exclusive_group(required=True)
+    play_target = play.add_mutually_exclusive_group(required=False)
     play_target.add_argument("--url", help="game URL or local HTML file")
     play_target.add_argument(
         "--window", help="desktop window title to play (native Windows window)"
@@ -607,6 +1122,32 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_browser_options(play)
     _add_model_options(play)
+    play.add_argument(
+        "--mode",
+        choices=uga_config.MODES,
+        default=None,
+        help="zero-llm (default), allow-vlm escalation, or vlm planning",
+    )
+    play.add_argument(
+        "--allow-live",
+        action="store_true",
+        help="acknowledge the live-multiplayer attach risk without prompting",
+    )
+    play.add_argument(
+        "--config",
+        default=None,
+        help="config JSON path (default: $UGA_CONFIG or ~/.uga/config.json)",
+    )
+    play.add_argument(
+        "--interactive",
+        action="store_true",
+        help="launch the interactive target/mode menu",
+    )
+    play.add_argument(
+        "--ocr",
+        action="store_true",
+        help="use local OCR for Step 0 only (slow; off by default)",
+    )
     play.set_defaults(func=cmd_play)
 
     record = sub.add_parser("record", help="record human demos through HumanRecorder")
@@ -653,7 +1194,21 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    effective = list(sys.argv[1:]) if argv is None else list(argv)
+    if effective == [] or effective == ["--interactive"]:
+        return cmd_interactive(
+            argparse.Namespace(
+                config=None,
+                mode=None,
+                allow_live=False,
+                interactive=True,
+                ocr=False,
+            )
+        )
+    args = build_parser().parse_args(effective)
+    if getattr(args, "command", None) == "play" and not getattr(args, "interactive", False):
+        if getattr(args, "url", None) is None and getattr(args, "window", None) is None:
+            build_parser().error("play requires --url or --window")
     return args.func(args)
 
 
