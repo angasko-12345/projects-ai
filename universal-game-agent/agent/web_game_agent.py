@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import math
 import random
@@ -57,6 +58,7 @@ from .slow_planner import MoveModelError, PlanContext, SlowPlannerAgent
 WEB_KEYS = ("ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Space", "Escape")
 CANVAS_GRID = 4
 MAX_CANDIDATES = 96
+_HEURISTIC_SOFTMAX_TEMPERATURE = 0.5
 
 _ARROW_TOKENS = frozenset(f"key:{name}" for name in WEB_KEYS[:4])
 _DIALOG_ACTION_RE = re.compile(
@@ -475,11 +477,21 @@ class TurnMemory:
         stride: int = 4,
         frame_threshold: float = 1.5,
         frame_bbox: Sequence[float] | None = None,
+        ring_size: int = 14,
+        cycle_cooldown: int = 6,
     ) -> None:
         if isinstance(history_size, bool) or not isinstance(history_size, int) or history_size < 1:
             raise ValueError(f"history_size must be a positive int, got {history_size!r}")
         if isinstance(stride, bool) or not isinstance(stride, int) or stride < 1:
             raise ValueError(f"stride must be a positive int, got {stride!r}")
+        if isinstance(ring_size, bool) or not isinstance(ring_size, int) or ring_size < 2:
+            raise ValueError(f"ring_size must be an int >= 2, got {ring_size!r}")
+        if (
+            isinstance(cycle_cooldown, bool)
+            or not isinstance(cycle_cooldown, int)
+            or cycle_cooldown < 1
+        ):
+            raise ValueError(f"cycle_cooldown must be a positive int, got {cycle_cooldown!r}")
         if isinstance(frame_threshold, bool) or not isinstance(frame_threshold, (int, float)):
             raise ValueError(f"frame_threshold must be a number, got {frame_threshold!r}")
         if not math.isfinite(float(frame_threshold)) or float(frame_threshold) < 0:
@@ -504,12 +516,29 @@ class TurnMemory:
         self.stride = stride
         self.frame_threshold = float(frame_threshold)
         self.frame_bbox = frame_bbox
+        self.ring_size = ring_size
+        self.cycle_cooldown = cycle_cooldown
         self._history: deque[TurnRecord] = deque(maxlen=history_size)
         self._blocked: set[str] = set()
         self._step = 0
         self._baseline_dom_key: str | None = None
         self._baseline_frame_digest: np.ndarray | None = None
         self._baseline_hud: dict[str, float] = {}
+        self._recent_states: deque[str] = deque(maxlen=ring_size)
+        self._state: str | None = None
+        self._cycle_penalties: dict[tuple[str, str], int] = {}
+
+    @staticmethod
+    def _state_signature(
+        dom_key_value: str | None, digest: np.ndarray | None, hud: Mapping[str, float]
+    ) -> str:
+        digest_part = (
+            hashlib.sha256(np.asarray(digest, dtype=np.float32).tobytes()).hexdigest()[:12]
+            if digest is not None
+            else ""
+        )
+        hud_part = ",".join(f"{key}={hud[key]:g}" for key in sorted(hud))
+        return f"{dom_key_value or ''}|{digest_part}|{hud_part}"
 
     def reset(self, obs: Any = None) -> None:
         """Clear history, blocked actions and step; baseline from ``obs`` if given."""
@@ -519,6 +548,9 @@ class TurnMemory:
         self._baseline_dom_key = None
         self._baseline_frame_digest = None
         self._baseline_hud = {}
+        self._recent_states.clear()
+        self._state = None
+        self._cycle_penalties.clear()
         if obs is not None:
             self.observe(obs)
 
@@ -530,15 +562,22 @@ class TurnMemory:
             crop_frame(frame, self.frame_bbox), stride=self.stride
         )
         self._baseline_hud = hud_numbers(dom_state)
+        self._state = self._state_signature(
+            self._baseline_dom_key, self._baseline_frame_digest, self._baseline_hud
+        )
+        self._recent_states.clear()
+        self._recent_states.append(self._state)
 
     def record(self, action_token: str, obs: Any) -> TurnRecord:
         """Record one executed action against the baseline and advance the baseline."""
         if not isinstance(action_token, str) or not action_token:
             raise ValueError(f"action_token must be a non-empty string, got {action_token!r}")
         dom_state, frame = _observation_parts(obs)
+        before_state = self._state
         after_dom_key = dom_key(dom_state)
         after_frame_digest = frame_digest(crop_frame(frame, self.frame_bbox), stride=self.stride)
         after_hud = hud_numbers(dom_state)
+        after_state = self._state_signature(after_dom_key, after_frame_digest, after_hud)
         dom_changed = self._baseline_dom_key != after_dom_key
         frame_result = frame_changed(
             self._baseline_frame_digest,
@@ -555,25 +594,60 @@ class TurnMemory:
             self._blocked.clear()
         else:
             self._blocked.add(action_token)
+        # The page can change on every step and still oscillate A -> B -> A.
+        # A one-step unchanged-transition guard cannot see that, so keep a
+        # bounded ring of visited state hashes and cool down the closing edge.
+        if (
+            before_state is not None
+            and after_state != before_state
+            and after_state in self._recent_states
+        ):
+            self._cycle_penalties[(before_state, action_token)] = self._step + self.cycle_cooldown
+        self._recent_states.append(after_state)
+        self._state = after_state
         self._history.append(record)
         self._baseline_dom_key = after_dom_key
         self._baseline_frame_digest = after_frame_digest
         self._baseline_hud = dict(after_hud)
+        if len(self._cycle_penalties) > 64:
+            self._cycle_penalties = {
+                key: expiry for key, expiry in self._cycle_penalties.items() if expiry > self._step
+            }
         return record
+
+    def _active_cycle_actions(self) -> set[str]:
+        if self._state is None:
+            return set()
+        return {
+            action
+            for (state, action), expiry in self._cycle_penalties.items()
+            if state == self._state and expiry > self._step
+        }
+
+    @property
+    def recent_states(self) -> tuple[str, ...]:
+        """Bounded ring of the last visited state hashes, oldest first."""
+        return tuple(self._recent_states)
 
     @property
     def blocked_actions(self) -> tuple[str, ...]:
-        """Sorted tokens whose last execution left the page unchanged."""
-        return tuple(sorted(self._blocked))
+        """Sorted tokens whose last execution left the page unchanged or looped."""
+        return tuple(sorted(set(self._blocked) | self._active_cycle_actions()))
 
     def filter_candidates(self, candidates: Any) -> tuple[str, ...]:
         """Drop blocked tokens; if blocking would empty the list, clear and keep all."""
         original = tuple(candidates) if candidates is not None else ()
-        blocked = set(self._blocked)
+        blocked = set(self.blocked_actions)
         filtered = tuple(token for token in original if token not in blocked)
         if filtered or not original:
             return filtered
         self._blocked.clear()
+        self._cycle_penalties.clear()
+        # Keep only the current state in the ring: otherwise the edge just
+        # cleared is re-penalized on the very next record.
+        self._recent_states.clear()
+        if self._state is not None:
+            self._recent_states.append(self._state)
         return original
 
     def history_records(self) -> tuple[dict[str, Any], ...]:
@@ -928,16 +1002,23 @@ def _history_stats(history: Any) -> dict[str, tuple[int, int, int]]:
 
 @dataclass(frozen=True)
 class HeuristicMoveModel:
-    """Offline deterministic proposer; ``propose`` is attempt 0 only, never network.
+    """Offline proposer; ``propose`` is attempt 0 only, never network.
 
-    ``propose_context`` ranks candidates deterministically from the plan
-    context alone: terminal restart clicks, then dialog-dismiss clicks, then
-    canvas coordinate clicks, then keys, then element clicks (demoting clicks
-    whose text looks like navigation unless terminal), adjusted by history
-    bonuses from ``context.metadata``. Untried actions outrank a single past
-    success and the most recent actions are penalised, so it explores instead
-    of repeating one token.
+    ``propose_context`` ranks candidates from the plan context alone: terminal
+    restart clicks, then dialog-dismiss clicks, then canvas coordinate clicks,
+    then keys, then element clicks (demoting clicks whose text looks like
+    navigation unless terminal), adjusted by history bonuses from
+    ``context.metadata``. Untried actions outrank a single past success and the
+    most recent actions are penalised. The ranked list is consumed through a
+    temperature-scaled softmax order, so equal-priority candidates (for
+    example several untried keys) are sampled randomly instead of always in
+    document order, while a clear score gap still wins.
     """
+
+    rng: random.Random | None = None
+    _orders: dict[tuple[Any, ...], list[str]] = field(
+        default_factory=dict, compare=False, repr=False, hash=False
+    )
 
     def propose(self, prompt: str, candidates: tuple[str, ...], attempt: int) -> str | None:
         if attempt != 0 or not candidates:
@@ -955,8 +1036,21 @@ class HeuristicMoveModel:
                 return candidate
         return candidates[0]
 
+    def _softmax_order(self, scored: Sequence[tuple[int, int, str]]) -> list[str]:
+        """Weighted sample without replacement, proportional to ``exp(score / T)``."""
+        rng = self.rng if self.rng is not None else random
+        scores = [-negative for negative, _index, _candidate in scored]
+        peak = max(scores)
+        weights = [math.exp((score - peak) / _HEURISTIC_SOFTMAX_TEMPERATURE) for score in scores]
+        keyed: list[tuple[float, int, str]] = []
+        for weight, (_negative, index, candidate) in zip(weights, scored, strict=False):
+            draw = max(rng.random(), 1e-12)
+            keyed.append((draw ** (1.0 / max(weight, 1e-12)), index, candidate))
+        keyed.sort(key=lambda item: (item[0], -item[1]), reverse=True)
+        return [candidate for _key, _index, candidate in keyed]
+
     def propose_context(self, context: PlanContext, attempt: int) -> str | None:
-        """Return the ``attempt``-th token of the deterministic context ranking."""
+        """Return the ``attempt``-th token of a softmax-sampled ranking."""
         if isinstance(attempt, bool) or not isinstance(attempt, int) or attempt < 0:
             return None
         raw_candidates = getattr(context, "candidates", ()) or ()
@@ -1035,7 +1129,16 @@ class HeuristicMoveModel:
         scored.sort()
         if attempt >= len(scored):
             return None
-        return scored[attempt][2]
+        order_key = tuple(scored)
+        order = self._orders.get(order_key)
+        if order is None:
+            order = self._softmax_order(scored)
+            if len(self._orders) >= 8:
+                self._orders.clear()
+            self._orders[order_key] = order
+        if attempt >= len(order):
+            return None
+        return order[attempt]
 
 
 def _extract_paired_token(text: str, candidates: Sequence[str]) -> str | None:
@@ -1270,6 +1373,7 @@ def build_multimodal_model(
     api_key: str | None = None,
     timeout_s: float = 30.0,
     include_image: bool = True,
+    temperature: float = 0.4,
 ) -> MultimodalMoveModel | None:
     """Construct the multimodal adapter only when base URL and model are set."""
     if not api_base and not model:
@@ -1282,6 +1386,7 @@ def build_multimodal_model(
         api_key=api_key,
         timeout_s=timeout_s,
         include_image=include_image,
+        temperature=temperature,
     )
 
 
@@ -1349,7 +1454,18 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="capture screenshots for the multimodal model",
     )
-    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--temperature",
+        type=float,
+        default=None,
+        help="model sampling temperature (default: 0.4, or 0.0 when --seed is set)",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="RNG seed for reproducible runs (default: OS entropy)",
+    )
     parser.add_argument(
         "--max-retries",
         type=_non_negative_int,
@@ -1372,6 +1488,9 @@ def main(argv: list[str] | None = None) -> int:
     api_base = resolve_api_base(args.api_base)
     model_name = resolve_model_name(args.model)
     api_key = resolve_api_key(args.api_key, api_base)
+    temperature = args.temperature
+    if temperature is None:
+        temperature = 0.0 if args.seed is not None else 0.4
 
     try:
         multimodal_model = build_multimodal_model(
@@ -1380,13 +1499,16 @@ def main(argv: list[str] | None = None) -> int:
             api_key,
             args.timeout,
             include_image=args.image,
+            temperature=temperature,
         )
     except ValueError as exc:
         print(f"model configuration error: {exc}", file=sys.stderr)
         return 2
 
     model: MultimodalMoveModel | HeuristicMoveModel = (
-        multimodal_model if multimodal_model is not None else HeuristicMoveModel()
+        multimodal_model
+        if multimodal_model is not None
+        else HeuristicMoveModel(rng=random.Random(args.seed) if args.seed is not None else None)
     )
 
     env = BrowserGameEnv(

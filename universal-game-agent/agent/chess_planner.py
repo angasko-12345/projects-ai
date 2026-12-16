@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import random
 import re
@@ -45,6 +46,7 @@ _SYSTEM_PROMPT = (
 DEFAULT_TIMEOUT_S = 60.0
 MAX_HTTP_RETRIES = 2
 MAX_RETRY_DELAY_S = 10.0
+_RETRYABLE_HTTP_CODES = frozenset({429, 500, 502, 503, 504})
 
 
 def _retry_delay_seconds(headers: Any, attempt: int) -> float:
@@ -60,12 +62,19 @@ def _retry_delay_seconds(headers: Any, attempt: int) -> float:
     return min(float(attempt + 1), MAX_RETRY_DELAY_S)
 
 
-def post_chat_completion(request: urllib.request.Request, timeout_s: float) -> Any:
-    """POST a chat request, retrying HTTP 429 with bounded backoff.
+def _server_error_delay(attempt: int) -> float:
+    """Exponential backoff with jitter for a transient 5xx response."""
+    base = min(2.0**attempt, MAX_RETRY_DELAY_S)
+    return min(base + random.uniform(0.0, 0.25), MAX_RETRY_DELAY_S)
 
-    ``HTTPError`` is a ``URLError`` subclass, so it is handled first; the
-    final 429 raises ``MoveModelError(reason="HTTP 429")``. Timeouts and
-    transport failures carry their own reason.
+
+def post_chat_completion(request: urllib.request.Request, timeout_s: float) -> Any:
+    """POST a chat request, retrying transient HTTP failures with bounded backoff.
+
+    ``HTTPError`` is a ``URLError`` subclass, so it is handled first; 429 and
+    transient 500/502/503/504 responses are retried, and the final failure
+    raises ``MoveModelError(reason=f"HTTP {code}")``. Timeouts and transport
+    failures carry their own reason.
     """
     attempt = 0
     while True:
@@ -73,11 +82,16 @@ def post_chat_completion(request: urllib.request.Request, timeout_s: float) -> A
             with urllib.request.urlopen(request, timeout=timeout_s) as response:
                 return json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
-            if exc.code == 429 and attempt < MAX_HTTP_RETRIES:
-                time.sleep(_retry_delay_seconds(exc.headers, attempt))
+            if exc.code in _RETRYABLE_HTTP_CODES and attempt < MAX_HTTP_RETRIES:
+                delay = (
+                    _retry_delay_seconds(exc.headers, attempt)
+                    if exc.code == 429
+                    else _server_error_delay(attempt)
+                )
+                time.sleep(delay)
                 attempt += 1
                 continue
-            reason = "HTTP 429" if exc.code == 429 else f"HTTP {exc.code}"
+            reason = f"HTTP {exc.code}"
             raise MoveModelError(f"model request failed: HTTP {exc.code}", reason=reason) from exc
         except TimeoutError as exc:
             raise MoveModelError("model request timed out", reason="timeout") from exc
@@ -214,7 +228,7 @@ class OpenAICompatibleMoveModel:
     model: str
     api_key: str | None = None
     timeout_s: float = DEFAULT_TIMEOUT_S
-    temperature: float = 0.0
+    temperature: float = 0.4
 
     def __post_init__(self) -> None:
         if not self.api_base or not isinstance(self.api_base, str):
@@ -223,6 +237,8 @@ class OpenAICompatibleMoveModel:
             raise ValueError("model must be a non-empty string")
         if self.timeout_s <= 0:
             raise ValueError(f"timeout_s must be positive, got {self.timeout_s!r}")
+        if not math.isfinite(float(self.temperature)) or not 0.0 <= float(self.temperature) <= 2.0:
+            raise ValueError(f"temperature must be in [0, 2], got {self.temperature!r}")
 
     def propose(self, prompt: str, candidates: tuple[str, ...], attempt: int) -> str | None:
         retry = (
@@ -273,13 +289,14 @@ def build_move_model(
     model: str | None,
     api_key: str | None = None,
     timeout_s: float = 30.0,
+    temperature: float = 0.4,
 ) -> OpenAICompatibleMoveModel | None:
     """Construct the model adapter only when both base URL and model are set."""
     if not api_base and not model:
         return None
     if not api_base or not model:
         raise ValueError("api_base and model must be set together")
-    return OpenAICompatibleMoveModel(api_base, model, api_key, timeout_s)
+    return OpenAICompatibleMoveModel(api_base, model, api_key, timeout_s, temperature)
 
 
 def _positive_int(value: str) -> int:
@@ -320,6 +337,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--timeout", type=float, default=DEFAULT_TIMEOUT_S, help="model request timeout (s)"
     )
+    parser.add_argument(
+        "--temperature",
+        type=float,
+        default=0.4,
+        help="model sampling temperature in [0, 2] (default 0.4)",
+    )
     return parser
 
 
@@ -330,7 +353,7 @@ def main(argv: list[str] | None = None) -> int:
     api_key = resolve_api_key(args.api_key, api_base)
 
     try:
-        model = build_move_model(api_base, model_name, api_key, args.timeout)
+        model = build_move_model(api_base, model_name, api_key, args.timeout, args.temperature)
     except ValueError as exc:
         print(f"model configuration error: {exc}", file=sys.stderr)
         return 2

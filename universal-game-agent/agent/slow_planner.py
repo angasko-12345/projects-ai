@@ -9,8 +9,9 @@ agent imports no browser, no game and no Playwright; chess wiring lives in
 
 from __future__ import annotations
 
+import math
 import random
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol, TypeVar, runtime_checkable
 
@@ -33,6 +34,49 @@ class MoveModelError(RuntimeError):
     def __init__(self, message: str = "", reason: str = "model-error"):
         super().__init__(message)
         self.reason = str(reason) or "model-error"
+
+
+def softmax_choice(
+    values: Sequence[float],
+    *,
+    temperature: float = 0.5,
+    rng: random.Random | None = None,
+) -> int:
+    """Sample one index with probability proportional to ``exp(value / temperature)``.
+
+    A non-positive or non-finite ``temperature`` degrades to greedy argmax.
+    Equal values always share probability mass, so this is the randomized
+    tie-break used wherever a deterministic first-in-list pick used to win.
+    """
+    items = [float(value) for value in values]
+    if not items:
+        raise ValueError("values must be non-empty")
+    pick = rng if rng is not None else random
+    if not math.isfinite(float(temperature)) or float(temperature) <= 0:
+        return max(range(len(items)), key=lambda index: items[index])
+    positive_inf = [index for index, value in enumerate(items) if value == math.inf]
+    if positive_inf:
+        # +inf dominates every finite score; exp() would overflow, so sample
+        # uniformly among the infinite entries instead.
+        return positive_inf[pick.randrange(len(positive_inf))]
+    finite = [value for value in items if math.isfinite(value)]
+    if not finite:
+        return pick.randrange(len(items))
+    peak = max(finite)
+    weights = [
+        math.exp((value - peak) / float(temperature)) if math.isfinite(value) else 0.0
+        for value in items
+    ]
+    total = math.fsum(weights)
+    if total <= 0.0:
+        return pick.randrange(len(items))
+    draw = pick.random() * total
+    cumulative = 0.0
+    for index, weight in enumerate(weights):
+        cumulative += weight
+        if draw <= cumulative:
+            return index
+    return len(items) - 1
 
 
 @dataclass(frozen=True)
@@ -86,7 +130,7 @@ class SlowPlannerAgent:
         fallback: Callable[[PlanContext, random.Random], str] | None = None,
         validator: Callable[[PlanContext, str], bool] | None = None,
         max_retries: int = 2,
-        seed: int = 0,
+        seed: int | None = None,
     ):
         if not callable(planner):
             raise ValueError("planner must be callable")
@@ -100,8 +144,8 @@ class SlowPlannerAgent:
             raise ValueError("validator must be callable or None")
         if isinstance(max_retries, bool) or not isinstance(max_retries, int) or max_retries < 0:
             raise ValueError(f"max_retries must be a non-negative int, got {max_retries!r}")
-        if isinstance(seed, bool) or not isinstance(seed, int):
-            raise ValueError(f"seed must be an int, got {seed!r}")
+        if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
+            raise ValueError(f"seed must be an int or None, got {seed!r}")
         self._planner = planner
         self._encoder = encoder
         self._model = model
