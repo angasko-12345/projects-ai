@@ -36,10 +36,12 @@ class FakeDriver:
         box=None,
         frames=None,
         doms=None,
+        scroll=None,
     ):
         self.probe = probe
         self.focus = focus
         self.box = box
+        self.scroll = scroll
         self.frames = list(frames or [np.zeros((60, 80, 3), dtype=np.uint8)])
         self.doms = list(doms or [{"title": "Test", "text": "", "canvases": [], "elements": []}])
         self._dom_index = 0
@@ -69,6 +71,8 @@ class FakeDriver:
         self.calls.append(("evaluate", expression))
         if expression == PLAYFIELD_PROBE:
             return self.probe
+        if "scrollIntoView" in expression:
+            return self.scroll
         if "preventScroll" in expression:
             return {"found": True, "focused": self.focus}
         return self.next_dom()
@@ -299,6 +303,20 @@ class TestOnboard(unittest.TestCase):
         report = onboard(env, tempo_checks=2, check_ms=5)
         self.assertEqual(report.step0_moves_delta, 1)
         self.assertTrue(any("moves +1" in note for note in report.notes))
+
+    def test_scrolls_playfield_and_uses_refreshed_bbox(self):
+        doms = [{"text": "Use arrow keys. Moves: 0", "canvases": [], "elements": []}] * 6
+        driver = FakeDriver(
+            probe=probe_payload(bbox=(10, 220, 200, 100)),
+            focus=False,
+            box=(10, 220, 200, 100),
+            doms=doms,
+            scroll=[10.0, 5.0, 200.0, 100.0],
+        )
+        env = make_env(driver)
+        report = onboard(env, tempo_checks=1, check_ms=5)
+        self.assertEqual(env.observation_bbox, (10.0, 5.0, 200.0, 100.0))
+        self.assertTrue(any("scrolled into view" in note for note in report.notes))
 
     def test_full_viewport_when_no_playfield(self):
         driver = FakeDriver(probe=None, doms=[{"text": "hello", "elements": []}])

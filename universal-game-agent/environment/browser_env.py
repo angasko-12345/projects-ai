@@ -133,21 +133,54 @@ DEFAULT_DOM_EXTRACTOR = r"""() => {
     return parts.join(' ');
   };
   const text = collapse(visibleText(), 4000);
+  const playfield = (() => {
+    let best = null;
+    const candidates = 'canvas, [role="application"], #board, .board, #game, .game, .game-container, .playfield, [class*="board" i], [class*="playfield" i]';
+    for (const el of document.querySelectorAll(candidates)) {
+      if (!shown(el)) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 96 || rect.height < 96) continue;
+      if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= width || rect.top >= height) continue;
+      const score = rect.width * rect.height * (el.tagName === 'CANVAS' ? 3 : 1);
+      if (!best || score > best.score) best = { score, rect };
+    }
+    return best ? best.rect : null;
+  })();
+  const inPlayfield = (rect) => {
+    if (!playfield) return false;
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    return cx >= playfield.left && cx <= playfield.right && cy >= playfield.top && cy <= playfield.bottom;
+  };
   const elements = [];
+  const insidePlayfield = [];
+  const outsidePlayfield = [];
   const actionable = 'a[href], button, input, select, textarea, [role="button"], [role="link"], [onclick], canvas';
+  const seenElements = new Set();
   for (const el of document.querySelectorAll(actionable)) {
-    if (elements.length >= 60) break;
+    if (seenElements.has(el)) continue;
+    seenElements.add(el);
     const { rect, visible } = visibleRect(el);
     if (!visible) continue;
     const pos = centre(rect);
-    elements.push({
+    const entry = {
       tag: String(el.tagName || '').toLowerCase(),
       role: el.getAttribute('role') || '',
-      text: collapse(el.getAttribute('aria-label') || el.innerText || el.title || el.value || el.getAttribute('placeholder') || '', 120),
+      text: collapse(el.getAttribute('aria-label') || el.innerText || el.title || el.value || el.getAttribute('placeholder') || el.getAttribute('data-s') || '', 120),
       id: String(el.id || '').slice(0, 80),
       x: pos.x,
       y: pos.y,
-    });
+    };
+    (inPlayfield(rect) ? insidePlayfield : outsidePlayfield).push(entry);
+  }
+  const ELEMENT_CAP = 128;
+  for (const entry of insidePlayfield) {
+    if (elements.length >= ELEMENT_CAP) break;
+    elements.push(entry);
+  }
+  for (const entry of outsidePlayfield) {
+    if (elements.length >= ELEMENT_CAP) break;
+    elements.push(entry);
   }
   const labels = [];
   const seenLabels = new Set();
@@ -645,7 +678,7 @@ class PlaywrightDriver:
     def __init__(
         self,
         url: str,
-        viewport: tuple[int, int] = (400, 300),
+        viewport: tuple[int, int] = (1280, 900),
         *,
         headless: bool = True,
         channel: str | None = None,
@@ -803,7 +836,7 @@ class BrowserGameEnv:
         self,
         url: str,
         *,
-        viewport: tuple[int, int] = (400, 300),
+        viewport: tuple[int, int] = (1280, 900),
         selector: str | None = None,
         observation_bbox: tuple[float, float, float, float] | None = None,
         capture_pixels: bool = True,
@@ -1078,6 +1111,41 @@ class BrowserGameEnv:
             return
         raise ValueError(f"unsupported action {action!r}")
 
+    def scroll_into_view(self, selector: str) -> tuple[float, float, float, float] | None:
+        """Center ``selector`` in the viewport and return its refreshed box.
+
+        A playfield taller or wider than the viewport (an 800x800 chess board
+        in a 600 px window) otherwise loses its lower ranks: the DOM extractor
+        only reports elements intersecting the viewport.
+        """
+        if not isinstance(selector, str) or not selector:
+            raise ValueError(f"selector must be a non-empty string, got {selector!r}")
+        current = self.driver.bounding_box(selector)
+        if current is not None:
+            left, top, width, height = current
+            if (
+                left >= 0
+                and top >= 0
+                and left + width <= self.viewport[0]
+                and top + height <= self.viewport[1]
+            ):
+                return (float(left), float(top), float(width), float(height))
+        expression = (
+            "(() => { const el = document.querySelector("
+            f"{json.dumps(selector)}); "
+            "if (!el) return null; "
+            "el.scrollIntoView({block: 'center', inline: 'center'}); "
+            "const r = el.getBoundingClientRect(); "
+            "return [r.left, r.top, r.width, r.height]; })()"
+        )
+        box = self.driver.evaluate(expression)
+        if isinstance(box, (str, bytes)) or not isinstance(box, Sequence) or len(box) != 4:
+            return None
+        numbers = [float(value) for value in box if _is_number(value)]
+        if len(numbers) != 4 or numbers[2] <= 0 or numbers[3] <= 0:
+            return None
+        return (numbers[0], numbers[1], numbers[2], numbers[3])
+
     def step(self, action: Action) -> Observation:
         self.execute(action)
         if self.settle_ms:
@@ -1107,6 +1175,8 @@ class BrowserGameEnv:
         driver.goto(self._url_for_seed(seed))
         if self.reset_settle_ms:
             driver.wait(self.reset_settle_ms)
+        if self.selector is not None:
+            self.scroll_into_view(self.selector)
         dismissed = False
         for dismiss_selector in self.dismiss_selectors:
             box = driver.bounding_box(dismiss_selector)

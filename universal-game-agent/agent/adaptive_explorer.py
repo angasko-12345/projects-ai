@@ -3761,10 +3761,36 @@ class AdaptiveExplorerAgent:
             return tuple(tokens)
         return ("key:ArrowLeft", "key:ArrowRight", "key:ArrowUp", "key:ArrowDown", "key:Space")
 
-    def _choose_token(self, info: dict[str, Any]) -> str:
+    def _choose_token(self, info: dict[str, Any], *, avoid: str | None = None) -> str:
         tokens = candidate_tokens(info["dom_state"])
         if not tokens:
             tokens = self._fallback_tokens()
+        if avoid is not None:
+            # A click that selected a piece (DOM/highlight change) must not be
+            # repeated immediately: that would deselect the same square. Prefer
+            # a distinct target, and a target the page marks as a legal
+            # destination ("move here" in its accessible text) when one exists.
+            tokens = tuple(token for token in tokens if token != avoid) or tokens
+            elements = (info.get("dom_state") or {}).get("elements") or ()
+
+            def is_legal_target(token: str) -> bool:
+                rest = token[len("click:") :] if token.startswith("click:") else ""
+                if not rest.isdigit() or int(rest) >= len(elements):
+                    return False
+                entry = elements[int(rest)]
+                return (
+                    isinstance(entry, Mapping) and "move here" in str(entry.get("text", "")).lower()
+                )
+
+            hinted = tuple(token for token in tokens if is_legal_target(token))
+            if hinted:
+                tokens = hinted
+        # Per-state novelty resets whenever a click mutates the DOM, so a
+        # turn-based page can loop over its first few elements forever. Sweep
+        # every token once before re-picking a globally tried one.
+        untried = tuple(token for token in tokens if self._token_counts.get(token, 0) == 0)
+        if untried:
+            tokens = untried
         state_key = str(info["state_key"])
         self._state_visits[state_key] = self._state_visits.get(state_key, 0) + 1
         total_pulls = sum(self._token_counts.values())
@@ -3814,7 +3840,12 @@ class AdaptiveExplorerAgent:
             return KeyAction(keys=(), hold_ms=0)
 
     def _turnbased_action(self, info: dict[str, Any]) -> Action:
-        token = self._choose_token(info)
+        pending = self._pending or {}
+        transition = self._last_transition or {}
+        avoid = None
+        if pending.get("kind") == "token" and transition.get("changed"):
+            avoid = pending.get("token")
+        token = self._choose_token(info, avoid=avoid)
         action = self._token_to_action(token, info)
         self._pending = {"kind": "token", "token": token, "action": action}
         self._prev_info = info
