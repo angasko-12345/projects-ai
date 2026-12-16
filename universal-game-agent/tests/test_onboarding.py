@@ -9,7 +9,8 @@ import unittest
 
 import numpy as np
 
-from environment.browser_env import BrowserGameEnv
+from environment.browser_env import BrowserGameEnv, Observation
+from environment.ocr import OcrRegion
 from environment.onboarding import (
     PLAYFIELD_PROBE,
     ActionFamily,
@@ -307,6 +308,77 @@ class TestOnboard(unittest.TestCase):
         self.assertIsNone(env.observation_bbox)
         self.assertEqual(report.focus_mode, "none")
         self.assertTrue(any("full viewport" in note for note in report.notes))
+
+
+class _DesktopLikeEnv:
+    """DOM-free env stand-in: observations carry a frame and no DOM state."""
+
+    supports_dom = False
+
+    def __init__(self):
+        self.frame = np.zeros((60, 80, 3), dtype=np.uint8)
+        self.observation_bbox = None
+        self.executed = []
+
+    def observe(self):
+        return Observation(frame=self.frame, dom_state=None)
+
+    def execute(self, action):
+        self.executed.append(action)
+
+    def wait(self, ms):
+        pass
+
+
+class _RaisingAbort:
+    def __init__(self):
+        self.checks = 0
+
+    def check(self):
+        self.checks += 1
+        raise RuntimeError("user aborted")
+
+
+class TestOnboardOcrAndAbort(unittest.TestCase):
+    def test_injected_ocr_fills_ocr_text_and_controls(self):
+        env = _DesktopLikeEnv()
+        seen_frames = []
+
+        def fake_ocr(frame):
+            seen_frames.append(frame)
+            return [
+                OcrRegion("WASD to move", 0, 0, 40, 10, 0.9),
+                OcrRegion("Score 10", 0, 20, 40, 10, 0.8),
+            ]
+
+        report = onboard(env, tempo_checks=1, check_ms=1, ocr=fake_ocr)
+        self.assertEqual(seen_frames, [env.frame])
+        self.assertEqual(report.ocr_text, ("WASD to move", "Score 10"))
+        for key in ("w", "a", "s", "d"):
+            self.assertIn(key, report.controls.keys)
+
+    def test_ocr_none_result_is_not_an_error(self):
+        env = _DesktopLikeEnv()
+        report = onboard(env, tempo_checks=1, check_ms=1, ocr=lambda frame: None)
+        self.assertEqual(report.ocr_text, ())
+        self.assertEqual(report.controls.family, ActionFamily.KEYS)
+
+    def test_default_ocr_text_is_empty(self):
+        env = _DesktopLikeEnv()
+        report = onboard(env, tempo_checks=1, check_ms=1)
+        self.assertEqual(report.ocr_text, ())
+
+    def test_abort_check_raising_propagates_out_of_onboard(self):
+        env = _DesktopLikeEnv()
+        abort = _RaisingAbort()
+        with self.assertRaises(RuntimeError):
+            onboard(env, tempo_checks=1, check_ms=1, abort=abort)
+        self.assertGreaterEqual(abort.checks, 1)
+
+    def test_abort_check_raising_propagates_out_of_probe_tempo(self):
+        env = _DesktopLikeEnv()
+        with self.assertRaises(RuntimeError):
+            probe_tempo(env, checks=2, check_ms=1, abort=_RaisingAbort())
 
 
 if __name__ == "__main__":

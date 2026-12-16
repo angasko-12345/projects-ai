@@ -188,6 +188,7 @@ class OnboardingReport:
     tempo: TempoReport
     step0_moves_delta: int = 0
     notes: tuple[str, ...] = field(default_factory=tuple)
+    ocr_text: tuple[str, ...] = ()
 
 
 def _number(value: Any) -> float | None:
@@ -209,8 +210,10 @@ def _valid_box(value: Any) -> tuple[float, float, float, float] | None:
     return box  # type: ignore[return-value]
 
 
-def probe_playfield(env: GameEnv) -> PlayfieldProbe | None:
+def probe_playfield(env: GameEnv, *, abort: Any = None) -> PlayfieldProbe | None:
     """Run the DOM probe and return the chosen playfield, if any."""
+    if abort is not None:
+        abort.check()
     if not getattr(env, "supports_dom", False):
         return None
     driver = getattr(env, "driver", None)
@@ -306,6 +309,7 @@ def probe_tempo(
     checks: int = TEMPO_CHECKS,
     check_ms: int = TEMPO_CHECK_MS,
     threshold: float = TEMPO_THRESHOLD,
+    abort: Any = None,
 ) -> TempoReport:
     """Two NOOP checks over ~1.5 s; moving frame means real-time.
 
@@ -328,6 +332,8 @@ def probe_tempo(
     deltas: list[float] = []
     changed = False
     for _ in range(checks):
+        if abort is not None:
+            abort.check()
         env.execute(KeyAction())
         env.wait(check_ms)
         obs = env.observe()
@@ -463,6 +469,9 @@ def onboard(
     threshold: float = TEMPO_THRESHOLD,
     probe_attempts: int = 5,
     probe_wait_ms: int = 400,
+    ocr: Any = None,
+    abort: Any = None,
+    ocr_regions: Any = None,
 ) -> OnboardingReport:
     """Run the full Step-0 probe on an already-reset environment.
 
@@ -482,11 +491,11 @@ def onboard(
     notes: list[str] = []
     moves_before = _move_counter(obs.dom_state)
 
-    playfield = probe_playfield(env)
+    playfield = probe_playfield(env, abort=abort)
     attempts = 1
     while playfield is None and attempts < probe_attempts and getattr(env, "supports_dom", False):
         env.wait(probe_wait_ms)
-        playfield = probe_playfield(env)
+        playfield = probe_playfield(env, abort=abort)
         attempts += 1
     if playfield is None:
         notes.append("no playfield found; using the full viewport")
@@ -495,6 +504,8 @@ def onboard(
         if attempts > 1:
             notes.append(f"playfield appeared after {attempts} probes")
 
+    if abort is not None:
+        abort.check()
     focused = False
     focus_mode = "none"
     if playfield is not None:
@@ -503,6 +514,8 @@ def onboard(
             obs = env.observe()
         if focus_mode == "canvas-corner-click":
             notes.append("canvas needed a corner click for keyboard focus")
+    if abort is not None:
+        abort.check()
 
     moves_after = _move_counter(obs.dom_state)
     step0_delta = 0
@@ -511,8 +524,26 @@ def onboard(
         if step0_delta:
             notes.append(f"focus may have moved the game: moves +{step0_delta}")
 
-    controls = discover_controls(obs.dom_state, vlm_hint=vlm_hint)
-    tempo = probe_tempo(env, checks=tempo_checks, check_ms=check_ms, threshold=threshold)
+    # ``ocr_regions`` is accepted for callers that pre-compute regions; the
+    # default flow below only uses the ``ocr`` callable.
+    _ = ocr_regions
+    ocr_text: tuple[str, ...] = ()
+    controls_state: Any = obs.dom_state
+    if ocr is not None and obs.dom_state is None and getattr(obs, "frame", None) is not None:
+        regions = ocr(obs.frame)
+        if regions:
+            lines = []
+            for region in regions:
+                text = getattr(region, "text", region)
+                if isinstance(text, str) and text.strip():
+                    lines.append(text)
+            ocr_text = tuple(lines)
+            controls_state = {"text": " ".join(ocr_text)}
+
+    controls = discover_controls(controls_state, vlm_hint=vlm_hint)
+    tempo = probe_tempo(
+        env, checks=tempo_checks, check_ms=check_ms, threshold=threshold, abort=abort
+    )
     return OnboardingReport(
         playfield=playfield,
         focused=focused,
@@ -521,4 +552,5 @@ def onboard(
         tempo=tempo,
         step0_moves_delta=step0_delta,
         notes=tuple(notes),
+        ocr_text=ocr_text,
     )

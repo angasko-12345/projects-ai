@@ -562,6 +562,8 @@ class DesktopDriver:
         self._capture_backend = capture_backend
         self._hwnd: int | None = None
         self._mss = None
+        self._held_keys: list[str] = []
+        self._held_buttons: list[str] = []
         _enable_dpi_awareness()
 
     @property
@@ -772,6 +774,35 @@ class DesktopDriver:
         rect = self.client_rect()
         if rect[2] <= 0 or rect[3] <= 0:
             raise DesktopStateError(f"target window client area is empty: {rect!r}")
+        # Foreground fast path: when this window is in the foreground and mss
+        # is importable, a screen grab (~5-15 ms) usually beats PrintWindow.
+        # Any failure (or an all-black frame) falls through unchanged to the
+        # printwindow -> gdi -> mss chain below; never raises from here.
+        try:
+            get_foreground = getattr(user32, "GetForegroundWindow", None)
+            is_foreground = get_foreground is not None and (get_foreground() or 0) == hwnd
+        except Exception:  # noqa: BLE001 - the fast path must never raise
+            is_foreground = False
+        if is_foreground:
+            try:
+                import mss  # noqa: F401 - fast path requires mss to import
+            except Exception:  # noqa: BLE001 - fall through to the chain below
+                pass
+            else:
+                try:
+                    fast_frame = self._capture_mss(rect)
+                    if (
+                        isinstance(fast_frame, np.ndarray)
+                        and fast_frame.ndim == 3
+                        and fast_frame.shape[2] == 3
+                        and fast_frame.dtype == np.uint8
+                        and fast_frame.shape[0] == rect[3]
+                        and fast_frame.shape[1] == rect[2]
+                        and fast_frame.any()
+                    ):
+                        return fast_frame
+                except Exception:  # noqa: BLE001 - fall through to the chain below
+                    pass
         order = (
             ["printwindow", "gdi", "mss"]
             if self._capture_backend == "auto"
@@ -893,11 +924,32 @@ class DesktopDriver:
         if ms:
             time.sleep(ms / 1000.0)
 
+    def _held_list(self, name: str) -> list:
+        held = getattr(self, name, None)
+        if held is None:
+            held = []
+            try:
+                setattr(self, name, held)
+            except Exception:  # noqa: BLE001 - tracking is best effort only
+                pass
+        return held
+
+    def _track_press(self, name: str, value: str) -> None:
+        held = self._held_list(name)
+        if value not in held:
+            held.append(value)
+
+    def _track_release(self, name: str, value: str) -> None:
+        held = self._held_list(name)
+        if value in held:
+            held.remove(value)
+
     def key_down(self, key: str) -> None:
         if not isinstance(key, str) or not key:
             raise ValueError(f"key must be a non-empty string, got {key!r}")
         self._check_foreground()
         self._send([self._key_input(key, False)])
+        self._track_press("_held_keys", key)
 
     def key_up(self, key: str, *, guarded: bool = True) -> None:
         """Release ``key``. ``guarded=False`` skips the foreground check (cleanup only)."""
@@ -906,6 +958,7 @@ class DesktopDriver:
         if guarded:
             self._check_foreground()
         self._send([self._key_input(key, True)])
+        self._track_release("_held_keys", key)
 
     def mouse_move_relative(self, dx: int, dy: int) -> None:
         if not _is_int(dx) or not _is_int(dy):
@@ -931,6 +984,10 @@ class DesktopDriver:
                 "guarded=False is only for cleanup releases; it can never click or type"
             )
         self._send([self._mouse_input(0, 0, flag)])
+        if down:
+            self._track_press("_held_buttons", button)
+        else:
+            self._track_release("_held_buttons", button)
 
     def mouse_click(self, x: float, y: float, button: str = "left") -> None:
         """Absolute move + press + release in ONE ``SendInput`` call."""
@@ -963,6 +1020,40 @@ class DesktopDriver:
         if dx:
             inputs.append(self._mouse_input(0, 0, _MOUSEEVENTF_HWHEEL, _clamp_int16(dx)))
         self._send(inputs)
+
+    def release_all(self) -> None:
+        """Best-effort release of every key/button this driver currently holds.
+
+        Mirrors the unguarded releases in :meth:`DesktopGameEnv.execute`:
+        keys and buttons come up in reverse press order with
+        ``guarded=False`` so a lost foreground cannot leave input stuck.
+        Never raises; safe when nothing is held, and a no-op off Windows.
+        """
+        if sys.platform != "win32":
+            return
+        try:
+            keys = list(getattr(self, "_held_keys", None) or [])
+            buttons = list(getattr(self, "_held_buttons", None) or [])
+        except Exception:  # noqa: BLE001 - release_all must never raise
+            return
+        try:
+            self._held_keys = []
+        except Exception:  # noqa: BLE001 - release_all must never raise
+            pass
+        try:
+            self._held_buttons = []
+        except Exception:  # noqa: BLE001 - release_all must never raise
+            pass
+        for key in reversed(keys):
+            try:
+                self.key_up(key, guarded=False)
+            except Exception:  # noqa: BLE001 - each release is best effort
+                pass
+        for button in reversed(buttons):
+            try:
+                self.mouse_button(button, False, guarded=False)
+            except Exception:  # noqa: BLE001 - each release is best effort
+                pass
 
     def close(self) -> None:
         self._hwnd = None
@@ -1150,6 +1241,22 @@ class DesktopGameEnv:
         if not _is_int(ms) or ms < 0:
             raise ValueError(f"ms must be a non-negative int, got {ms!r}")
         self.driver.wait(ms)
+
+    def release_all(self) -> None:
+        """Release held keys/buttons on the current driver, if one exists.
+
+        Delegates without attaching or creating a driver, without any
+        foreground check, and never raises.
+        """
+        try:
+            driver = getattr(self, "_driver", None)
+            if driver is None:
+                return
+            release = getattr(driver, "release_all", None)
+            if callable(release):
+                release()
+        except Exception:  # noqa: BLE001 - release_all must never raise
+            pass
 
     def reset(self, *, seed: int | None = None) -> Observation:
         """Start a new episode on the live window. ``seed`` is ignored (see class doc)."""

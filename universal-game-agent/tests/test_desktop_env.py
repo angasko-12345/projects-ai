@@ -6,8 +6,10 @@ except ImportError:  # run as script or discovered top-level: no package context
     import _bootstrap  # noqa: F401 - imported for its sys.path bootstrap side effect
 
 import sys
+import types
 import unittest
 import unittest.mock
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -65,6 +67,8 @@ class FakeDesktopDriver:
         self.calls = []
         self.hwnd = None
         self.closed = False
+        self.held_keys = []
+        self.held_buttons = []
 
     def _check_foreground(self):
         if not self.foreground:
@@ -97,11 +101,15 @@ class FakeDesktopDriver:
     def key_down(self, key):
         self._check_foreground()
         self.calls.append(("key_down", key))
+        if key not in self.held_keys:
+            self.held_keys.append(key)
 
     def key_up(self, key, *, guarded=True):
         if guarded:
             self._check_foreground()
         self.calls.append(("key_up", key, guarded))
+        if key in self.held_keys:
+            self.held_keys.remove(key)
 
     def mouse_move_relative(self, dx, dy):
         self._check_foreground()
@@ -117,6 +125,18 @@ class FakeDesktopDriver:
         elif down:
             raise ValueError("guarded=False can never press a button")
         self.calls.append(("mouse_button", button, down, guarded))
+        if down:
+            if button not in self.held_buttons:
+                self.held_buttons.append(button)
+        elif button in self.held_buttons:
+            self.held_buttons.remove(button)
+
+    def release_all(self):
+        self.calls.append(("release_all",))
+        for key in reversed(list(self.held_keys)):
+            self.key_up(key, guarded=False)
+        for button in reversed(list(self.held_buttons)):
+            self.mouse_button(button, False, guarded=False)
 
     def mouse_click(self, x, y, button="left"):
         self._check_foreground()
@@ -519,6 +539,144 @@ class TestTurnMemoryDesktop(unittest.TestCase):
         self.assertTrue(changed.changed)
         self.assertEqual(changed.hud_deltas, {})
         self.assertEqual(memory.blocked_actions, ())
+
+
+class _FakeUser32:
+    """Minimal ``user32`` surface for bare-driver capture tests."""
+
+    def __init__(self, foreground):
+        self._foreground = foreground
+
+    def GetForegroundWindow(self):
+        return self._foreground
+
+    def IsIconic(self, hwnd):
+        return False
+
+    def IsWindow(self, hwnd):
+        return True
+
+
+def _bare_driver():
+    """A ``DesktopDriver`` without ``__init__`` (no real window/DPI work)."""
+    driver = DesktopDriver.__new__(DesktopDriver)
+    driver._title = "Fake Window"
+    driver._capture_backend = "auto"
+    driver._hwnd = 4242
+    driver._mss = None
+    driver._held_keys = []
+    driver._held_buttons = []
+    return driver
+
+
+class TestCaptureForegroundFastPath(unittest.TestCase):
+    def _capture(self, *, foreground, mss_frame=None, mss_error=None, print_frame=None):
+        driver = _bare_driver()
+        calls = []
+        driver.client_rect = lambda: (0, 0, 64, 48)
+
+        def fake_mss(rect):
+            calls.append("mss")
+            if mss_error is not None:
+                raise mss_error
+            return mss_frame
+
+        def fake_printwindow(hwnd, rect):
+            calls.append("printwindow")
+            return print_frame
+
+        driver._capture_mss = fake_mss
+        driver._capture_printwindow = fake_printwindow
+        win = SimpleNamespace(user32=_FakeUser32(foreground))
+        fake_mss_module = types.ModuleType("mss")
+        with unittest.mock.patch.dict(sys.modules, {"mss": fake_mss_module}):
+            with unittest.mock.patch("environment.desktop_env._load_win32", return_value=win):
+                frame = driver.capture()
+        return frame, calls
+
+    def test_fast_path_used_when_foreground_matches(self):
+        fast_frame = _solid(9)
+        frame, calls = self._capture(foreground=4242, mss_frame=fast_frame, print_frame=_solid(3))
+        self.assertIs(frame, fast_frame)
+        self.assertEqual(calls, ["mss"])
+
+    def test_falls_back_when_foreground_does_not_match(self):
+        print_frame = _solid(3)
+        frame, calls = self._capture(foreground=9999, mss_frame=_solid(9), print_frame=print_frame)
+        self.assertIs(frame, print_frame)
+        self.assertEqual(calls, ["printwindow"])
+
+    def test_falls_back_when_mss_path_raises(self):
+        print_frame = _solid(3)
+        frame, calls = self._capture(
+            foreground=4242,
+            mss_error=RuntimeError("mss boom"),
+            print_frame=print_frame,
+        )
+        self.assertIs(frame, print_frame)
+        self.assertEqual(calls, ["mss", "printwindow"])
+
+    def test_all_black_fast_frame_falls_through(self):
+        print_frame = _solid(3)
+        frame, calls = self._capture(foreground=4242, mss_frame=_solid(0), print_frame=print_frame)
+        self.assertIs(frame, print_frame)
+        self.assertEqual(calls, ["mss", "printwindow"])
+
+
+class TestReleaseAll(unittest.TestCase):
+    def test_env_release_all_releases_held_input_and_is_idempotent(self):
+        env, driver = _make_env()
+        env.reset()
+        driver.calls.clear()
+        driver.key_down("a")
+        driver.mouse_button("left", True)
+        env.release_all()
+        self.assertEqual(driver.held_keys, [])
+        self.assertEqual(driver.held_buttons, [])
+        self.assertIn(("release_all",), driver.calls)
+        self.assertIn(("key_up", "a", False), driver.calls)
+        self.assertIn(("mouse_button", "left", False, False), driver.calls)
+
+        calls_after_first = list(driver.calls)
+        env.release_all()
+        self.assertEqual(driver.calls, calls_after_first + [("release_all",)])
+        self.assertEqual(driver.held_keys, [])
+        self.assertEqual(driver.held_buttons, [])
+
+    def test_env_release_all_without_driver_creates_nothing(self):
+        env = DesktopGameEnv("never attached")
+        env.release_all()
+        env.release_all()
+        self.assertIsNone(env._driver)
+
+    @unittest.skipUnless(sys.platform == "win32", "real driver release logic is win32-only")
+    def test_driver_release_all_reverse_order_and_idempotent(self):
+        driver = _bare_driver()
+        driver._held_keys = ["a", "b"]
+        driver._held_buttons = ["left"]
+        calls = []
+
+        def fake_key_up(key, *, guarded=True):
+            calls.append(("key_up", key, guarded))
+
+        def fake_mouse_button(button, down, *, guarded=True):
+            calls.append(("mouse_button", button, down, guarded))
+
+        driver.key_up = fake_key_up
+        driver.mouse_button = fake_mouse_button
+        driver.release_all()
+        self.assertEqual(
+            calls,
+            [
+                ("key_up", "b", False),
+                ("key_up", "a", False),
+                ("mouse_button", "left", False, False),
+            ],
+        )
+        self.assertEqual(driver._held_keys, [])
+        self.assertEqual(driver._held_buttons, [])
+        driver.release_all()
+        self.assertEqual(len(calls), 3)
 
 
 if __name__ == "__main__":

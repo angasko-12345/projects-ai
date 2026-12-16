@@ -1,0 +1,6 @@
+# Optional desktop smart-layer dependencies (universal-game-agent).
+# Install: python -m pip install -r requirements-desktop-smart.txt
+# Local OCR for desktop windows. Importing environment.ocr never loads this
+# package; it is imported lazily on the first extract() call, and OCR stays
+# disabled (extract returns None) until it is installed.
+rapidocr-onnxruntime
