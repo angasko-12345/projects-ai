@@ -42,8 +42,16 @@ __all__ = [
     "ClickSequence",
     "KeyAction",
     "MouseDrag",
+    "MouseDelta",
     "ScrollAction",
     "Action",
+    "GameEnv",
+    "DesktopGameEnv",
+    "DesktopDriver",
+    "DesktopUnavailableError",
+    "ForegroundLostError",
+    "DesktopStateError",
+    "desktop_available",
     "BrowserUnavailableError",
     "BrowserStateError",
     "browser_available",
@@ -78,11 +86,21 @@ _BROWSER = {
     "ClickSequence",
     "KeyAction",
     "MouseDrag",
+    "MouseDelta",
     "ScrollAction",
     "Action",
     "BrowserUnavailableError",
     "BrowserStateError",
     "browser_available",
+}
+_GAME_ENV = {"GameEnv"}
+_DESKTOP = {
+    "DesktopGameEnv",
+    "DesktopDriver",
+    "DesktopUnavailableError",
+    "ForegroundLostError",
+    "DesktopStateError",
+    "desktop_available",
 }
 _BROWSER_CHESS = {"ChessBrowserEnv", "ChessState"}
 _BROWSER_TETRIS = {
@@ -140,6 +158,14 @@ def __getattr__(name: str):
         from . import reward
 
         return getattr(reward, name)
+    if name in _GAME_ENV:
+        from . import game_env
+
+        return getattr(game_env, name)
+    if name in _DESKTOP:
+        from . import desktop_env
+
+        return getattr(desktop_env, name)
     if name in _BROWSER:
         from . import browser_env
 

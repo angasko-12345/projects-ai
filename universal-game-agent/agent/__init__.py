@@ -19,6 +19,9 @@ __all__ = [
     "FastPolicyAgent",
     "FastPolicyNet",
     "FrameStack",
+    "desktop_context",
+    "desktop_encoder",
+    "desktop_fallback",
 ]
 
 _MODULES = {
@@ -34,6 +37,9 @@ _MODULES = {
     "FastPolicyAgent": "fast_policy",
     "FastPolicyNet": "fast_policy",
     "FrameStack": "fast_policy",
+    "desktop_context": "desktop_agent",
+    "desktop_encoder": "desktop_agent",
+    "desktop_fallback": "desktop_agent",
 }
 
 
