@@ -12,7 +12,13 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from agent import uga_config
-from agent.uga import build_parser, main, normalize_url
+from agent.uga import (
+    DEFAULT_VLM_API_BASE,
+    _strip_wrapping_quotes,
+    build_parser,
+    main,
+    normalize_url,
+)
 from interface.abort import UserAbortError
 from interface.guard import AntiCheatRefusal
 
@@ -57,6 +63,15 @@ class TestNormalizeUrl(unittest.TestCase):
             with self.subTest(value=value):
                 with self.assertRaises(ValueError):
                     normalize_url(value)
+
+
+class TestMenuHelpers(unittest.TestCase):
+    def test_strip_wrapping_quotes(self):
+        self.assertEqual(_strip_wrapping_quotes('"C:\\a b\\g.html"'), "C:\\a b\\g.html")
+        self.assertEqual(_strip_wrapping_quotes("'x y'"), "x y")
+        self.assertEqual(_strip_wrapping_quotes("  plain  "), "plain")
+        self.assertEqual(_strip_wrapping_quotes("\"mismatch'"), "\"mismatch'")
+        self.assertEqual(_strip_wrapping_quotes('"'), '"')
 
 
 class TestParser(unittest.TestCase):
@@ -335,7 +350,7 @@ class TestInteractiveLauncher(unittest.TestCase):
             with (
                 patch.dict(os.environ, {"UGA_CONFIG": str(config_path)}),
                 patch("sys.stdin.isatty", return_value=True),
-                patch("builtins.input", side_effect=["4", "q"]),
+                patch("builtins.input", side_effect=["4", "", "", "q"]),
             ):
                 code, out = run_cli([])
             self.assertEqual(code, 0, out)
@@ -403,6 +418,91 @@ class TestInteractiveLauncher(unittest.TestCase):
             self.assertEqual(code, 0, out)
             self.assertEqual(captures["browser_url"], "https://example.test/game")
             self.assertGreaterEqual(captures["explorer"].acted, 1)
+
+    def test_menu_shows_target_and_mode_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config_path = Path(tmp) / "config.json"
+            with (
+                patch.dict(os.environ, {"UGA_CONFIG": str(config_path)}),
+                patch("sys.stdin.isatty", return_value=True),
+                patch("builtins.input", side_effect=["2", "https://example.test/game", "n", "q"]),
+            ):
+                code, out = run_cli([])
+            self.assertEqual(code, 0, out)
+            self.assertIn("Target: (none)  |  Mode: zero", out)
+            self.assertIn("Target: url: https://example.test/game  |  Mode: zero", out)
+
+    def test_choice_two_strips_copy_as_path_quotes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config_path = Path(tmp) / "config.json"
+            game = Path(tmp) / "Nations Chess.html"
+            game.write_text("<html></html>", encoding="utf-8")
+            env = _FakeEnv()
+            stack, captures = _fake_patches(env, _FakeAbort())
+            with (
+                stack,
+                patch.dict(os.environ, {"UGA_CONFIG": str(config_path)}),
+                patch("sys.stdin.isatty", return_value=True),
+                patch("builtins.input", side_effect=["2", f'"{game}"', ""]),
+            ):
+                code, out = run_cli([])
+            self.assertEqual(code, 0, out)
+            self.assertEqual(captures["browser_url"], game.resolve().as_uri())
+
+    def test_launch_now_n_stays_in_menu(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config_path = Path(tmp) / "config.json"
+            env = _FakeEnv()
+            stack, captures = _fake_patches(env, _FakeAbort())
+            with (
+                stack,
+                patch.dict(os.environ, {"UGA_CONFIG": str(config_path)}),
+                patch("sys.stdin.isatty", return_value=True),
+                patch("builtins.input", side_effect=["2", "https://example.test/game", "n", "q"]),
+            ):
+                code, out = run_cli([])
+            self.assertEqual(code, 0, out)
+            self.assertNotIn("browser_url", captures)
+            self.assertEqual(out.count("Target: url: https://example.test/game"), 1)
+
+    def test_mode_vlm_prompts_for_missing_model_config_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config_path = Path(tmp) / "config.json"
+            with (
+                patch.dict(
+                    os.environ,
+                    {"UGA_CONFIG": str(config_path), "OPENAI_API_KEY": "sk-secret"},
+                    clear=True,
+                ),
+                patch("sys.stdin.isatty", return_value=True),
+                patch("builtins.input", side_effect=["4", "", "gemma-4-31b-it", "q"]),
+            ):
+                code, out = run_cli([])
+            self.assertEqual(code, 0, out)
+            cfg = uga_config.load(config_path)
+            self.assertEqual(cfg.api_base, DEFAULT_VLM_API_BASE)
+            self.assertEqual(cfg.model_name, "gemma-4-31b-it")
+            self.assertIn("OPENAI_API_KEY detected", out)
+            self.assertNotIn("sk-secret", out)
+
+    def test_mode_vlm_reports_missing_api_key_without_prompting_again(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config_path = Path(tmp) / "config.json"
+            uga_config.save(
+                uga_config.UgaConfig(
+                    mode="zero", api_base="https://example.test/v1", model_name="m"
+                ),
+                config_path,
+            )
+            with (
+                patch.dict(os.environ, {"UGA_CONFIG": str(config_path)}, clear=True),
+                patch("sys.stdin.isatty", return_value=True),
+                patch("builtins.input", side_effect=["4", "q"]),
+            ):
+                code, out = run_cli([])
+            self.assertEqual(code, 0, out)
+            self.assertIn("api key: none detected", out)
+            self.assertNotIn("API base [", out)
 
     def test_three_invalid_inputs_exit_two(self):
         with (

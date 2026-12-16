@@ -121,6 +121,40 @@ def normalize_url(value: str) -> str:
     return value
 
 
+DEFAULT_VLM_API_BASE = "https://generativelanguage.googleapis.com/v1beta/openai/"
+
+
+def _strip_wrapping_quotes(value: str) -> str:
+    """Drop one pair of matching quotes around a pasted path or URL.
+
+    Windows "Copy as path" yields ``"C:\\dir\\game.html"``; the quotes would
+    otherwise survive into ``Path(...)`` and make an existing file look
+    missing.
+    """
+    text = value.strip()
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in ("'", '"'):
+        return text[1:-1].strip()
+    return text
+
+
+def _api_key_source(api_base: str | None) -> str | None:
+    """Name of the environment variable holding an API key, or None.
+
+    Mirrors ``chess_planner.resolve_api_key``; only the variable name is
+    returned, never the value, so callers can confirm detection without
+    printing the key.
+    """
+    for name in ("UGA_LLM_API_KEY", "UGA_API_KEY", "OPENAI_API_KEY"):
+        if os.environ.get(name):
+            return name
+    host = (urlsplit(api_base or "").hostname or "").lower()
+    if host == "generativelanguage.googleapis.com":
+        for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+            if os.environ.get(name):
+                return name
+    return None
+
+
 def _make_abort() -> AbortController:
     return AbortController()
 
@@ -781,9 +815,47 @@ def cmd_interactive(args=None) -> int:
         print(message, file=sys.stderr)
         return bad_inputs >= 3
 
+    def _launch_selected() -> int:
+        play_args = _interactive_play_args(args, cfg, selected, resolved_path)
+        return cmd_play(play_args)
+
+    def _ask_launch_now():
+        """True to launch, False to stay in the menu, None when input closed."""
+        try:
+            answer = input("Launch now? [Y/n] ")
+        except EOFError:
+            print("error: input closed", file=sys.stderr)
+            return None
+        return answer.strip().lower() not in ("n", "no")
+
+    def _prompt_vlm_config(current_cfg):
+        """Ask once for a missing API base or model and return the updated config."""
+        api_base = current_cfg.api_base
+        if not api_base:
+            raw = input(f"API base [{DEFAULT_VLM_API_BASE}]: ")
+            api_base = raw.strip() or DEFAULT_VLM_API_BASE
+        model_name = current_cfg.model_name
+        if not model_name:
+            raw = input("Model (e.g. gemma-4-31b-it): ")
+            model_name = raw.strip() or None
+        updated = uga_config.set_model(current_cfg, api_base=api_base, model_name=model_name)
+        source = _api_key_source(api_base)
+        if source:
+            print(f"api key: {source} detected (value hidden)")
+        else:
+            print("api key: none detected; set GEMINI_API_KEY or OPENAI_API_KEY before playing vlm")
+        if not updated.model_name:
+            print("model: not set; press [4] again to configure it")
+        return updated
+
     bad_inputs = 0
     while True:
         print("uga - universal game agent")
+        if selected is None:
+            target = "(none)"
+        else:
+            target = f"{selected.get('kind')}: {selected.get('value')}"
+        print(f"Target: {target}  |  Mode: {cfg.mode}")
         print()
         print("  [1] Pick open window")
         print("  [2] Browser URL or local file")
@@ -806,8 +878,7 @@ def cmd_interactive(args=None) -> int:
                     print("error: too many invalid inputs", file=sys.stderr)
                     return 2
                 continue
-            play_args = _interactive_play_args(args, cfg, selected, resolved_path)
-            return cmd_play(play_args)
+            return _launch_selected()
         if text == "1":
             windows = _list_windows()
             if not windows:
@@ -833,6 +904,11 @@ def cmd_interactive(args=None) -> int:
             selected = {"kind": "window", "value": title, "hwnd": hwnd}
             _store("window", title)
             bad_inputs = 0
+            launch = _ask_launch_now()
+            if launch is None:
+                return 2
+            if launch:
+                return _launch_selected()
             continue
         if text == "2":
             try:
@@ -840,7 +916,7 @@ def cmd_interactive(args=None) -> int:
             except EOFError:
                 print("error: input closed", file=sys.stderr)
                 return 2
-            value = raw_url.strip()
+            value = _strip_wrapping_quotes(raw_url)
             if not value:
                 if _note_bad("error: URL or file is required"):
                     print("error: too many invalid inputs", file=sys.stderr)
@@ -856,6 +932,11 @@ def cmd_interactive(args=None) -> int:
             selected = {"kind": "url", "value": normalized, "hwnd": None}
             _store("url", normalized)
             bad_inputs = 0
+            launch = _ask_launch_now()
+            if launch is None:
+                return 2
+            if launch:
+                return _launch_selected()
             continue
         if text == "3":
             if not cfg.recent:
@@ -890,11 +971,22 @@ def cmd_interactive(args=None) -> int:
             if kind in ("window", "url") and isinstance(value, str) and value:
                 _store(kind, value)
             bad_inputs = 0
+            launch = _ask_launch_now()
+            if launch is None:
+                return 2
+            if launch:
+                return _launch_selected()
             continue
         if text == "4":
             modes = uga_config.MODES
             current = modes.index(cfg.mode) if cfg.mode in modes else 0
             cfg = uga_config.remember_mode(cfg, modes[(current + 1) % len(modes)])
+            if cfg.mode in ("vlm", "allow-vlm"):
+                try:
+                    cfg = _prompt_vlm_config(cfg)
+                except EOFError:
+                    print("error: input closed", file=sys.stderr)
+                    return 2
             try:
                 uga_config.save(cfg, resolved_path)
             except OSError as exc:
