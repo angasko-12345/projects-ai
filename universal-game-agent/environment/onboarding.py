@@ -501,6 +501,23 @@ def onboard(
         notes.append("no playfield found; using the full viewport")
     else:
         env.observation_bbox = playfield.bbox
+        scroll_into_view = getattr(env, "scroll_into_view", None)
+        if callable(scroll_into_view):
+            scrolled = scroll_into_view(playfield.selector)
+            if scrolled is not None:
+                if scrolled != playfield.bbox:
+                    notes.append("playfield scrolled into view")
+                playfield = PlayfieldProbe(
+                    selector=playfield.selector,
+                    bbox=scrolled,
+                    tag=playfield.tag,
+                    reason=playfield.reason,
+                    canvases=playfield.canvases,
+                )
+                env.observation_bbox = scrolled
+        # Refresh the snapshot after any scroll so element coordinates and the
+        # move counter describe the settled page, not the pre-scroll layout.
+        obs = env.observe()
         if attempts > 1:
             notes.append(f"playfield appeared after {attempts} probes")
 

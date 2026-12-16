@@ -644,6 +644,39 @@ class TestTurnBasedNovelty(unittest.TestCase):
         self.assertGreaterEqual(max(described["state_visits"].values()), 5)
 
 
+class TestSelectionLoopGuard(unittest.TestCase):
+    @staticmethod
+    def _dom() -> dict:
+        return {
+            "text": "",
+            "elements": [
+                {"tag": "div", "text": "a1", "x": 0.1, "y": 0.1},
+                {"tag": "div", "text": "a2", "x": 0.2, "y": 0.2},
+                {"tag": "div", "text": "a3", "x": 0.3, "y": 0.3},
+            ],
+            "canvases": [],
+            "labels": [],
+        }
+
+    def test_selected_element_is_not_immediately_reclicked(self) -> None:
+        agent = AdaptiveExplorerAgent(seed=0, probe_steps=3, probe_seconds=1000.0, stall_steps=1000)
+        info = agent._obs_info(
+            make_obs(np.full((80, 120), 60, dtype=np.uint8), dom_state=self._dom())
+        )
+        agent._pending = {"kind": "token", "token": "click:0"}
+        agent._last_transition = {"changed": True}
+        agent._turnbased_action(info)
+        self.assertNotEqual(agent._pending["token"], "click:0")
+
+    def test_paired_token_encodes_two_clicks(self) -> None:
+        agent = AdaptiveExplorerAgent(seed=0, probe_steps=3, probe_seconds=1000.0, stall_steps=1000)
+        info = agent._obs_info(
+            make_obs(np.full((80, 120), 60, dtype=np.uint8), dom_state=self._dom())
+        )
+        action = agent._token_to_action("click:0,2", info)
+        self.assertEqual([(click.x, click.y) for click in action.clicks], [(0.1, 0.1), (0.3, 0.3)])
+
+
 class TestVlmEscalationGate(unittest.TestCase):
     def test_disabled_vlm_never_calls_escalation(self) -> None:
         calls = []

@@ -415,8 +415,17 @@ class TestWebEncoder(unittest.TestCase):
             ClickSequence(clicks=(Click(0.5, 0.25),)),
         )
         self.assertEqual(
-            web_encoder(obs, "click:0,1"),
+            web_encoder(obs, "click:0.0,1.0"),
             ClickSequence(clicks=(Click(0.0, 1.0),)),
+        )
+        # An all-digit comma pair is a paired element click, not a coordinate.
+        self.assertEqual(
+            web_encoder(obs, "click:0,1"),
+            ClickSequence(clicks=(Click(0.25, 0.75), Click(0.5, 0.5))),
+        )
+        self.assertEqual(
+            web_encoder(obs, "click:0.25,0.75;0.5,0.5"),
+            ClickSequence(clicks=(Click(0.25, 0.75), Click(0.5, 0.5))),
         )
 
     def test_key_token(self):
@@ -486,6 +495,7 @@ class TestWebContext(unittest.TestCase):
         context = web_context(obs)
         self.assertIn("2048 Test Title", context.prompt)
         self.assertIn("Join the numbers and get to the 2048 tile! Score 0", context.prompt)
+        self.assertIn("Paired actions:", context.prompt)
         self.assertIn("https://example.test/game", context.prompt)
         self.assertIn("Score", context.prompt)
         self.assertIn("click:0", context.prompt)
@@ -529,6 +539,17 @@ class TestDomKeyAndFrameChanged(unittest.TestCase):
         self.assertIsNone(frame_changed(identical, None))
         self.assertIsNone(frame_changed(None, None))
 
+    def test_frame_changed_sees_localized_sharp_highlight(self):
+        # One chess-square highlight: a small sharp patch, too small to move
+        # the global mean past 1.5 but well past 0.2 % of the digest.
+        base = np.zeros((100, 100), dtype=float)
+        highlight = base.copy()
+        highlight[8:12, 8:16] = 200.0
+        self.assertLess(float(np.mean(np.abs(highlight - base))), 1.5)
+        self.assertTrue(frame_changed(base, highlight))
+        # One-level render noise stays off: no pixel reaches sharp_delta.
+        self.assertFalse(frame_changed(base, base + 1.0))
+
 
 class TestTurnMemory(unittest.TestCase):
     @staticmethod
@@ -547,6 +568,16 @@ class TestTurnMemory(unittest.TestCase):
         third = memory.record("key:ArrowLeft", make_obs(self._dom("Score: 12")))
         self.assertTrue(third.changed)
         self.assertEqual(third.hud_deltas, {"score": 12.0})
+        self.assertEqual(memory.blocked_actions, ())
+
+    def test_localized_highlight_counts_as_change_without_dom_change(self):
+        memory = TurnMemory()
+        before = np.zeros((100, 100, 3), dtype=np.uint8)
+        after = before.copy()
+        after[8:12, 8:16] = 200
+        memory.reset(make_obs(self._dom(), frame=before))
+        record = memory.record("click:3", make_obs(self._dom(), frame=after))
+        self.assertTrue(record.changed)
         self.assertEqual(memory.blocked_actions, ())
 
     def test_history_is_capped_at_six(self):
@@ -742,7 +773,8 @@ class TestMultimodalMoveModel(unittest.TestCase):
             "You are a web-game action selector using the visual screenshot and DOM "
             "structure. Reason briefly about the visible state, then reply with exactly "
             "one token wrapped as <action>token</action>. Never choose a blocked or "
-            "forbidden action.",
+            "forbidden action. You may pair two clicks in one token: click:<i>,<j> for "
+            "two elements, or click:<x1>,<y1>;<x2>,<y2> for two coordinates.",
         )
         content = body["messages"][-1]["content"]
         self.assertIsInstance(content, list)
@@ -857,6 +889,16 @@ class TestExtractCandidate(unittest.TestCase):
         self.assertIsNone(extract_candidate("click:10", ("click:1",)))
         self.assertEqual(extract_candidate("click:0 ", ("click:0",)), "click:0")
 
+    def test_paired_clicks_compose_from_single_candidates(self):
+        candidates = ("click:0", "click:1", "click:2", "key:ArrowLeft")
+        self.assertEqual(extract_candidate("play click:2,0", candidates), "click:2,0")
+        self.assertEqual(
+            extract_candidate("play click:0.25,0.5;0.75,0.5", candidates),
+            "click:0.2500,0.5000;0.7500,0.5000",
+        )
+        # Both element indices must exist in the candidate pool.
+        self.assertIsNone(extract_candidate("click:0,9", candidates))
+
     def test_no_match_and_non_string(self):
         candidates = ("key:ArrowLeft", "click:0")
         self.assertIsNone(extract_candidate("nothing legal here", candidates))
@@ -895,6 +937,18 @@ class TestParseModelReply(unittest.TestCase):
         self.assertEqual(
             parse_model_reply("I will press key:ArrowLeft now", self.CANDIDATES),
             "key:ArrowLeft",
+        )
+
+    def test_paired_click_reply(self):
+        candidates = ("click:0", "click:1", "click:2")
+        self.assertEqual(parse_model_reply("<action>click:0,2</action>", candidates), "click:0,2")
+        self.assertEqual(
+            parse_model_reply('{"action": "click:0.25,0.5;0.75,0.5"}', candidates),
+            "click:0.2500,0.5000;0.7500,0.5000",
+        )
+        self.assertIsNone(parse_model_reply("<action>click:0,9</action>", candidates))
+        self.assertIsNone(
+            parse_model_reply("<action>click:0,2</action>", candidates, blocked=("click:0,2",))
         )
 
     def test_blocked_token_rejected(self):

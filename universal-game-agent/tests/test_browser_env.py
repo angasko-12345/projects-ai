@@ -152,6 +152,25 @@ class TestBrowserGameEnv(unittest.TestCase):
         options.update(kwargs)
         return BrowserGameEnv("file:///game.html", **options), driver
 
+    def test_default_viewport_is_desktop(self):
+        env = BrowserGameEnv("file:///game.html", driver=FakeDriver(), capture_dom=False)
+        self.assertEqual(env.viewport, (1280, 900))
+
+    def test_reset_scrolls_selector_into_view(self):
+        driver = FakeDriver(boxes={"#board": (0, 0, 200, 200)})
+        env, _ = self._env(
+            driver=driver,
+            selector="#board",
+            capture_dom=True,
+            dom_extractor="() => ({})",
+        )
+        env.reset()
+        scrolls = [
+            call for call in driver.calls if call[0] == "evaluate" and "scrollIntoView" in call[1]
+        ]
+        self.assertEqual(len(scrolls), 1)
+        self.assertIn("{block: 'center'", scrolls[0][1])
+
     def test_reset_and_step(self):
         env, driver = self._env()
         obs = env.reset()

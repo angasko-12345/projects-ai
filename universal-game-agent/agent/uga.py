@@ -196,7 +196,7 @@ def _make_browser_env(url, args):
     settle_ms = getattr(args, "settle_ms", 0)
     return BrowserGameEnv(
         url,
-        viewport=getattr(args, "viewport", (800, 600)),
+        viewport=getattr(args, "viewport", (1280, 900)),
         selector=None,
         capture_pixels=True,
         capture_dom=True,
@@ -762,7 +762,7 @@ def _interactive_play_args(source, cfg, selected, config_file) -> argparse.Names
         headed=_get("headed", False),
         channel=_get("channel", None),
         executable_path=_get("executable_path", None),
-        viewport=_get("viewport", (800, 600)),
+        viewport=_get("viewport", (1280, 900)),
         settle_ms=_get("settle_ms", 0),
         registry=_get("registry", cfg.registry),
         api_base=_get("api_base", None),
@@ -1151,9 +1151,9 @@ def _add_browser_options(parser: argparse.ArgumentParser, *, headed_default: boo
     parser.add_argument(
         "--viewport",
         type=_viewport,
-        default=(800, 600),
+        default=(1280, 900),
         metavar="WxH",
-        help="browser viewport as WxH or W,H (default 800,600)",
+        help="browser viewport as WxH or W,H (default 1280,900)",
     )
     parser.add_argument(
         "--settle-ms", type=_non_negative_int, default=0, help="wait after reset/step (ms)"

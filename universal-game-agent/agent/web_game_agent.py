@@ -68,11 +68,17 @@ _CLICK_COORD_RE = re.compile(
     r"click:\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*,\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))"
 )
 _COORD_RE = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)")
+_PAIR_ELEMENT_RE = re.compile(r"click:\s*(\d+)\s*,\s*(\d+)(?![\d.])")
+_PAIR_COORD_RE = re.compile(
+    r"click:\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*,\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))"
+    r"\s*;\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*,\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))"
+)
 _WEB_SYSTEM_PROMPT = (
     "You are a web-game action selector using the visual screenshot and DOM "
     "structure. Reason briefly about the visible state, then reply with exactly "
     "one token wrapped as <action>token</action>. Never choose a blocked or "
-    "forbidden action."
+    "forbidden action. You may pair two clicks in one token: click:<i>,<j> for "
+    "two elements, or click:<x1>,<y1>;<x2>,<y2> for two coordinates."
 )
 
 VOLATILE_DOM_KEYS = frozenset({"step", "ts_ms"})
@@ -192,8 +198,26 @@ def frame_digest(frame: Any, stride: int = 4) -> np.ndarray | None:
     return np.asarray(sampled, dtype=float)
 
 
-def frame_changed(before: Any, after: Any, threshold: float = 1.5) -> bool | None:
-    """Whether two frame digests differ by at least ``threshold`` on average.
+SHARP_DELTA = 15.0
+MIN_SHARP_FRACTION = 0.002
+
+
+def frame_changed(
+    before: Any,
+    after: Any,
+    threshold: float = 1.5,
+    *,
+    sharp_delta: float = SHARP_DELTA,
+    min_sharp_fraction: float = MIN_SHARP_FRACTION,
+) -> bool | None:
+    """Whether two frame digests differ meaningfully.
+
+    A change counts when either the global mean absolute difference reaches
+    ``threshold`` or at least ``min_sharp_fraction`` of the pixels differ by
+    ``sharp_delta`` or more. The second test catches a localized highlight --
+    one selected chess square moves the global mean by only ~0.3, but changes
+    ~0.4 % of the board sharply -- while a one-level render noise (|diff| = 1)
+    can never reach ``sharp_delta``.
 
     Returns ``None`` when either digest is ``None`` and ``True`` when the
     digest shapes differ.
@@ -202,6 +226,19 @@ def frame_changed(before: Any, after: Any, threshold: float = 1.5) -> bool | Non
         raise ValueError(f"threshold must be a number, got {threshold!r}")
     if not math.isfinite(float(threshold)) or float(threshold) < 0:
         raise ValueError(f"threshold must be a finite non-negative number, got {threshold!r}")
+    if isinstance(sharp_delta, bool) or not isinstance(sharp_delta, (int, float)):
+        raise ValueError(f"sharp_delta must be a number, got {sharp_delta!r}")
+    if not math.isfinite(float(sharp_delta)) or float(sharp_delta) < 0:
+        raise ValueError(f"sharp_delta must be a finite non-negative number, got {sharp_delta!r}")
+    if (
+        isinstance(min_sharp_fraction, bool)
+        or not isinstance(min_sharp_fraction, (int, float))
+        or not math.isfinite(float(min_sharp_fraction))
+        or not 0.0 <= float(min_sharp_fraction) <= 1.0
+    ):
+        raise ValueError(
+            f"min_sharp_fraction must be a number in [0, 1], got {min_sharp_fraction!r}"
+        )
     if before is None or after is None:
         return None
     before_array = np.asarray(before, dtype=float)
@@ -210,7 +247,11 @@ def frame_changed(before: Any, after: Any, threshold: float = 1.5) -> bool | Non
         return True
     if before_array.size == 0:
         return False
-    return bool(np.mean(np.abs(after_array - before_array)) >= float(threshold))
+    difference = np.abs(after_array - before_array)
+    if float(np.mean(difference)) >= float(threshold):
+        return True
+    sharp_fraction = float(np.mean(difference >= float(sharp_delta)))
+    return bool(sharp_fraction >= float(min_sharp_fraction))
 
 
 def _positioned_texts(dom_state: Mapping[str, Any]) -> list[tuple[str, float, float]]:
@@ -595,10 +636,10 @@ def web_context(
         f"Visible text: {text}",
         "Labels:",
     ]
-    for label in list(dom.get("labels") or ())[:40]:
+    for label in list(dom.get("labels") or ())[:80]:
         lines.append(f"- {_label_text(label)}")
     lines.append("Elements:")
-    for index, element in enumerate(list(dom.get("elements") or ())[:40]):
+    for index, element in enumerate(list(dom.get("elements") or ())[:MAX_CANDIDATES]):
         lines.append(_element_line(index, element))
     lines.append("Canvases:")
     for canvas in dom.get("canvases") or ():
@@ -648,8 +689,15 @@ def web_context(
         lines.append(f"Blocked (forbidden): {', '.join(blocked_actions)}")
     if terminal is not None:
         lines.append(f"Terminal: {terminal}")
+    lines.append(
+        "Paired actions: click:<i>,<j> clicks element i then element j in one turn "
+        "(use it for a from -> to board move); click:<x1>,<y1>;<x2>,<y2> clicks two "
+        "coordinates."
+    )
     lines.append(f"Candidate actions: {', '.join(candidates)}")
-    lines.append("Reply with exactly one action token from the candidate list.")
+    lines.append(
+        "Reply with exactly one action token: a candidate, or a paired click composed from them."
+    )
 
     return PlanContext(
         candidates=candidates,
@@ -683,8 +731,31 @@ def _element_click(obs: Observation, index: int) -> ClickSequence:
     return ClickSequence(clicks=(Click(float(x), float(y)),))
 
 
+def _coordinate_click(text: str, token: str) -> Click:
+    """Parse one ``x,y`` coordinate pair in [0, 1]."""
+    parts = [part.strip() for part in text.split(",")]
+    if len(parts) != 2:
+        raise ValueError(f"malformed click token {token!r}")
+    coords: list[float] = []
+    for part in parts:
+        if not _COORD_RE.fullmatch(part):
+            raise ValueError(f"malformed click token {token!r}")
+        value = float(part)
+        if not math.isfinite(value) or not 0.0 <= value <= 1.0:
+            raise ValueError(f"click coordinates must be in [0, 1], got {token!r}")
+        coords.append(value)
+    return Click(coords[0], coords[1])
+
+
 def web_encoder(obs: Observation, token: str) -> ClickSequence | KeyAction:
-    """Encode one candidate token as the bridge's action type."""
+    """Encode one candidate token as the bridge's action type.
+
+    ``click:<i>`` clicks element ``i``; ``click:<i>,<j>`` clicks two elements
+    in order (a chess from -> to move); ``click:<x>,<y>`` is one coordinate
+    click and ``click:<x1>,<y1>;<x2>,<y2>`` is a coordinate pair. An all-digit
+    comma pair is an element pair; write coordinates as decimals to avoid the
+    ambiguity.
+    """
     if not isinstance(token, str) or not token:
         raise ValueError(f"action token must be a non-empty string, got {token!r}")
 
@@ -698,20 +769,21 @@ def web_encoder(obs: Observation, token: str) -> ClickSequence | KeyAction:
         rest = token[len("click:") :]
         if not rest:
             raise ValueError(f"malformed click token {token!r}")
-        if "," in rest:
-            parts = rest.split(",")
+        if ";" in rest:
+            parts = rest.split(";")
             if len(parts) != 2:
                 raise ValueError(f"malformed click token {token!r}")
-            coords: list[float] = []
-            for part in parts:
-                part = part.strip()
-                if not _COORD_RE.fullmatch(part):
-                    raise ValueError(f"malformed click token {token!r}")
-                value = float(part)
-                if not math.isfinite(value) or not 0.0 <= value <= 1.0:
-                    raise ValueError(f"click coordinates must be in [0, 1], got {token!r}")
-                coords.append(value)
-            return ClickSequence(clicks=(Click(coords[0], coords[1]),))
+            first, second = (_coordinate_click(part, token) for part in parts)
+            return ClickSequence(clicks=(first, second))
+        if "," in rest:
+            parts = [part.strip() for part in rest.split(",")]
+            if len(parts) != 2:
+                raise ValueError(f"malformed click token {token!r}")
+            if parts[0].isdigit() and parts[1].isdigit():
+                first = _element_click(obs, int(parts[0])).clicks[0]
+                second = _element_click(obs, int(parts[1])).clicks[0]
+                return ClickSequence(clicks=(first, second))
+            return ClickSequence(clicks=(_coordinate_click(rest, token),))
         if not rest.isdigit():
             raise ValueError(f"malformed click token {token!r}")
         return _element_click(obs, int(rest))
@@ -966,10 +1038,38 @@ class HeuristicMoveModel:
         return scored[attempt][2]
 
 
+def _extract_paired_token(text: str, candidates: Sequence[str]) -> str | None:
+    """Recognize a paired click the model composed from single candidates.
+
+    ``click:<i>,<j>`` is valid when both element tokens are in the pool;
+    ``click:<x1>,<y1>;<x2>,<y2>`` is valid when every coordinate is in [0, 1].
+    Pairs are intentionally not enumerated as candidates -- the model composes
+    them -- so this validator is the only place they are admitted.
+    """
+    pool = set(candidates)
+    match = _PAIR_COORD_RE.search(text)
+    if match is not None:
+        values = [float(group) for group in match.groups()]
+        if all(math.isfinite(value) and 0.0 <= value <= 1.0 for value in values):
+            x1, y1, x2, y2 = values
+            token = f"click:{x1:.4f},{y1:.4f};{x2:.4f},{y2:.4f}"
+            return token if token in pool or pool else None
+    match = _PAIR_ELEMENT_RE.search(text)
+    if match is not None:
+        first, second = match.group(1), match.group(2)
+        token = f"click:{first},{second}"
+        if token in pool or (f"click:{first}" in pool and f"click:{second}" in pool):
+            return token
+    return None
+
+
 def extract_candidate(text: Any, candidates: Sequence[str]) -> str | None:
     """Pull one candidate token out of free-form model text."""
     if not isinstance(text, str):
         return None
+    paired = _extract_paired_token(text, candidates)
+    if paired is not None:
+        return paired
     pool = tuple(candidates)
     for match in _CLICK_COORD_RE.finditer(text):
         x, y = float(match.group(1)), float(match.group(2))
@@ -1223,9 +1323,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--viewport",
         type=_viewport,
-        default=(800, 600),
+        default=(1280, 900),
         metavar="WxH",
-        help="browser viewport as WxH or W,H (default 800,600)",
+        help="browser viewport as WxH or W,H (default 1280,900)",
     )
     parser.add_argument(
         "--settle-ms", type=_non_negative_int, default=0, help="wait after each action (ms)"
