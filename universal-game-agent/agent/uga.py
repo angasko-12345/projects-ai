@@ -12,6 +12,7 @@ CLIs (``main.py``, ``agent.web_game_agent``, ``agent.chess_planner``,
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import random
 import re
@@ -92,6 +93,21 @@ def _positive_float(value: str) -> float:
     if number <= 0:
         raise argparse.ArgumentTypeError(f"must be a positive number, got {value!r}")
     return number
+
+
+def _temperature(value: str) -> float:
+    number = float(value)
+    if not math.isfinite(number) or not 0.0 <= number <= 2.0:
+        raise argparse.ArgumentTypeError(f"must be in [0, 2], got {value!r}")
+    return number
+
+
+def _resolve_temperature(args) -> float:
+    """Explicit ``--temperature`` wins; else 0.0 for a seeded run, 0.4 live."""
+    value = getattr(args, "temperature", None)
+    if value is not None:
+        return float(value)
+    return 0.0 if getattr(args, "seed", None) is not None else 0.4
 
 
 def _viewport(value: str) -> tuple[int, int]:
@@ -310,7 +326,7 @@ def _make_escalation(model, args, is_desktop):
     planner = desktop_context if is_desktop else web_context
     encoder = desktop_encoder if is_desktop else web_encoder
     fallback = desktop_fallback if is_desktop else web_fallback
-    rng = random.Random(getattr(args, "seed", 0))
+    rng = random.Random(getattr(args, "seed", None))
     max_retries = getattr(args, "max_retries", 2)
 
     def escalation(obs):
@@ -349,7 +365,7 @@ def _make_explorer(args, abort=None, ocr=None):
     if not mode:
         mode = "zero"
     kwargs = {
-        "seed": getattr(args, "seed", 0),
+        "seed": getattr(args, "seed", None),
         "ocr": ocr,
         "abort": abort,
         "clock": time.monotonic,
@@ -400,6 +416,7 @@ def _model_from_args(args):
             api_key,
             args.timeout,
             include_image=args.image,
+            temperature=_resolve_temperature(args),
         )
     except ValueError as exc:
         raise SystemExit(f"model configuration error: {exc}") from exc
@@ -507,13 +524,17 @@ def _run_tier1(
     abort=None,
 ) -> int:
     memory = TurnMemory()
+    seed = getattr(args, "seed", None)
+    heuristic = (
+        HeuristicMoveModel(rng=random.Random(seed)) if seed is not None else HeuristicMoveModel()
+    )
     agent = SlowPlannerAgent(
         planner=lambda observation: planner(observation, memory=memory),
         encoder=encoder,
-        model=model if model is not None else HeuristicMoveModel(),
+        model=model if model is not None else heuristic,
         fallback=fallback,
         max_retries=args.max_retries,
-        seed=args.seed,
+        seed=seed,
     )
     memory.reset(obs)
     for step in range(1, args.steps + 1):
@@ -755,7 +776,8 @@ def _interactive_play_args(source, cfg, selected, config_file) -> argparse.Names
         hwnd=selected.get("hwnd") if is_window else None,
         refocus=_get("refocus", False),
         steps=_get("steps", 20),
-        seed=_get("seed", 0),
+        seed=_get("seed", None),
+        temperature=_get("temperature", None),
         max_retries=_get("max_retries", 2),
         tempo_checks=_get("tempo_checks", 2),
         tempo_check_ms=_get("tempo_check_ms", 750),
@@ -1204,7 +1226,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="refocus the desktop window once at the start of the run (only with --window)",
     )
     play.add_argument("--steps", type=_positive_int, default=20, help="maximum decisions")
-    play.add_argument("--seed", type=int, default=0)
+    play.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="RNG seed for reproducible runs (default: OS entropy)",
+    )
+    play.add_argument(
+        "--temperature",
+        type=_temperature,
+        default=None,
+        help="model sampling temperature (default: 0.4, or 0.0 when --seed is set)",
+    )
     play.add_argument("--max-retries", type=_non_negative_int, default=2)
     play.add_argument(
         "--tempo-checks", type=_positive_int, default=2, help="NOOP tempo checks (default 2)"

@@ -23,6 +23,7 @@ import numpy as np
 
 from environment.browser_env import Action, KeyAction, MouseDelta
 
+from .slow_planner import softmax_choice
 from .web_game_agent import (
     candidate_tokens,
     dom_key,
@@ -45,6 +46,11 @@ _LOCALIZED_MAX_MOVED_FRACTION = 0.30
 _LOCALIZED_MAX_BBOX_FRACTION = 0.35
 _UCB_C = 1.0
 _NOVELTY_BONUS = 10.0
+_TOKEN_SOFTMAX_TEMPERATURE = 0.5
+_ARM_STALL_JITTER = 0.35
+_STATE_RING_SIZE = 14
+_CYCLE_COOLDOWN_STEPS = 8
+_CYCLE_PENALTY = 10.0
 
 REALTIME_ARMS = (
     "intercept:tap",
@@ -609,7 +615,7 @@ class AdaptiveExplorerAgent:
     def __init__(
         self,
         *,
-        seed: int = 0,
+        seed: int | None = None,
         probe_seconds: float = 3.0,
         probe_steps: int = 24,
         ocr: Callable[..., Any] | None = None,
@@ -619,8 +625,8 @@ class AdaptiveExplorerAgent:
         stall_steps: int = 8,
         clock: Callable[[], float] | None = None,
     ) -> None:
-        if isinstance(seed, bool) or not isinstance(seed, int):
-            raise ValueError(f"seed must be an int, got {seed!r}")
+        if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
+            raise ValueError(f"seed must be an int or None, got {seed!r}")
         if isinstance(probe_seconds, bool) or not isinstance(probe_seconds, (int, float)):
             raise ValueError(f"probe_seconds must be a number, got {probe_seconds!r}")
         if not math.isfinite(float(probe_seconds)) or float(probe_seconds) < 0:
@@ -685,6 +691,8 @@ class AdaptiveExplorerAgent:
         self._token_reward_sums: dict[str, float] = {}
         self._state_visits: dict[str, int] = {}
         self._state_action_counts: dict[tuple[str, str], int] = {}
+        self._recent_states: deque[str] = deque(maxlen=_STATE_RING_SIZE)
+        self._state_action_penalties: dict[tuple[str, str], int] = {}
         self._stall_counter = 0
         self._escalation_calls = 0
         self._act_count = 0
@@ -3706,11 +3714,10 @@ class AdaptiveExplorerAgent:
         allowed = self._allowed_arms()
         total = int(sum(self._arm_counts.values()))
         logt = math.log(max(2, total + 1))
-        best_arm = allowed[0]
-        best_score = -math.inf
-        # deterministic tie-break in shuffled arm order
-        ordered = [a for a in self._arm_order if a in allowed]
-        for arm in ordered:
+        ranked: list[tuple[float, str]] = []
+        for arm in self._arm_order:
+            if arm not in allowed:
+                continue
             family = arm.partition(":")[0]
             fam_mean, _rs, fam_pulls, _prior = self._family_stats(family)
             arm_mean = self._arm_mean(arm)
@@ -3721,10 +3728,23 @@ class AdaptiveExplorerAgent:
                 + 1.0 * math.sqrt(logt / (float(fam_pulls) + _PRIOR_N0))
                 + 0.3 * math.sqrt(logt / (float(arm_pulls) + _PRIOR_N0))
             )
-            if score > best_score + 1e-12:
-                best_score = score
-                best_arm = arm
-        return best_arm
+            ranked.append((score, arm))
+        if not ranked:
+            return allowed[0] if allowed else REALTIME_ARMS[0]
+        ranked.sort(key=lambda item: item[0], reverse=True)
+        top_score = ranked[0][0]
+        tied = [arm for score, arm in ranked if score >= top_score - 1e-12]
+        # Real-time tracking stays greedy while it makes progress. Only a
+        # stalled/looping controller gets a subtle epsilon-jitter, so crisp
+        # 2D intercepts are not blurred by needless exploration.
+        if self._stall_counter >= self.stall_steps and len(ranked) > 1:
+            if self._rng.random() < _ARM_STALL_JITTER:
+                # Subtle: only the best two arms compete, so a stalled loop
+                # nudges sideways without destroying a working intercept.
+                return self._rng.choice([ranked[0][1], ranked[1][1]])
+        if len(tied) == 1:
+            return tied[0]
+        return self._rng.choice(tied)
 
     def _realtime_action(self, info: dict[str, Any]) -> Action:
         if self._y_mover_entry(-1) is None and self._y_mover_entry(1) is None:
@@ -3792,10 +3812,15 @@ class AdaptiveExplorerAgent:
         if untried:
             tokens = untried
         state_key = str(info["state_key"])
+        now = int(self._act_count)
+        active_penalties = {
+            token
+            for (penalty_state, token), expiry in self._state_action_penalties.items()
+            if penalty_state == state_key and expiry > now
+        }
         self._state_visits[state_key] = self._state_visits.get(state_key, 0) + 1
         total_pulls = sum(self._token_counts.values())
-        best_token = tokens[0]
-        best_score = -math.inf
+        scores: list[float] = []
         for token in tokens:
             state_pulls = self._state_action_counts.get((state_key, token), 0)
             global_pulls = self._token_counts.get(token, 0)
@@ -3811,13 +3836,21 @@ class AdaptiveExplorerAgent:
             )
             novelty = _NOVELTY_BONUS if state_pulls == 0 else 1.0 / (1.0 + state_pulls)
             score = mean_reward + ucb_bonus + novelty
-            if score > best_score + 1e-12:
-                best_score = score
-                best_token = token
+            if token in active_penalties:
+                # Multi-step cycle (A -> B -> A): cool this edge down so the
+                # explorer opens a genuinely new branch instead of oscillating.
+                score -= _CYCLE_PENALTY
+            scores.append(score)
+        chosen = softmax_choice(scores, temperature=_TOKEN_SOFTMAX_TEMPERATURE, rng=self._rng)
+        best_token = tokens[chosen]
         self._state_action_counts[(state_key, best_token)] = (
             self._state_action_counts.get((state_key, best_token), 0) + 1
         )
         self._token_counts[best_token] = self._token_counts.get(best_token, 0) + 1
+        if len(self._state_action_penalties) > 64:
+            self._state_action_penalties = {
+                key: expiry for key, expiry in self._state_action_penalties.items() if expiry > now
+            }
         return best_token
 
     def _token_to_action(self, token: str, info: dict[str, Any]) -> Action:
@@ -3842,12 +3875,33 @@ class AdaptiveExplorerAgent:
     def _turnbased_action(self, info: dict[str, Any]) -> Action:
         pending = self._pending or {}
         transition = self._last_transition or {}
+        state_key = str(info["state_key"])
+        pending_state = pending.get("state_key")
+        pending_token = pending.get("token")
+        if (
+            pending.get("kind") == "token"
+            and isinstance(pending_state, str)
+            and isinstance(pending_token, str)
+            and state_key != pending_state
+            and state_key in self._recent_states
+        ):
+            # A -> B -> A (or open -> close -> open): the edge that closed the
+            # loop is cooled down the next time this state comes around.
+            self._state_action_penalties[(pending_state, pending_token)] = (
+                self._act_count + _CYCLE_COOLDOWN_STEPS
+            )
+        self._recent_states.append(state_key)
         avoid = None
         if pending.get("kind") == "token" and transition.get("changed"):
             avoid = pending.get("token")
         token = self._choose_token(info, avoid=avoid)
         action = self._token_to_action(token, info)
-        self._pending = {"kind": "token", "token": token, "action": action}
+        self._pending = {
+            "kind": "token",
+            "token": token,
+            "action": action,
+            "state_key": state_key,
+        }
         self._prev_info = info
         return action
 
@@ -4002,7 +4056,7 @@ class AdaptiveExplorerAgent:
             "is_real_time": bool(phase == "real_time"),
             "is_turn_based": bool(phase == "turn_based"),
             "decided_mode": None if phase == "probe" else phase,
-            "seed": int(self.seed),
+            "seed": self.seed,
             "act_count": int(self._act_count),
             "probe_scored": int(self._probe_scored),
             "probe_steps": int(self.probe_steps),
@@ -4067,6 +4121,12 @@ class AdaptiveExplorerAgent:
             "state_visits": {str(k): int(v) for k, v in self._state_visits.items()},
             "visits": {str(k): int(v) for k, v in self._state_visits.items()},
             "states_visited": int(len(self._state_visits)),
+            "recent_states": list(self._recent_states),
+            "state_action_penalties": {
+                f"{state}|{action}": int(expiry)
+                for (state, action), expiry in sorted(self._state_action_penalties.items())
+                if expiry > self._act_count
+            },
             "stall_counter": int(self._stall_counter),
             "stall_count": int(self._stall_counter),
             "stall_threshold": int(self.stall_steps),

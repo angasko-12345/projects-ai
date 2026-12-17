@@ -13,6 +13,7 @@ except ImportError:  # run as a top-level module from the tests directory
 import base64
 import json
 import os
+import random
 import tempfile
 import unittest
 import urllib.error
@@ -984,7 +985,8 @@ class TestHeuristicProposeContext(unittest.TestCase):
             "canvases": [],
         }
         context = self._context(("click:0", "key:ArrowLeft", "key:ArrowRight"), dom)
-        self.assertEqual(HeuristicMoveModel().propose_context(context, 0), "key:ArrowLeft")
+        token = HeuristicMoveModel(rng=random.Random(0)).propose_context(context, 0)
+        self.assertTrue(token.startswith("key:"))
 
     def test_coordinate_first_with_canvas(self):
         dom = {
@@ -1048,7 +1050,7 @@ class TestHeuristicProposeContext(unittest.TestCase):
         context = self._context(("key:ArrowLeft", "click:0", "click:1"), dom)
         self.assertEqual(HeuristicMoveModel().propose_context(context, 0), "click:1")
 
-    def test_is_deterministic_across_runs(self):
+    def test_is_deterministic_across_runs_with_a_seed(self):
         dom = {
             "elements": [{"text": "Play", "x": 0.5, "y": 0.5}],
             "canvases": [[0.0, 0.0, 1.0, 1.0]],
@@ -1057,11 +1059,20 @@ class TestHeuristicProposeContext(unittest.TestCase):
         sequences = []
         for _ in range(3):
             context = self._context(candidates, dom)
-            model = HeuristicMoveModel()
+            model = HeuristicMoveModel(rng=random.Random(42))
             sequences.append([model.propose_context(context, attempt) for attempt in range(4)])
         self.assertEqual(sequences[0], sequences[1])
         self.assertEqual(sequences[1], sequences[2])
         self.assertEqual(sequences[0][0], "click:0.5000,0.5000")
+
+    def test_equal_priority_candidates_are_sampled_not_document_ordered(self):
+        dom = {"elements": [], "canvases": []}
+        candidates = ("key:ArrowLeft", "key:ArrowRight")
+        picks = set()
+        for seed in range(8):
+            context = self._context(candidates, dom)
+            picks.add(HeuristicMoveModel(rng=random.Random(seed)).propose_context(context, 0))
+        self.assertEqual(picks, {"key:ArrowLeft", "key:ArrowRight"})
 
 
 class TestScriptedAndHeuristicModels(unittest.TestCase):

@@ -99,7 +99,10 @@ class TestHttpRetryAndReasons(unittest.TestCase):
         def server_error(request, timeout=None):
             raise urllib.error.HTTPError("http://localhost", 500, "Server Error", {}, None)
 
-        with patch("urllib.request.urlopen", server_error):
+        with (
+            patch("urllib.request.urlopen", server_error),
+            patch("agent.chess_planner.time.sleep", lambda _delay: None),
+        ):
             with self.assertRaises(MoveModelError) as raised:
                 self._model().propose("p", ("e2e4",), 0)
         self.assertEqual(raised.exception.reason, "HTTP 500")
